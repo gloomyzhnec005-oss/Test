@@ -1943,6 +1943,8 @@ setInterval(() => {
     if (!p.autofarm || !p.uid) { if (p) p.afTick = 0; continue; }
     const pr = getProfile(p.uid), lim = afLimitMs(p, pr), dt = p.afTick ? Math.min(5000, now - p.afTick) : 0;
     p.afTick = now;
+    // Игрок в сети, но игра на телефоне не ведёт героя (свёрнута, зависла) — минуты не списываем
+    if (!p.afBot && now - Math.max(p.lastMove || 0, p.actAt || 0) > 15000) continue;
     if (lim === Infinity) continue;
     afUsed(pr); pr.afUse.ms += dt;
     if (pr.afUse.ms >= lim) { setAutofarm(p, false); p.socket.emit('skillFail', `Автобой на сегодня закончился (${lim / 60e3} мин). Больше времени — с сезонным орденом`); if (p.offline) afBotEnd(p, 'время автобоя закончилось'); }
@@ -2565,9 +2567,10 @@ io.on('connection', (socket) => {
     const uid = who.uid;
     // Сессию после обрыва восстановить не удалось — убираем «ожидающего» героя этого игрока
     let resume = null; // вернулся к своему флагнутому телу в опасном данже — продолжает там же, с тем же здоровьем
+    let afResume = null; // вернулся к герою, которого вёл автобой без игрока, — продолжает в том же данже и месте
     for (const o of [...players.values()]) if (o.uid === uid && o.offline) {
       if (o.pkBody) { resume = { zone: o.zone, x: o.x, y: o.y, hp: o.hp, flag: o.pkFlagUntil }; const sock = o.pkBody; o.pkBody = null; removePlayerG(o, sock); continue; }
-      if (o.afBot) { afBotEnd(o, 'вы вернулись в игру'); continue; }
+      if (o.afBot) { afResume = { zone: o.zone, x: o.x, y: o.y, hp: o.hp }; afBotEnd(o, 'вы вернулись в игру'); continue; }
       clearTimeout(o.graceTimer); removePlayer(o.socket, o);
     }
     // Один аккаунт — один герой в мире: вход с другой вкладки или устройства отключает прежнюю сессию
@@ -2586,7 +2589,7 @@ io.on('connection', (socket) => {
     // Очередь на вход: сервер заполнен (админка → «Предел онлайна») — игрок ждёт своей очереди, клиент сам повторяет вход.
     // Админы и тестеры, возвращение к своему телу в опасном данже — без очереди. Порядок — по времени первой попытки
     { const max = Number(S.maxOnline) || 0;
-      if (max > 0 && !isTester && !resume) {
+      if (max > 0 && !isTester && !resume && !afResume) {
         const now = Date.now();
         for (const [u, q] of joinQueue) if (now - q.seen > 45e3) joinQueue.delete(u); // перестал ждать — выбыл
         if (!joinQueue.has(uid)) joinQueue.set(uid, { at: now, seen: now });
@@ -2673,6 +2676,14 @@ io.on('connection', (socket) => {
     p.look = meta.cosmLook(getProfile(uid)); // цвет имени, сияние, рамка аватара
     p.cp = (getProfile(uid).comp || {}).active || null; // спутник рядом с героем
 
+    // Вернулся к своему автобою: тот же данж, место и здоровье; автобой включается снова, если остались минуты
+    if (afResume && world.byId.get(afResume.zone)) setTimeout(() => {
+      if (players.get(socket.id) !== p || !world.byId.get(afResume.zone)) return;
+      moveToZone(p, afResume.zone, { x: afResume.x, y: afResume.y });
+      p.hp = Math.max(1, Math.min(p.maxHp, afResume.hp));
+      if (afLeftMs(p) > 0) setAutofarm(p, true);
+      markDirty(p);
+    }, 400);
     socket.emit('welcome', {
       id: socket.id,
       tile: C.TILE,

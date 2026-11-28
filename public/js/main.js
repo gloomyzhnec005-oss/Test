@@ -568,6 +568,15 @@
       if (socket.recovered) return; // связь вернулась, сессия цела — герой там же, заново входить не нужно
       socket.emit('join', joinData());
     });
+    // Автобой и свёрнутая игра: пока игра открыта, автобоем управляет она сама; свёрнутая (Telegram держит её в фоне) —
+    // заморожена, а связь жива: сервер считал минуты, а герой стоял. Сворачиваем — отключаемся, и героя ведёт серверный
+    // бот, как после закрытия игры; вернулись — входим снова (бот заканчивает, герой продолжает с того же места)
+    { let afAway = false;
+      const away = () => { if (autoOn && socket.connected && game) { afAway = true; socket.disconnect(); } };
+      const back = () => { if (afAway && !socket.connected) { afAway = false; Lobby.setStatus('Подключение...'); socket.connect(); } };
+      document.addEventListener('visibilitychange', () => (document.hidden ? away() : back()));
+      if (tg && tg.onEvent) { try { tg.onEvent('deactivated', away); tg.onEvent('activated', back); } catch { /* старый Telegram */ } }
+    }
     // Сервер заполнен — очередь: показываем место и сами пробуем войти каждые 8 секунд
     // «Я здесь»: касание экрана раз в 20 с — сервер не отключит бездействующим при очереди того, кто листает окна
     { let aliveAt = 0; document.addEventListener('pointerdown', () => { const n = Date.now(); if (n - aliveAt > 20000 && socket.connected) { aliveAt = n; socket.emit('alive'); } }, { passive: true, capture: true }); }
