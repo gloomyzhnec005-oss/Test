@@ -330,7 +330,11 @@ window.Lobby = (() => {
   const closeSheet = () => { if (!spinning) $('sheet').classList.add('hidden'); };
 
   // ---------- Гача ----------
-  function openGacha() { openSheet('Призыв героя', gachaSheet()); }
+  // Свежий профиль с сервера: самоцветы и печати меняются в игре (задания, награды, покупки) — лобби о них не знает
+  async function refreshProfile() {
+    try { const { ok, data } = await api('/api/profile', {}); if (ok && data) profile = data; } catch { /* нет связи — остаёмся с тем, что есть */ }
+  }
+  async function openGacha() { await refreshProfile(); openSheet('Призыв героя', gachaSheet()); }
 
   // ---------- Призыв героев (баннеры) ----------
   let banner = 'event';
@@ -469,8 +473,8 @@ window.Lobby = (() => {
   async function spin(n = 1) {
     if (spinning) return;
     const btn = $('spinBtn');
-    // Не хватает печатей и самоцветов — открываем счёт в Telegram Stars
-    if (!canPay(n)) return buySpin(n === 10 ? 'spin10' : 'spin');
+    // Не хватает печатей и самоцветов — сперва сверяемся с сервером (баланс мог измениться в игре), и только потом — счёт
+    if (!canPay(n)) { await refreshProfile(); if (!canPay(n)) return buySpin(n === 10 ? 'spin10' : 'spin'); }
     spinning = true;
     document.querySelectorAll('.wb-btns button').forEach((b) => { b.disabled = true; });
     btn.textContent = 'Призыв...';
