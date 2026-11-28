@@ -2028,12 +2028,23 @@ function setAutofarm(p, on) {
   if (on && (world.byId.get(p.zone) || {}).kind !== 'dungeon') return 'Автобой работает только в данжах';
   if (on && (pr.karma || 0) > 0) return '🔴 Красному автобой недоступен — отмывайте карму сами';
   if (on && !p.autofarm) p.afTick = Date.now();
+  if (on && !p.autofarm && !p.afTip && afLimitMs(p, pr, true) === 0) { p.afTip = true; p.socket.emit('chat', { sys: true, text: '🤖 Автобой идёт, пока вы в игре. Выйдете — герой остановится и при входе будет в городе. Автобой без вас — с Золотого ордена' }); }
   p.autofarm = !!on;
   p.socket.emit('autofarm', p.autofarm);
   return null;
 }
 
 // ---------- Автобой без игрока ----------
+// После перезапуска сервера: чей автобой без игрока прервался — сообщение ботом (герой ждёт в том же данже)
+setTimeout(() => { try {
+  for (const [uid, pr] of Object.entries(profiles)) {
+    const ar = pr.afRun; if (!ar || ar.told) continue;
+    if (Date.now() - ar.at > 864e5) { delete pr.afRun; continue; }
+    ar.told = 1; store.touch(uid);
+    if ([...players.values()].some((o) => o.uid === uid)) continue;
+    notifyUid(uid, '🤖 Сервер обновлялся — автобой без вас прервался. Зайдите в игру: герой в том же данже, автобой продолжится сам');
+  }
+} catch (e) { console.error('afRun notice', e); } }, 20000);
 function afBotStart(p, socket) {
   const pr = getProfile(p.uid);
   p.offline = true;
@@ -2041,6 +2052,8 @@ function afBotStart(p, socket) {
     from: { lvl: p.char.level, xp: p.char.xp, gold: pr.gold || 0, kills: p.char.kills || 0, items: (pr.items || []).length } };
   p.socket = offlineSocket(socket);
   clearTimeout(p.graceTimer);
+  // Метка «автобой без игрока идёт» — в профиле (переживает перезапуск сервера): после перезапуска герой вернётся в этот данж
+  pr.afRun = { zone: p.zone, x: Math.round(p.x), y: Math.round(p.y), hp: Math.round(p.hp), hero: p.heroId, at: Date.now() }; store.touch(p.uid);
   const left = afLeftMs(p, true); // запас «без вас»; −1 — без ограничений (Орден Вечности): одна сессия — до 24 ч, потом зайти и включить снова
   p.graceTimer = setTimeout(() => afBotEnd(p, 'время автобоя без вас закончилось'), left < 0 ? 24 * 36e5 : Math.min(24 * 36e5, left + 10000));
 }
@@ -2086,7 +2099,9 @@ function afBotEnd(p, why) {
   const b = p.afBot;
   if (!b) return;
   p.afBot = null; clearTimeout(p.graceTimer);
-  const pr = getProfile(p.uid), f = b.from, mins = Math.round((Date.now() - b.at) / 60000);
+  const pr = getProfile(p.uid), f = b.from;
+  delete pr.afRun; store.touch(p.uid);
+  const mins = Math.round((Date.now() - b.at) / 60000);
   const gold = Math.max(0, (pr.gold || 0) - f.gold), kills = Math.max(0, (p.char.kills || 0) - f.kills), lv = p.char.level - f.lvl;
   notifyUid(p.uid, `🤖 Автобой завершён (${why}) · ${mins} мин: побеждено ${kills} монстров, +${gold} 💰${lv > 0 ? `, +${lv} ур.` : ''}`);
   if (players.get(b.sock.id) === p) removePlayerG(p, b.sock);
@@ -2643,6 +2658,10 @@ io.on('connection', (socket) => {
       if (o.pkBody) { resume = { zone: o.zone, x: o.x, y: o.y, hp: o.hp, flag: o.pkFlagUntil }; const sock = o.pkBody; o.pkBody = null; removePlayerG(o, sock); continue; }
       if (o.afBot) { afResume = { zone: o.zone, x: o.x, y: o.y, hp: o.hp }; afBotEnd(o, 'вы вернулись в игру'); continue; }
       clearTimeout(o.graceTimer); removePlayer(o.socket, o);
+    }
+    { // автобой без игрока прервал перезапуск сервера — герой возвращается в тот же данж, автобой продолжится
+      const ar = getProfile(uid).afRun;
+      if (ar && !afResume) { delete getProfile(uid).afRun; const z = world.byId.get(ar.zone); if (ar.hero === String(data.hero || '') && z && z.kind === 'dungeon' && !z.pk && Date.now() - ar.at < 864e5) afResume = { zone: ar.zone, x: ar.x, y: ar.y, hp: ar.hp }; }
     }
     // Один аккаунт — один герой в мире: вход с другой вкладки или устройства отключает прежнюю сессию
     for (const o of [...players.values()]) if (o.uid === uid && !o.offline && o.socket.id !== socket.id) {
