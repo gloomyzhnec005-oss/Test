@@ -476,6 +476,21 @@ module.exports = function createAdmin(ctx) {
   r.post('/zbtRefunds', act(() => ({ list: Object.entries(ctx.profiles).filter(([, pr]) => pr.zbt && pr.zbt.choice === 'refund').map(([uid, pr]) => ({ uid, name: pr.nick || pr.name || uid,
     stars: (pr.payments || []).filter((x) => (x.cur || 'XTR') === 'XTR').reduce((a, x) => a + (Number(x.amount) || 0), 0),
     pays: (pr.payments || []).filter((x) => (x.cur || 'XTR') === 'XTR' && x.charge).map((x) => ({ amount: x.amount, kind: x.kind, charge: x.charge, refunded: !!x.refunded })) })) })));
+  // Посты окна «Обновления»: опубликовать черновик или скрыть пост
+  r.post('/news', act(() => ({ list: ctx.news ? ctx.news() : [] })));
+  r.post('/newsSet', act((d) => {
+    const n = (ctx.news ? ctx.news() : []).find((x) => x.id === String(d.id || ''));
+    if (!n) return { error: 'Пост не найден' };
+    if (n.draft) { settings.newsPub = { ...(settings.newsPub || {}), [n.id]: !!d.show }; } else { settings.newsHide = { ...(settings.newsHide || {}), [n.id]: !d.show }; }
+    saveSettings();
+    return { text: d.show ? 'Пост показан игрокам' : 'Пост скрыт' };
+  }, (d) => `пост ${d.id}: ${d.show ? 'показать' : 'скрыть'}`));
+  // Ивенты: каталог, запуск (сразу или по расписанию), остановка, итоги и выплата GRAM (server/events.js)
+  r.post('/events', act(() => (ctx.events ? ctx.events.adminView() : { error: 'Недоступно' })));
+  r.post('/eventStart', act((d) => ctx.events.start(String(d.id || ''), d), (d) => `ивент ${d.id}: запуск`));
+  r.post('/eventStop', act((d) => ctx.events.stop(String(d.id || ''), !!d.pay), (d) => `ивент ${d.id}: ${d.pay ? 'завершить с наградами' : 'отменить'}`));
+  r.post('/eventPay', act((d) => ctx.events.payRes(Number(d.idx)), (d) => `ивент: выплата GRAM (итоги №${d.idx})`));
+  r.post('/eventNoPay', act((d) => ctx.events.noPay(Number(d.idx)), (d) => `ивент: отмена выплаты GRAM (итоги №${d.idx})`));
   // «Кровавый сад»: живой рейтинг недели, итоги прошлой и выплата GRAM призёрам (один раз, после проверки на накрутку)
   r.post('/blood', act(() => (ctx.blood ? ctx.blood.adminView() : { error: 'Недоступно' })));
   r.post('/bloodPay', act(() => ctx.blood.pay(), () => 'Кровавый сад: выплата GRAM'));

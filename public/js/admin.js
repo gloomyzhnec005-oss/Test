@@ -74,7 +74,7 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
     document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
     document.querySelectorAll('main > section').forEach((s) => s.classList.toggle('hidden', s.id !== 'tab-' + t));
     clearInterval(timer);
-    ({ overview: drawOverview, players: drawPlayers, world: drawWorld, econ: drawEcon, gram: drawGram, settings: drawSettings, log: drawLog })[t]();
+    ({ overview: drawOverview, players: drawPlayers, events: drawEvents, comm: drawComm, world: drawWorld, econ: drawEcon, gram: drawGram, settings: drawSettings, log: drawLog })[t]();
     if (t === 'overview') timer = setInterval(drawOverview, 4000);
   }
 
@@ -181,6 +181,7 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
     const t = o.totals;
     const msk = (ts) => new Date(ts + 3 * 36e5).toISOString().slice(5, 16).replace('T', ' ');
     box.innerHTML = `
+      <p class="muted tab-hint">Деньги игроков и игры в GRAM: касса, заявки на вывод (оплачиваете вы), корректировки, возвраты, донат тестеров, журнал.</p>
       <div class="card"><small class="muted">Выплаты — вручную, ежедневно с 20:00 до 24:00 МСК: переведите «К выплате» на адрес из своего кошелька (Tonkeeper) и нажмите «Выплачено» (можно вставить хеш перевода). Сначала — заявки с орденами (⭐). «Отклонить» возвращает GRAM игроку к выводу.</small></div>
       <div class="tiles">
         <div class="tile"><b>${G(t.all)}</b><span>GRAM на балансах игроков всего</span></div>
@@ -210,36 +211,30 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
         <div class="row"><input id="gAdjUid" placeholder="uid игрока (tg…)"><input id="gAdjSum" type="number" step="0.01" placeholder="GRAM, напр. 5 или -2"><input id="gAdjText" class="wide" placeholder="Причина"><button class="btn primary" id="gAdjGo">Применить</button></div>
         <div class="row"><input id="gRefUid" placeholder="uid игрока (tg…)"><input id="gRefAddr" class="wide" placeholder="Кошелёк (пусто — последний кошелёк игрока)"><button class="btn" id="gRefGo">↩️ Вернуть пополнения GRAM</button></div>
         <small class="muted">Возврат: нетронутая часть пополнений игрока уходит заявкой на вывод без комиссии — выплатите её в списке заявок</small></div>
+      <div class="card"><h3>🎟️ Донат тестеров (ЗБТ)</h3><p class="muted">Кредит ЗБТ — вложения тестеров, которыми они платят в игре. Тестовый кредит ×1 — чтобы проверить покупки до релиза; на релизе (Сервер → Обнуление с галочкой «Релиз») — ×1,5.</p>
+        <div class="row"><button class="btn" id="zbtRef">Кто просит вернуть донат</button><button class="btn" id="zbtTest">🎟️ Тестовый кредит ×1 донатерам</button></div>
+        <div id="zbtRefBox"></div></div>
       <div class="card"><h3>Журнал GRAM (последние 200)</h3><table><tr><th>Когда (МСК)</th><th>Игрок</th><th>Что</th><th>GRAM</th></tr>
         ${o.log.map((e) => `<tr><td>${msk(e.t)}</td><td>${esc(e.name)}</td><td>${esc(GKIND[e.kind] || e.kind)}<br><small class="muted">${esc(e.text)}</small></td><td style="color:${e.a < 0 ? 'var(--red)' : 'inherit'}">${e.a ? (e.a > 0 ? '+' : '') + G(e.a) : '—'}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Пока пусто</td></tr>'}</table></div>`;
-    // «Кровавый сад»: живой рейтинг недели и итоги прошлой — выплата GRAM призёрам после проверки
-    api('blood', {}).then((bl) => {
-      if (!bl || bl.error) return;
-      const r = bl.res, c = document.createElement('div'); c.className = 'card';
-      const row = (x) => `<tr><td>${x.place || ''}</td><td>${esc(x.name)}<br><small class="muted">${esc(x.uid)}</small></td><td>${x.pts}</td><td>${x.kills} / ${x.uniq}</td>${x.gram !== undefined ? `<td><b>${x.gram}</b></td>` : ''}</tr>`;
-      c.innerHTML = `<h3>🩸 Кровавый сад ${bl.on ? '' : '<span class="tag">выключен</span>'}</h3>
-        <small class="muted">Недельный ивент убийств в опасных данжах. «Убийств / разных жертв»: если жертв мало, а убийств много — похоже на накрутку своими аккаунтами.</small>
-        ${r ? `<h4>Итоги недели с ${esc(r.wk)} ${r.paid > 0 ? '· ✅ GRAM выплачены' : r.paid < 0 ? '· ❌ выплата отменена' : '· ⏳ ждут выплаты'}</h4>
-          <table><tr><th>#</th><th>Игрок</th><th>Очки</th><th>Убийств / жертв</th><th>GRAM</th></tr>${r.list.map(row).join('') || '<tr><td colspan="5">Призёров нет</td></tr>'}</table>
-          ${!r.paid && r.list.length ? '<div class="row"><button class="btn primary" data-blood="pay">Выплатить GRAM призёрам</button><button class="btn danger" data-blood="cancel">Не платить</button></div>' : ''}` : ''}
-        <h4>Эта неделя (с ${esc(bl.wk || '')})</h4>
-        <table><tr><th></th><th>Игрок</th><th>Очки</th><th>Убийств / жертв</th></tr>${bl.live.map(row).join('') || '<tr><td colspan="4">Пока никого</td></tr>'}</table>
-        <div class="row"><button class="btn" data-blood="${bl.on ? 'off' : 'on'}">${bl.on ? 'Выключить ивент' : 'Включить ивент'}</button></div>`;
-      box.insertBefore(c, box.children[1] || null);
-    });
     box.onclick = async (e) => {
       const b = e.target.closest('button'); if (!b) return;
-      if (b.dataset.blood) {
-        const k = b.dataset.blood;
-        if (k === 'pay' && !confirm('Выплатить GRAM призёрам «Кровавого сада»? Проверьте таблицу на накрутку. Отменить нельзя.')) return;
-        if (k === 'cancel' && !confirm('Не выплачивать GRAM за эту неделю? Самоцветы призёры уже получили.')) return;
-        const r = await api(k === 'pay' ? 'bloodPay' : k === 'cancel' ? 'bloodCancel' : 'bloodOn', { on: k === 'on' }); toast(r.error || r.text, !!r.error); drawGram(); return;
-      }
       if (b.dataset.copy) { try { await navigator.clipboard.writeText(b.dataset.copy); toast('Адрес скопирован'); } catch { prompt('Адрес:', b.dataset.copy); } return; }
       if (b.dataset.pay) { const tx = prompt('Хеш перевода (необязательно):', '') ?? null; if (tx === null) return; const r = await api('gramPay', { id: +b.dataset.pay, tx }); toast(r.error || r.text, !!r.error); drawGram(); }
       if (b.dataset.rej) { const reason = prompt('Причина отказа (игрок увидит):', ''); if (reason === null) return; const r = await api('gramReject', { id: +b.dataset.rej, reason }); toast(r.error || r.text, !!r.error); drawGram(); }
       if (b.id === 'gRefGo') { if (!confirm('Вернуть игроку нетронутые пополнения GRAM?')) return; const r = await api('gramRefundDep', { uid: $('gRefUid').value.trim(), address: $('gRefAddr').value.trim() }); toast(r.error || r.text, !!r.error); if (!r.error) drawGram(); }
       if (b.id === 'gAdjGo') { const r = await api('gramAdjust', { uid: $('gAdjUid').value.trim(), gram: Number($('gAdjSum').value), text: $('gAdjText').value }); toast(r.error || r.text, !!r.error); if (!r.error) drawGram(); }
+    };
+    $('zbtTest').onclick = async () => {
+      if (!confirm('Выдать донатерам тестовый кредит ЗБТ ×1 (как при релизе, но без ×1,5)? Повторно тому же игроку не выдаётся до следующего обнуления.')) return;
+      const r = await api('zbtTestCredit', {}); toast(r.error || r.text, !!r.error);
+    };
+    // Возврат доната (выбор игроков «вернуть»): платежи звёздами с кнопкой возврата
+    $('zbtRef').onclick = async () => {
+      const r = await api('zbtRefunds', {});
+      if (r.error) return;
+      $('zbtRefBox').innerHTML = r.list.length ? r.list.map((x) => `<div class="row"><b>${esc(x.name)}</b> <small>${esc(x.uid)} · ${x.stars} ⭐</small>
+        ${x.pays.map((q) => q.refunded ? `<span class="tag">возвращено ${q.amount} ⭐</span>` : `<button class="btn" data-ref="${esc(x.uid)}|${esc(q.charge)}">↩️ ${q.amount} ⭐ ${esc(q.kind || '')}</button>`).join(' ')}</div>`).join('') : '<small>Никто не просит вернуть донат</small>';
+      $('zbtRefBox').querySelectorAll('[data-ref]').forEach((b) => { b.onclick = async () => { if (!confirm('Вернуть звёзды за этот платёж?')) return; const [uid, charge] = b.dataset.ref.split('|'); await api('refund', { uid, charge }); $('zbtRef').click(); }; });
     };
   }
 
@@ -256,7 +251,7 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
     const box = $('tab-econ');
     if (o.error) { box.innerHTML = `<div class="card">${esc(o.error)}</div>`; return; }
     const it = (d, k) => d.items[k] || 0;
-    box.innerHTML = `<div class="card"><small class="muted">По дням (МСК). Золото и самоцветы: сколько пришло игрокам и сколько они потратили. «Прочее» — всё, что не отмечено отдельно (боссы, арена, рынок между игроками, админка). Сводка обновляется раз в 10 минут и при открытии вкладки.</small></div>`
+    box.innerHTML = `<p class="muted tab-hint">Сводка экономики по дням: откуда приходит и куда уходит золото, добыча, покупки.</p><div class="card"><small class="muted">По дням (МСК). Золото и самоцветы: сколько пришло игрокам и сколько они потратили. «Прочее» — всё, что не отмечено отдельно (боссы, арена, рынок между игроками, админка). Сводка обновляется раз в 10 минут и при открытии вкладки.</small></div>`
       + (o.days.length ? o.days.map((d) => {
         const p = Math.max(1, d.players), gi = sum(d.goldIn), go = sum(d.goldOut);
         return `<div class="card"><h3>${esc(d.day)} · игроков ${d.players} · пик онлайна ${d.peak}</h3>
@@ -282,7 +277,7 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
     const o = await api('overview');
     if (o.error) return;
     const box = $('tab-overview');
-    box.innerHTML = `
+    box.innerHTML = `<p class="muted tab-hint">Что происходит сейчас: онлайн, нагрузка сервера, боссы, зоны, снимки базы.</p>
       <div class="tiles">
         <div class="tile"><b>${o.online}</b><span>в игре сейчас</span></div>
         <div class="tile"><b>${fmtNum(o.profiles)}</b><span>аккаунтов</span></div>
@@ -324,7 +319,7 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
   async function drawPlayers() {
     const box = $('tab-players');
     if (!box.firstChild) {
-      box.innerHTML = '<div class="row"><input id="pq" class="wide" placeholder="Поиск по имени или ID"><button id="pqBtn" class="btn">Найти</button></div><p id="pTotal" class="muted"></p><div id="pList" class="list"></div>';
+      box.innerHTML = '<p class="muted tab-hint">Поиск игрока и всё о нём: ресурсы, покупки, герои, вещи, бан, правка профиля.</p><div class="row"><input id="pq" class="wide" placeholder="Поиск по имени или ID"><button id="pqBtn" class="btn">Найти</button></div><p id="pTotal" class="muted"></p><div id="pList" class="list"></div>';
       $('pqBtn').onclick = () => { query = $('pq').value.trim(); drawPlayers(); };
       $('pq').onkeydown = (e) => { if (e.key === 'Enter') $('pqBtn').click(); };
       $('pList').onclick = (e) => { const it = e.target.closest('[data-uid]'); if (it) openPlayer(it.dataset.uid); };
@@ -547,9 +542,7 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
     if (o.error) return;
     const mobs = [...META.mobs].sort((a, b) => a.name.localeCompare(b.name, 'ru'));
     const RANKS = { '': 'как задумано', normal: 'обычный', magic: 'усиленный', rare: 'редкий', mini: 'полубосс', boss: 'босс', world: 'мировой босс', summon: 'призванный' };
-    box.innerHTML = `
-      <div class="card"><h3>📢 Объявление всем игрокам</h3>
-        <div class="row"><input id="bcText" class="wide" placeholder="Текст в чат всем, кто в игре"><button id="bcBtn" class="btn primary">Отправить</button></div></div>
+    box.innerHTML = `<p class="muted tab-hint">Ручные инструменты мира: создать монстров, начать осаду, очистить зоны.</p>
       <div class="card"><h3>👾 Создать монстров</h3>
         <div class="row"><input id="mobQ" class="wide" placeholder="Поиск монстра"></div>
         <div class="row"><select id="mobType" class="wide" size="6">${mobs.map((m) => `<option value="${m.id}">${esc(m.name)} · ${esc(RANKS[m.rank] || m.rank)}</option>`).join('')}</select></div>
@@ -564,7 +557,6 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
       <div class="card"><h3>🧹 Очистка</h3>
         <div class="row"><button id="clearAll" class="btn danger">Удалить всех монстров во всех зонах</button></div>
         <p class="muted">Монстры в данжах появятся заново при следующем входе. Очистить отдельную зону можно на вкладке «Обзор».</p></div>`;
-    $('bcBtn').onclick = async () => { const r = await api('broadcast', { text: $('bcText').value }); if (!r.error) $('bcText').value = ''; };
     $('mobQ').oninput = () => {
       const q = $('mobQ').value.toLowerCase();
       for (const o2 of $('mobType').options) o2.hidden = q && !o2.textContent.toLowerCase().includes(q);
@@ -581,11 +573,13 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
   }
 
   // ---------- Настройки ----------
+  // ---------- ⚙️ Сервер: множители, нагрузка, режимы, открытие игры, обнуление ----------
   async function drawSettings() {
     const r = await api('settings');
     if (r.error) return;
     const s = r.settings;
     $('tab-settings').innerHTML = `
+      <p class="muted tab-hint">Как работает сервер: множители опыта и золота, предел онлайна, режимы, дата открытия, обнуление. Изменения — кнопкой «Сохранить» внизу.</p>
       <div class="card"><h3>📈 Множители</h3>
         <div class="row"><label class="grow">Опыт</label><input id="sXp" type="number" step="0.1" value="${s.xpMult}"></div>
         <div class="row"><label class="grow">Золото</label><input id="sGold" type="number" step="0.1" value="${s.goldMult}"></div>
@@ -598,22 +592,128 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
       <div class="card"><h3>🎛 Режимы</h3>
         <label class="switch"><input id="sFree" type="checkbox" ${s.freeSpins ? 'checked' : ''}> Бесплатные крутки героев для всех</label>
         <label class="switch"><input id="sMaint" type="checkbox" ${s.maintenance ? 'checked' : ''}> Технические работы (вход только тестерам)</label></div>
-      <div class="card"><h3>🧪 Режим ЗБТ</h3><p class="muted">Включён — перед каждой покупкой (Stars и GRAM, в игре и в лобби) игрок видит предупреждение: идёт ЗБТ, будет вайп, покупки до вайпа вернём. Сохраняется кнопкой «Сохранить настройки» внизу.</p>
+      <div class="card"><h3>🧪 Режим ЗБТ</h3><p class="muted">Включён — перед каждой покупкой (Stars и GRAM, в игре и в лобби) игрок видит предупреждение: идёт ЗБТ, будет вайп, покупки до вайпа вернём. Сохраняется кнопкой «Сохранить» внизу вкладки.</p>
         <div class="row"><label><input type="checkbox" id="sZbt" ${s.zbt ? 'checked' : ''}> Предупреждать о ЗБТ перед покупкой</label></div>
         <div class="row"><label><input type="checkbox" id="sBal2" ${s.bal2 ? 'checked' : ''}> <b>Новый баланс</b> (ЗБТ, включён): прокачка по ступеням: ~160 ч до 30, ~1300–1500 ч до 50, монстры крепче с 10 ур., опыт группы и клана, автобой ×0,6, добыча и золото реже</label></div></div>
-      <div class="card"><h3>📨 Рассылка от бота</h3><p class="muted">Личное сообщение от бота всем игрокам Telegram (кто открывал игру, в том числе по реферальным ссылкам) и всем, кто нажимал /start в боте, — даже не нажимавшим «Напомнить». Кроме отключивших уведомления. Под сообщением — кнопка «⚔️ Играть». Не дойдёт тем, кто не разрешал боту писать (не нажимал /start и снял галочку при входе в игру). Сначала отправьте себе — проверить текст.</p>
-        <textarea id="botcastText" class="wide" rows="4" placeholder="⏰ Уже сегодня в 21:00 по Москве — открытие Mystic Horizon! …"></textarea>
-        <div class="row"><button class="btn" id="botcastTest">Сначала себе</button><button class="btn primary" id="botcastAll">Разослать всем</button></div>
-        ${s.botcastLog ? `<p>Последняя рассылка${s.botcastLog.test ? ' (проба)' : ''}: ${new Date(s.botcastLog.at).toLocaleString('ru-RU', { timeZone: 'Europe/Moscow' })} МСК — «${esc(s.botcastLog.text)}…»: получателей ${s.botcastLog.n}, доставлено ${s.botcastLog.ok}, не доставлено ${s.botcastLog.fail}</p>` : ''}</div>
       <div class="card"><h3>🏰 Открытие игры</h3>${s.launchLog ? `<p>📨 Сообщение об открытии разослано ${new Date(s.launchLog.at).toLocaleString('ru-RU', { timeZone: 'Europe/Moscow' })} МСК (открытие на ${new Date(s.launchLog.openAt).toLocaleString('ru-RU', { timeZone: 'Europe/Moscow' })} МСК): ${s.launchLog.n} игрокам, доставлено ${s.launchLog.ok}, не доставлено ${s.launchLog.fail}</p>` : '<p class="muted">📨 Сообщение об открытии ещё не рассылалось (с этой версии рассылка записывается здесь).</p>'}
         <p class="muted">${s.openAt && s.openAt > Date.now() ? `Открытие: <b>${new Date(s.openAt).toLocaleString('ru-RU', { timeZone: 'Europe/Moscow' })} МСК</b> — до этого входят только админы и тестеры, в лобби — отсчёт и «Напомнить»` : 'Игра открыта. Задайте дату — в лобби появится отсчёт. Первые 3 дня после открытия каждый новый вход получает подарок основателя.'}</p>
         <div class="row"><input id="sOpen" type="datetime-local" value="${s.openAt ? new Date(s.openAt + 3 * 36e5).toISOString().slice(0, 16) : ''}"><span class="muted">время МОСКОВСКОЕ (МСК)</span><button class="btn" id="sOpenSet">Задать</button><button class="btn danger" id="sOpenNow">Открыть сейчас</button></div>
         <div class="row"><label class="grow">Показывать общий онлайн, когда игроков не меньше</label><input id="sOnMin" type="number" min="0" value="${s.onlineMin ?? 20}"></div>
         <p class="muted">Меньше — в лобби и городе пишется, сколько героев в данжах и у мирового босса (это тоже правда, но звучит живее).</p></div>
+      <div class="card"><h3>🧹 Обнуление перед стартом</h3>
+        <p class="muted">Удаляет всех игроков, кроме указанных: прогресс, предметы, лоты Торгового дома, кланы. <b>GRAM не трогает</b>: балансы, заявки на вывод и журнал сохраняются, замороженное в заявках на покупку возвращается на балансы, казна владык раздаётся участникам; право на вывод (30 ур., 7 дней) сохраняется. Перед удалением автоматически сохраняется снимок базы (Обзор → Снимки), из него можно восстановить. Игроки начнут заново при следующем входе.</p>
+        <div class="row"><label>Оставить</label><input id="sWipeKeep" class="wide" placeholder="tg80769030 (через запятую)"></div>
+        <label class="switch"><input type="checkbox" id="sWipeRel"> Релиз: выдать подарки «Ветеран ЗБТ» (рамка, титул, 💎 по уровню: 50/100/150/250/350/500) и самоцветы ×1,5 за оставленные вложения; выбор «вернуть/оставить» закроется. Без галочки — тестовое обнуление, наследие ЗБТ копится дальше</label>
+        <div class="row"><button class="btn danger" id="sWipe">Обнулить всех, кроме указанных</button></div></div>
+      <div class="row"><button id="sSave" class="btn primary">Сохранить</button><button id="sDisk" class="btn">Записать данные игроков на диск</button></div>`;
+    $('sSave').onclick = async () => {
+      if ($('sMaint').checked && !s.maintenance && !confirm('Включить техработы? Все игроки, кроме тестеров, будут отключены.')) return;
+      await api('settings', { set: { maxOnline: $('sMaxOn').value, perfMode: $('sPerf').checked, xpMult: $('sXp').value, goldMult: $('sGold').value, dropMult: $('sDrop').value, freeSpins: $('sFree').checked, maintenance: $('sMaint').checked, zbt: $('sZbt').checked, bal2: $('sBal2').checked } });
+      drawSettings();
+    };
+    $('sDisk').onclick = () => api('save');
+    $('sWipe').onclick = async () => {
+      const keep = $('sWipeKeep').value.split(/[\s,]+/).filter(Boolean);
+      if (!keep.length) return toast('Укажите, кого оставить (например tg80769030)', true);
+      const rel = $('sWipeRel').checked;
+      const word = prompt(`${rel ? 'РЕЛИЗ: подарки ветеранам и компенсация доната.\n' : 'Тестовое обнуление.\n'}Будут удалены ВСЕ игроки, кроме: ${keep.join(', ')}.\nДля подтверждения введите слово ОБНУЛИТЬ`);
+      if (word === null) return;
+      const r = await api('wipeAll', { keep, confirm: word.trim(), release: rel });
+      toast(r.error || r.text, !!r.error);
+    };
+    $('sOpenSet').onclick = async () => { const v = $('sOpen').value; if (!v) return toast('Выберите дату и время', true); const t = Date.parse(v + ':00+03:00'); if (!t) return toast('Неверная дата', true); if (!confirm(`Открытие: ${new Date(t).toLocaleString('ru-RU', { timeZone: 'Europe/Moscow' })} по Москве. Верно?`)) return; await api('settings', { set: { openAt: t } }); drawSettings(); };
+    $('sOpenNow').onclick = async () => { if (!confirm('Открыть игру сейчас для всех?')) return; await api('settings', { set: { openAt: Date.now() } }); drawSettings(); };
+    $('sOnMin').onchange = () => api('settings', { set: { onlineMin: $('sOnMin').value } });
+  }
+
+  // ---------- 🎉 Ивенты: запуск сразу или по расписанию, идущие, итоги и выплата GRAM ----------
+  async function drawEvents() {
+    const box = $('tab-events');
+    const r = await api('events', {});
+    if (r.error) return;
+    const D = (t) => new Date(t).toLocaleString('ru-RU', { timeZone: 'Europe/Moscow', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    const runs = r.catalog.filter((e) => e.run), idle = r.catalog.filter((e) => !e.run);
+    const res = r.results.filter((x) => x.gram > 0 && !x.paid);
+    box.innerHTML = `<p class="muted tab-hint">Ни один ивент не идёт сам. Выберите ивент, срок и время начала — игроки получат сообщение в игре и от бота. Описание каждого ивента — в docs/EVENTS.md.</p>
+      ${res.length ? `<div class="card"><h3>💠 Ждут выплаты GRAM (${res.length})</h3>${res.map((x) => `<h4>${x.icon} ${esc(x.name)} · ${D(x.at)} · ${x.gram} GRAM</h4>
+        <table><tr><th>#</th><th>Игрок</th><th>Очки</th><th>GRAM</th></tr>${x.list.filter((w) => w.gram > 0).map((w) => `<tr><td>${w.place}</td><td>${esc(w.name)}<br><small class="muted">${esc(w.uid)}</small></td><td>${w.score}</td><td><b>${w.gram}</b></td></tr>`).join('')}</table>
+        <div class="row"><button class="btn primary" data-pay="${x.idx}">Выплатить ${x.gram} GRAM</button><button class="btn danger" data-nopay="${x.idx}">Не платить</button></div>`).join('')}</div>` : ''}
+      <div class="card"><h3>▶️ Идут и запланированы (${runs.length})</h3>${runs.length ? runs.map((e) => `<div class="row"><span class="grow"><b>${e.icon} ${esc(e.name)}</b> ${e.run.live ? '<span class="tag">идёт</span>' : `<span class="tag">начнётся ${D(e.run.start)}</span>`}
+          <br><small class="muted">до ${D(e.run.end)} МСК · участников ${e.run.players}${e.run.gram ? ` · фонд ${e.run.gram} GRAM` : ''}${e.run.target ? ` · цель: ${esc(e.run.target)}` : ''}</small>
+          ${e.run.top.length ? `<br><small>${e.run.top.slice(0, 5).map((t, i) => `${i + 1}. ${esc(t.name)} — ${t.score}`).join(' · ')}</small>` : ''}</span>
+          <button class="btn small" data-stop="${e.id}" data-pay="1">Завершить с наградами</button><button class="btn small danger" data-stop="${e.id}">Отменить</button></div>`).join('') : '<p class="muted">Сейчас ничего не идёт</p>'}</div>
+      <div id="bloodCard"></div>
+      <div class="card"><h3>🗂 Каталог ивентов</h3>${idle.map((e) => `<div class="row ev-cat" data-id="${e.id}"><span class="grow"><b>${e.icon} ${esc(e.name)}</b>${e.soon ? ' <span class="tag">в разработке</span>' : ''}<br><small class="muted">${esc(e.short)}</small></span>
+        ${e.soon ? '' : `<label>дней <input type="number" class="evDays" min="1" max="31" value="${e.days}" style="width:56px"></label>
+          <input type="datetime-local" class="evAt" title="Пусто — сразу. Время МСК">
+          ${e.id === 'hunt' ? '<select class="evTier"><option value="1">мир I</option><option value="2">мир II</option><option value="3">мир III</option></select>' : ''}
+          ${e.gramDefault ? `<label><input type="checkbox" class="evGram"> фонд ${e.gramFund} GRAM</label>` : ''}
+          <button class="btn small primary" data-start="${e.id}">Запустить</button>`}</div>`).join('')}
+        <p class="muted">Время начала — московское; пусто — начнётся сразу. Фонд GRAM: топ-10 получает GRAM после вашего подтверждения здесь же.</p></div>
+      ${r.results.length ? `<div class="card"><h3>📜 Прошедшие</h3>${r.results.slice(0, 10).map((x) => `<div class="row"><small class="grow">${x.icon} ${esc(x.name)} · ${D(x.at)} · призёров ${x.list.length}${x.gram ? ` · ${x.gram} GRAM ${x.paid > 0 ? '✅ выплачено' : x.paid < 0 ? '❌ не платили' : '⏳ ждут'}` : ''}${x.list[0] ? ` · 1 место: ${esc(x.list[0].clan || x.list[0].name)}` : ''}</small></div>`).join('')}</div>` : ''}`;
+    // «Кровавый сад» — свой недельный рейтинг и выплата (включается из каталога)
+    // «Кровавый сад»: живой рейтинг недели и итоги прошлой — выплата GRAM призёрам после проверки
+    api('blood', {}).then((bl) => {
+      if (!bl || bl.error) return;
+      const r = bl.res, c = document.createElement('div'); c.className = 'card';
+      const row = (x) => `<tr><td>${x.place || ''}</td><td>${esc(x.name)}<br><small class="muted">${esc(x.uid)}</small></td><td>${x.pts}</td><td>${x.kills} / ${x.uniq}</td>${x.gram !== undefined ? `<td><b>${x.gram}</b></td>` : ''}</tr>`;
+      c.innerHTML = `<h3>🩸 Кровавый сад ${bl.on ? '' : '<span class="tag">выключен</span>'}</h3>
+        <small class="muted">Недельный ивент убийств в опасных данжах. «Убийств / разных жертв»: если жертв мало, а убийств много — похоже на накрутку своими аккаунтами.</small>
+        ${r ? `<h4>Итоги недели с ${esc(r.wk)} ${r.paid > 0 ? '· ✅ GRAM выплачены' : r.paid < 0 ? '· ❌ выплата отменена' : '· ⏳ ждут выплаты'}</h4>
+          <table><tr><th>#</th><th>Игрок</th><th>Очки</th><th>Убийств / жертв</th><th>GRAM</th></tr>${r.list.map(row).join('') || '<tr><td colspan="5">Призёров нет</td></tr>'}</table>
+          ${!r.paid && r.list.length ? '<div class="row"><button class="btn primary" data-blood="pay">Выплатить GRAM призёрам</button><button class="btn danger" data-blood="cancel">Не платить</button></div>' : ''}` : ''}
+        <h4>Эта неделя (с ${esc(bl.wk || '')})</h4>
+        <table><tr><th></th><th>Игрок</th><th>Очки</th><th>Убийств / жертв</th></tr>${bl.live.map(row).join('') || '<tr><td colspan="4">Пока никого</td></tr>'}</table>
+        `;
+      $('bloodCard').replaceWith(c);
+    });
+    box.onclick = async (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.blood) {
+        const k = b.dataset.blood;
+        if (k === 'pay' && !confirm('Выплатить GRAM призёрам «Кровавого сада»? Проверьте таблицу на накрутку. Отменить нельзя.')) return;
+        if (k === 'cancel' && !confirm('Не выплачивать GRAM за эту неделю? Самоцветы призёры уже получили.')) return;
+        const r = await api(k === 'pay' ? 'bloodPay' : k === 'cancel' ? 'bloodCancel' : 'bloodOn', { on: k === 'on' }); toast(r.error || r.text, !!r.error); drawEvents(); return;
+      }
+      if (b.dataset.start) {
+        const row = b.closest('[data-id]'), at = row.querySelector('.evAt').value, startAt = at ? Date.parse(at + ':00+03:00') : 0;
+        const d = { id: b.dataset.start, days: row.querySelector('.evDays').value, startAt: startAt || undefined, gram: !!(row.querySelector('.evGram') || {}).checked, tier: (row.querySelector('.evTier') || {}).value };
+        if (!confirm(`Запустить «${row.querySelector('b').textContent.trim()}» на ${d.days} дн.${startAt ? ' с ' + D(startAt) + ' МСК' : ' сейчас'}${d.gram ? ' с фондом GRAM' : ''}? Игроки получат оповещение.`)) return;
+        const x = await api('eventStart', d); toast(x.error || x.text, !!x.error); drawEvents(); return;
+      }
+      if (b.dataset.stop) {
+        const pay = !!b.dataset.pay;
+        if (!confirm(pay ? 'Завершить ивент сейчас и выдать награды по текущему рейтингу?' : 'Отменить ивент без наград?')) return;
+        const x = await api('eventStop', { id: b.dataset.stop, pay }); toast(x.error || x.text, !!x.error); drawEvents(); return;
+      }
+      if (b.dataset.pay !== undefined && !b.dataset.stop) { if (!confirm('Выплатить GRAM призёрам? Проверьте таблицу. Отменить нельзя.')) return; const x = await api('eventPay', { idx: +b.dataset.pay }); toast(x.error || x.text, !!x.error); drawEvents(); return; }
+      if (b.dataset.nopay !== undefined) { if (!confirm('Не выплачивать GRAM по этим итогам? Самоцветы уже выданы.')) return; const x = await api('eventNoPay', { idx: +b.dataset.nopay }); toast(x.error || x.text, !!x.error); drawEvents(); }
+    };
+  }
+
+  // ---------- 📣 Игрокам: рассылка, посты «Обновлений», перерыв, сообщение при входе, канал, партнёры ----------
+  async function drawComm() {
+    const r = await api('settings');
+    if (r.error) return;
+    const s = r.settings;
+    const nw = await api('news', {});
+    $('tab-comm').innerHTML = `
+      <p class="muted tab-hint">Всё, что видят и получают игроки: сообщения в чат и от бота, посты окна «Обновления», технический перерыв, ссылки на канал и партнёров.</p>
+      <div class="card"><h3>📢 Объявление в чат</h3><p class="muted">Сразу всем, кто сейчас в игре.</p>
+        <div class="row"><input id="bcText" class="wide" placeholder="Текст в чат всем, кто в игре"><button id="bcBtn" class="btn primary">Отправить</button></div></div>
+      <div class="card"><h3>📨 Рассылка от бота</h3><p class="muted">Личное сообщение от бота всем игрокам Telegram (кто открывал игру, в том числе по реферальным ссылкам) и всем, кто нажимал /start в боте, — даже не нажимавшим «Напомнить». Кроме отключивших уведомления. Под сообщением — кнопка «⚔️ Играть». Не дойдёт тем, кто не разрешал боту писать (не нажимал /start и снял галочку при входе в игру). Сначала отправьте себе — проверить текст.</p>
+        <textarea id="botcastText" class="wide" rows="4" placeholder="⏰ Уже сегодня в 21:00 по Москве — открытие Mystic Horizon! …"></textarea>
+        <div class="row"><button class="btn" id="botcastTest">Сначала себе</button><button class="btn primary" id="botcastAll">Разослать всем</button></div>
+        ${s.botcastLog ? `<p>Последняя рассылка${s.botcastLog.test ? ' (проба)' : ''}: ${new Date(s.botcastLog.at).toLocaleString('ru-RU', { timeZone: 'Europe/Moscow' })} МСК — «${esc(s.botcastLog.text)}…»: получателей ${s.botcastLog.n}, доставлено ${s.botcastLog.ok}, не доставлено ${s.botcastLog.fail}</p>` : ''}</div>
+      <div class="card"><h3>📰 Посты окна «Обновления»</h3><p class="muted">Черновик не виден игрокам, пока его не показать. Любой пост можно скрыть.</p>
+        ${(nw.list || []).map((n) => `<div class="row"><span class="grow"><b>${esc(n.title)}</b> <small class="muted">${esc(n.date)}${n.draft ? ' · черновик' : ''}</small><br><small>${n.items.map(esc).join('<br>')}</small></span>
+          <button class="btn small ${n.shown ? '' : 'primary'}" data-news="${esc(n.id)}" data-show="${n.shown ? '' : '1'}">${n.shown ? 'Скрыть' : 'Показать игрокам'}</button></div>`).join('')}</div>
       <div class="card"><h3>🔧 Технический перерыв</h3>
         ${s.brk ? `<p>Запланирован: <b>${new Date(s.brk.at).toLocaleString('ru-RU')}</b> на ${s.brk.min} мин</p>` : '<p class="muted">Игроки сразу увидят плашку в игре и получат предупреждения в чат за 60, 30, 15, 5 и 1 минуту; в начале перерыва все, кроме тестеров, выйдут; по окончании вход откроется сам.</p>'}
         <div class="row"><label>В (МСК)</label><input id="sBrkAt" type="time" value="00:00"><label>или через (мин)</label><input id="sBrkIn" type="number" min="1" placeholder="—"><label>длительность (мин)</label><input id="sBrkLen" type="number" min="1" value="30"></div>
         <div class="row"><button class="btn primary" id="sBrkSet">Объявить перерыв</button>${s.brk ? '<button class="btn danger" id="sBrkOff">Отменить</button>' : ''}</div></div>
+      <div class="card"><h3>💬 Сообщение при входе</h3>
+        <div class="row"><input id="sMotd" class="wide" placeholder="Показывается каждому игроку при входе в мир" value="${esc(s.motd)}"></div></div>
       <div class="card"><h3>📢 Канал и чат игры</h3><p class="muted">Ссылка вида @имя или t.me/имя. Когда заполнено — в игре (меню «Игра» и лобби) и в боте (/start) появятся кнопки. Пусто — кнопок нет.</p>
         <div class="row"><label>Канал</label><input id="sChannel" class="wide" placeholder="@mystichorizon_game" value="${esc(s.channel || '')}"></div>
         <div class="row"><label>Чат</label><input id="sChat" class="wide" placeholder="@mystichorizon_chat" value="${esc(s.chat || '')}"></div>
@@ -627,47 +727,15 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
       <div class="card"><h3>🤝 Партнёры</h3><p class="muted">Каналы и игры партнёров — в игре: меню «Игра» → «Партнёры» и кнопка в лобби. По одному на строку:
         <b>Название | описание | ссылка</b> (ссылка: @имя, t.me/… или https://…). Описание можно пропустить: «Название | ссылка». Пусто — раздела нет.</p>
         <textarea id="sPartners" class="wide" rows="5" placeholder="Канал Игровые новости | Обзоры Telegram-игр | @gamenews">${esc((s.partners || []).map((x) => [x.name, x.desc, x.url].filter(Boolean).join(' | ')).join('\n'))}</textarea></div>
-      <div class="card"><h3>💬 Сообщение при входе</h3>
-        <div class="row"><input id="sMotd" class="wide" placeholder="Показывается каждому игроку при входе в мир" value="${esc(s.motd)}"></div></div>
-      <div class="card"><h3>🧹 Обнуление перед стартом</h3>
-        <p class="muted">Удаляет всех игроков, кроме указанных: прогресс, предметы, лоты Торгового дома, кланы. <b>GRAM не трогает</b>: балансы, заявки на вывод и журнал сохраняются, замороженное в заявках на покупку возвращается на балансы, казна владык раздаётся участникам; право на вывод (30 ур., 7 дней) сохраняется. Перед удалением автоматически сохраняется снимок базы (Обзор → Снимки), из него можно восстановить. Игроки начнут заново при следующем входе.</p>
-        <div class="row"><label>Оставить</label><input id="sWipeKeep" class="wide" placeholder="tg80769030 (через запятую)"></div>
-        <label class="switch"><input type="checkbox" id="sWipeRel"> Релиз: выдать подарки «Ветеран ЗБТ» (рамка, титул, 💎 по уровню: 50/100/150/250/350/500) и самоцветы ×1,5 за оставленные вложения; выбор «вернуть/оставить» закроется. Без галочки — тестовое обнуление, наследие ЗБТ копится дальше</label>
-        <div class="row"><button class="btn danger" id="sWipe">Обнулить всех, кроме указанных</button><button class="btn" id="zbtRef">Кто просит вернуть донат</button><button class="btn" id="zbtTest">🎟️ Тестовый кредит ×1 донатерам</button></div>
-        <div id="zbtRefBox"></div></div>
-      <div class="row"><button id="sSave" class="btn primary">Сохранить настройки</button><button id="sDisk" class="btn">Записать данные игроков на диск</button></div>`;
-    $('sSave').onclick = async () => {
-      if ($('sMaint').checked && !s.maintenance && !confirm('Включить техработы? Все игроки, кроме тестеров, будут отключены.')) return;
-      await api('settings', { set: { maxOnline: $('sMaxOn').value, perfMode: $('sPerf').checked, xpMult: $('sXp').value, goldMult: $('sGold').value, dropMult: $('sDrop').value, freeSpins: $('sFree').checked, maintenance: $('sMaint').checked, motd: $('sMotd').value, channel: $('sChannel').value, chat: $('sChat').value, partners: $('sPartners').value, zbt: $('sZbt').checked, bal2: $('sBal2').checked, spChannel: $('sSpChannel').value, spChat: $('sSpChat').value, special: $('sSpecial').value } });
-      drawSettings();
+      <div class="row"><button id="cSave" class="btn primary">Сохранить</button></div>`;
+    $('bcBtn').onclick = async () => { const r2 = await api('broadcast', { text: $('bcText').value }); if (!r2.error) $('bcText').value = ''; };
+    $('cSave').onclick = async () => {
+      await api('settings', { set: { motd: $('sMotd').value, channel: $('sChannel').value, chat: $('sChat').value, partners: $('sPartners').value, spChannel: $('sSpChannel').value, spChat: $('sSpChat').value, special: $('sSpecial').value } });
+      drawComm();
     };
-    $('sDisk').onclick = () => api('save');
-    $('sWipe').onclick = async () => {
-      const keep = $('sWipeKeep').value.split(/[\s,]+/).filter(Boolean);
-      if (!keep.length) return toast('Укажите, кого оставить (например tg80769030)', true);
-      const rel = $('sWipeRel').checked;
-      const word = prompt(`${rel ? 'РЕЛИЗ: подарки ветеранам и компенсация доната.\n' : 'Тестовое обнуление.\n'}Будут удалены ВСЕ игроки, кроме: ${keep.join(', ')}.\nДля подтверждения введите слово ОБНУЛИТЬ`);
-      if (word === null) return;
-      const r = await api('wipeAll', { keep, confirm: word.trim(), release: rel });
-      toast(r.error || r.text, !!r.error);
-    };
-    $('zbtTest').onclick = async () => {
-      if (!confirm('Выдать донатерам тестовый кредит ЗБТ ×1 (как при релизе, но без ×1,5)? Повторно тому же игроку не выдаётся до следующего обнуления.')) return;
-      const r = await api('zbtTestCredit', {}); toast(r.error || r.text, !!r.error);
-    };
-    // Возврат доната (выбор игроков «вернуть»): платежи звёздами с кнопкой возврата
-    $('zbtRef').onclick = async () => {
-      const r = await api('zbtRefunds', {});
-      if (r.error) return;
-      $('zbtRefBox').innerHTML = r.list.length ? r.list.map((x) => `<div class="row"><b>${esc(x.name)}</b> <small>${esc(x.uid)} · ${x.stars} ⭐</small>
-        ${x.pays.map((q) => q.refunded ? `<span class="tag">возвращено ${q.amount} ⭐</span>` : `<button class="btn" data-ref="${esc(x.uid)}|${esc(q.charge)}">↩️ ${q.amount} ⭐ ${esc(q.kind || '')}</button>`).join(' ')}</div>`).join('') : '<small>Никто не просит вернуть донат</small>';
-      $('zbtRefBox').querySelectorAll('[data-ref]').forEach((b) => { b.onclick = async () => { if (!confirm('Вернуть звёзды за этот платёж?')) return; const [uid, charge] = b.dataset.ref.split('|'); await api('refund', { uid, charge }); $('zbtRef').click(); }; });
-    };
+    $('tab-comm').querySelectorAll('[data-news]').forEach((b) => { b.onclick = async () => { const x = await api('newsSet', { id: b.dataset.news, show: !!b.dataset.show }); toast(x.error || x.text, !!x.error); drawComm(); }; });
     $('botcastTest').onclick = async () => { const t = $('botcastText').value.trim(); if (!t) return toast('Напишите текст', true); await api('botcast', { text: t, test: true }); };
-    $('botcastAll').onclick = async () => { const t = $('botcastText').value.trim(); if (!t) return toast('Напишите текст', true); if (!confirm('Разослать это сообщение ВСЕМ игрокам от бота? Отменить будет нельзя.')) return; await api('botcast', { text: t }); setTimeout(drawSettings, 3000); };
-    $('sOpenSet').onclick = async () => { const v = $('sOpen').value; if (!v) return toast('Выберите дату и время', true); const t = Date.parse(v + ':00+03:00'); if (!t) return toast('Неверная дата', true); if (!confirm(`Открытие: ${new Date(t).toLocaleString('ru-RU', { timeZone: 'Europe/Moscow' })} по Москве. Верно?`)) return; await api('settings', { set: { openAt: t } }); drawSettings(); };
-    $('sOpenNow').onclick = async () => { if (!confirm('Открыть игру сейчас для всех?')) return; await api('settings', { set: { openAt: Date.now() } }); drawSettings(); };
-    $('sOnMin').onchange = () => api('settings', { set: { onlineMin: $('sOnMin').value } });
+    $('botcastAll').onclick = async () => { const t = $('botcastText').value.trim(); if (!t) return toast('Напишите текст', true); if (!confirm('Разослать это сообщение ВСЕМ игрокам от бота? Отменить будет нельзя.')) return; await api('botcast', { text: t }); setTimeout(drawComm, 3000); };
     $('sBrkSet').onclick = async () => {
       // Время МСК (ближайшее такое: «00:00» вечером — это ближайшая полночь) или «через N минут», если заполнено
       const len = Number($('sBrkLen').value) || 30, inMin = Number($('sBrkIn').value) || 0;
@@ -681,9 +749,9 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
       }
       const when = new Date(at).toLocaleString('ru-RU', { timeZone: 'Europe/Moscow', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
       if (!confirm(`Перерыв ${when} МСК на ${len} мин? Игроки сразу увидят плашку, в чате — предупреждения за 60, 30, 15, 5 и 1 минуту.`)) return;
-      await api('settings', { set: { brk: { at, min: len } } }); drawSettings();
+      await api('settings', { set: { brk: { at, min: len } } }); drawComm();
     };
-    if ($('sBrkOff')) $('sBrkOff').onclick = async () => { await api('settings', { set: { brk: null } }); drawSettings(); };
+    if ($('sBrkOff')) $('sBrkOff').onclick = async () => { await api('settings', { set: { brk: null } }); drawComm(); };
   }
 
   // ---------- Журнал ----------
@@ -692,7 +760,7 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
     if (r.error) return;
     const KIND = { admin: '⚙️', join: '➡️', pay: '⭐' };
     const errs = r.errors || [];
-    $('tab-log').innerHTML = `<div class="row"><button id="logRe" class="btn small">Обновить</button><span class="muted">Действия админов, входы игроков и оплаты с момента запуска сервера</span></div>
+    $('tab-log').innerHTML = `<p class="muted tab-hint">Ошибки сервера и все действия в админке — кто, что и когда сделал.</p><div class="row"><button id="logRe" class="btn small">Обновить</button><span class="muted">Действия админов, входы игроков и оплаты с момента запуска сервера</span></div>
       <h3>⚠️ Ошибки сервера (${errs.length})</h3>
       ${errs.map((l) => `<details class="log-line err"><summary><time>${new Date(l.t).toLocaleString('ru-RU')}</time>${l.n > 1 ? `×${l.n} ` : ''}${esc(l.text.split('\n')[0].slice(0, 160))}</summary><pre>${esc(l.text)}</pre></details>`).join('') || '<p class="muted">Ошибок нет 👍</p>'}
       <h3>Журнал</h3>

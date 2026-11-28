@@ -203,7 +203,10 @@ module.exports = function createMeta(deps) {
   };
   const tierOf = (p) => p.zoneTier || 1;
   const F = (t) => I.TIER_MULT[t] || 1;
-  const grant = (pr, item) => I.addItem(pr, item, bagSize(pr)); // добыча и призыв: дубликат усиливает оригинал
+  const grant = (pr, item) => I.addItem(pr, item, bagSize(pr));
+  // Ивент «Мастер кузни»: очки за редкость выкованного
+  const FORGE_PTS = { rare: 1, epic: 3, legendary: 10, mythic: 30 };
+  const forgePts = (p, rar) => { if (FORGE_PTS[rar] && deps.quest) try { deps.quest(p.uid, 'forge', FORGE_PTS[rar]); } catch { /* ивент — не главное */ } }; // добыча и призыв: дубликат усиливает оригинал
   const put = (pr, item) => I.addItem(pr, item, bagSize(pr), false); // покупка: предмет как есть
   const grantMsg = (res) => (res.dupe ? `Дубликат! ${I.itemView(res.item).name} усилен` : `Получено: ${I.itemView(res.item).name}`);
   const matName = (id, n) => `${I.MATS[id].icon} ${I.MATS[id].name}${n > 1 ? ` ×${n}` : ''}`;
@@ -607,6 +610,7 @@ module.exports = function createMeta(deps) {
       let res;
       if (it) { it.rar = r.rar; it.attrs = I.rollAttrs(r.rar, it.tier); res = it; } // тот же предмет — следующей редкости
       else { const out = put(pr, I.SET_SLOTS.includes(r.slot) ? I.createSetItem(I.classOf(p.heroId), r.tier, r.rar, r.slot) : I.createItem(r.slot, r.rar, r.tier, null, I.classOf(p.heroId), true)); if (out.error) return { error: out.error }; res = out.item; }
+      forgePts(p, res.rar);
       refreshPlayer(p);
       return { result: I.itemView(res), toast: `⚒️ Создано: ${I.itemView(res).name} (${I.ITEM_RARITIES[res.rar].name})` };
     },
@@ -636,6 +640,7 @@ module.exports = function createMeta(deps) {
       if (out.error) return { error: out.error };
       I.takeMats(pr, c.need); pr.gold -= c.gold;
       out.item.smith = p.name;
+      forgePts(p, d.rar);
       refreshPlayer(p);
       return { result: I.itemView(out.item), toast: `⚒️ Выковано: ${I.itemView(out.item).name} (${I.ITEM_RARITIES[d.rar].name}) — её можно продать` };
     },
@@ -665,6 +670,7 @@ module.exports = function createMeta(deps) {
       pr.gold -= up.gold;
       it.rar = up.next;
       it.attrs = I.rollAttrs(up.next, it.tier); // атрибуты переговариваются под новую редкость
+      forgePts(p, it.rar);
       refreshPlayer(p);
       return { result: I.itemView(it), toast: `⚒️ Улучшено: ${I.itemView(it).name} — ${I.ITEM_RARITIES[it.rar].name}` };
     },
@@ -681,6 +687,7 @@ module.exports = function createMeta(deps) {
       I.takeMats(pr, c.need);
       pr.gold -= c.gold;
       it.tpl = `set_${I.SETS[bp.set].cls}`;
+      forgePts(p, it.rar);
       refreshPlayer(p);
       return { result: I.itemView(it), toast: `🗺️ Создано: ${I.itemView(it).name}` };
     },

@@ -16,7 +16,7 @@ module.exports = function createBlood({ store, getProfile, profilesFn, notifyUid
     minVictimLv: 10, lvGap: 5, ageMs: 3 * 864e5, perVictimDay: 2,
   };
   const st = store.readJSON('blood.json', null) || {};
-  st.on ??= true;
+  st.on ??= false; // включается из админки → «Ивенты»
   const save = () => { try { store.writeJSON('blood.json', st); } catch (e) { console.error('blood save', e.message); } };
   const msk = (t = Date.now()) => new Date(t + 3 * 36e5);
   const dayKey = (t) => msk(t).toISOString().slice(0, 10);

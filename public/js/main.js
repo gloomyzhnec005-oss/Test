@@ -1083,6 +1083,52 @@
         Town.open('🩸 Кровавый сад', box);
       };
       window.openBlood = openBlood;
+      // ---------- Ивенты: плашка с названиями идущих и будущих ивентов, окно каждого ----------
+      const evLeft = (t) => { const ms = Math.max(0, t - Date.now()), d = Math.floor(ms / 864e5), h = Math.floor((ms % 864e5) / 36e5), m = Math.floor((ms % 36e5) / 6e4); return d ? `${d} д ${h} ч` : h ? `${h} ч ${m} мин` : `${m} мин`; };
+      let evCache = [];
+      const evRefresh = async () => {
+        const r = await Bag.act('evList'); evCache = (r && r.list) || [];
+        $('evChip').classList.toggle('hidden', !evCache.length); $('evChipN').textContent = evCache.filter((e) => e.live).length || '';
+        return evCache;
+      };
+      const openEvent = async (id) => {
+        if (id === 'blood') return openBlood();
+        const r = await Bag.act('evInfo', { id });
+        if (!r || r.error) { Town.toast((r && r.error) || 'Нет связи'); return; }
+        const box = document.createElement('div');
+        const when = r.live ? `Закончится через ${evLeft(r.end)}` : `Начнётся через ${evLeft(r.start)}`;
+        let html = `<p class="sheet-hint">${r.short}. ${when}.</p>${r.rules ? `<p class="sheet-hint">${r.rules}</p>` : ''}`;
+        if (r.kind === 'score' || r.kind === 'max') {
+          html += `<div class="pd-power"><span class="pw">Вы: <b>${r.my.toLocaleString('ru-RU')}</b> ${r.unit}</span><span>Место: ${r.rank || '—'}</span></div>
+            <div class="ic-sec">Призы</div>${r.prizes.slice(0, 4).map((x, i) => `<div class="top-row"><span>${i < 3 ? i + 1 : '4–10'}</span><b></b><em>${x}</em></div>`).join('')}
+            <small>Приз — от ${r.min} ${r.unit}, аккаунтам старше 3 дней.</small>
+            <div class="ic-sec">Топ</div>${r.top.length ? r.top.map((x, i) => `<div class="top-row"><span>${i + 1}</span><b class="nm"></b><em>${x.score.toLocaleString('ru-RU')}</em></div>`).join('') : '<small>Пока никого</small>'}`;
+        } else if (r.kind === 'milestone') {
+          html += `<div class="pd-power"><span class="pw">Призывов: <b>${r.my}</b></span></div>${r.steps.map((x) => `<div class="tw-ev"><div><b>${x.done ? '✔' : '🎁'} ${x.need} призывов</b><small>${x.txt}</small></div></div>`).join('')}`;
+        } else if (r.kind === 'clan') {
+          html += `<div class="pd-power"><span class="pw">Ваш вклад: <b>${r.my}</b></span></div><div class="ic-sec">Кланы</div>${r.top.length ? r.top.map((x, i) => `<div class="top-row"><span>${i + 1}</span><b class="nm"></b><em>${x.score}</em></div>`).join('') : '<small>Пока никого</small>'}`;
+        } else if (r.kind === 'advent') {
+          html += `<div class="pd-power"><span class="pw">Получено: <b>${r.claimed}</b> из ${r.gifts.length}</span><span>День ${r.day}</span></div>
+            <div class="adv-grid">${r.gifts.map((g, i) => `<div class="adv-day ${i < r.claimed ? 'got' : i === r.claimed ? 'now' : ''}"><b>${i + 1}</b>${g}</div>`).join('')}</div>
+            ${r.claimed < r.day ? `<button class="l2-btn wide" id="advGo">${r.today ? `🎁 Забрать пропущенный день · ${r.buy} 💎` : '🎁 Забрать подарок дня'}</button>` : '<small>Сегодняшний подарок получен — завтра новый</small>'}`;
+        }
+        box.innerHTML = html;
+        const nm = box.querySelectorAll('.top-row b.nm'); (r.top || []).forEach((x, i) => { if (nm[i]) nm[i].textContent = x.name; });
+        const ag = box.querySelector('#advGo'); if (ag) ag.onclick = async () => { const x = await Bag.act('evAdvent'); Town.toast(x.error || x.toast); if (!x.error) { Town.close(); openEvent('advent'); } };
+        Town.open(`${r.icon} ${r.name}`, box);
+      };
+      const openEvents = async () => {
+        const list = await evRefresh();
+        const box = document.createElement('div');
+        box.innerHTML = list.length ? list.map((e) => `<div class="tw-ev ev-row" data-id="${e.id}"><div><b>${e.icon} ${e.name}</b><small class="ev-when">${e.live ? `идёт · ещё ${evLeft(e.end)}` : `начнётся через ${evLeft(e.start)}`}</small></div><button class="l2-btn">›</button></div>`).join('')
+          : '<p class="sheet-hint">Сейчас ивентов нет — о новых сообщим в чате и через бота.</p>';
+        box.onclick = (e) => { const row = e.target.closest('[data-id]'); if (row) { Town.close(); openEvent(row.dataset.id); } };
+        Town.open('🎉 Ивенты', box);
+      };
+      window.openEvents = openEvents;
+      $('evChip').onclick = () => openEvents();
+      evRefresh(); setInterval(() => { if (!document.hidden) evRefresh(); }, 60000);
+      socket.on('chat', (m) => { if (m && m.ev === 'event') setTimeout(evRefresh, 500); }); // начался или закончился ивент — плашка сразу
       // ---------- Карта мира: города и места с метками сюжета (📖), поручителей (❗ ❓ …), друзей и «вы здесь» ----------
       const openWorldMap = async () => {
         const r = await Bag.act('worldMap');
@@ -1464,7 +1510,7 @@
               ['teleport', 'Карта мира', 'Города, данжи и куда идти по заданиям', () => openWorldMap()],
               ['arena', 'Осада замков', 'Суббота 20:00 МСК · кланы, казна GRAM', () => openCastles()],
               ['arena', 'Бесконечная башня', 'Этажи, рекорд, топ недели', () => openTower()],
-              ['arena', 'Кровавый сад', 'Убийства в опасных данжах · приз GRAM', () => openBlood()],
+              ['events', 'Ивенты', 'Что идёт сейчас и что скоро', () => openEvents()],
             ], true],
             ['🧙 Герой и группа', [
               ['party', 'Сменить героя', 'Без выхода из игры', openHeroSwitch],

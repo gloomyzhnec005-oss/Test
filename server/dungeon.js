@@ -993,7 +993,7 @@ module.exports = function createDungeons(d) {
       pr.gold += gold;
       d.addPassXp(pr, 5);
       pr.survivalBest = Math.max(pr.survivalBest || 0, s.wave);
-      d.quest(o.uid, 'survival', s.wave, { town: s.z.town });
+      d.quest(o.uid, 'survival', s.wave, { town: s.z.town, strong: tooStrong(s, o.uid) }); // сильнее мира — ивент «Волна за волной» не засчитывает
       o.socket.emit('chat', { sys: true, text: `Волна ${s.wave} пройдена! +${gold} 💰 · рекорд: ${pr.survivalBest}` });
       if (s.wave % 10 === 0 || Math.random() < 0.1) d.giveLoot(o, pr, d.bindLoot(d.rollItem(z.tier, s.wave % 10 === 0 ? C.DROPS.boss[z.tier] : C.DROPS.weights[z.tier], null, o.heroId)), o);
       d.markDirty(o);

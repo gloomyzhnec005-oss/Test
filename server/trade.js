@@ -69,6 +69,7 @@ module.exports = function createTrade(deps) {
   const mskDay = (t = now()) => new Date(t + 3 * 36e5).toISOString().slice(0, 10);
   const gramOf = (stars) => Math.max(0.01, Math.round(stars * rate() * 100) / 100); // ⭐ → GRAM, до сотых
   const toNano = (g) => Math.round(Number(g) * NANO);
+  const feeNow = () => CFG.fee - (deps.feeCut ? deps.feeCut() || 0 : 0); // ивент «Торговый сезон» — комиссия меньше
   const fmt = (n) => (Math.round(n / NANO * 100) / 100).toLocaleString('ru-RU', { maximumFractionDigits: 2 });
 
   // ---------- Баланс ----------
@@ -277,7 +278,7 @@ module.exports = function createTrade(deps) {
       const b = bal(pr), o = order(pr), g = G(pr), mine = st.wd.filter((w) => w.uid === p.uid).slice(0, 10), tw = wdTest(pr);
       return { gram: {
         dep: b.dep, free: tw ? b.total : b.free, wdTest: tw, hold: b.hold, next: b.next, total: b.total, wallet: g.wallet || '', log: g.log.slice(0, 30),
-        fee: CFG.fee - ((o && o.fee) || 0), wFee: wFeeOf(pr), holdDays: CFG.holdDays, wMin: toNano(CFG.wMin), depMin: CFG.depMin,
+        fee: feeNow() - ((o && o.fee) || 0), wFee: wFeeOf(pr), holdDays: CFG.holdDays, wMin: toNano(CFG.wMin), depMin: CFG.depMin,
         wLevel: CFG.wLevel, wAgeDays: CFG.wAgeDays, level: tw ? Math.max(CFG.wLevel, maxLevel(pr)) : maxLevel(pr), ageDays: tw ? Math.max(CFG.wAgeDays, Math.floor((now() - (pr.created || now())) / 864e5)) : Math.floor((now() - (pr.created || now())) / 864e5),
         order: o ? { ...o, until: deps.passEnds ? (deps.passTier(pr) >= 5 ? deps.passEnds() : pr.tOrder.until) : 0 } : null, wd: mine,
         orders: deps.passOrders ? deps.passOrders(pr).map((x) => ({ ...x, gram: gramOf(x.cost / (deps.starK || 1)) })) : [], // GRAM — от базовой цены (без наценки на ⭐)
@@ -393,7 +394,7 @@ module.exports = function createTrade(deps) {
       // Сколько комиссии заплачено за 30 дней — и сколько сэкономили бы торговые ордена
       const fees30 = -G(pr).log.filter((e) => e.kind === 'fee' && now() - e.t < 30 * 864e5).reduce((x, e) => x + e.a, 0), o = order(pr);
       const oSave = o ? null : { fees: fees30, merchant: Math.round(fees30 * byId('merchant').fee / CFG.fee), magnate: Math.round(fees30 * byId('magnate').fee / CFG.fee) };
-      return { city: deps.cityName ? deps.cityName(city) : city, lots, bids, bal: bal(pr), slots: slotsOf(pr), fee: CFG.fee - ((order(pr) || {}).fee || 0), bidDays: CFG.lotDays, orderSave: oSave,
+      return { city: deps.cityName ? deps.cityName(city) : city, lots, bids, bal: bal(pr), slots: slotsOf(pr), fee: feeNow() - ((order(pr) || {}).fee || 0), bidDays: CFG.lotDays, orderSave: oSave,
         mats: Object.keys(CFG.matMinStars).filter((m) => I.MATS[m]).map((m) => ({ id: m, name: I.MATS[m].name, icon: I.MATS[m].icon })),
         slotsList: I.WEAR_CATS.concat('rune').map((c) => ({ id: c, name: (I.SLOT_NAMES && I.SLOT_NAMES[c]) || c })) };
     },
@@ -444,8 +445,9 @@ module.exports = function createTrade(deps) {
       st.lots = st.lots.filter((x) => x !== l);
       histAdd(l.mat ? matKey(l.mat) : itemKey(l.item), l.mat ? Math.round(l.price / l.n) : l.price);
       dealAdd(l.mat ? `${I.MATS[l.mat].name} ×${l.n}` : I.itemView(l.item).name, l.price);
-      const spr = getProfile(l.seller), o = order(spr), fee = Math.round(l.price * (CFG.fee - ((o && o.fee) || 0))), income = l.price - fee;
+      const spr = getProfile(l.seller), o = order(spr), fee = Math.round(l.price * (feeNow() - ((o && o.fee) || 0))), income = l.price - fee;
       credit(l.seller, 'sale', income, `Продано: ${name} за ${fmt(l.price)} GRAM (комиссия ${fmt(fee)})`, true);
+      if (deps.quest) try { deps.quest(l.seller, 'sale', income / NANO); } catch { /* ивент — не главное */ }
       if (deps.quest) try { deps.quest(p.uid, 'trade', 1); deps.quest(l.seller, 'trade', 1); } catch { /* задание — не главное */ } // «Честная сделка» — обоим
       note(l.seller, 'fee', -fee, `Комиссия Торгового дома: ${name}`);
       onHouse(p.uid, l.price, fee, lotCity(l)); // доход игры — комиссия; город — для казны его замка
@@ -516,8 +518,9 @@ module.exports = function createTrade(deps) {
       if (b.n <= 0) { st.bids = st.bids.filter((x) => x !== b); refundParts(b.buyer, b.parts, `Заявка исполнена: остаток возвращён`); }
       histAdd(b.mat ? matKey(b.mat) : `i:${b.cat}:${b.rar}:${b.tier}:${b.set ? 1 : 0}`, b.price);
       dealAdd(name, pay);
-      const o = order(pr), fee = Math.round(pay * (CFG.fee - ((o && o.fee) || 0))), income = pay - fee;
+      const o = order(pr), fee = Math.round(pay * (feeNow() - ((o && o.fee) || 0))), income = pay - fee;
       credit(p.uid, 'sale', income, `Продано по заявке: ${name} за ${fmt(pay)} GRAM (комиссия ${fmt(fee)})`, true);
+      if (deps.quest) try { deps.quest(p.uid, 'sale', income / NANO); } catch { /* ивент — не главное */ }
       note(p.uid, 'fee', -fee, `Комиссия Торгового дома: ${name}`);
       note(b.buyer, 'buy', 0, `Куплено по заявке: ${name} у ${p.name} за ${fmt(pay)} GRAM`);
       if (deps.quest) try { deps.quest(p.uid, 'trade', 1); deps.quest(b.buyer, 'trade', 1); deps.quest(b.buyer, 'purchase', 1); } catch { /* задание — не главное */ }

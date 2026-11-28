@@ -55,6 +55,7 @@ module.exports = function createTower(dep) {
   }
   function reward(o, pr, f) {
     const t = my(pr);
+    if (dep.ev) try { dep.ev(o.uid, f); } catch (e) { console.error('tower ev', e); } // ивент «Штурм башни»
     t.wkBest = Math.max(t.wkBest, f);
     if (f <= t.max) return '';
     t.max = f;

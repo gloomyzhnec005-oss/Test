@@ -217,7 +217,7 @@ function refReward(inv, r, why) {
 function refLevel(uid, lvl) {
   const pr = profiles[uid]; if (!pr || !pr.refBy) return;
   const who = pr.name || 'Друг';
-  if (lvl >= 10 && !pr.refL10) { pr.refL10 = true; refReward(pr.refBy, REF.l10, `${who} достиг 10 уровня`); }
+  if (lvl >= 10 && !pr.refL10) { pr.refL10 = true; refReward(pr.refBy, REF.l10, `${who} достиг 10 уровня`); try { Events.track(pr.refBy, 'mentor', 50, { ref: true }); } catch (e) { console.error('events ref', e); } }
   if (lvl >= 20 && !pr.refL20) { pr.refL20 = true; refReward(pr.refBy, REF.l20, `${who} достиг 20 уровня`); }
 }
 function refPaid(pr, info) {
@@ -290,7 +290,10 @@ app.post('/api/ref', (req, res) => {
 });
 // Окно «Обновления»: только опубликованные (не черновики), новые сверху
 const NEWS = require('./news');
-app.get('/api/news', (req, res) => res.json({ list: NEWS.filter((n) => !n.draft).slice(0, 20) }));
+// Посты «Обновлений»: черновик (draft) показывается, когда его опубликовали в админке; любой пост можно скрыть
+const newsShown = (n) => (n.draft ? !!(S.newsPub || {})[n.id] : !(S.newsHide || {})[n.id]);
+app.get('/api/news', (req, res) => res.json({ list: NEWS.filter(newsShown).slice(0, 20) }));
+admin.ctx.news = () => NEWS.map((n) => ({ id: n.id, date: n.date, title: n.title, items: n.items, draft: !!n.draft, shown: newsShown(n) }));
 
 app.post('/api/profile', (req, res) => {
   const { initData, guestId } = req.body || {};
@@ -748,6 +751,15 @@ const npcTrack = (uid, type, n, info = {}) => {
   if (type === 'survival') return NQ.track(uid, 'survival', n, info);
   if (type === 'worldPart') return NQ.track(uid, 'world', 1, info);
 };
+// «Наставник недели»: рядом союзник по группе младше на 10+ уровней
+const mentorNear = (uid) => {
+  for (const p of players.values()) {
+    if (p.uid !== uid || !p.party) continue;
+    const pt = parties.get(p.party);
+    if (pt) for (const id of pt.members) { const o = players.get(id); if (o && o !== p && o.zone === p.zone && !o.offline && o.char.level <= p.char.level - 10) return true; }
+  }
+  return false;
+};
 // В группе: рядом (в той же локации) есть живой союзник по группе — для заданий «Отряд», «Плечом к плечу», «Братство подземелий»
 const inPartyNear = (uid) => {
   for (const p of players.values()) {
@@ -758,6 +770,7 @@ const inPartyNear = (uid) => {
   return false;
 };
 { const track = Q.track; Q.track = (uid, type, n = 1, info) => { track(uid, type, n, info);
+  try { Events.track(uid, type, n, info || {}); if (type === 'kill' && Events.active('mentor') && mentorNear(uid)) Events.track(uid, 'mentor', n); } catch (e) { console.error('events track', e); }
   if ((type === 'kill' || type === 'dungeon') && inPartyNear(uid)) track(uid, type === 'kill' ? 'partyKill' : 'partyDungeon', n, info);
   if (type === 'level') try { refLevel(uid, n); } catch (e) { console.error('ref', e); } clanTrack(uid, type, n); clanWar(uid, type); try { npcTrack(uid, type, n, info); } catch (e) { console.error('npcq', e); } }; } // + клановые задания, война кланов, NPC
 // Мета-игра: предметы, рынок, аукцион, батл-пасс, подписка, арена (server/meta.js)
@@ -780,6 +793,7 @@ const Trade = require('./trade')({
   bagSize: (pr) => meta.bagSize(pr), isSub: (pr) => meta.isSub(pr), tierOf: (p) => p.zoneTier || 1, classOf: (h) => I.classOf(h),
   rate: () => ton.rate(), Econ, log: (k, t) => admin.log(k, t), quest: (...a) => Q.track(...a), onHouse: (uid, amount, house, city) => refHouse(uid, amount, house, city),
   starK: require('./meta').STAR_K,
+  feeCut: () => (typeof Events !== 'undefined' ? Events.feeCut() : 0),
   cityOf: (p) => { const z = world.byId.get(p.zone); return z ? (z.kind === 'town' ? z.id : z.town || 'town1') : 'town1'; }, cityName: (id) => (world.byId.get(id) || {}).name || id,
   liab: () => Object.values(clans).reduce((x, c) => x + (c.reignPool || 0), 0) + (typeof Castle !== 'undefined' ? Castle.liab() : 0) + (Arena && Arena.glOwed ? Arena.glOwed() : 0), // казна владык и взносы лиги — ещё не выплачены broadcast: (t) => evCast({ text: t }), alertAdmins: (t, loud) => adminAlert(t, loud),
   // Торговые ордена — ступени сезонных орденов после Чемпиона: цена — доплата до них с учётом купленного
@@ -798,7 +812,7 @@ const D = createDungeons({
   C, world, monsters, players, pets,
   push: (kind, text, filter) => Push.sendAll(kind, text, filter), maxHeroLevel: (pr) => maxHeroLevel(pr),
   notifyUid: (uid, t) => notifyUid(uid, t), companionDrop: (o, ch, rare) => companionDrop(o, ch, rare),
-  wbWeek: (uid, dmg) => { const pr = getProfile(uid), w = Ranks.weekNo(); if (!pr.wbWeek || pr.wbWeek.w !== w) pr.wbWeek = { w, dmg: 0, n: 0 }; pr.wbWeek.dmg += Math.round(dmg); pr.wbWeek.n += 1; },
+  wbWeek: (uid, dmg) => { try { Events.track(uid, 'wbDamage', Math.round(dmg)); } catch (e) { console.error('events wb', e); } const pr = getProfile(uid), w = Ranks.weekNo(); if (!pr.wbWeek || pr.wbWeek.w !== w) pr.wbWeek = { w, dmg: 0, n: 0 }; pr.wbWeek.dmg += Math.round(dmg); pr.wbWeek.n += 1; },
   pushFx: (f) => fx.push(f),
   hurtPlayer: (...a) => hurtPlayer(...a),
   grantXp: (...a) => grantXp(...a), xpForLevel: (l) => xpForLevel(l),
@@ -845,7 +859,12 @@ const Blood = require('./blood')({ store, I, getProfile: (uid) => getProfile(uid
   grantGram: (uid, gram, text) => Trade.grant(uid, Math.round(gram * 1e9), 'prize', text), friends: (a, b) => pkFriends(a, b),
   log: (t) => admin.log('blood', t), alert: (t) => adminAlert(t) });
 admin.ctx.blood = Blood;
-const Tower = require('./tower')({ world, players, monsters, D, X: MOBX, store, I, getProfile: (uid) => getProfile(uid), profilesFn: () => profiles, notifyUid: (uid, t) => notifyUid(uid, t),
+// Ивенты (server/events.js): каталог, запуск из админки, рейтинги и награды; события игры приходят через Q.track
+const Events = require('./events')({ store, I, X: MOBX, getProfile: (uid) => getProfile(uid), notifyUid: (uid, t) => notifyUid(uid, t),
+  pushAll: (t) => Push.sendAll('event', t), cast: (t) => evCast({ ev: 'event', title: t }), clanOf: (uid) => clanOf(uid), blood: Blood,
+  grantGram: (uid, gram, text) => Trade.grant(uid, Math.round(gram * 1e9), 'prize', text), alert: (t) => adminAlert(t), log: (t) => admin.log('event', t) });
+admin.ctx.events = Events;
+const Tower = require('./tower')({ ev: (uid, f) => Events.track(uid, 'tower', f), world, players, monsters, D, X: MOBX, store, I, getProfile: (uid) => getProfile(uid), profilesFn: () => profiles, notifyUid: (uid, t) => notifyUid(uid, t),
   moveToZone: (...a) => moveToZone(...a), markDirty: (p) => markDirty(p), evCast: (m) => evCast(m), save: () => saveProfiles() });
 const Arena = require('./arena')({
   C, world, players, monsters, D,
@@ -891,7 +910,9 @@ function clanWar(uid, type) {
   const c = WAR_PTS[type] && clanOf(uid);
   if (!c) return;
   if (!c.war || c.war.w !== warWeek()) c.war = { w: warWeek(), pts: 0 };
-  c.war.pts += WAR_PTS[type];
+  const wp = WAR_PTS[type] * Events.clanMult(); // «Клановая лихорадка» — ×2
+  c.war.pts += wp;
+  try { Events.track(uid, 'clanWar', wp); } catch (e) { console.error('events clan', e); }
   saveClans();
 }
 // Клан-владыка: +10% опыта и золота участникам до конца недели
@@ -1712,7 +1733,7 @@ function damageMonster(p, m, raw, opt = {}) {
     if (ps && ps.onKill) safe('passive', () => ps.onKill(skillCtx, p, Date.now(), m));
     safe('onKilled', () => D.onKilled(m, p));
     const zt = (world.byId.get(m.zone) || {}).tier;
-    Q.track(p.uid, 'kill', 1, { tier: zt, zone: m.zone });
+    Q.track(p.uid, 'kill', 1, { tier: zt, zone: m.zone, type: m.type });
     if (['magic', 'rare', 'mini'].includes(m.rank)) Q.track(p.uid, 'elite', 1, { zone: m.zone, rank: m.rank });
     if (m.rank === 'boss' && !m.hall) Q.track(p.uid, 'boss'); // боссы данжей засчитываются всем участникам (server/dungeon.js)
     if (m.rank === 'world') Q.track(p.uid, 'world');
@@ -2892,6 +2913,9 @@ io.on('connection', (socket) => {
     }
     if (/^mail(List|Send|Quote|Read|Take|Del)$/.test(op)) { try { const r = Mail.act(p, d, (pr) => meta.bagSize(pr)); cb(r); if (r && (r.refresh || r.toast)) refreshPlayer(p); } catch (e) { console.error('mail', e); cb({ error: 'Ошибка сервера' }); } return; }
     if (/^castle(Info|Reg|Join)$/.test(op)) { try { cb(Castle.act(p, d)); } catch (e) { console.error('castle', e); cb({ error: 'Ошибка сервера' }); } return; }
+    if (op === 'evList') { cb({ list: Events.list() }); return; }
+    if (op === 'evInfo') { try { cb(Events.info(p, String(d.id || ''))); } catch (e) { console.error('event info', e); cb({ error: 'Ошибка сервера' }); } return; }
+    if (op === 'evAdvent') { try { const r = Events.claimAdvent(p); markDirty(p); cb(r); } catch (e) { console.error('advent', e); cb({ error: 'Ошибка сервера' }); } return; }
     if (op === 'bloodInfo') { try { cb(Blood.info(p)); } catch (e) { console.error('blood', e); cb({ error: 'Ошибка сервера' }); } return; }
     if (op === 'towerInfo' || op === 'towerEnter') { try { cb(Tower.act(p, d)); } catch (e) { console.error('tower', e); cb({ error: 'Ошибка сервера' }); } return; }
     if (op === 'zbtInfo' || op === 'zbtChoice') { cb(zbtAct(p, d)); return; }
@@ -3624,7 +3648,8 @@ admin.setWipe((keep, opt = {}) => {
   const lots = Trade.wipe(keep);
   try { Castle.wipe(keep); } catch (e) { console.error('wipe castle', e); } // казна замков — участникам, взносы за осаду — назад
   try { Arena.glWipe(); } catch (e) { console.error('wipe gram league', e); }
-  try { Blood.wipe(); } catch (e) { console.error('wipe blood', e); } // очки «Кровавого сада» — заново // взносы GRAM-лиги недели — назад
+  try { Blood.wipe(); } catch (e) { console.error('wipe blood', e); } // очки «Кровавого сада» — заново
+  try { Events.wipe(); } catch (e) { console.error('wipe events', e); } // очки идущих ивентов — заново // взносы GRAM-лиги недели — назад
   for (const c of Object.values(clans)) if (c.reignPool > 0 && (c.members || []).length) {
     const each = Math.floor(c.reignPool / c.members.length);
     for (const u of c.members) Trade.grant(u, each, 'reign', `Казна владык [${c.tag}]: выплата перед обнулением игры`);

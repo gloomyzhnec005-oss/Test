@@ -1,0 +1,241 @@
+// Ивенты: каталог, запуск из админки (сразу или по расписанию, на N дней), оповещение игроков, рейтинг и награды.
+// Ни один ивент не идёт сам: всё включает владелец игры (админка → «Ивенты»). Описание для владельца — docs/EVENTS.md.
+// Рейтинговые ивенты: очки копятся в st.run[id].scores; в конце — топ-10: самоцветы и предметы сразу,
+// GRAM (если включён фонд) — только после подтверждения админом. Приз — аккаунтам старше 3 дней, без бана.
+// Особые: «Звёздный призыв» (рубежи по числу призывов), «Календарь адвента» (подарок каждый день),
+// «Кровавый сад» (свой модуль server/blood.js — здесь только включение/выключение).
+// «Ночь нежити», «Охотник за сокровищами», «Турнир чемпионов», «Захват флага» — в каталоге, но требуют доработки.
+module.exports = function createEvents({ store, getProfile, I, X, notifyUid, pushAll, cast, grantGram, alert, log, blood, clanOf }) {
+  const GEMS10 = [500, 300, 200, 100, 100, 100, 100, 100, 100, 100];
+  const GRAM51 = [15, 10, 5, 3, 3, 3, 3, 3, 3, 3];
+  const CAT = {
+    hunt: { icon: '🐺', name: 'Охота недели', days: 7, kind: 'score', unit: 'очков', gems: [300, 200, 150, 80, 80, 80, 80, 80, 80, 80], top3: { scrollL: 1 }, min: 10,
+      short: 'Убивайте монстра недели — чем больше, тем выше место',
+      rules: (r) => `Цель: ${r.targetName || 'монстр недели'}. 1 очко за каждого убитого.` },
+    royal: { icon: '👑', name: 'Королевская кровь', days: 7, kind: 'score', unit: 'урона', gems: GEMS10, gram: GRAM51, min: 1000,
+      short: 'Наносите урон мировым боссам — рейтинг по сумме за неделю', rules: () => 'Считается весь урон по мировым боссам за время ивента.' },
+    tower: { icon: '🗼', name: 'Штурм башни', days: 7, kind: 'max', unit: 'этаж', gems: GEMS10, gram: GRAM51, min: 5,
+      short: 'Поднимитесь как можно выше в Бесконечной башне', rules: () => 'Считается лучший этаж за время ивента (3 попытки в день, как обычно).' },
+    waves: { icon: '🌊', name: 'Волна за волной', days: 7, kind: 'max', unit: 'волна', gems: [300, 200, 150, 80, 80, 80, 80, 80, 80, 80], top3: { scrollE: 2 }, min: 5,
+      short: 'Лучшая волна в данже выживания', rules: () => 'Считается лучшая волна в выживании своего мира (сильнее мира больше чем на 3 уровня — не в счёт).' },
+    undead: { icon: '💀', name: 'Ночь нежити', days: 2, kind: 'soon', short: 'Призрачные монстры по вечерам, особая добыча и лавка обмена', rules: () => '' },
+    treasure: { icon: '🎯', name: 'Охотник за сокровищами', days: 3, kind: 'soon', short: 'Спрятанные сундуки в данжах — открывает первый нашедший', rules: () => '' },
+    forge: { icon: '⚒️', name: 'Мастер кузни', days: 7, kind: 'score', unit: 'очков', gems: [300, 200, 150, 80, 80, 80, 80, 80, 80, 80], top3: { luckStone: 3 }, min: 10,
+      short: 'Улучшайте и куйте вещи — очки за редкость результата',
+      rules: () => 'Улучшение редкости, ковка из осколков, вещи комплекта, реликвии: редкая — 1, эпическая — 3, легендарная — 10, мифическая — 30.' },
+    trade: { icon: '💰', name: 'Торговый сезон', days: 7, kind: 'score', unit: 'GRAM', gems: [300, 200, 150, 80, 80, 80, 80, 80, 80, 80], min: 1, feeCut: 0.05,
+      short: 'Комиссия Торгового дома −5% · рейтинг по продажам', rules: () => 'Пока идёт ивент, комиссия Торгового дома на 5% меньше. Рейтинг — сумма ваших продаж в GRAM. Приз — только самоцветы.' },
+    summon: { icon: '🔮', name: 'Звёздный призыв', days: 3, kind: 'milestone', short: 'Подарки за 10, 30 и 50 призывов героев',
+      steps: [[10, { itemSpins: 2 }, '2 печати снаряжения'], [30, { heroSpins: 1 }, 'печать призыва героя'], [50, { heroSpins: 2, elxHero: 1 }, '2 печати призыва и Эликсир героя']],
+      rules: () => 'Считаются призывы героев за время ивента. Подарок приходит сразу, как набрали рубеж.' },
+    clan: { icon: '🏰', name: 'Клановая лихорадка', days: 7, kind: 'clan', unit: 'очков клана', clanMult: 2, gemsEach: 200, gram: [20, 10, 5],
+      short: 'Очки войны кланов ×2 · лучший клан получает награду', rules: () => 'Очки войны кланов идут вдвое больше. Каждому участнику клана-победителя — 200 💎; фонд GRAM (если включён) делится по вкладу.' },
+    mentor: { icon: '🤝', name: 'Наставник недели', days: 7, kind: 'score', unit: 'очков', gems: [300, 200, 150, 80, 80, 80, 80, 80, 80, 80], min: 20,
+      short: 'Помогайте новичкам — очки за охоту с ними и за приглашённых друзей',
+      rules: () => '1 очко за монстра, убитого рядом с союзником по группе, который младше вас на 10+ уровней (до 200 в день); 50 очков — приглашённый друг дошёл до 10 уровня.' },
+    advent: { icon: '🎁', name: 'Календарь адвента', days: 31, kind: 'advent', short: 'Каждый день — подарок; пропустили — можно добрать за самоцветы',
+      rules: () => 'Один подарок в день. Пропущенный день можно забрать за 50 💎.' },
+    tournament: { icon: '⚔️', name: 'Турнир чемпионов', days: 2, kind: 'soon', short: 'Турнир арены 1×1 на выбывание', rules: () => '' },
+    flag: { icon: '🚩', name: 'Захват флага', days: 1, kind: 'soon', short: 'Удержите флаг в опасном данже дольше всех', rules: () => '' },
+    blood: { icon: '🩸', name: 'Кровавый сад', days: 7, kind: 'blood', short: 'Убийства в опасных данжах · приз GRAM', rules: () => 'Свой недельный рейтинг (с понедельника): подробности — в окне ивента.' },
+  };
+  const ADVENT = [{ gems: 30 }, { mats: { potHp2: 3 } }, { gold: 3000 }, { mats: { dust: 3 } }, { gems: 50 }, { mats: { scrollE: 1 } }, { itemSpins: 1 },
+    { gems: 30 }, { mats: { luckStone: 1 } }, { gold: 5000 }, { mats: { dust: 5 } }, { gems: 60 }, { mats: { elxXp2: 1 } }, { heroSpins: 1 }];
+  const AGE = 3 * 864e5, ADVENT_BUY = 50;
+  const st = store.readJSON('gevents.json', null) || {};
+  st.run ??= {}; st.res ??= [];
+  const save = () => { try { store.writeJSON('gevents.json', st); } catch (e) { console.error('events save', e.message); } };
+  const now = () => Date.now();
+  const active = (id) => { const r = st.run[id]; return r && r.start <= now() && now() < r.end ? r : null; };
+  const nameOf = (uid) => { const pr = getProfile(uid); return pr.nick || pr.name || 'игрок'; };
+  const fmtD = (t) => new Date(t + 3 * 36e5).toISOString().slice(5, 16).replace('T', ' ').replace(/^(\d\d)-(\d\d)/, '$2.$1');
+  const rewardText = (r) => [r.gems && `${r.gems} 💎`, r.gold && `${r.gold} 💰`, r.heroSpins && `печать призыва ×${r.heroSpins}`, r.itemSpins && `печать снаряжения ×${r.itemSpins}`,
+    ...Object.entries(r.mats || {}).map(([m, n]) => `${(I.MATS[m] || {}).name || m} ×${n}`)].filter(Boolean).join(', ');
+  function give(uid, r) {
+    const pr = getProfile(uid);
+    if (r.gems) pr.gems = (pr.gems || 0) + r.gems;
+    if (r.gold) pr.gold = (pr.gold || 0) + r.gold;
+    if (r.heroSpins) pr.paidSpins = (pr.paidSpins || 0) + r.heroSpins;
+    if (r.itemSpins) pr.itemSpins = (pr.itemSpins || 0) + r.itemSpins;
+    for (const [m, n] of Object.entries(r.mats || {})) I.addMat(pr, m, n);
+  }
+
+  // ---------- Начало и конец ----------
+  function begin(id) {
+    const r = st.run[id], E = CAT[id];
+    r.announced = true;
+    if (id === 'blood' && blood) blood.setOn(true);
+    const text = `${E.icon} Ивент «${E.name}» начался! ${E.short}. До ${fmtD(r.end)} МСК · меню → Ивенты`;
+    try { cast(text); pushAll(text); } catch (e) { console.error('event announce', e); }
+    log(`ивент «${E.name}» начался (до ${fmtD(r.end)})`);
+    save();
+  }
+  function finish(id, pay = true) {
+    const r = st.run[id], E = CAT[id];
+    if (!r) return;
+    delete st.run[id];
+    if (id === 'blood' && blood) blood.setOn(false);
+    if (!pay) { log(`ивент «${E.name}» остановлен без наград`); save(); return; }
+    let list = [];
+    const ok = (uid) => { const pr = getProfile(uid); return pr && !pr.banned && pr.created && now() - pr.created >= AGE; };
+    if (E.kind === 'score' || E.kind === 'max') {
+      for (const [uid, sc] of Object.entries(r.scores || {}).sort((a, b) => b[1] - a[1])) {
+        if (list.length >= 10) break;
+        if (sc < (E.min || 1) || !ok(uid)) continue;
+        const i = list.length, rew = { gems: E.gems[i], mats: i < 3 && E.top3 ? E.top3 : undefined };
+        give(uid, rew);
+        list.push({ place: i + 1, uid, name: nameOf(uid), score: Math.round(sc), gram: r.gram ? r.gram[i] || 0 : 0, reward: rewardText(rew) });
+        notifyUid(uid, `${E.icon} «${E.name}»: ${i + 1} место — ${rewardText(rew)}${r.gram && r.gram[i] ? `. Приз ${r.gram[i]} GRAM придёт после проверки администрацией` : ''}`);
+      }
+    } else if (E.kind === 'clan') {
+      const best = Object.entries(r.clans || {}).sort((a, b) => b[1].pts - a[1].pts)[0];
+      if (best) {
+        const [cid, c] = best, tot = Object.values(c.by).reduce((a, x) => a + x, 0) || 1;
+        const fund = r.gram ? r.gram.reduce((a, x) => a + x, 0) : 0;
+        for (const [uid, v] of Object.entries(c.by).sort((a, b) => b[1] - a[1])) {
+          if (!ok(uid)) continue;
+          give(uid, { gems: E.gemsEach });
+          const g = fund ? Math.floor((fund * v / tot) * 100) / 100 : 0;
+          list.push({ place: list.length + 1, uid, name: nameOf(uid), score: v, gram: g, reward: `${E.gemsEach} 💎`, clan: c.name || cid });
+          notifyUid(uid, `${E.icon} «${E.name}»: ваш клан победил! +${E.gemsEach} 💎${g ? `, приз ${g} GRAM — после проверки администрацией` : ''}`);
+        }
+      }
+    }
+    const gramSum = Math.round(list.reduce((a, x) => a + (x.gram || 0), 0) * 100) / 100;
+    st.res.unshift({ id, name: E.name, icon: E.icon, at: now(), list, gram: gramSum, paid: gramSum ? 0 : 1 });
+    st.res.length = Math.min(st.res.length, 20);
+    log(`ивент «${E.name}» закончился: призёров ${list.length}${gramSum ? `, ${gramSum} GRAM ждут подтверждения` : ''}`);
+    if (gramSum && alert) alert(`${E.icon} Ивент «${E.name}» закончился: ${gramSum} GRAM ждут подтверждения (админка → Ивенты)`);
+    try { cast(`${E.icon} Ивент «${E.name}» завершён${list[0] ? `: победитель — ${list[0].clan || list[0].name}` : ''}`); } catch { /* оповещение — не главное */ }
+    save();
+  }
+  setInterval(() => {
+    try {
+      for (const [id, r] of Object.entries(st.run)) {
+        if (!r.announced && r.start <= now()) begin(id);
+        if (now() >= r.end) finish(id, true);
+      }
+    } catch (e) { console.error('events tick', e); }
+  }, 30e3);
+  // Кровавый сад управляется ивентами: после перезапуска — в том же состоянии
+  setTimeout(() => { try { if (blood) blood.setOn(!!active('blood')); } catch (e) { console.error('events blood', e); } }, 1000);
+
+  // ---------- Очки ----------
+  const add = (id, uid, v) => { const r = active(id); if (!r || !(v > 0)) return; (r.scores ??= {})[uid] = (r.scores[uid] || 0) + v; r.dirty = 1; };
+  const max = (id, uid, v) => { const r = active(id); if (!r || !(v > 0)) return; r.scores ??= {}; if (v > (r.scores[uid] || 0)) { r.scores[uid] = v; r.dirty = 1; } };
+  // Из трекера заданий и других мест игры: (uid, тип события, число, подробности)
+  function track(uid, type, n = 1, info = {}) {
+    if (!Object.keys(st.run).length) return;
+    if (type === 'kill') { const r = active('hunt'); if (r && info.type === r.target) add('hunt', uid, n); }
+    else if (type === 'wbDamage') add('royal', uid, n);
+    else if (type === 'tower') max('tower', uid, n);
+    else if (type === 'survival' && !info.strong) max('waves', uid, n);
+    else if (type === 'forge') add('forge', uid, n);
+    else if (type === 'sale') add('trade', uid, n);
+    else if (type === 'mentor') { const r = active('mentor'); if (!r) return; const d = (r.day ??= {}), k = new Date(now() + 3 * 36e5).toISOString().slice(0, 10) + uid;
+      const cap = info.ref ? Infinity : 200; const got = d[k] || 0; if (got >= cap) return; const v = Math.min(n, cap - got); if (!info.ref) d[k] = got + v; add('mentor', uid, v); }
+    else if (type === 'summon') {
+      const r = active('summon'); if (!r) return;
+      const m = (r.cnt ??= {}); const was = m[uid] || 0; m[uid] = was + n;
+      for (const [need, rew, txt] of CAT.summon.steps) if (was < need && m[uid] >= need) { give(uid, rew); notifyUid(uid, `🔮 «Звёздный призыв»: ${need} призывов — ${txt}!`); }
+      r.dirty = 1;
+    } else if (type === 'clanWar') {
+      const r = active('clan'), c = clanOf(uid); if (!r || !c) return;
+      const e = ((r.clans ??= {})[c.id || c.tag] ??= { name: c.name, pts: 0, by: {} }); e.pts += n; e.by[uid] = (e.by[uid] || 0) + n; r.dirty = 1;
+    }
+  }
+  setInterval(() => { if (Object.values(st.run).some((r) => r.dirty)) { for (const r of Object.values(st.run)) delete r.dirty; save(); } }, 20e3);
+  const clanMult = () => (active('clan') ? CAT.clan.clanMult : 1);
+  const feeCut = () => (active('trade') ? CAT.trade.feeCut : 0);
+
+  // ---------- Игроку ----------
+  function list() {
+    const out = [];
+    for (const [id, r] of Object.entries(st.run)) {
+      const E = CAT[id]; if (!E) continue;
+      out.push({ id, icon: E.icon, name: E.name, short: E.short, start: r.start, end: r.end, live: r.start <= now() });
+    }
+    return out.sort((a, b) => a.start - b.start);
+  }
+  function info(p, id) {
+    const E = CAT[id], r = st.run[id];
+    if (!E || !r) return { error: 'Ивент не идёт' };
+    const out = { id, icon: E.icon, name: E.name, short: E.short, rules: E.rules(r), start: r.start, end: r.end, live: r.start <= now(), kind: E.kind, unit: E.unit };
+    if (E.kind === 'score' || E.kind === 'max') {
+      const t = Object.entries(r.scores || {}).sort((a, b) => b[1] - a[1]);
+      out.my = Math.round((r.scores || {})[p.uid] || 0); out.rank = t.findIndex(([u]) => u === p.uid) + 1 || null;
+      out.top = t.slice(0, 10).map(([u, v]) => ({ name: nameOf(u), score: Math.round(v) }));
+      out.prizes = E.gems.map((g, i) => `${r.gram && r.gram[i] ? `${r.gram[i]} GRAM + ` : ''}${g} 💎${i < 3 && E.top3 ? ' + ' + rewardText({ mats: E.top3 }) : ''}`);
+      out.min = E.min;
+    } else if (E.kind === 'milestone') {
+      out.my = ((r.cnt || {})[p.uid]) || 0; out.steps = E.steps.map(([need, , txt]) => ({ need, txt, done: out.my >= need }));
+    } else if (E.kind === 'clan') {
+      out.top = Object.values(r.clans || {}).sort((a, b) => b.pts - a.pts).slice(0, 10).map((c) => ({ name: c.name, score: c.pts }));
+      const c = clanOf(p.uid); out.my = c && r.clans && r.clans[c.id || c.tag] ? r.clans[c.id || c.tag].by[p.uid] || 0 : 0;
+    } else if (E.kind === 'advent') {
+      const a = ((r.adv || {})[p.uid]) || { c: 0, last: '' }, day = Math.floor((now() - r.start) / 864e5) + 1;
+      out.claimed = a.c; out.day = Math.min(day, E.days); out.today = a.last === new Date(now() + 3 * 36e5).toISOString().slice(0, 10);
+      out.gifts = Array.from({ length: E.days }, (_, i) => rewardText(ADVENT[i % ADVENT.length])); out.buy = ADVENT_BUY;
+    }
+    return out;
+  }
+  function claimAdvent(p) {
+    const r = active('advent'); if (!r) return { error: 'Календарь сейчас закрыт' };
+    const pr = getProfile(p.uid), a = ((r.adv ??= {})[p.uid] ??= { c: 0, last: '' }), today = new Date(now() + 3 * 36e5).toISOString().slice(0, 10);
+    const avail = Math.min(CAT.advent.days, Math.floor((now() - r.start) / 864e5) + 1);
+    if (a.c >= avail) return { error: 'Все подарки на сегодня собраны — завтра новый' };
+    const paid = a.last === today;
+    if (paid && (pr.gems || 0) < ADVENT_BUY) return { error: `Пропущенный день — за ${ADVENT_BUY} 💎` };
+    if (paid) pr.gems -= ADVENT_BUY;
+    const rew = ADVENT[a.c % ADVENT.length];
+    give(p.uid, rew); a.c++; a.last = today; save();
+    return { toast: `🎁 День ${a.c}: ${rewardText(rew)}${paid ? ` (−${ADVENT_BUY} 💎)` : ''}` };
+  }
+
+  // ---------- Админка ----------
+  function adminView() {
+    return {
+      catalog: Object.entries(CAT).map(([id, E]) => {
+        const r = st.run[id];
+        const t = r && r.scores ? Object.entries(r.scores).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([u, v]) => ({ uid: u, name: nameOf(u), score: Math.round(v) })) : [];
+        return { id, icon: E.icon, name: E.name, short: E.short, days: E.days, soon: E.kind === 'soon', gramDefault: !!E.gram, gramFund: E.gram ? E.gram.reduce((a, x) => a + x, 0) : 0,
+          run: r ? { start: r.start, end: r.end, live: r.start <= now(), gram: r.gram ? r.gram.reduce((a, x) => a + x, 0) : 0, target: r.targetName || null, players: Object.keys(r.scores || r.cnt || r.adv || {}).length, top: t } : null };
+      }),
+      results: st.res.map((x, i) => ({ ...x, idx: i })),
+    };
+  }
+  function start(id, d = {}) {
+    const E = CAT[id];
+    if (!E) return { error: 'Нет такого ивента' };
+    if (E.kind === 'soon') return { error: `«${E.name}» ещё в разработке — запуск появится позже` };
+    if (st.run[id]) return { error: `«${E.name}» уже идёт или запланирован` };
+    const at = d.startAt ? Number(d.startAt) : now();
+    if (!(at > 0) || at < now() - 60e3) return { error: 'Неверное время начала' };
+    const days = Math.max(1, Math.min(31, Math.round(Number(d.days) || E.days)));
+    const r = { start: at, end: at + days * 864e5, scores: {} };
+    if (E.gram && d.gram) r.gram = E.gram.slice();
+    if (id === 'hunt') {
+      const tier = [1, 2, 3].includes(+d.tier) ? +d.tier : 1, town = `town${tier}`;
+      const pool = [...new Set((X.DUNGEONS[town] || []).flatMap((dg) => dg.pool))];
+      r.target = pool[Math.floor(Math.random() * pool.length)]; r.targetName = `${(X.MOBS[r.target] || {}).name || r.target} (мир ${['I', 'II', 'III'][tier - 1]})`;
+    }
+    st.run[id] = r; save();
+    if (at <= now()) begin(id);
+    log(`ивент «${E.name}» ${at <= now() ? 'запущен' : `запланирован на ${fmtD(at)}`} на ${days} дн.${r.gram ? ' с фондом GRAM' : ''}`);
+    return { text: `${E.icon} Ивент «${E.name}» ${at <= now() ? 'запущен' : `начнётся ${fmtD(at)} МСК`} · ${days} дн.${r.target ? ` · цель: ${r.targetName}` : ''}` };
+  }
+  function stop(id, pay) { if (!st.run[id]) return { error: 'Ивент не идёт' }; const E = CAT[id]; finish(id, !!pay); return { text: `Ивент «${E.name}» ${pay ? 'завершён, награды выданы' : 'отменён без наград'}` }; }
+  function payRes(idx) {
+    const x = st.res[idx];
+    if (!x) return { error: 'Нет итогов' };
+    if (x.paid) return { error: x.paid > 0 ? 'Уже выплачено' : 'Выплата отменена' };
+    x.paid = now(); save(); // сначала отметка — повторное нажатие не заплатит дважды
+    for (const w of x.list) if (w.gram > 0) { grantGram(w.uid, w.gram, `Ивент «${x.name}»: ${w.place} место`); notifyUid(w.uid, `${x.icon} «${x.name}»: приз ${w.gram} GRAM зачислен — к выводу через 3 дня`); }
+    log(`ивент «${x.name}»: выплачено ${x.gram} GRAM`);
+    return { text: `Выплачено ${x.gram} GRAM` };
+  }
+  function noPay(idx) { const x = st.res[idx]; if (!x || x.paid) return { error: 'Нечего отменять' }; x.paid = -now(); save(); log(`ивент «${x.name}»: выплата GRAM отменена`); return { text: 'Выплата GRAM отменена' }; }
+  function wipe() { for (const r of Object.values(st.run)) { r.scores = {}; delete r.cnt; delete r.adv; delete r.clans; delete r.day; } save(); }
+
+  return { CAT, track, list, info, claimAdvent, adminView, start, stop, payRes, noPay, wipe, clanMult, feeCut, active };
+};
