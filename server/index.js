@@ -1263,11 +1263,14 @@ const pasK = (p) => 1 + I.PAS_STEP * (((p.char && p.char.pasLv) || 1) - 1);
 const pasScale = (p, m) => (m === 1 ? 1 : 1 + (m - 1) * pasK(p));
 const pasScaleTaken = (p, m) => (m >= 1 ? m : Math.max(0.3, 1 - (1 - m) * pasK(p))); // снижение получаемого урона — сильнее, но не меньше ×0,3
 // Штраф за гибель (кроме PvP-арены, матчей и данжа выживания): −10% опыта уровня и «Слабость» на 2 минуты
-const DEATH = { xpLoss: 0.1, /* уровень вдвое длиннее — штраф 10% (было 15%) */ ms: 5 * 60000, dmg: 0.3, xp: 0.1 }; // слабость: урон −30%, опыт −10% // слабость после гибели идёт только пока игрок в игре
+const DEATH = { capKills: 60, xpLoss: 0.1, /* уровень вдвое длиннее — штраф 10% (было 15%) */ ms: 5 * 60000, dmg: 0.3, xp: 0.1 }; // слабость: урон −30%, опыт −10% // слабость после гибели идёт только пока игрок в игре
 function deathPenalty(p) {
   const pr = getProfile(p.uid), need = xpForLevel(p.char.level);
   const pkz = isPkZone(p.zone); // опасный данж: риск — вещи, а не опыт: потеря опыта втрое меньше, слабость 2 мин
-  const lost = Math.min(p.char.xp, Math.round(need * DEATH.xpLoss * (pkz ? 1 / 3 : 1) * (1 - Coll.k(pr, 'deathXp')))); // уровень не теряется; «Память героев» (Чернокнижники) — меньше
+  // 10% уровня, но не больше опыта за ~60 монстров своего уровня: на высоких уровнях 10% — это 15+ минут фарма,
+  // а так штраф примерно одинаковый по времени на любом уровне (до ~17 ур. — прежние 10%)
+  const base = Math.min(need * DEATH.xpLoss, DEATH.capKills * MOBX.XP_LEVEL(p.char.level) / MOBX.KILLS_PER_LEVEL(p.char.level));
+  const lost = Math.min(p.char.xp, Math.round(base * (pkz ? 1 / 3 : 1) * (1 - Coll.k(pr, 'deathXp')))); // уровень не теряется; «Память героев» (Чернокнижники) — меньше
   p.char.xp -= lost;
   p.deathUntil = pr.deathUntil = pkz ? 0 : Date.now() + DEATH.ms; // в опасном данже слабости нет — можно сразу вернуться за обидчиком // сохраняется в профиле — перезаход не снимает
   const lostElx = Object.values(pr.buffs || {}).some((t) => t > Date.now());
