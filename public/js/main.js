@@ -1057,6 +1057,32 @@
         Town.open('🗼 Бесконечная башня', box);
       };
       window.openTower = openTower;
+      // ---------- «Кровавый сад»: недельный ивент убийств в опасных данжах ----------
+      const openBlood = async () => {
+        const r = await Bag.act('bloodInfo');
+        if (!r || r.error) { Town.toast((r && r.error) || 'Нет связи'); return; }
+        const left = Math.max(0, r.endsAt - Date.now()), d = Math.floor(left / 864e5), h = Math.floor((left % 864e5) / 36e5);
+        const prize = (i) => `${r.gram[i]} GRAM + ${r.gems[i]} 💎`;
+        const box = document.createElement('div');
+        box.innerHTML = `${r.on ? '' : '<div class="tw-banner pass"><b>Ивент сейчас не проводится</b></div>'}
+          <p class="sheet-hint">Убивайте игроков в опасных данжах. Очки: 🔴 красный (ПК) — ${r.pts.red}, 🩷 розовый — ${r.pts.pink}, ⚪ мирный — ${r.pts.white}. Неделя закончится через ${d} д ${h} ч.</p>
+          <div class="tw-banner pass"><b>Норма дня: ${r.day} / ${r.goal} очков ${r.got ? '✔' : ''}</b>
+            <div class="tw-prog"><i style="width:${Math.min(100, Math.round((100 * r.day) / r.goal))}%"></i><em>${r.day} / ${r.goal}</em></div>
+            <small>${r.got ? 'Награда дня получена' : `Награда дня: ${r.dayReward.gems} 💎 и волшебная пыль ×${r.dayReward.dust}`}</small></div>
+          <div class="pd-power"><span class="pw">Неделя <b>${r.week}</b></span><span>Место: ${r.rank || '—'}</span></div>
+          <div class="ic-sec">Призы недели</div>
+          <div class="top-row"><span>1</span><b>🥇</b><em>${prize(0)}</em></div><div class="top-row"><span>2</span><b>🥈</b><em>${prize(1)}</em></div>
+          <div class="top-row"><span>3</span><b>🥉</b><em>${prize(2)}</em></div><div class="top-row"><span>4–10</span><b></b><em>${prize(3)}</em></div>
+          <small>Приз — от ${r.minWeek} очков за неделю, аккаунтам старше ${r.rules.ageDays} дней${r.eligible ? '' : ' (ваш пока младше — очки копятся, приз будет со следующей проверки)'}. GRAM приходят после проверки администрацией, к выводу — через 3 дня.</small>
+          <div class="ic-sec">Топ недели</div>
+          ${r.top.length ? r.top.map((x, i) => `<div class="top-row"><span>${i + 1}</span><b></b><em>${x.pts}</em></div>`).join('') : '<small>Пока никого</small>'}
+          <div class="ic-sec">Что не засчитывается</div>
+          <small>Жертва ниже ${r.rules.minVictimLv} уровня или слабее вас больше чем на ${r.rules.lvGap} уровней · одна и та же жертва больше ${r.rules.perVictimDay} раз в день · своя группа и клан · аккаунт жертвы младше ${r.rules.ageDays} дней.</small>`;
+        const names = box.querySelectorAll('.top-row b'); const off = 4; // первые 4 строки — призы
+        r.top.forEach((x, i) => { if (names[off + i]) names[off + i].textContent = x.name; });
+        Town.open('🩸 Кровавый сад', box);
+      };
+      window.openBlood = openBlood;
       // ---------- Карта мира: города и места с метками сюжета (📖), поручителей (❗ ❓ …), друзей и «вы здесь» ----------
       const openWorldMap = async () => {
         const r = await Bag.act('worldMap');
@@ -1438,6 +1464,7 @@
               ['teleport', 'Карта мира', 'Города, данжи и куда идти по заданиям', () => openWorldMap()],
               ['arena', 'Осада замков', 'Суббота 20:00 МСК · кланы, казна GRAM', () => openCastles()],
               ['arena', 'Бесконечная башня', 'Этажи, рекорд, топ недели', () => openTower()],
+              ['arena', 'Кровавый сад', 'Убийства в опасных данжах · приз GRAM', () => openBlood()],
             ], true],
             ['🧙 Герой и группа', [
               ['party', 'Сменить героя', 'Без выхода из игры', openHeroSwitch],

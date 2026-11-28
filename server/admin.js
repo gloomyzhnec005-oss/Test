@@ -476,6 +476,11 @@ module.exports = function createAdmin(ctx) {
   r.post('/zbtRefunds', act(() => ({ list: Object.entries(ctx.profiles).filter(([, pr]) => pr.zbt && pr.zbt.choice === 'refund').map(([uid, pr]) => ({ uid, name: pr.nick || pr.name || uid,
     stars: (pr.payments || []).filter((x) => (x.cur || 'XTR') === 'XTR').reduce((a, x) => a + (Number(x.amount) || 0), 0),
     pays: (pr.payments || []).filter((x) => (x.cur || 'XTR') === 'XTR' && x.charge).map((x) => ({ amount: x.amount, kind: x.kind, charge: x.charge, refunded: !!x.refunded })) })) })));
+  // «Кровавый сад»: живой рейтинг недели, итоги прошлой и выплата GRAM призёрам (один раз, после проверки на накрутку)
+  r.post('/blood', act(() => (ctx.blood ? ctx.blood.adminView() : { error: 'Недоступно' })));
+  r.post('/bloodPay', act(() => ctx.blood.pay(), () => 'Кровавый сад: выплата GRAM'));
+  r.post('/bloodCancel', act(() => ctx.blood.cancel(), () => 'Кровавый сад: отмена выплаты GRAM'));
+  r.post('/bloodOn', act((d) => ctx.blood.setOn(d.on), (d) => `Кровавый сад: ${d.on ? 'включён' : 'выключен'}`));
   r.post('/gramRefundDep', act((d) => (ctx.profiles[d.uid] ? ctx.trade.adminRefundDep(d.uid, d.address) : { error: 'Игрок не найден' }), (d) => `возврат пополнений GRAM ${d.uid}`));
   r.post('/snapshots', aact(async () => ({ db: store.db, list: await store.listSnapshots() })));
   r.post('/snapshotNow', aact(async () => {

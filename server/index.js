@@ -840,6 +840,11 @@ const D = createDungeons({
 // Режимы арены: дуэль, команды, клон, тень чемпиона (server/arena.js)
 const Castle = require('./castle')({ world, players, monsters, D, MOBX, store, Trade, getProfile: (uid) => getProfile(uid), clansFn: () => clans, clanOf: (uid) => clanOf(uid),
   saveClans: () => saveClans(), moveToZone: (...a) => moveToZone(...a), notifyUid: (uid, t) => notifyUid(uid, t), evCast: (m) => evCast(m), markDirty: (p) => markDirty(p), profilesFn: () => profiles });
+// «Кровавый сад» — недельный ивент убийств в опасных данжах с призом GRAM (server/blood.js)
+const Blood = require('./blood')({ store, I, getProfile: (uid) => getProfile(uid), profilesFn: () => profiles, notifyUid: (uid, t) => notifyUid(uid, t),
+  grantGram: (uid, gram, text) => Trade.grant(uid, Math.round(gram * 1e9), 'prize', text), friends: (a, b) => pkFriends(a, b),
+  log: (t) => admin.log('blood', t), alert: (t) => adminAlert(t) });
+admin.ctx.blood = Blood;
 const Tower = require('./tower')({ world, players, monsters, D, X: MOBX, store, I, getProfile: (uid) => getProfile(uid), profilesFn: () => profiles, notifyUid: (uid, t) => notifyUid(uid, t),
   moveToZone: (...a) => moveToZone(...a), markDirty: (p) => markDirty(p), evCast: (m) => evCast(m), save: () => saveProfiles() });
 const Arena = require('./arena')({
@@ -2160,6 +2165,7 @@ function pkOnKill(victim) {
     killer.socket.emit('chat', { sys: true, text: `🩸 Вы убили ${vs === 'pink' ? 'розового' : 'мирного'} игрока: карма +${add} (всего ${kpr.karma}, убийств мирных: ${kpr.pkCount}). Вы «красный»: из данжа не выйти, при гибели теряете всю сумку и 1 надетую вещь. Отмыть карму — охотой на монстров (вручную, без автобоя) или смертью: от игрока — одно убийство, от монстров — треть` });
     // Убийство в опасном данже не объявляется на весь мир: кто красный и где он — игроки узнают сами
   }
+  try { Blood.onKill(killer, victim, vs); } catch (e) { console.error('blood kill', e); }
   const lost = pkDrop(victim, vs, killer);
   victim.socket.emit('chat', { sys: true, text: lost.length ? `💀 Вас убил ${killer.name}. На землю выпало: ${lost.join(', ')}` : `💀 Вас убил ${killer.name}. На этот раз вещи уцелели` });
   if (lost.length) killer.socket.emit('chat', { sys: true, text: `⚔️ С ${victim.name} выпало на землю: ${lost.join(', ')} — 60 с подобрать можете только вы` });
@@ -2886,6 +2892,7 @@ io.on('connection', (socket) => {
     }
     if (/^mail(List|Send|Quote|Read|Take|Del)$/.test(op)) { try { const r = Mail.act(p, d, (pr) => meta.bagSize(pr)); cb(r); if (r && (r.refresh || r.toast)) refreshPlayer(p); } catch (e) { console.error('mail', e); cb({ error: 'Ошибка сервера' }); } return; }
     if (/^castle(Info|Reg|Join)$/.test(op)) { try { cb(Castle.act(p, d)); } catch (e) { console.error('castle', e); cb({ error: 'Ошибка сервера' }); } return; }
+    if (op === 'bloodInfo') { try { cb(Blood.info(p)); } catch (e) { console.error('blood', e); cb({ error: 'Ошибка сервера' }); } return; }
     if (op === 'towerInfo' || op === 'towerEnter') { try { cb(Tower.act(p, d)); } catch (e) { console.error('tower', e); cb({ error: 'Ошибка сервера' }); } return; }
     if (op === 'zbtInfo' || op === 'zbtChoice') { cb(zbtAct(p, d)); return; }
     if (op === 'zbtPay') { try { cb(zbtPay(p, d)); } catch (e) { console.error('zbtPay', e); cb({ error: 'Ошибка сервера' }); } return; }
@@ -3616,7 +3623,8 @@ admin.setWipe((keep, opt = {}) => {
   // участникам кланов, затем при удалении профиля переносим GRAM-кошелёк (балансы, адрес, журнал, итоги) и историю оплат
   const lots = Trade.wipe(keep);
   try { Castle.wipe(keep); } catch (e) { console.error('wipe castle', e); } // казна замков — участникам, взносы за осаду — назад
-  try { Arena.glWipe(); } catch (e) { console.error('wipe gram league', e); } // взносы GRAM-лиги недели — назад
+  try { Arena.glWipe(); } catch (e) { console.error('wipe gram league', e); }
+  try { Blood.wipe(); } catch (e) { console.error('wipe blood', e); } // очки «Кровавого сада» — заново // взносы GRAM-лиги недели — назад
   for (const c of Object.values(clans)) if (c.reignPool > 0 && (c.members || []).length) {
     const each = Math.floor(c.reignPool / c.members.length);
     for (const u of c.members) Trade.grant(u, each, 'reign', `Казна владык [${c.tag}]: выплата перед обнулением игры`);

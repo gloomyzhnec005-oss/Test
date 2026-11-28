@@ -212,8 +212,29 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
         <small class="muted">Возврат: нетронутая часть пополнений игрока уходит заявкой на вывод без комиссии — выплатите её в списке заявок</small></div>
       <div class="card"><h3>Журнал GRAM (последние 200)</h3><table><tr><th>Когда (МСК)</th><th>Игрок</th><th>Что</th><th>GRAM</th></tr>
         ${o.log.map((e) => `<tr><td>${msk(e.t)}</td><td>${esc(e.name)}</td><td>${esc(GKIND[e.kind] || e.kind)}<br><small class="muted">${esc(e.text)}</small></td><td style="color:${e.a < 0 ? 'var(--red)' : 'inherit'}">${e.a ? (e.a > 0 ? '+' : '') + G(e.a) : '—'}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Пока пусто</td></tr>'}</table></div>`;
+    // «Кровавый сад»: живой рейтинг недели и итоги прошлой — выплата GRAM призёрам после проверки
+    api('blood', {}).then((bl) => {
+      if (!bl || bl.error) return;
+      const r = bl.res, c = document.createElement('div'); c.className = 'card';
+      const row = (x) => `<tr><td>${x.place || ''}</td><td>${esc(x.name)}<br><small class="muted">${esc(x.uid)}</small></td><td>${x.pts}</td><td>${x.kills} / ${x.uniq}</td>${x.gram !== undefined ? `<td><b>${x.gram}</b></td>` : ''}</tr>`;
+      c.innerHTML = `<h3>🩸 Кровавый сад ${bl.on ? '' : '<span class="tag">выключен</span>'}</h3>
+        <small class="muted">Недельный ивент убийств в опасных данжах. «Убийств / разных жертв»: если жертв мало, а убийств много — похоже на накрутку своими аккаунтами.</small>
+        ${r ? `<h4>Итоги недели с ${esc(r.wk)} ${r.paid > 0 ? '· ✅ GRAM выплачены' : r.paid < 0 ? '· ❌ выплата отменена' : '· ⏳ ждут выплаты'}</h4>
+          <table><tr><th>#</th><th>Игрок</th><th>Очки</th><th>Убийств / жертв</th><th>GRAM</th></tr>${r.list.map(row).join('') || '<tr><td colspan="5">Призёров нет</td></tr>'}</table>
+          ${!r.paid && r.list.length ? '<div class="row"><button class="btn primary" data-blood="pay">Выплатить GRAM призёрам</button><button class="btn danger" data-blood="cancel">Не платить</button></div>' : ''}` : ''}
+        <h4>Эта неделя (с ${esc(bl.wk || '')})</h4>
+        <table><tr><th></th><th>Игрок</th><th>Очки</th><th>Убийств / жертв</th></tr>${bl.live.map(row).join('') || '<tr><td colspan="4">Пока никого</td></tr>'}</table>
+        <div class="row"><button class="btn" data-blood="${bl.on ? 'off' : 'on'}">${bl.on ? 'Выключить ивент' : 'Включить ивент'}</button></div>`;
+      box.insertBefore(c, box.children[1] || null);
+    });
     box.onclick = async (e) => {
       const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.blood) {
+        const k = b.dataset.blood;
+        if (k === 'pay' && !confirm('Выплатить GRAM призёрам «Кровавого сада»? Проверьте таблицу на накрутку. Отменить нельзя.')) return;
+        if (k === 'cancel' && !confirm('Не выплачивать GRAM за эту неделю? Самоцветы призёры уже получили.')) return;
+        const r = await api(k === 'pay' ? 'bloodPay' : k === 'cancel' ? 'bloodCancel' : 'bloodOn', { on: k === 'on' }); toast(r.error || r.text, !!r.error); drawGram(); return;
+      }
       if (b.dataset.copy) { try { await navigator.clipboard.writeText(b.dataset.copy); toast('Адрес скопирован'); } catch { prompt('Адрес:', b.dataset.copy); } return; }
       if (b.dataset.pay) { const tx = prompt('Хеш перевода (необязательно):', '') ?? null; if (tx === null) return; const r = await api('gramPay', { id: +b.dataset.pay, tx }); toast(r.error || r.text, !!r.error); drawGram(); }
       if (b.dataset.rej) { const reason = prompt('Причина отказа (игрок увидит):', ''); if (reason === null) return; const r = await api('gramReject', { id: +b.dataset.rej, reason }); toast(r.error || r.text, !!r.error); drawGram(); }
