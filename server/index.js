@@ -2662,11 +2662,13 @@ io.on('connection', (socket) => {
     p.x = start.spawn.x + (Math.random() - 0.5) * 64; p.y = start.spawn.y + (Math.random() - 0.5) * 32;
     // Красный (карма) или розовое тело в опасном данже — вход обратно туда же, а не в город
     const pkz = resume ? world.byId.get(resume.zone) : null;
-    const redZone = !pkz && (getProfile(uid).karma || 0) > 0 && getProfile(uid).pkZone && world.byId.get(getProfile(uid).pkZone);
-    if (pkz || redZone) {
-      const z = pkz || redZone;
+    const afz = !pkz && afResume ? world.byId.get(afResume.zone) : null; // вернулся к своему автобою — в тот же данж
+    const redZone = !pkz && !afz && (getProfile(uid).karma || 0) > 0 && getProfile(uid).pkZone && world.byId.get(getProfile(uid).pkZone);
+    if (pkz || afz || redZone) {
+      const z = pkz || afz || redZone;
       socket.leave('z:' + start.id); p.zone = z.id; p.zoneTier = z.tier; socket.join('z:' + z.id);
       if (pkz) { p.x = resume.x; p.y = resume.y; p.hp = Math.max(1, Math.min(p.maxHp, resume.hp)); p.pkFlagUntil = resume.flag; }
+      else if (afz) { p.x = afResume.x; p.y = afResume.y; p.hp = Math.max(1, Math.min(p.maxHp, afResume.hp)); }
       else { p.x = z.spawn.x; p.y = z.spawn.y; }
     }
     for (const pet of p.pets || []) { pet.x = p.x; pet.y = p.y + 16; }
@@ -2676,18 +2678,12 @@ io.on('connection', (socket) => {
     p.look = meta.cosmLook(getProfile(uid)); // цвет имени, сияние, рамка аватара
     p.cp = (getProfile(uid).comp || {}).active || null; // спутник рядом с героем
 
-    // Вернулся к своему автобою: тот же данж, место и здоровье; автобой включается снова, если остались минуты
-    if (afResume && world.byId.get(afResume.zone)) setTimeout(() => {
-      if (players.get(socket.id) !== p || !world.byId.get(afResume.zone)) return;
-      moveToZone(p, afResume.zone, { x: afResume.x, y: afResume.y });
-      p.hp = Math.max(1, Math.min(p.maxHp, afResume.hp));
-      if (afLeftMs(p) > 0) setAutofarm(p, true);
-      markDirty(p);
-    }, 400);
+    // Вернулся к своему автобою: зона и место уже выставлены выше (и уходят в welcome); автобой — снова, если остались минуты
+    if (afz && afLeftMs(p) > 0) setTimeout(() => { if (players.get(socket.id) === p && p.zone === afz.id) { setAutofarm(p, true); markDirty(p); } }, 300);
     socket.emit('welcome', {
       id: socket.id,
       tile: C.TILE,
-      zone: world.payload(start),
+      zone: world.payload(world.byId.get(p.zone) || start), // зона, где герой на самом деле (город, своё тело в опасном данже, свой автобой)
       towns: world.towns,
       skillUnlock: C.SKILL_UNLOCK,
       heroes: C.HEROES,

@@ -603,7 +603,7 @@
     // ---------- Автобой (Золотой орден и выше) ----------
     socket.on('autofarm', (on) => {
       if (autoOn !== on) Town.toast(on ? '⚔️ Автобой включён — герой сражается сам' : 'Автобой выключен');
-      autoOn = on;
+      autoOn = on; window.__autoOn = on;
       if (window.gameScene) { window.gameScene.autoFarm = on; if (!on) { window.gameScene.walkTo = null; window.gameScene.autoWalk = null; } }
       document.querySelector('[data-nav="play"]').classList.toggle('auto-on', on); // светится, пока идёт автобой
     });

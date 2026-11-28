@@ -164,13 +164,16 @@ window.GameScene = class GameScene extends Phaser.Scene {
       if (window.Sfx) Sfx.play('gate');
     });
     // Переход в другую зону: новая карта, прежние сущности исчезнут со следующим состоянием
+    this.zoneSeq = 0;
     this.net.on('zone', (d) => {
-      // Новый мир / арена / монстры данжа ещё не загружены — экран загрузки, затем карта
+      // Каждая смена зоны — со своим номером: если пока грузилась одна зона, пришла другая, применяется только последняя
+      // (иначе догрузившийся позже город перекрывал данж: серая карта, герой не двигается)
+      const seq = ++this.zoneSeq;
       if (this.queueZoneAssets(d.zone)) {
         this.zoneLoading = true;
         this.ui.onLoading && this.ui.onLoading(0, d.zone);
-        this.lazyLoad(() => { this.zoneLoading = false; this.ui.onLoading && this.ui.onLoading(null); this.enterZone(d); });
-      } else this.enterZone(d);
+        this.lazyLoad(() => { if (seq !== this.zoneSeq) return; this.zoneLoading = false; this.ui.onLoading && this.ui.onLoading(null); this.enterZone(d); });
+      } else { this.zoneLoading = false; this.ui.onLoading && this.ui.onLoading(null); this.enterZone(d); }
     });
     this.load.on('progress', (v) => { if (this.zoneLoading && this.ui.onLoading) this.ui.onLoading(v); });
     // Связь пропала надолго, сессию на сервере восстановить не удалось — заново вошли в мир (новый id, город).
@@ -217,6 +220,7 @@ window.GameScene = class GameScene extends Phaser.Scene {
     // Упрощённые эффекты: без тряски экрана (см. liteFx)
     { const cam = this.cameras.main, sh = cam.shake.bind(cam); cam.shake = (...a) => (this.liteFx() ? cam : sh(...a)); }
     window.gameScene = this; // для отладки из консоли
+    if (window.__autoOn) this.autoFarm = true; // сервер включил автобой раньше, чем сцена загрузилась (возврат к своему автобою)
     this.keys = this.input.keyboard.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,SPACE,Q,E,R');
   }
 
