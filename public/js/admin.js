@@ -595,6 +595,12 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
       <div class="card"><h3>🧪 Режим ЗБТ</h3><p class="muted">Включён — перед каждой покупкой (Stars и GRAM, в игре и в лобби) игрок видит предупреждение: идёт ЗБТ, будет вайп, покупки до вайпа вернём. Сохраняется кнопкой «Сохранить» внизу вкладки.</p>
         <div class="row"><label><input type="checkbox" id="sZbt" ${s.zbt ? 'checked' : ''}> Предупреждать о ЗБТ перед покупкой</label></div>
         <div class="row"><label><input type="checkbox" id="sBal2" ${s.bal2 ? 'checked' : ''}> <b>Новый баланс</b> (ЗБТ, включён): прокачка по ступеням: ~160 ч до 30, ~1300–1500 ч до 50, монстры крепче с 10 ур., опыт группы и клана, автобой ×0,6, добыча и золото реже</label></div></div>
+      <div class="card"><h3>🚀 Релиз (конец ЗБТ)</h3>${(() => { const msk = (t) => new Date(t).toLocaleString('ru-RU', { timeZone: 'Europe/Moscow' }); const R = s.relRem || {};
+          if (s.zbtReleased) return `<p>✅ Релиз проведён ${msk(s.zbtReleased)} МСК. Сезон орденов идёт от этого момента.</p>`;
+          return `<p class="muted">${s.releaseAt ? `Релиз: <b>${msk(s.releaseAt)} МСК</b>` : 'Дата не задана'}. В лобби — отсчёт. Бот напомнит всем за 3 дня, за сутки и за час${['d3', 'd1', 'h1'].some((k) => R[k]) ? ` (уже отправлено: ${['d3', 'd1', 'h1'].filter((k) => R[k]).map((k) => ({ d3: '3 дня', d1: 'сутки', h1: 'час' })[k]).join(', ')})` : ''}; в чат игры — за 30, 10 и 1 минуту.</p>
+          <p class="muted">Включено «провести самому» — в назначенное время сервер сам: сохранит снимок базы → обнулит всех, кроме аккаунтов администраторов, с подарками ветеранам ЗБТ и кредитом ×1,5 → выключит режим ЗБТ → разошлёт ботом «Игра открыта». Вам придёт сообщение. Если кто-то ещё ждёт возврата звёзд — релиз не пройдёт, придёт предупреждение.</p>
+          <div class="row"><input id="sRel" type="datetime-local" value="${s.releaseAt ? new Date(s.releaseAt + 3 * 36e5).toISOString().slice(0, 16) : ''}"><span class="muted">МСК</span><button class="btn" id="sRelSet">Задать</button></div>
+          <div class="row"><label><input type="checkbox" id="sRelAuto" ${s.releaseAuto ? 'checked' : ''}> Провести релиз самому в это время</label></div>`; })()}</div>
       <div class="card"><h3>🏰 Открытие игры</h3>${s.launchLog ? `<p>📨 Сообщение об открытии разослано ${new Date(s.launchLog.at).toLocaleString('ru-RU', { timeZone: 'Europe/Moscow' })} МСК (открытие на ${new Date(s.launchLog.openAt).toLocaleString('ru-RU', { timeZone: 'Europe/Moscow' })} МСК): ${s.launchLog.n} игрокам, доставлено ${s.launchLog.ok}, не доставлено ${s.launchLog.fail}</p>` : '<p class="muted">📨 Сообщение об открытии ещё не рассылалось (с этой версии рассылка записывается здесь).</p>'}
         <p class="muted">${s.openAt && s.openAt > Date.now() ? `Открытие: <b>${new Date(s.openAt).toLocaleString('ru-RU', { timeZone: 'Europe/Moscow' })} МСК</b> — до этого входят только админы и тестеры, в лобби — отсчёт и «Напомнить»` : 'Игра открыта. Задайте дату — в лобби появится отсчёт. Первые 3 дня после открытия каждый новый вход получает подарок основателя.'}</p>
         <div class="row"><input id="sOpen" type="datetime-local" value="${s.openAt ? new Date(s.openAt + 3 * 36e5).toISOString().slice(0, 16) : ''}"><span class="muted">время МОСКОВСКОЕ (МСК)</span><button class="btn" id="sOpenSet">Задать</button><button class="btn danger" id="sOpenNow">Открыть сейчас</button></div>
@@ -622,6 +628,11 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
       toast(r.error || r.text, !!r.error);
     };
     $('sOpenSet').onclick = async () => { const v = $('sOpen').value; if (!v) return toast('Выберите дату и время', true); const t = Date.parse(v + ':00+03:00'); if (!t) return toast('Неверная дата', true); if (!confirm(`Открытие: ${new Date(t).toLocaleString('ru-RU', { timeZone: 'Europe/Moscow' })} по Москве. Верно?`)) return; await api('settings', { set: { openAt: t } }); drawSettings(); };
+    if ($('sRelSet')) {
+      $('sRelSet').onclick = async () => { const v = $('sRel').value; if (!v) return toast('Выберите дату и время', true); const t = Date.parse(v + ':00+03:00'); if (!t) return toast('Неверная дата', true);
+        if (!confirm(`Релиз ${new Date(t).toLocaleString('ru-RU', { timeZone: 'Europe/Moscow' })} МСК?`)) return; await api('settings', { set: { releaseAt: t } }); drawSettings(); };
+      $('sRelAuto').onchange = async () => { await api('settings', { set: { releaseAuto: $('sRelAuto').checked } }); toast($('sRelAuto').checked ? 'Релиз пройдёт сам в назначенное время' : 'Автоматический релиз выключен — проведите вручную'); };
+    }
     $('sOpenNow').onclick = async () => { if (!confirm('Открыть игру сейчас для всех?')) return; await api('settings', { set: { openAt: Date.now() } }); drawSettings(); };
     $('sOnMin').onchange = () => api('settings', { set: { onlineMin: $('sOnMin').value } });
   }

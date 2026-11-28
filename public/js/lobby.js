@@ -763,10 +763,10 @@ window.Lobby = (() => {
     const on = onlineText(st.online);
     $('lobbyOnline').textContent = on; $('lobbyOnline').classList.toggle('hidden', !on);
     const box = $('lobbyLaunch');
-    const target = st.openAt || (st.brk && st.brk.at + st.brk.min * 60e3 > Date.now() + skew && st.brk.at <= Date.now() + skew ? st.brk.at + st.brk.min * 60e3 : 0);
+    const target = st.openAt || st.release || (st.brk && st.brk.at + st.brk.min * 60e3 > Date.now() + skew && st.brk.at <= Date.now() + skew ? st.brk.at + st.brk.min * 60e3 : 0);
     clearInterval(lsTimer);
     if (!target) { box.classList.add('hidden'); return; }
-    $('llTitle').textContent = st.openAt ? '🏰 Открытие игры через' : '🔧 Технический перерыв · до конца';
+    $('llTitle').textContent = st.openAt ? '🏰 Открытие игры через' : st.release ? '🚀 Релиз через · мир обнулится, все начнут заново' : '🔧 Технический перерыв · до конца';
     $('llRemind').classList.toggle('hidden', !st.openAt);
     box.classList.remove('hidden');
     const tick = () => {

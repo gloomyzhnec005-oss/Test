@@ -231,7 +231,9 @@ function refPaid(pr, info) {
 // чтобы торговля «сам с собой» через второй аккаунт не становилась выгодной). К выводу — через 3 дня, как деньги с продаж
 const REF_GRAM = { rate: 0.05, early: 0.07 };
 // Блогер (флаг в админке у пригласившего) — 7% со всех покупок приглашённых
-const refRate = (pr) => (((profiles[pr.refBy] || {}).test || {}).blogger || (S.openAt && pr.refAt && pr.refAt < S.openAt) ? REF_GRAM.early : REF_GRAM.rate);
+// Открытие игры для всех: релиз (конец ЗБТ), если назначен, иначе прежняя дата открытия. «Пригласил до открытия» — 7%
+const launchAt = () => S.zbtReleased || S.releaseAt || S.openAt || 0;
+const refRate = (pr) => (((profiles[pr.refBy] || {}).test || {}).blogger || (launchAt() && pr.refAt && pr.refAt < launchAt()) ? REF_GRAM.early : REF_GRAM.rate);
 // Владыки недели (клан-победитель войны кланов): 10% дохода игры с Рынка и Торгового дома — в казну, в понедельник
 // делится поровну между участниками, заходившими за неделю. Деньги — только из дохода игры, новых не появляется
 const REIGN_SHARE = 0.1;
@@ -428,7 +430,7 @@ function onlineInfo() {
   }
   return { total, dg, wb, town, showTotal: total >= (S.onlineMin ?? 20) };
 }
-const launchInfo = () => ({ links: { channel: S.channel || '', chat: S.chat || '', partners: S.partners || [], zbt: !!S.zbt }, openAt: S.openAt > Date.now() ? S.openAt : 0, brk: S.brk && S.brk.at + S.brk.min * 60e3 > Date.now() ? { at: S.brk.at, min: S.brk.min } : null, maint: !!S.maintenance, now: Date.now() });
+const launchInfo = () => ({ links: { channel: S.channel || '', chat: S.chat || '', partners: S.partners || [], zbt: !!S.zbt }, openAt: S.openAt > Date.now() ? S.openAt : 0, release: S.releaseAt > Date.now() && !S.zbtReleased ? S.releaseAt : 0, brk: S.brk && S.brk.at + S.brk.min * 60e3 > Date.now() ? { at: S.brk.at, min: S.brk.min } : null, maint: !!S.maintenance, now: Date.now() });
 app.get('/api/status', (req, res) => res.json({ online: onlineInfo(), ...launchInfo() }));
 // «Напомнить об открытии» — бот напишет в момент открытия
 app.post('/api/remind', (req, res) => {
@@ -440,6 +442,42 @@ app.post('/api/remind', (req, res) => {
   res.json({ ok: true, tg: !!who.tg });
 });
 let launchFired = !S.openAt || S.openAt <= Date.now();
+// ---------- Релиз (конец ЗБТ) по расписанию: S.releaseAt (админка → Сервер) ----------
+// За 3 дня, за сутки и за час — сообщение ботом всем; за 30/10/1 мин — в игровой чат. В назначенное время, если включено
+// «провести самому» (releaseAuto): снимок базы → обнуление с галочкой «Релиз» (подарки ветеранам и кредит ЗБТ ×1,5) → режим ЗБТ выключен →
+// сообщение ботом всем. Остаются только аккаунты администраторов. Если кто-то ещё ждёт возврата звёзд — релиз не проводится, админу сообщение
+const RELEASE_BOT = {
+  d3: '🚀 Через 3 дня, 2 декабря в 14:00 МСК — релиз Mystic Horizon! Мир обнулится, все начнут заново на равных. Кто поддержал игру на ЗБТ — получит рамку и титул «Ветеран ЗБТ», а вложения вернутся кредитом ×1,5.',
+  d1: '🚀 Завтра в 14:00 МСК — релиз Mystic Horizon! Мир обнулится. Хотите вернуть звёзды, вложенные на ЗБТ, — меню → Награды → Наследие ЗБТ, только до релиза.',
+  h1: '🚀 Через час — релиз Mystic Horizon! Мир обнулится и откроется заново. Первые 3 дня — подарок основателя всем, кто зайдёт.',
+  go: '🎉 Mystic Horizon открыт! Новый мир — все начинают на равных. Первые 3 дня — подарок основателя: 300 💎, призывы, эликсир и Рамка основателя.',
+};
+const relWhen = () => { const d = new Date(S.releaseAt + 3 * 36e5).toISOString(); return `${+d.slice(8, 10)} ${['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'][+d.slice(5, 7) - 1]} в ${d.slice(11, 16)} МСК`; };
+const relText = (k) => RELEASE_BOT[k].replace('2 декабря в 14:00 МСК', relWhen()).replace('в 14:00 МСК', `в ${relWhen().split(' в ')[1]}`);
+const relPending = () => Object.values(profiles).filter((pr) => pr.zbt && pr.zbt.choice === 'refund' && (pr.payments || []).some((x) => (x.cur || 'XTR') === 'XTR' && x.charge && !x.refunded && !/^(dev|zbt)/.test(x.charge))).length;
+let releasing = false;
+function releaseTick(now) {
+  const at = S.releaseAt;
+  if (!at || S.zbtReleased || releasing) return;
+  const R = (S.relRem ??= {}), left = at - now;
+  const once = (k, fn) => { if (!R[k]) { R[k] = now; admin.saveSettings(); try { fn(); } catch (e) { console.error('release', k, e); } } };
+  if (left <= 3 * 864e5 && left > 864e5 + 36e5) once('d3', () => admin.botcast(relText('d3')));
+  if (left <= 864e5 && left > 2 * 36e5) once('d1', () => { admin.botcast(relText('d1')); const n = relPending(); adminAlert(`🚀 Релиз ${relWhen()}${S.releaseAuto ? ' — пройдёт сам' : ' — проводите вручную (Сервер → Обнуление с галочкой «Релиз»)'}.${n ? ` ⚠️ ${n} игрок(ов) просят вернуть звёзды — верните до релиза (Игроки → «Кто просит вернуть донат»), иначе релиз не пройдёт.` : ''}`, true); });
+  if (left <= 3 * 36e5 && left > 36e5) once('h3', () => { const n = relPending(); if (n) adminAlert(`⚠️ До релиза 3 часа, а ${n} игрок(ов) ещё ждут возврата звёзд. Пока они не обработаны, релиз не пройдёт.`, true); });
+  if (left <= 36e5 && left > 0) once('h1', () => admin.botcast(relText('h1')));
+  for (const m of [30, 10, 1]) if (left <= m * 60e3 && left > 0) once('m' + m, () => evCast({ text: `🚀 До релиза ${m} мин. В ${relWhen().split(' в ')[1]} мир обнулится — весь прогресс ЗБТ начнётся заново.` }));
+  if (left > 0) return;
+  if (!S.releaseAuto) { once('manual', () => adminAlert('🚀 Время релиза наступило. Автоматический релиз выключен — проведите его вручную: Сервер → Обнуление с галочкой «Релиз».', true)); return; }
+  releasing = true;
+  const keep = Object.keys(profiles).filter((u) => admin.isAdminUid(u));
+  admin.runWipe(keep, true).then((r) => {
+    if (r.error) { S.releaseAuto = false; admin.saveSettings(); adminAlert(`❌ Релиз не проведён: ${r.error}. Автоматический релиз выключен — проведите вручную, когда будете готовы.`, true); return; }
+    admin.log('release', `релиз по расписанию: ${r.text}`);
+    adminAlert(`✅ Релиз проведён: ${r.text}`, true);
+    admin.botcast(RELEASE_BOT.go);
+  }).catch((e) => { S.releaseAuto = false; admin.saveSettings(); console.error('release', e); adminAlert(`❌ Релиз не проведён: ошибка ${e.message}. Автоматический релиз выключен.`, true); })
+    .finally(() => { releasing = false; });
+}
 const fmtHM = (t) => new Date(t + 3 * 36e5).toISOString().slice(11, 16);
 setInterval(() => {
   if (MOBX.bal2() !== !!S.bal2) MOBX.setBal2(S.bal2); // переключили в админке — новые монстры и опыт уже по нему
@@ -468,6 +506,7 @@ setInterval(() => {
     saveProfiles();
   }
   if (S.openAt > now) launchFired = false;
+  releaseTick(now);
   // Технический перерыв: предупреждения за 30, 15, 5 и 1 минуту, затем вход закрыт до конца перерыва
   const b = S.brk;
   if (b) {
@@ -775,6 +814,7 @@ const inPartyNear = (uid) => {
   if (type === 'level') try { refLevel(uid, n); } catch (e) { console.error('ref', e); } clanTrack(uid, type, n); clanWar(uid, type); try { npcTrack(uid, type, n, info); } catch (e) { console.error('npcq', e); } }; } // + клановые задания, война кланов, NPC
 // Мета-игра: предметы, рынок, аукцион, батл-пасс, подписка, арена (server/meta.js)
 const meta = createMeta({
+  relAt: () => S.zbtReleased || S.releaseAt || 0, // сезон орденов — от релиза
   quest: (...a) => Q.track(...a),
   C, getProfile, saveProfiles, players, profiles,
   refreshPlayer: (p) => refreshPlayer(p), notifyUid: (uid, t) => notifyUid(uid, t),
@@ -797,7 +837,7 @@ const Trade = require('./trade')({
   cityOf: (p) => { const z = world.byId.get(p.zone); return z ? (z.kind === 'town' ? z.id : z.town || 'town1') : 'town1'; }, cityName: (id) => (world.byId.get(id) || {}).name || id,
   liab: () => Object.values(clans).reduce((x, c) => x + (c.reignPool || 0), 0) + (typeof Castle !== 'undefined' ? Castle.liab() : 0) + (Arena && Arena.glOwed ? Arena.glOwed() : 0), // казна владык и взносы лиги — ещё не выплачены broadcast: (t) => evCast({ text: t }), alertAdmins: (t, loud) => adminAlert(t, loud),
   // Торговые ордена — ступени сезонных орденов после Чемпиона: цена — доплата до них с учётом купленного
-  passTier: (pr) => meta.passTier(pr), passEnds: () => (Math.floor(Date.now() / (meta.SHOP.pass.days * 864e5)) + 1) * meta.SHOP.pass.days * 864e5,
+  passTier: (pr) => meta.passTier(pr), passEnds: () => meta.passEnds(),
   passOrders: (pr) => { const cur = meta.passTier(pr), paid = cur ? meta.SHOP.passTiers[cur - 1].price : 0;
     return meta.SHOP.passTiers.filter((t) => t.trade).map((t) => ({ kind: `pass${t.tier}`, tier: t.tier, id: t.id, icon: t.icon, name: t.name, perks: t.perks, price: t.price, cost: Math.max(0, t.price - paid), owned: cur >= t.tier })); },
 });
@@ -2634,8 +2674,9 @@ io.on('connection', (socket) => {
         joinQueue.delete(uid);
       }
     }
-    // Подарок основателя: всем, кто вошёл в первые 3 дня после открытия (один раз на аккаунт)
-    if (S.openAt && Date.now() >= S.openAt && Date.now() < S.openAt + 3 * 864e5 && !prj.founder) {
+    // Подарок основателя: всем, кто вошёл в первые 3 дня после открытия — после релиза (обнуления с галочкой «Релиз»), иначе после openAt (один раз на аккаунт)
+    const fAt = S.zbtReleased || (S.releaseAt && !S.zbtReleased ? 0 : S.openAt);
+    if (fAt && Date.now() >= fAt && Date.now() < fAt + 3 * 864e5 && !prj.founder) {
       prj.founder = Date.now();
       prj.gems = (prj.gems || 0) + 300; prj.paidSpins = (prj.paidSpins || 0) + 2; prj.itemSpins = (prj.itemSpins || 0) + 3; I.addMat(prj, 'elxHero', 1);
       const C2 = (prj.cosm ??= { owned: [] }); if (!C2.owned.includes('frame:founder')) { C2.owned.push('frame:founder'); C2.frame = 'founder'; } // знак основателя — навсегда, не продаётся
@@ -3561,7 +3602,7 @@ function zbtView(p) {
   const pr = getProfile(p.uid), z = pr.zbt || {}, stars = zbtStars(pr), lvl = zbtLvl(pr);
   const gramSt = zbtGramStars(pr), xtr = zbtXtr(pr), credit = Math.round(((z.choice === 'refund' ? stars - xtr : stars) + gramSt) * ZBT.keepK);
   return { stars, gramStars: gramSt, credit: pr.zbtCredit !== undefined && z.gifted ? Math.round(pr.zbtCredit) : credit, creditGot: z.gifted ? Math.round(z.creditGot || 0) : 0,
-    lvl, vetGems: zbtVetGems(lvl), xtr, choice: z.choice || 'keep', released: !!S.zbtReleased, gifted: !!z.gifted,
+    lvl, vetGems: zbtVetGems(lvl), xtr, choice: z.choice || 'keep', released: !!S.zbtReleased, releaseAt: S.releaseAt || 0, gifted: !!z.gifted,
     test: pr.zbtTest && !z.gifted ? { left: Math.floor(pr.zbtCredit || 0), got: Math.round(pr.zbtTest) } : null };
 }
 // Покупка «за звёзды» кредитом ЗБТ: та же цена и та же выдача, что у счёта Telegram (onPaid с валютой ZBT)
@@ -3645,7 +3686,7 @@ admin.setWipe((keep, opt = {}) => {
     clearTimeout(o.graceTimer); removePlayerG(o); try { o.socket.disconnect(true); } catch {}
   }
   let nP = 0, nC = 0, nG = 0, nV = 0;
-  if (opt.release) S.zbtReleased = Date.now(); // после релиза выбор «вернуть/оставить» закрыт
+  if (opt.release) { S.zbtReleased = Date.now(); S.zbt = false; } // после релиза выбор «вернуть/оставить» закрыт; режим ЗБТ (предупреждения при покупках) выключен
   // Деньги игроков не обнуляются: сначала снимаем заявки на покупку (GRAM — на балансы), раздаём казну владык
   // участникам кланов, затем при удалении профиля переносим GRAM-кошелёк (балансы, адрес, журнал, итоги) и историю оплат
   const lots = Trade.wipe(keep);
@@ -3673,6 +3714,7 @@ admin.setWipe((keep, opt = {}) => {
     if (np) Object.assign(np, ref);
     if (remind) np.remindOpen = true; // подписку «Напомнить об открытии» сохраняем — это не прогресс
     // GRAM-кошелёк; дата регистрации и достигнутый уровень — чтобы условия вывода (30 ур., 7 дней) не «сбросились» вайпом
+    if (np && old.created) np.created = old.created; // дата регистрации — настоящая (ивенты: «аккаунт старше 3 дней»)
     if (gram) { np.gram = gram; np.created = old.created || np.created; if (lvl >= 20) np.wdLevel = lvl; nG++; }
     if (pays) np.payments = pays; // для возвратов и проверки оплат после обнуления
   }

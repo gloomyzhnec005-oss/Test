@@ -30,6 +30,8 @@ module.exports = function createAdmin(ctx) {
   // Открытие 23.11: в админке время вводилось по часам браузера (Самара, МСК+1) — 21:00 записалось как 20:00 МСК.
   // Один раз переносим на 21:00 МСК, если ещё не наступило
   if (settings.openAt === Date.UTC(2026, 10, 23, 17, 0) && Date.now() < Date.UTC(2026, 10, 23, 18, 0)) { settings.openAt = Date.UTC(2026, 10, 23, 18, 0); saveSettings(); console.log('[admin] открытие перенесено на 21:00 МСК'); }
+  // Релиз (конец ЗБТ): 2 декабря 14:00 МСК — по умолчанию проводится сам в это время (releaseAuto); меняется в админке → Сервер
+  if (settings.releaseAt === undefined) { settings.releaseAt = Date.UTC(2026, 11, 2, 11, 0); settings.releaseAuto = true; saveSettings(); }
   if (!settings.spMig1) { if (settings.spChannel === 50) settings.spChannel = 150; if (settings.spChat === 30) settings.spChat = 50; settings.spMig1 = true; saveSettings(); }
 
   // ---------- Журнал ----------
@@ -454,10 +456,15 @@ module.exports = function createAdmin(ctx) {
   // Обнуление перед стартом: удалить всех игроков, кроме keep. Сначала — снимок базы (откат через «Восстановить»)
   r.post('/wipeAll', aact(async (d) => {
     if (d.confirm !== 'ОБНУЛИТЬ') return { error: 'Не подтверждено: нужно ввести слово ОБНУЛИТЬ' };
-    if (!wipeFn) return { error: 'Обнуление недоступно' };
     const keep = [...new Set((Array.isArray(d.keep) ? d.keep : []).map((x) => String(x).trim()).filter(Boolean))];
     const missing = keep.filter((u) => !ctx.profiles[u]);
     if (!keep.length || missing.length) return { error: `Не найдены игроки: ${missing.join(', ') || '—'}. Проверьте ID (вид tg123456789)` };
+    return runWipe(keep, !!d.release);
+  }, () => 'обнуление игроков'));
+  // Обнуление (кнопка в админке или релиз по расписанию): снимок базы → проверка возвратов звёзд (релиз) → обнуление
+  async function runWipe(keep, release) {
+    const d = { release };
+    if (!wipeFn) return { error: 'Обнуление недоступно' };
     ctx.saveProfiles();
     let snap = '';
     if (store.db) { const s = await store.snapshot('prewipe'); snap = ` · снимок №${s.id} сохранён`; }
@@ -468,8 +475,8 @@ module.exports = function createAdmin(ctx) {
       if (pend.length) return { error: `Сначала верните звёзды: ${pend.length} игрок(ов) просят возврат (кнопка «Кто просит вернуть донат»). После релиза вернуть уже нельзя` };
     }
     const r = wipeFn(new Set(keep), { release: !!d.release });
-    return { text: `Удалено игроков: ${r.players}, кланов: ${r.clans}, лотов: ${r.lots}. GRAM-кошельков сохранено: ${r.gram || 0}. Оставлены: ${keep.join(', ')}${snap}${d.release ? ` · Ветеранам ЗБТ выданы подарки: ${r.vets || 0}` : ''}` };
-  }, () => 'обнуление игроков'));
+    return { text: `Удалено игроков: ${r.players}, кланов: ${r.clans}, лотов: ${r.lots}. GRAM-кошельков сохранено: ${r.gram || 0}. Оставлены: ${keep.join(', ') || '—'}${snap}${d.release ? ` · Ветеранам ЗБТ выданы подарки: ${r.vets || 0}` : ''}` };
+  }
   // Тест ЗБТ: кредит ×1 донатерам (как при релизе, без подарков ветерана). Пропадает при следующем обнулении
   r.post('/zbtTestCredit', act(() => (zbtTestFn ? zbtTestFn() : { error: 'Недоступно' }), () => 'тестовый кредит ЗБТ ×1'));
   // Кто выбрал «вернуть донат» (наследие ЗБТ) — с платежами звёздами для кнопки возврата
@@ -682,6 +689,8 @@ module.exports = function createAdmin(ctx) {
           .map((a) => ({ name: a[0].slice(0, 40), desc: (a.length > 2 ? a[1] : '').slice(0, 90), url: url(a.length > 2 ? a[2] : a[1]) })).filter((x) => x.url).slice(0, 12);
       }
       if (d.set.openAt !== undefined) settings.openAt = Math.max(0, Number(d.set.openAt) || 0);
+      if (d.set.releaseAt !== undefined && !settings.zbtReleased) { settings.releaseAt = Math.max(0, Number(d.set.releaseAt) || 0); settings.relRem = {}; } // новая дата — напоминания заново
+      if (d.set.releaseAuto !== undefined) settings.releaseAuto = !!d.set.releaseAuto;
       if (d.set.onlineMin !== undefined) settings.onlineMin = num(d.set.onlineMin, 0, 100000, 20);
       if (d.set.brk !== undefined) {
         const b = d.set.brk;
@@ -699,5 +708,5 @@ module.exports = function createAdmin(ctx) {
 
   // Администратор ли этот игрок (Telegram ID в ADMIN_TG_IDS) — для кнопки админки в лобби
   const isAdminUid = (uid) => String(uid).startsWith('tg') && TG_IDS.includes(String(uid).slice(2));
-  return { router: r, settings, saveSettings, log, ctx, isAdminUid, download, setAlert: (fn) => { alertFn = fn; }, setSendFile: (fn) => { sendFileFn = fn; }, setRefund: (fn) => { refundFn = fn; }, setWipe: (fn) => { wipeFn = fn; }, setZbtTest: (fn) => { zbtTestFn = fn; }, setBotcast: (fn) => { botcastFn = fn; } };
+  return { router: r, settings, saveSettings, log, ctx, isAdminUid, download, setAlert: (fn) => { alertFn = fn; }, setSendFile: (fn) => { sendFileFn = fn; }, setRefund: (fn) => { refundFn = fn; }, setWipe: (fn) => { wipeFn = fn; }, setZbtTest: (fn) => { zbtTestFn = fn; }, setBotcast: (fn) => { botcastFn = fn; }, runWipe: (keep, release) => runWipe(keep, release), botcast: (text) => (botcastFn ? botcastFn(text) : { error: 'нет бота' }) };
 };

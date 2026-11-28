@@ -96,7 +96,13 @@ const whSize = (pr) => SHOP.wh + WH_UPGRADES.slice(0, pr.whLvl || 0).reduce((s, 
 const inBagCount = (pr) => (pr.items || []).filter((i) => i.loc !== 'wh').length;
 
 // ---------- Батл-пасс ----------
-const passSeason = () => Math.floor(Date.now() / (SHOP.pass.days * DAY));
+// Сезон орденов (30 дней) отсчитывается от релиза: первый сезон — с момента релиза. До релиза — прежний календарный сезон,
+// но кончается он в момент релиза (всё равно обнуление). relAt — дата релиза из админки
+let relAtFn = () => 0; // задаётся в createMeta (deps.relAt)
+const relAt = () => relAtFn() || 0;
+const SEASON_MS = SHOP.pass.days * DAY;
+const passSeason = (t = Date.now()) => { const r = relAt(); return r && t >= r ? 1000 + Math.floor((t - r) / SEASON_MS) : Math.floor(t / SEASON_MS); };
+const passEnds = (t = Date.now()) => { const r = relAt(); if (r && t >= r) return r + (Math.floor((t - r) / SEASON_MS) + 1) * SEASON_MS; const e = (Math.floor(t / SEASON_MS) + 1) * SEASON_MS; return r && r > t ? Math.min(e, r) : e; };
 const PASS_REWARDS = Array.from({ length: SHOP.pass.levels }, (_, i) => {
   const lvl = i + 1;
   const free = lvl % 10 === 0 ? { heroSpins: 1 } : lvl % 5 === 0 ? { itemSpins: 1 } : lvl % 3 === 0 ? { gems: 80 } : { gold: 80 + lvl * 20 };
@@ -198,6 +204,7 @@ if (STAR_K !== 1) {
     for (const b of C.LOBBY_BACKGROUNDS) if (b.price > 0) b.price = starPrice(b.price); }
 }
 module.exports = function createMeta(deps) {
+  if (deps.relAt) relAtFn = deps.relAt;
   const { C, getProfile, saveProfiles, players, refreshPlayer, notifyUid, profiles } = deps;
   let market = { lots: [], auctions: [], seq: 1 };
   market = { ...market, ...store.readJSON('market.json', {}) };
@@ -984,7 +991,7 @@ module.exports = function createMeta(deps) {
       const ps = passOf(pr);
       const paid = ps.tier ? SHOP.passTiers[ps.tier - 1].price : 0;
       return { pass: { ...ps, premium: ps.tier >= 1, level: Math.floor(ps.xp / SHOP.pass.xpPerLevel), xpPerLevel: SHOP.pass.xpPerLevel,
-        ends: (passSeason() + 1) * SHOP.pass.days * DAY, rewards: PASS_REWARDS.map((r) => ({ ...r, free: rwT(r.free, tierOf(p)), prem: rwT(r.prem, tierOf(p)) })),
+        ends: passEnds(), rewards: PASS_REWARDS.map((r) => ({ ...r, free: rwT(r.free, tierOf(p)), prem: rwT(r.prem, tierOf(p)) })),
         freeOrder: SHOP.passFree, tiers: SHOP.passTiers.map((t) => { const deal = passDeal(pr, t.tier); return { ...t, cost: deal ? deal.stars : Math.max(0, t.price - paid), deal: !!deal, owned: ps.tier >= t.tier }; }) } };
     },
     passClaim(p, d, pr) {
@@ -1200,7 +1207,7 @@ module.exports = function createMeta(deps) {
 
   // Сила лучшего героя игрока (рейтинг «Сила»)
   const powerOf = (pr) => Math.max(0, ...(pr.heroes || []).map((h) => { try { return fighter(deps, pr, h, '').power; } catch { return 0; } }));
-  return { cosmLook, powerOf, canBuy, handle, addPassXp, passOf, passTier, passReady, passInvoice, isSub, bagSize, whSize, onPaid, INVOICES, SHOP, reward, grant: (pr, item) => I.addItem(pr, item, bagSize(pr)) };
+  return { passEnds, cosmLook, powerOf, canBuy, handle, addPassXp, passOf, passTier, passReady, passInvoice, isSub, bagSize, whSize, onPaid, INVOICES, SHOP, reward, grant: (pr, item) => I.addItem(pr, item, bagSize(pr)) };
 };
 module.exports.simulate = simulate;
 module.exports.STAR_K = STAR_K;
