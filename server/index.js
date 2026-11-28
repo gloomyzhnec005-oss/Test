@@ -1972,6 +1972,44 @@ function afBotStart(p, socket) {
   clearTimeout(p.graceTimer);
   p.graceTimer = setTimeout(() => afBotEnd(p, 'время автобоя закончилось'), Math.min(8 * 36e5, afLeftMs(p) + 10000));
 }
+// ---------- Очередь при наплыве: оценка ожидания и освобождение мест ----------
+// Ожидание — по тому, сколько игроков выходило за последние 15 минут. Когда есть очередь:
+// 1) автобой без игрока ставится на паузу (сначала самые долгие) — неизрасходованные минуты сохраняются;
+// 2) кто в городе больше 10 минут ничего не делает — отключается, его место уходит игроку из очереди.
+const leaveLog = [];
+function queueEta(ahead) {
+  const now = Date.now(), n = leaveLog.filter((t) => now - t < 15 * 60e3).length;
+  return n >= 2 ? Math.max(1, Math.round(ahead / (n / 15))) : null; // минут
+}
+const AFK_MS = (Number(process.env.AFK_MIN) || 10) * 60e3; // AFK_MIN — только для проверки
+setInterval(() => {
+  const max = Number(S.maxOnline) || 0;
+  if (!max) return;
+  const now = Date.now();
+  const waiting = [...joinQueue.values()].filter((q) => now - q.seen < 45e3).length;
+  if (!waiting) return;
+  let busy = 0; for (const o of players.values()) if (!o.offline || o.afBot) busy++;
+  let need = Math.min(waiting, 10) - (max - busy); // сколько мест нужно освободить за этот проход (не больше 10)
+  if (need <= 0) return;
+  const bots = [...players.values()].filter((o) => o.afBot).sort((a, b) => a.afBot.at - b.afBot.at);
+  for (const o of bots) { if (need <= 0) break; afBotEnd(o, 'сервер заполнен — автобой на паузе, неизрасходованные минуты сохранены. Зайдите в игру и включите его снова'); need--; }
+  if (need <= 0) return;
+  const afk = [...players.values()].filter((o) => {
+    if (o.offline || o.afBot || o.dead) return false;
+    const z = world.byId.get(o.zone), pr = getProfile(o.uid);
+    if (!z || z.kind !== 'town' || (pr.test || {}).tester || admin.isAdminUid(o.uid)) return false;
+    if (!o.idleRef || Math.hypot(o.x - o.idleRef.x, o.y - o.idleRef.y) > 4) { o.idleRef = { x: o.x, y: o.y, t: now }; return false; }
+    return now - Math.max(o.idleRef.t, o.actAt || 0) > AFK_MS;
+  }).sort((a, b) => Math.max(a.idleRef.t, a.actAt || 0) - Math.max(b.idleRef.t, b.actAt || 0));
+  for (const o of afk) {
+    if (need <= 0) break;
+    o.socket.emit('kicked', 'Сервер заполнен, а вы больше 10 минут были без действий — место отдано игроку из очереди. Нажмите «Играть здесь», чтобы вернуться');
+    const sock = o.socket; removePlayerG(o, sock); try { sock.disconnect(true); } catch {}
+    need--;
+  }
+}, 15000);
+// Отметка «стоит на месте» обновляется и без очереди — чтобы при её появлении бездействие было уже известно
+setInterval(() => { const now = Date.now(); for (const o of players.values()) if (!o.offline && (!o.idleRef || Math.hypot(o.x - o.idleRef.x, o.y - o.idleRef.y) > 4)) o.idleRef = { x: o.x, y: o.y, t: now }; }, 30000);
 function afBotEnd(p, why) {
   const b = p.afBot;
   if (!b) return;
@@ -2556,7 +2594,7 @@ io.on('connection', (socket) => {
         const order = [...joinQueue.entries()].sort((a, b) => a[1].at - b[1].at).map((e) => e[0]);
         let busy = 0; for (const o of players.values()) if (!o.offline || o.afBot) busy++; // ждущие после обрыва связи почти не нагружают — не считаем
         const free = max - busy, pos = order.indexOf(uid) + 1;
-        if (pos > free) return socket.emit('queue', { pos: pos - Math.max(0, free), total: order.length, max });
+        if (pos > free) { const ahead = pos - Math.max(0, free); return socket.emit('queue', { pos: ahead, total: order.length, max, eta: queueEta(ahead) }); }
         joinQueue.delete(uid);
       }
     }
@@ -2690,6 +2728,7 @@ io.on('connection', (socket) => {
   socket.on('attack', (d) => {
     const p = players.get(socket.id);
     if (!p || p.dead || !d) return;
+    p.actAt = Date.now(); // для очереди: кто давно ничего не делает
     const now = Date.now();
     if (now - p.lastAttack < attackCd(p, now) * 0.9) return;
     const ccA = D.ccActive(p, now);
@@ -2719,6 +2758,7 @@ io.on('connection', (socket) => {
   socket.on('skill', (d = {}) => {
     const p = players.get(socket.id);
     if (!p || p.dead) return;
+    p.actAt = Date.now(); // для очереди: кто давно ничего не делает
     const now = Date.now();
     const sk = p.hero.skills.find((k) => k.id === d.id) || p.hero.skills[0];
     const fail = (reason) => socket.emit('skillFail', reason);
@@ -2968,6 +3008,8 @@ io.on('connection', (socket) => {
     const r = p && !p.dead ? openChest(p, String(d.id || '')) : { error: 'Недоступно' };
     if (typeof cb === 'function') cb(r);
   });
+  // Игрок касается экрана (клиент шлёт не чаще раза в 20 с) — он здесь, даже если стоит в городе и листает окна
+  socket.on('alive', () => { const p = players.get(socket.id); if (p) p.actAt = Date.now(); });
   socket.on('autofarm', (on) => {
     const p = players.get(socket.id);
     if (!p) return;
@@ -3010,6 +3052,7 @@ io.on('connection', (socket) => {
 });
 // Убрать героя из мира (выход, обрыв, вход с другой вкладки, обнуление из админки)
 function removePlayerG(p, socket = p.socket) {
+  leaveLog.push(Date.now()); if (leaveLog.length > 400) leaveLog.splice(0, leaveLog.length - 400); // для оценки ожидания в очереди
   {
     Arena.leave(p);
     leaveParty(p);

@@ -569,8 +569,10 @@
       socket.emit('join', joinData());
     });
     // Сервер заполнен — очередь: показываем место и сами пробуем войти каждые 8 секунд
+    // «Я здесь»: касание экрана раз в 20 с — сервер не отключит бездействующим при очереди того, кто листает окна
+    { let aliveAt = 0; document.addEventListener('pointerdown', () => { const n = Date.now(); if (n - aliveAt > 20000 && socket.connected) { aliveAt = n; socket.emit('alive'); } }, { passive: true, capture: true }); }
     socket.on('queue', (q) => {
-      Lobby.setStatus(`⏳ Сервер заполнен (${q.max} игроков). Вы в очереди: ${q.pos} из ${q.total}. Вход — автоматически, не закрывайте игру`);
+      Lobby.setStatus(`⏳ Сервер заполнен (${q.max} игроков). Вы в очереди: ${q.pos} из ${q.total}${q.eta ? ` · примерно ${q.eta} мин` : ''}. Вход — автоматически, не закрывайте игру`);
       clearTimeout(queueTm);
       queueTm = setTimeout(() => { if (socket.connected && !game) socket.emit('join', joinData()); }, 8000);
     });
