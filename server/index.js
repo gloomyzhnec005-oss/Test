@@ -1963,9 +1963,10 @@ const skillCtx = {
 // (meta.SHOP.autofarmMin). Работает только в данжах. Вышел из игры с включённым автобоем в данже — герой остаётся
 // и фармит сам (сервер ведёт его, afBotTick), пока не кончится время или его не убьют. Счёт — по дням МСК
 const afDay = () => new Date(Date.now() + 3 * 36e5).toISOString().slice(0, 10);
-function afLimitMs(p, pr) { return (meta.SHOP.autofarmMin[meta.passTier(pr)] ?? 15) * 60e3; }
-function afUsed(pr) { if (!pr.afUse || pr.afUse.day !== afDay()) pr.afUse = { day: afDay(), ms: 0 }; return pr.afUse.ms; }
-function afLeftMs(p) { const pr = getProfile(p.uid), lim = afLimitMs(p, pr); return lim === Infinity ? -1 : Math.max(0, lim - afUsed(pr)); }
+// Два запаса в день: автобой в игре (autofarmMin) и автобой без игрока, когда он вышел (autofarmOffMin, с Золотого ордена). −1 — без ограничений
+function afLimitMs(p, pr, off = !!(p && p.afBot)) { const m = meta.SHOP[off ? 'autofarmOffMin' : 'autofarmMin'][meta.passTier(pr)] ?? (off ? 0 : 15); return m < 0 ? Infinity : m * 60e3; }
+function afUsed(pr, off = false) { if (!pr.afUse || pr.afUse.day !== afDay()) pr.afUse = { day: afDay(), ms: 0, off: 0 }; return off ? pr.afUse.off || 0 : pr.afUse.ms; }
+function afLeftMs(p, off = !!p.afBot) { const pr = getProfile(p.uid), lim = afLimitMs(p, pr, off); return lim === Infinity ? -1 : Math.max(0, lim - afUsed(pr, off)); }
 setInterval(() => {
   const now = Date.now();
   for (const p of players.values()) {
@@ -1975,14 +1976,15 @@ setInterval(() => {
     // Игрок в сети, но игра на телефоне не ведёт героя (свёрнута, зависла) — минуты не списываем
     if (!p.afBot && now - Math.max(p.lastMove || 0, p.actAt || 0) > 15000) continue;
     if (lim === Infinity) continue;
-    afUsed(pr); pr.afUse.ms += dt;
-    if (pr.afUse.ms >= lim) { setAutofarm(p, false); p.socket.emit('skillFail', `Автобой на сегодня закончился (${lim / 60e3} мин). Больше времени — с сезонным орденом`); if (p.offline) afBotEnd(p, 'время автобоя закончилось'); }
+    const off = !!p.afBot; afUsed(pr);
+    if (off) pr.afUse.off = (pr.afUse.off || 0) + dt; else pr.afUse.ms += dt;
+    if (afUsed(pr, off) >= lim) { setAutofarm(p, false); p.socket.emit('skillFail', `Автобой на сегодня закончился (${lim / 60e3} мин). Больше времени — с сезонным орденом`); if (p.offline) afBotEnd(p, 'время автобоя без вас закончилось'); }
   }
 }, 1000);
 function setAutofarm(p, on) {
   const pr = getProfile(p.uid);
   if (on) {
-    const lim = afLimitMs(p, pr);
+    const lim = afLimitMs(p, pr, false);
     if (afUsed(pr) >= lim) return `Автобой на сегодня закончился (${lim / 60e3} мин). Больше времени — с сезонным орденом`;
   }
   if (on && (world.byId.get(p.zone) || {}).kind !== 'dungeon') return 'Автобой работает только в данжах';
@@ -2001,7 +2003,8 @@ function afBotStart(p, socket) {
     from: { lvl: p.char.level, xp: p.char.xp, gold: pr.gold || 0, kills: p.char.kills || 0, items: (pr.items || []).length } };
   p.socket = offlineSocket(socket);
   clearTimeout(p.graceTimer);
-  p.graceTimer = setTimeout(() => afBotEnd(p, 'время автобоя закончилось'), Math.min(8 * 36e5, afLeftMs(p) + 10000));
+  const left = afLeftMs(p, true); // запас «без вас»; −1 — без ограничений (Орден Вечности): одна сессия — до 24 ч, потом зайти и включить снова
+  p.graceTimer = setTimeout(() => afBotEnd(p, 'время автобоя без вас закончилось'), left < 0 ? 24 * 36e5 : Math.min(24 * 36e5, left + 10000));
 }
 // ---------- Очередь при наплыве: оценка ожидания и освобождение мест ----------
 // Ожидание — по тому, сколько игроков выходило за последние 15 минут. Когда есть очередь:
@@ -2371,8 +2374,8 @@ function xpBonusK(p) {
     if (o === p || o.dead || !D.groupNear(p, o)) continue; // бонус — только за тех, кто в той же или соседней комнате
     if (myClan && clanOf(o.uid) === myClan) clan++; else other++;
   }
-  // В группе до 4 героев (3 союзника): чужие — до +20% (по 6,7%), соклановцы — до +40% (по 13,3%), всего не больше +40%
-  const grp = Math.min(0.4, Math.min(0.2, (0.2 / 3) * other) + Math.min(0.4, (0.4 / 3) * clan));
+  // В группе до 4 героев (3 союзника): чужие — до +10%, соклановцы — до +20%, всего не больше +20%
+  const grp = Math.min(0.2, Math.min(0.1, (0.1 / 3) * other) + Math.min(0.2, (0.2 / 3) * clan)); // вдвое меньше прежнего: чужие до +10%, соклановцы до +20%
   return (1 + grp) * (p.autofarm && !isPkZone(p.zone) ? 0.6 : 1) * pkXpRate(p);
 }
 // Опыт за убийство делится с группой рядом (каждый получает 70% — от опыта без бонусов убийцы, со своими бонусами)
@@ -2709,7 +2712,7 @@ io.on('connection', (socket) => {
     p.cp = (getProfile(uid).comp || {}).active || null; // спутник рядом с героем
 
     // Вернулся к своему автобою: зона и место уже выставлены выше (и уходят в welcome); автобой — снова, если остались минуты
-    if (afz && afLeftMs(p) > 0) setTimeout(() => { if (players.get(socket.id) === p && p.zone === afz.id) { setAutofarm(p, true); markDirty(p); } }, 300);
+    if (afz && afLeftMs(p, false) !== 0) setTimeout(() => { if (players.get(socket.id) === p && p.zone === afz.id) { setAutofarm(p, true); markDirty(p); } }, 300);
     socket.emit('welcome', {
       id: socket.id,
       tile: C.TILE,
@@ -3063,7 +3066,7 @@ io.on('connection', (socket) => {
     if (!p || p.socket !== socket) return;
     try { flushChests(p); } catch (e) { console.error('chest flush', e); }
     // Вышел с включённым автобоем в данже — герой остаётся и фармит сам, пока есть время автобоя (его могут убить)
-    if (p.autofarm && !p.dead && !p.match && (world.byId.get(p.zone) || {}).kind === 'dungeon' && afLeftMs(p) > 0) { afBotStart(p, socket); return; }
+    if (p.autofarm && !p.dead && !p.match && (world.byId.get(p.zone) || {}).kind === 'dungeon' && afLeftMs(p, true) !== 0) { afBotStart(p, socket); return; }
     // Розовый или красный в опасном данже вышел из игры — тело остаётся на месте (его можно убить), пока не спадёт флаг
     if (!p.dead && isPkZone(p.zone) && pkState(p) !== 'white') {
       p.offline = true; p.autofarm = false; p.pkBody = socket;

@@ -102,7 +102,7 @@ module.exports = function createAdmin(ctx) {
   function sessionView(p) {
     return {
       id: p.id, hero: p.heroId, heroName: p.hero.name, level: p.char.level, zone: p.zone, zoneName: zoneName(p.zone),
-      hp: Math.ceil(p.hp), maxHp: p.maxHp, dmg: p.dmg, x: Math.round(p.x), y: Math.round(p.y), dead: !!p.dead, god: !!p.god, oneShot: !!p.oneShot,
+      hp: Math.ceil(p.hp), maxHp: p.maxHp, dmg: p.dmg, x: Math.round(p.x), y: Math.round(p.y), dead: !!p.dead, god: !!p.god, oneShot: !!p.oneShot, afBot: !!p.afBot, offline: !!p.offline,
     };
   }
   function kick(uid, text) {
@@ -267,7 +267,7 @@ module.exports = function createAdmin(ctx) {
         for (const pl of online(d.uid)) pl.socket.emit('passTier', t);
         return { text: t ? `Выдан: ${ctx.meta.SHOP.passTiers[t - 1].name}` : 'Платный орден снят (остался бесплатный)' };
       }
-      case 'passXp': ctx.meta.addPassXp(pr, Math.round(num(d.value, 0, 1e6))); return { text: 'Опыт пропуска добавлен' };
+      case 'passXp': ctx.meta.addPassXp(pr, Math.round(num(d.value, 0, 1e6)), true); return { text: 'Опыт пропуска добавлен' };
       case 'ban': {
         pr.banned = { reason: String(d.reason || 'Нарушение правил').slice(0, 200), at: Date.now() };
         kick(uid, `Вы заблокированы: ${pr.banned.reason}`);
