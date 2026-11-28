@@ -1250,9 +1250,15 @@ canvas.skin { object-fit: contain; }
 .pd-slot span.ghost { filter: grayscale(1) brightness(.45); } /* эмодзи-заглушки новых слотов — тусклые, как силуэты */
 
 /* Количество в лавке: ползунок и ± */
-.qty { display: flex; flex-direction: column; gap: 6px; min-width: 150px; }
-.qty-row { display: flex; align-items: center; gap: 6px; }
-.qty-row input { flex: 1; accent-color: #d6b06a; }
+.qty { display: flex; flex-direction: column; gap: 6px; min-width: 0; width: 100%; }
+.qty-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.qty-row input { flex: 1; min-width: 0; width: 100%; accent-color: #d6b06a; } /* у ползунка своя ширина ~130px — без min-width:0 строка вылезала за карточку */
+.qty-pm { flex: 0 0 auto; }
+.qty-buy { white-space: normal !important; }
+/* Строка лавки: колонка покупки — не шире половины; при крупном шрифте телефона она уходит под описание */
+.tw-ev:has(> .btn-col .qty) { flex-wrap: wrap; }
+.tw-ev:has(> .btn-col .qty) > div:nth-child(2) { flex: 1 1 140px; min-width: 0; }
+.tw-ev > .btn-col:has(.qty) { flex: 1 1 150px; max-width: 100%; min-width: 150px; }
 .qty-pm { width: 30px; height: 30px; border-radius: 6px; border: 1px solid #8a6d3b; background: #2a2018; color: #ffe9b0; font: 18px/1 Georgia, serif; }
 
 /* Баффы и дебаффы под здоровьем */
