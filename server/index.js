@@ -1600,7 +1600,8 @@ function publicPlayer(p) {
     emp: p.empoweredUntil > Date.now() };
 }
 function privateStats(p) {
-  return { zc: Math.floor(getProfile(p.uid).zbtCredit || 0), fx: playerEffects(p), passReady: meta.passReady(getProfile(p.uid)), level: p.char.level, xp: p.char.xp, xpNext: xpForLevel(p.char.level), kills: p.char.kills, deathLeft: Math.max(0, Math.ceil(((p.deathUntil || 0) - Date.now()) / 1000)), passTier: meta.passTier(getProfile(p.uid)), autofarm: !!p.autofarm, afLeft: ((a) => (a < 0 ? -1 : Math.ceil(a / 10000) * 10000))(afLeftMs(p)), // с точностью до 10 с — статы не шлются каждую секунду; −1 — без лимита
+  const kpr0 = getProfile(p.uid), km = kpr0.karma || 0;
+  return { karma: km, karmaTop: km ? Math.max(km, kpr0.karmaTop || 0) : 0, zc: Math.floor(kpr0.zbtCredit || 0), fx: playerEffects(p), passReady: meta.passReady(getProfile(p.uid)), level: p.char.level, xp: p.char.xp, xpNext: xpForLevel(p.char.level), kills: p.char.kills, deathLeft: Math.max(0, Math.ceil(((p.deathUntil || 0) - Date.now()) / 1000)), passTier: meta.passTier(getProfile(p.uid)), autofarm: !!p.autofarm, afLeft: ((a) => (a < 0 ? -1 : Math.ceil(a / 10000) * 10000))(afLeftMs(p)), // с точностью до 10 с — статы не шлются каждую секунду; −1 — без лимита
     gold: getProfile(p.uid).gold, gems: getProfile(p.uid).gems || 0, frame: (p.look && p.look.fr) || null, unlocked: p.unlocked, hp: Math.ceil(p.hp), maxHp: p.maxHp, dmg: Math.round(p.dmg * dmgMult(p)),
     res: Math.floor(p.res), resMax: p.resMax, cd: attackCd(p),
     bonusDmg: Math.round((dmgMult(p) - 1) * 100), bonusSpd: Math.round((formOf(p).cooldown / attackCd(p) - 1) * 100), form: p.form || null,
@@ -2214,7 +2215,7 @@ function karmaWash(p, m) {
   if (!(pr.karma > 0) || !m || m.pvpOf || (m.level || 1) < p.char.level - 10) return;
   pr.karma = Math.max(0, pr.karma - (KARMA.wash[m.rank] || 1)); pr.karmaV = 2;
   if (!pr.karma) { p.pkFlagUntil = Date.now() + PK.flagMs; p.socket.emit('chat', { sys: true, text: '🕊️ Карма очищена — ещё 60 с вы «розовый», потом снова мирный' }); }
-  else if (pr.karma % 10 === 0) p.socket.emit('chat', { sys: true, text: `🔴 Карма: ${pr.karma} — продолжайте охоту на монстров` });
+  else if (pr.karma % 10 === 0) p.socket.emit('chat', { sys: true, text: `🔴 Карма: осталось ${pr.karma} — продолжайте охоту на монстров` });
   markDirty(p);
 }
 const pkState = (p) => ((getProfile(p.uid).karma || 0) > 0 ? 'red' : (p.pkFlagUntil || 0) > Date.now() ? 'pink' : 'white');
@@ -2238,7 +2239,7 @@ function pkOnKill(victim) {
   if (vs === 'white' || (vs === 'pink' && killerRed)) { // убил мирного (или красный убил розового) — карма
     const was = killerRed;
     const add = karmaAdd(kpr);
-    kpr.karma = (kpr.karma || 0) + add; kpr.karmaV = 2; kpr.karmaLast = add; kpr.pkCount = (kpr.pkCount || 0) + 1; kpr.pkZone = killer.zone; markDirty(killer);
+    kpr.karma = (kpr.karma || 0) + add; kpr.karmaTop = kpr.karma; kpr.karmaV = 2; // karmaTop — сколько было в начале отмывки (полоска «отмыто X из Y») kpr.karmaLast = add; kpr.pkCount = (kpr.pkCount || 0) + 1; kpr.pkZone = killer.zone; markDirty(killer);
     if (killer.autofarm) setAutofarm(killer, false); // красному автобой недоступен
     killer.socket.emit('chat', { sys: true, text: `🩸 Вы убили ${vs === 'pink' ? 'розового' : 'мирного'} игрока: карма +${add} (всего ${kpr.karma}, убийств мирных: ${kpr.pkCount}). Вы «красный»: из данжа не выйти, при гибели теряете всю сумку и 1 надетую вещь. Отмыть карму — охотой на монстров (вручную, без автобоя) или смертью: от игрока — одно убийство, от монстров — треть` });
     // Убийство в опасном данже не объявляется на весь мир: кто красный и где он — игроки узнают сами

@@ -294,6 +294,7 @@
     box.className = 'fx-tip ' + (e.b ? 'buff' : 'debuff');
     clearTimeout(box.tm); box.tm = setTimeout(() => box.classList.add('hidden'), 3500);
   });
+  $('karmaChip').onclick = () => Town.toast(`🔴 Карма: осталось ${$('karmaChip').dataset.k}, отмыто ${$('karmaChip').dataset.top - $('karmaChip').dataset.k} из ${$('karmaChip').dataset.top}. ` + 'Карму отмывают только монстры, без автобоя: обычный −1, синий или жёлтый −2, полубосс −5, босс −15. Монстры на 10+ уровней ниже не считаются. Пока карма есть, вы красный: из опасного данжа не выйти');
   let passReadyN = 0; // сколько наград сезона можно забрать
   function setStats(s) {
     if (s.zc !== undefined) window.ZBT_CREDIT = s.zc; // кредит ЗБТ — для оплаты в магазине
@@ -301,6 +302,11 @@
     if (s.fx) { const now = Date.now(); fxList = s.fx.map((e) => ({ ...e, end: e.l > 0 ? now + e.l * 1000 : 0 })); drawFx(); }
     if (s.passTier !== undefined) passTier = s.passTier;
     if (s.afLeft !== undefined) afLeft = s.afLeft;
+    if (s.karma !== undefined) { // карма: сколько осталось отмыть и полоска «отмыто из»
+      const k = s.karma, top = Math.max(k, s.karmaTop || k);
+      $('karmaChip').classList.toggle('hidden', !(k > 0));
+      if (k > 0) { $('karmaText').textContent = `🔴 Карма ${k}`; $('karmaChip').dataset.k = k; $('karmaChip').dataset.top = top; $('karmaFill').style.width = (100 * (top - k) / top) + '%'; }
+    }
     if (s.level !== undefined) myLvl = s.level;
     $('lvl').textContent = s.level;
     const tier = s.frame || avaTier(s.level); // купленная рамка — вместо рамки по уровню
