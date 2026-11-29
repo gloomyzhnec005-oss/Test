@@ -46,7 +46,7 @@ const SHOP = {
   itemSpin: { price: 15, price10: 135 }, // Telegram Stars
   freeItemSpins: 1, freeItemSpinsSub: 2, // бесплатно каждый день
   pity: 80, // гарантированный легендарный предмет каждые 80 круток (добыча редкая — призыв за ⭐ не должен быть её заменой)
-  gemsPerWish: 125, // было 100 // самоцветов за один призыв снаряжения, если печатей нет (≈ цене печати в ⭐; призыв героя — 160, server/wish.js)
+  gemsPerWish: 170, // было 100 → 125 → 170: снаряжение за самоцветы заметно дороже печатей // самоцветов за один призыв снаряжения, если печатей нет (≈ цене печати в ⭐; призыв героя — 160, server/wish.js)
   gems: { gems1: { gems: 330, amount: 50 }, gems2: { gems: 1090, amount: 150 }, gems3: { gems: 2240, amount: 300 }, gems4: { gems: 6480, amount: 800 } }, // пачки самоцветов за Stars
   pass: { levels: 30, xpPerLevel: 100, days: 30, xpK: 0.25, dayCap: 430 }, // опыт ордена ×0,25 и не больше 430 в день со всеми бонусами — весь орден (3000) не быстрее 7 дней
   // Сезонные ордена (Telegram Stars): каждый следующий включает все бонусы предыдущих, доплата — только разница в цене
@@ -80,7 +80,7 @@ const gearBanner = (t = Date.now()) => {
   const week = Math.floor((t - Date.UTC(2024, 0, 1)) / (7 * DAY)), cls = Object.keys(I.CLASSES)[week % Object.keys(I.CLASSES).length];
   return { cls, name: I.CLASSES[cls].name, ends: Date.UTC(2024, 0, 1) + (week + 1) * 7 * DAY };
 };
-const ITEM_GACHA = { rare: 66.6, epic: 30, legendary: 3, mythic: 0.4 }; // мифики редки и в добыче — призыв за ⭐ не должен быть проще
+const ITEM_GACHA = { rare: 71.6, epic: 25, legendary: 3, mythic: 0.4 }; // эпик 30 → 25% (ценность вещей) // мифики редки и в добыче — призыв за ⭐ не должен быть проще
 
 const isSub = (pr) => (pr.subUntil || 0) > Date.now();
 // Размер инвентаря: база (подписка — больше) + надетая сумка
