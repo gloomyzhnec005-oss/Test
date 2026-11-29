@@ -2506,16 +2506,16 @@ function lootFor(o, m, tier, boss, at) {
     const B2 = MOBX.bal2(), pk = pkRate(o), dropK = (B2 ? 0.25 : 1) * pk * lk * afLootK(o); // новый баланс: вещей и материалов вчетверо меньше; опасный данж ×8 (автобой ×4)
     const rolls = m.rank === 'boss' ? (B2 ? 1 + (Math.random() < 0.5 ? 1 : 0) : 2) + (pk > 1 ? 1 : 0) : m.rank === 'mini' ? 1 + (pk > 1 ? 1 : 0) : Math.random() < Math.min(0.9, C.DROPS.chance * luck * rankK * (m.lootMult ?? 1) * S.dropMult * dropK) ? 1 : 0;
     const wt = m.rank === 'boss' ? topW(C.DROPS.boss[tier], lk) : m.rank === 'mini' ? topW(C.DROPS.mini[tier], lk) : C.DROPS.weights[tier];
-    for (let i = 0; i < rolls; i++) giveLoot(o, pr, I.bindLoot(I.rollItem(tier, B2 ? dropW2(wt, m.rank) : wt, null, o.heroId)), at); // 75% — под класс героя; эпик+ — личные
+    for (let i = 0; i < rolls; i++) giveLoot(o, pr, I.bindLoot(I.rollItem(tier, B2 ? dropW2(wt, m.rank) : wt, null, o.heroId)), at, boss); // 75% — под класс героя; эпик+ — личные
     // Сумки — редкость: босс 3% (эпическая), полубосс 1% (редкая, 20% — эпическая)
-    if (boss && Math.random() < (m.rank === 'boss' ? 0.03 : 0.01) * luck) giveLoot(o, pr, I.createBag(m.rank === 'boss' || Math.random() < 0.2 ? 'epic' : 'rare', tier), at);
+    if (boss && Math.random() < (m.rank === 'boss' ? 0.03 : 0.01) * luck) giveLoot(o, pr, I.createBag(m.rank === 'boss' || Math.random() < 0.2 ? 'epic' : 'rare', tier), at, boss);
     // Материалы, свитки, чертежи и вещи комплектов данжа (server/loot.js)
     const z = world.byId.get(m.zone);
     const dungeon = z && z.kind === 'dungeon' ? { sets: Loot.dungeonSets(z.tier, z.dgIndex) } : null;
     if (m.rank === 'boss') companionDrop(o, 0.005);
     const drop = Loot.rollMats(m, tier, dungeon, luck * (m.lootMult ?? 1) * S.dropMult * dropK);
     giveMats(o, pr, drop.mats, at);
-    for (const it of drop.items) giveLoot(o, pr, I.bindLoot(it), at);
+    for (const it of drop.items) giveLoot(o, pr, I.bindLoot(it), at, boss);
   }
 }
 // Новый баланс — редкости добычи: легендарные с обычных монстров в 10 раз реже (с полубоссов, боссов и редких «жёлтых»
@@ -2554,7 +2554,10 @@ function giveMats(o, pr, mats, at) {
   if (names.length && at) fx.push({ t: 'loot', x: at.x, y: at.y + 12, to: o.id, name: names.join(' '), color: '#e8d49a' });
   if (inPk && names.length) sackSend(o);
 }
-function giveLoot(o, pr, item, at) {
+// keep — добыча из сундука босса/полубосса: строка в чате видна всегда (даже при выключенной «Моей добыче»).
+// «Сумка полна» — тоже всегда видна (ev 'bag'), но с обычных монстров не чаще раза в 2 минуты
+function giveLoot(o, pr, item, at, keep = false) {
+  const bagMsg = (text) => { const now = Date.now(); if (!keep && now - (o.bagFullAt || 0) < 120e3) return; o.bagFullAt = now; o.socket.emit('chat', { sys: true, ev: 'bag', keep: true, text }); };
   if (isPkZone(o.zone) && item.cat !== 'bag') { item.sack = 1; pr.sackOn = 1; setTimeout(() => sackSend(o), 0); } // опасный данж — в мешок добычи
   // Сумка полна и это не дубликат (дубликат усиливает вещь, места не занимает) — вещь продаётся торговцу сама
   const full = pr.items.filter((i) => i.loc !== 'wh').length >= meta.bagSize(pr);
@@ -2570,26 +2573,26 @@ function giveLoot(o, pr, item, at) {
       const vw = I.itemView(weak);
       pr.items = pr.items.filter((i) => i !== weak);
       pr.gold += vw.sell; Econ.gold('autosell', vw.sell);
-      o.socket.emit('chat', { sys: true, text: `🎒 Сумка полна: продан ${vw.icon} ${vw.name} (${vw.rarName}) за ${vw.sell} 💰, чтобы взять новую вещь` });
+      bagMsg(`🎒 Сумка полна: продан ${vw.icon} ${vw.name} (${vw.rarName}) за ${vw.sell} 💰, чтобы взять новую вещь`);
       const res = meta.grant(pr, item);
       Econ.item(item.rar, 'drop');
       const v = I.itemView(res.item);
       if (at) fx.push({ t: 'loot', x: at.x, y: at.y, to: o.id, name: `${v.icon} ${v.name}`, color: v.color });
-      o.socket.emit('chat', { sys: true, ev: 'loot', text: `Добыча: ${v.icon} ${v.name} · ${v.rarName}` });
+      o.socket.emit('chat', { sys: true, ev: 'loot', keep, text: `Добыча: ${v.icon} ${v.name} · ${v.rarName}` });
       if (!res.dupe && item.rar === 'mythic') evCast({ ev: 'myth', title: `🔴 Мифическая добыча: ${v.icon} ${v.name}`, text: `Досталась игроку ${o.name}` });
       return v;
     }
     const v0 = I.itemView(item);
     pr.gold += v0.sell; Econ.gold('autosell', v0.sell); Econ.item(item.rar, 'drop');
     if (at) fx.push({ t: 'loot', x: at.x, y: at.y, to: o.id, name: `💰 +${v0.sell}`, color: '#ffd36a' });
-    o.socket.emit('chat', { sys: true, text: `🎒 Сумка полна: ${v0.icon} ${v0.name} продан за ${v0.sell} 💰 — освободите место или перенесите вещи на склад` });
+    bagMsg(`🎒 Сумка полна: ${v0.icon} ${v0.name} продан за ${v0.sell} 💰 — освободите место или перенесите вещи на склад`);
     return v0;
   }
   const res = meta.grant(pr, item);
   Econ.item(item.rar, 'drop');
   const v = I.itemView(res.item);
   if (at) fx.push({ t: 'loot', x: at.x, y: at.y, to: o.id, name: `${v.icon} ${v.name}${res.dupe ? ' ⇧' : ''}`, color: v.color });
-  o.socket.emit('chat', { sys: true, ev: 'loot', text: res.dupe ? `Дубликат! ${v.icon} ${v.name} — оригинал усилен на 5%` : `Добыча: ${v.icon} ${v.name} · ${v.rarName}${item.loot ? ' · 🔒 личная' : ''}` });
+  o.socket.emit('chat', { sys: true, ev: 'loot', keep, text: res.dupe ? `Дубликат! ${v.icon} ${v.name} — оригинал усилен на 5%` : `Добыча: ${v.icon} ${v.name} · ${v.rarName}${item.loot ? ' · 🔒 личная' : ''}` });
   // «События»: всем — только мифическая находка
   if (!res.dupe && item.rar === 'mythic') evCast({ ev: 'myth', title: `🔴 Мифическая добыча: ${v.icon} ${v.name}`, text: `Досталась игроку ${o.name}` });
   if (res.dupe && Object.values(pr.equip || {}).includes(res.item.id)) refreshPlayer(o);

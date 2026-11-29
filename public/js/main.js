@@ -115,7 +115,7 @@
     if (/^(Добыча|Дубликат|🎒)/u.test(t)) return 'loot';
     return 'other';
   }
-  const evShown = (msg) => !msg.sys || (msg.ch && msg.ch !== 'talk') || !evOff.has(evCat(msg));
+  const evShown = (msg) => !msg.sys || msg.keep || (msg.ch && msg.ch !== 'talk') || !evOff.has(evCat(msg)); // keep — добыча из сундука босса и «сумка полна»: видны всегда
   function renderEvFilter() {
     const box = $('evFilter'); box.innerHTML = '';
     for (const [k, label] of EV_CATS) {
