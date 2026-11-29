@@ -2443,7 +2443,9 @@ function shareKill(killer, m, xp) {
 function dropLoot(killer, m) {
   const tier = m.tier || 1, boss = m.rank === 'boss' || m.rank === 'mini';
   if (m.rank === 'world') return; // награда мирового босса — по вкладу (server/dungeon.js)
-  const receivers = boss ? partyMembers(killer).filter((o) => o.zone === killer.zone && Math.hypot(o.x - m.x, o.y - m.y) < 900) : [killer];
+  // Босс и полубосс: добыча — группе убийцы рядом и каждому, кто нанёс не меньше 5% его здоровья (общий зал данжа: бьют вместе, сундук — всем бившим)
+  const near = (o) => o.zone === killer.zone && Math.hypot(o.x - m.x, o.y - m.y) < 900;
+  const receivers = boss ? [...new Map([...partyMembers(killer).filter(near), ...[...players.values()].filter((o) => near(o) && m.contrib && (m.contrib[o.uid] || 0) >= m.maxHp * 0.05)].map((o) => [o.uid, o])).values()] : [killer]; // по одному на аккаунт
   // Босс и полубосс оставляют сундук: добыча каждого из группы лежит в нём, пока он не нажмёт на сундук
   // (в автобое, при уходе из зоны, выходе из игры и через 3 минуты — открывается сам, ничего не теряется)
   let chest = null;
