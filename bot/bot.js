@@ -16,6 +16,7 @@ module.exports = function startBot({ onPaid, isValidPayload, onNotify, profiles,
     const L = (links && links()) || {}, row = [];
     if (L.channel) row.push(Markup.button.url('📢 Канал', L.channel));
     if (L.chat) row.push(Markup.button.url('💬 Чат игроков', L.chat));
+    if (L.bug) row.push(Markup.button.url('🐞 Ошибки', L.bug));
     return Markup.inlineKeyboard([[Markup.button.webApp('⚔️ Играть', WEBAPP_URL)], ...(row.length ? [row] : [])]);
   };
 

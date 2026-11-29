@@ -728,9 +728,10 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
       <div class="card"><h3>📢 Канал и чат игры</h3><p class="muted">Ссылка вида @имя или t.me/имя. Когда заполнено — в игре (меню «Игра» и лобби) и в боте (/start) появятся кнопки. Пусто — кнопок нет.</p>
         <div class="row"><label>Канал</label><input id="sChannel" class="wide" placeholder="@mystichorizon_game" value="${esc(s.channel || '')}"></div>
         <div class="row"><label>Чат</label><input id="sChat" class="wide" placeholder="@mystichorizon_chat" value="${esc(s.chat || '')}"></div>
+        <div class="row"><label>Чат замечаний</label><input id="sBug" class="wide" placeholder="@mystichorizon_bugs" value="${esc(s.bugChat || '')}"></div>
         <p class="muted">Особые задания «Подпишитесь на канал» / «Вступите в чат» — награда в самоцветах (0 — задания нет). Чтобы бот проверял подписку,
           добавьте бота администратором канала и участником чата; иначе награда выдаётся через 15 с после перехода — «на честность».</p>
-        <div class="row"><label>💎 за канал</label><input id="sSpChannel" type="number" min="0" max="1000" value="${s.spChannel ?? 150}"><label>💎 за чат</label><input id="sSpChat" type="number" min="0" max="1000" value="${s.spChat ?? 50}"></div></div>
+        <div class="row"><label>💎 за канал</label><input id="sSpChannel" type="number" min="0" max="1000" value="${s.spChannel ?? 150}"><label>💎 за чат</label><input id="sSpChat" type="number" min="0" max="1000" value="${s.spChat ?? 50}"><label>💎 за чат замечаний</label><input id="sSpBug" type="number" min="0" max="1000" value="${s.spBug ?? 50}"></div></div>
       <div class="card"><h3>⭐ Особые задания партнёров</h3><p class="muted">Блогеры, каналы, игры — задание в «Квестах» → «Особые», один раз на аккаунт. По одному на строку:
         <b>Название | описание | ссылка | самоцветы</b> (описание можно пропустить: «Название | ссылка | самоцветы»). До 10, награда 1–500 💎.
         Подписку бот проверит, только если он администратор того канала; иначе — через 15 с после перехода.</p>
@@ -741,7 +742,7 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
       <div class="row"><button id="cSave" class="btn primary">Сохранить</button></div>`;
     $('bcBtn').onclick = async () => { const r2 = await api('broadcast', { text: $('bcText').value }); if (!r2.error) $('bcText').value = ''; };
     $('cSave').onclick = async () => {
-      await api('settings', { set: { motd: $('sMotd').value, channel: $('sChannel').value, chat: $('sChat').value, partners: $('sPartners').value, spChannel: $('sSpChannel').value, spChat: $('sSpChat').value, special: $('sSpecial').value } });
+      await api('settings', { set: { motd: $('sMotd').value, channel: $('sChannel').value, chat: $('sChat').value, bugChat: $('sBug').value, spBug: $('sSpBug').value, partners: $('sPartners').value, spChannel: $('sSpChannel').value, spChat: $('sSpChat').value, special: $('sSpecial').value } });
       drawComm();
     };
     $('tab-comm').querySelectorAll('[data-news]').forEach((b) => { b.onclick = async () => { const x = await api('newsSet', { id: b.dataset.news, show: !!b.dataset.show }); toast(x.error || x.text, !!x.error); drawComm(); }; });

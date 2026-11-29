@@ -14,6 +14,7 @@ module.exports = ({ S, getProfile, botToken, save }) => {
     const out = [];
     if (S.channel && S.spChannel > 0) out.push({ id: 'channel', icon: '📢', name: 'Подпишитесь на канал игры', desc: 'Новости, мировые боссы, подарки — не пропустите', url: S.channel, gems: S.spChannel });
     if (S.chat && S.spChat > 0) out.push({ id: 'chat', icon: '💬', name: 'Вступите в чат игроков', desc: 'Советы, поиск группы, общение', url: S.chat, gems: S.spChat });
+    if (S.bugChat && S.spBug > 0) out.push({ id: 'bug', icon: '🐞', name: 'Вступите в чат замечаний', desc: 'Сообщайте об ошибках и неисправностях — так игра станет лучше', url: S.bugChat, gems: S.spBug });
     for (const x of S.special || []) out.push({ id: pid(x.url), icon: '⭐', name: x.name, desc: x.desc || '', url: x.url, gems: x.gems });
     return out;
   }
@@ -51,7 +52,7 @@ module.exports = ({ S, getProfile, botToken, save }) => {
     if (!tid) return { error: 'Особые задания доступны в игре через Telegram' };
     if (!s[id] || !s[id].go) return { error: 'Сначала перейдите по ссылке' };
     const ok = await member(t.url, tid);
-    if (ok === false) return { error: t.id === 'chat' ? 'Вы ещё не в чате — вступите и нажмите снова' : 'Подписка не найдена — подпишитесь и нажмите снова', special: view(pr) };
+    if (ok === false) return { error: t.id === 'chat' || t.id === 'bug' ? 'Вы ещё не в чате — вступите и нажмите снова' : 'Подписка не найдена — подпишитесь и нажмите снова', special: view(pr) };
     if (ok === null && Date.now() - s[id].go < HONOR_MS) return { error: 'Загляните по ссылке и вернитесь через несколько секунд', special: view(pr) };
     if (s[id].done) return { error: 'Награда уже получена', special: view(pr) }; // двойное нажатие во время проверки
     s[id].done = Date.now();
