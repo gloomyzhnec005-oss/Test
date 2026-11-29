@@ -480,7 +480,7 @@ window.Town = (() => {
         <div><b>${inv.heroSpins || 0}</b><span>🔮 печати героев</span></div>
         <div><b>${inv.itemSpins}</b><span>🎁 печати снаряжения</span></div>
         <div class="${inv.freeItemSpins ? 'ok' : ''}"><b>${inv.freeItemSpins}</b><span>бесплатно сегодня</span></div>
-        <div><b>${inv.gems}</b><span>💎 самоцветы · 100 = призыв</span></div>
+        <div><b>${inv.gems}</b><span>💎 самоцветы · 125 = призыв</span></div>
       </div>
       <div class="tw-banner hero"><b>🔮 Призыв героев</b><small>Избранный недели и Зал героев · мифический герой гарантирован не позже 80-го призыва</small><button class="l2-btn" id="twHeroSpin">Открыть призыв</button></div>
       <div class="tw-banner items"><b>🎁 Призыв снаряжения</b>
@@ -583,7 +583,7 @@ window.Town = (() => {
       open('🎁 Подарок другу', box); return;
     }
     const s = await Bag.act('shopInfo');
-    const items = [...(s.gemPacks || []).map((g) => ({ id: g.id, title: `💎 ${g.gems} самоцветов`, amount: g.amount })),
+    const items = [...(s.gemPacks || []).map((g) => ({ id: g.id, title: g.x2 ? `💎 ${g.gems * 2} самоцветов (×2 — первая покупка)` : `💎 ${g.gems} самоцветов`, amount: g.amount })),
       ...(s.chests || []).map((c) => ({ id: c.id, title: c.title, amount: c.amount }))];
     box.innerHTML = `<p class="sheet-hint">Получатель: <b></b>. Платите вы — покупку получает друг, ему придёт уведомление.</p>
       <div class="ic-sec">💎 Перевести GRAM</div>
@@ -620,8 +620,8 @@ window.Town = (() => {
         ${s.sub ? `<small class="ok">Активна до ${new Date(s.sub).toLocaleDateString('ru-RU')}</small>` : ''}
         <button class="l2-btn" data-buy="sub">${s.sub ? 'Продлить' : 'Оформить'} · ${Pay.price(s.subPrice)}</button></div>
       <div class="tw-banner hero"><b>✨ Внешний вид</b><small>Цвет имени и сияние под героем — видно всем игрокам; особые рамки портрета. За самоцветы</small><button class="l2-btn" id="openLooks">Открыть</button></div>
-      <div class="tw-banner hero gems-row"><b>💎 Самоцветы · у вас ${s.gems || 0}</b><small>160 самоцветов = призыв героя, 100 = призыв снаряжения</small>
-        <div class="gem-packs">${(s.gemPacks || []).map((g) => `<button class="gem-pack" data-buy="${g.id}"><img src="assets/ui/shop/${g.id}.webp" alt=""><b>${g.gems}</b><span>${g.amount} ⭐</span>${Pay.gramOf(g.amount) ? `<span class="gram-p">${Pay.gramOf(g.amount).toLocaleString('ru-RU')} GRAM</span>` : ''}</button>`).join('')}</div></div>
+      <div class="tw-banner hero gems-row"><b>💎 Самоцветы · у вас ${s.gems || 0}</b><small>200 самоцветов = призыв героя, 125 = призыв снаряжения. Первая покупка каждой пачки — самоцветы ×2</small>
+        <div class="gem-packs">${(s.gemPacks || []).map((g) => `<button class="gem-pack${g.x2 ? ' x2' : ''}" data-buy="${g.id}">${g.x2 ? '<i class="gp-x2">×2</i>' : ''}<img src="assets/ui/shop/${g.id}.webp" alt=""><b>${g.x2 ? `${g.gems * 2}<s>${g.gems}</s>` : g.gems}</b><span>${g.amount} ⭐</span>${Pay.gramOf(g.amount) ? `<span class="gram-p">${Pay.gramOf(g.amount).toLocaleString('ru-RU')} GRAM</span>` : ''}</button>`).join('')}</div></div>
       <div class="tw-banner hero has-art"><img class="tw-art" src="assets/ui/shop/gems4.webp" alt=""><b>🔮 Печати призыва</b><small>Призыв героев: Избранный недели и Зал героев</small>
         <div class="btn-row"><button class="l2-btn" data-buy="spin">+1 · ${Pay.price(Pay.prices().spin || 38)}</button><button class="l2-btn" data-buy="spin10">+10 · ${Pay.price(Pay.prices().spin10 || 338)}</button></div></div>
       <div class="tw-banner items has-art"><img class="tw-art" src="assets/ui/shop/gems3.webp" alt=""><b>🎁 Печати снаряжения</b><small>Гарантированный легендарный предмет каждые 50 круток</small>

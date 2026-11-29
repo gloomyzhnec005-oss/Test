@@ -339,11 +339,11 @@ window.Lobby = (() => {
   // ---------- Призыв героев (баннеры) ----------
   let banner = 'event';
   const W = () => profile.wish || {};
-  const wishes = () => (profile.paidSpins || 0) + Math.floor((W().gems || 0) / (W().gemsPerWish || 160));
+  const wishes = () => (profile.paidSpins || 0) + Math.floor((W().gems || 0) / (W().gemsPerWish || 200));
   const canPay = (n) => (n === 1 && profile.freeSpin) || wishes() >= n;
   function costLabel(n) {
     if (n === 1 && profile.freeSpin) return 'бесплатно';
-    const t = Math.min(profile.paidSpins || 0, n), g = (n - t) * (W().gemsPerWish || 160);
+    const t = Math.min(profile.paidSpins || 0, n), g = (n - t) * (W().gemsPerWish || 200);
     return [t ? `🌟${t}` : '', g ? `💎${g}` : ''].filter(Boolean).join(' + ');
   }
   const plural = (n, a, b, c) => (n % 10 === 1 && n % 100 !== 11 ? a : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? b : c);
@@ -370,7 +370,7 @@ window.Lobby = (() => {
       <div class="btn-row wb-btns"><button id="spinBtn" class="l2-btn spin-btn" data-n="1">Призыв ×1<small>${costLabel(1)}</small></button><button class="l2-btn spin-btn" data-n="10">Призыв ×10<small>${costLabel(10)}</small></button></div>
       <p class="chances">Мифический герой — не позже чем через ${st.mythicIn} · легендарный или выше — через ${st.legIn}${banner === 'event' && ev.guarM ? ' · <b class="ok">следующий мифический — избранный недели</b>' : ''}${banner === 'event' && ev.guarL ? ' · <b class="ok">следующий легендарный — спутник недели</b>' : ''}</p>
       <div class="btn-row wb-links"><button class="l2-btn" data-a="hist">📜 История</button><button class="l2-btn" data-a="glitter"><img class="ui-ic" src="assets/ui/ic_shards.webp" alt=""><span>Обмен осколков</span></button><button class="l2-btn" data-a="buy">🔮 Печати</button></div>
-      <p class="sheet-hint">Повторный герой — дубликат (сильнее, до 10 копий) и осколки душ. 160 💎 = один призыв. Чем выше редкость, тем сильнее герой и быстрее растёт.</p>
+      <p class="sheet-hint">Повторный герой — дубликат (сильнее, до 10 копий) и осколки душ. ${W().gemsPerWish || 200} 💎 = один призыв. Чем выше редкость, тем сильнее герой и быстрее растёт.</p>
       <div class="sheet-sub">Все герои · получено ${profile.heroes.length} из ${Object.keys(heroes).length}</div>
       <div class="hero-grid"></div>`;
     fillReel(box.querySelector('#reel'), null);

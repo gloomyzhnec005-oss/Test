@@ -76,6 +76,9 @@ const NOVICE = [
 DEFS.daily.push(...NOVICE);
 for (const per of PERIODS) for (const d of DEFS[per]) BY_ID[d[0]] = { per, id: d[0], icon: d[1], name: d[2], desc: d[3], type: d[4], goal: d[5], tier: d[6], reward: d[7] };
 NOVICE.forEach((d, i) => { BY_ID[d[0]].nov = i; });
+const freeGems = (n) => (n > 0 ? Math.max(5, Math.round(n * require('./config').FREE_GEMS_K / 5) * 5) : n); // бесплатные самоцветы ×0,6, кратно 5
+for (const d of Object.values(BY_ID)) if (d.reward && d.reward.gems) d.reward.gems = freeGems(d.reward.gems);
+for (const st of STORY) if (st.reward && st.reward.gems) st.reward.gems = freeGems(st.reward.gems);
 const novDay = (pr) => Math.floor((Date.now() - (pr.created || Date.now())) / 864e5); // 0 — день регистрации
 
 // Ключ и конец периода (UTC)

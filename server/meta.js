@@ -32,11 +32,11 @@ const mskDay = (t = Date.now()) => new Date(t + 3 * 36e5).toISOString().slice(0,
 const LOGIN_REWARDS = [
   { gold: 1000, mats: { potHp: 5 } },
   { gold: 1500, mats: { dust: 1 } },
-  { gems: 30, mats: { potHp2: 2 } },
+  { gems: 20, mats: { potHp2: 2 } },
   { gold: 2500, mats: { elxAtk: 1, elxDef: 1 } },
   { itemSpins: 1, mats: { dust: 2 } },
-  { gems: 60, mats: { luckStone: 1 } },
-  { heroSpins: 1, gems: 100, mats: { elxHero: 1, skillCrystal: 1 } },
+  { gems: 35, mats: { luckStone: 1 } },
+  { heroSpins: 1, gems: 60, mats: { elxHero: 1, skillCrystal: 1 } },
 ];
 
 // ---------- Баланс монетизации ----------
@@ -46,7 +46,7 @@ const SHOP = {
   itemSpin: { price: 15, price10: 135 }, // Telegram Stars
   freeItemSpins: 1, freeItemSpinsSub: 2, // бесплатно каждый день
   pity: 80, // гарантированный легендарный предмет каждые 80 круток (добыча редкая — призыв за ⭐ не должен быть её заменой)
-  gemsPerWish: 100, // самоцветов за один призыв снаряжения, если печатей нет (≈ цене печати в ⭐; призыв героя — 160, server/wish.js)
+  gemsPerWish: 125, // было 100 // самоцветов за один призыв снаряжения, если печатей нет (≈ цене печати в ⭐; призыв героя — 160, server/wish.js)
   gems: { gems1: { gems: 330, amount: 50 }, gems2: { gems: 1090, amount: 150 }, gems3: { gems: 2240, amount: 300 }, gems4: { gems: 6480, amount: 800 } }, // пачки самоцветов за Stars
   pass: { levels: 30, xpPerLevel: 100, days: 30, xpK: 0.25, dayCap: 430 }, // опыт ордена ×0,25 и не больше 430 в день со всеми бонусами — весь орден (3000) не быстрее 7 дней
   // Сезонные ордена (Telegram Stars): каждый следующий включает все бонусы предыдущих, доплата — только разница в цене
@@ -105,7 +105,7 @@ const passSeason = (t = Date.now()) => { const r = relAt(); return r && t >= r ?
 const passEnds = (t = Date.now()) => { const r = relAt(); if (r && t >= r) return r + (Math.floor((t - r) / SEASON_MS) + 1) * SEASON_MS; const e = (Math.floor(t / SEASON_MS) + 1) * SEASON_MS; return r && r > t ? Math.min(e, r) : e; };
 const PASS_REWARDS = Array.from({ length: SHOP.pass.levels }, (_, i) => {
   const lvl = i + 1;
-  const free = lvl % 10 === 0 ? { heroSpins: 1 } : lvl % 5 === 0 ? { itemSpins: 1 } : lvl % 3 === 0 ? { gems: 80 } : { gold: 80 + lvl * 20 };
+  const free = lvl % 10 === 0 ? { heroSpins: 1 } : lvl % 5 === 0 ? { itemSpins: 1 } : lvl % 3 === 0 ? { gems: 50 } : { gold: 80 + lvl * 20 };
   const RARE = { 5: 'rare', 10: 'epic', 15: 'epic', 20: 'legendary', 25: 'legendary', 30: 'legendary' }; // мифик на 30-м — только Орден Чемпиона (passClaim)
   // Материалы ордена ×1,5 к прежним (ковка стала ×2): за сезон 6 свитков мастера (было 4), 3 грандмастера (было 2), 8 сердец (было 5)
   const MATS = { 3: { scrollE: 2 }, 7: { ore: 30, ess: 15 }, 9: { scrollE: 1 }, 12: { core: 3 }, 17: { scrollE: 3 }, 21: { scrollL: 2 }, 24: { core: 5 }, 27: { scrollL: 1 }, 29: { scrollM: 1 } };
@@ -1025,7 +1025,7 @@ module.exports = function createMeta(deps) {
     shopInfo(p, d, pr) {
       if (pr.adDay !== dayKey()) { pr.adDay = dayKey(); pr.adCount = 0; }
       return { firstBuy: !pr.paidOnce, sub: isSub(pr) ? pr.subUntil : 0, subPrice: SHOP.sub.price, passTier: passTier(pr), passTiers: SHOP.passTiers,
-        itemSpin: SHOP.itemSpin, gemPacks: Object.entries(SHOP.gems).map(([id, g]) => ({ id, ...g })), gems: pr.gems || 0, adsLeft: SHOP.ads.perDay - pr.adCount, gold: pr.gold,
+        itemSpin: SHOP.itemSpin, gemPacks: Object.entries(SHOP.gems).map(([id, g]) => ({ id, ...g, x2: !(pr.gemFirst || {})[id] })), gems: pr.gems || 0, adsLeft: SHOP.ads.perDay - pr.adCount, gold: pr.gold,
         chests: Object.entries(CHESTS).filter(([, c]) => !c.special).map(([k, c]) => ({ id: k, title: c.title, desc: c.description, amount: c.amount, bag: !!c.bag, elixir: !!c.elixir })),
         starter: canBuy('starter', pr) ? null : { left: pr.created + STARTER_MS - Date.now(), amount: CHESTS.starter.amount, desc: CHESTS.starter.description },
         card: { amount: CHESTS.card30.amount, desc: CHESTS.card30.description, until: pr.card && pr.card.until > Date.now() ? pr.card.until : 0, ready: cardReady(pr) } };
@@ -1150,7 +1150,10 @@ module.exports = function createMeta(deps) {
     if (/^whUp[2-5]$/.test(kind)) { const lv = +kind[4] - 1; if ((pr.whLvl || 0) === lv) pr.whLvl = lv + 1; return true; }
     if (kind === 'ispin') pr.itemSpins = (pr.itemSpins || 0) + 1;
     else if (kind === 'ispin10') pr.itemSpins = (pr.itemSpins || 0) + 10;
-    else if (SHOP.gems[kind]) pr.gems = (pr.gems || 0) + SHOP.gems[kind].gems;
+    else if (SHOP.gems[kind]) { // первая покупка каждой пачки — самоцветы ×2 (один раз на пачку; отметка — в том же сохранении, что и самоцветы)
+      const gf = (pr.gemFirst ??= {}), x2 = !gf[kind];
+      pr.gems = (pr.gems || 0) + SHOP.gems[kind].gems * (x2 ? 2 : 1); gf[kind] = 1;
+    }
     else if (kind === 'pass') passOf(pr).tier = Math.max(passOf(pr).tier, 2); // старые счета премиум-пропуска
     else if (/^pass([1-9]|10)$/.test(kind)) {
       const was = passOf(pr).tier;

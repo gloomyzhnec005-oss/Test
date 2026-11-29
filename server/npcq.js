@@ -1,3 +1,4 @@
+const freeGems = (n) => (n > 0 ? Math.max(5, Math.round(n * require('./config').FREE_GEMS_K / 5) * 5) : n); // бесплатные самоцветы ×0,6, кратно 5
 // Задания у NPC: в каждом городе три поручителя (капитан стражи, травница, следопыт).
 // У каждого — цепочка поручений по порядку (взять → выполнить → сдать), после неё — ежедневное поручение.
 // Прогресс считается только по взятому заданию. Сбор материалов: при сдаче нужные материалы забираются.
@@ -48,7 +49,7 @@ module.exports = function createNpcQuests({ X, I, getProfile, grantXp, refreshPl
       add(`${town}_cap`, { id: `${zone}_clear`, name: `Зачистка: ${dg.name}`, desc: `Уничтожьте ${10 + i * 2} монстров в данже «${dg.name}».`,
         type: 'kill', zone, goal: 10 + i * 2, minLv: lv, reward: { gold: 40 * top, xp: xpAt(top), mats: { potHp: 3 } } });
       add(`${town}_cap`, { id: `${zone}_mini`, name: `Полубосс: ${dg.name}`, desc: `Победите полубосса данжа «${dg.name}» (${[...new Set(dg.minis.map(mobName))].join(' или ')}). Лучше идти группой. Нужно побед: 1.`,
-        type: 'mini', zone, goal: 1, minLv: lv, reward: { gold: 90 * top, xp: xpAt(top) * 2, mats: { dust: 1 + Math.floor(i / 2) }, gems: 10 } });
+        type: 'mini', zone, goal: 1, minLv: lv, reward: { gold: 90 * top, xp: xpAt(top) * 2, mats: { dust: 1 + Math.floor(i / 2) }, gems: freeGems(10) } });
     });
     // Травница: материалы своего мира
     const herb = [
@@ -56,8 +57,8 @@ module.exports = function createNpcQuests({ X, I, getProfile, grantXp, refreshPl
       ['ess', `ess${t}`, 5, { gold: 500 * t, mats: { elxAtk: 1, elxDef: 1 } }],
       ['ore2', `ore${t}`, 15, { gold: 700 * t, mats: { potHp2: 3, elxAgi: 1 } }],
       // Сердце/чешуя — редкий материал (только полубоссы и боссы, нужен для легендарных вещей и комплектов): награда редкими же вещами
-      ['core', `core${t}`, 1, { gold: 1500 * t, mats: { dust: 3, luckStone: 1, elxMind: 1 }, gems: 40 }],
-      ['ess2', `ess${t}`, 12, { gold: 1200 * t, mats: { elxFury: 1, elxVamp: 1, luckStone: 1 }, gems: 20 }],
+      ['core', `core${t}`, 1, { gold: 1500 * t, mats: { dust: 3, luckStone: 1, elxMind: 1 }, gems: freeGems(40) }],
+      ['ess2', `ess${t}`, 12, { gold: 1200 * t, mats: { elxFury: 1, elxVamp: 1, luckStone: 1 }, gems: freeGems(20) }],
     ];
     herb.forEach(([k, mat, n, reward], i) => add(`${town}_herb`, { id: `${town}_herb_${k}`, name: `Сбор: ${I.MATS[mat].name}`,
       desc: `Принесите ${n} × ${I.MATS[mat].icon} ${I.MATS[mat].name}. Они падают с монстров и боссов этого мира и остаются при разборе вещей.`,
@@ -66,19 +67,19 @@ module.exports = function createNpcQuests({ X, I, getProfile, grantXp, refreshPl
     const mid = list[2].lv[0], high = list[4].lv[0];
     [
       { k: 'rare', name: 'Жёлтая метка', desc: 'Выследите и победите редких монстров (жёлтые имена) в данжах этого мира: 4.', type: 'rare', goal: 4, minLv: list[0].lv[0], reward: { gold: 400 * t, xp: xpAt(list[1].lv[1]), mats: { elxWind: 1 } } },
-      { k: 'surv', name: 'Испытание волнами', desc: 'Продержитесь 10 волн в Данже выживания (здание в городе).', type: 'survival', goal: 10, minLv: mid, reward: { gold: 800 * t, xp: xpAt(list[3].lv[1]), mats: { dust: 2 }, gems: 15 } },
-      { k: 'boss', name: 'Свидетель бойни', desc: 'Примите участие в бою с боссом любого данжа этого мира (12:00, 18:00 или 23:00 МСК) — хватит 1% урона или 20 секунд в его комнате.', type: 'boss', goal: 1, minLv: mid, reward: { gold: 1500 * t, xp: xpAt(list[4].lv[1]) * 2, mats: { dust: 3, luckStone: 1 }, gems: 30 } },
-      { k: 'rare2', name: 'Трофеи следопыта', desc: 'Победите редких монстров (жёлтые имена) в данжах этого мира: 12.', type: 'rare', goal: 12, minLv: high, reward: { gold: 1500 * t, xp: xpAt(list[5].lv[1]), mats: { skillCrystal: 1 }, gems: 20 } },
-      { k: 'world', name: 'Против легенды', desc: 'Сразитесь с мировым боссом этого мира (каждый день в 21:00 МСК) и нанесите ему урон.', type: 'world', goal: 1, minLv: high, reward: { gold: 3000 * t, xp: xpAt(list[5].lv[1]) * 3, mats: { dust: 5, skillCrystal: 1 }, gems: 50 } },
+      { k: 'surv', name: 'Испытание волнами', desc: 'Продержитесь 10 волн в Данже выживания (здание в городе).', type: 'survival', goal: 10, minLv: mid, reward: { gold: 800 * t, xp: xpAt(list[3].lv[1]), mats: { dust: 2 }, gems: freeGems(15) } },
+      { k: 'boss', name: 'Свидетель бойни', desc: 'Примите участие в бою с боссом любого данжа этого мира (12:00, 18:00 или 23:00 МСК) — хватит 1% урона или 20 секунд в его комнате.', type: 'boss', goal: 1, minLv: mid, reward: { gold: 1500 * t, xp: xpAt(list[4].lv[1]) * 2, mats: { dust: 3, luckStone: 1 }, gems: freeGems(30) } },
+      { k: 'rare2', name: 'Трофеи следопыта', desc: 'Победите редких монстров (жёлтые имена) в данжах этого мира: 12.', type: 'rare', goal: 12, minLv: high, reward: { gold: 1500 * t, xp: xpAt(list[5].lv[1]), mats: { skillCrystal: 1 }, gems: freeGems(20) } },
+      { k: 'world', name: 'Против легенды', desc: 'Сразитесь с мировым боссом этого мира (каждый день в 21:00 МСК) и нанесите ему урон.', type: 'world', goal: 1, minLv: high, reward: { gold: 3000 * t, xp: xpAt(list[5].lv[1]) * 3, mats: { dust: 5, skillCrystal: 1 }, gems: freeGems(50) } },
     ].forEach((q) => add(`${town}_track`, { ...q, id: `${town}_track_${q.k}` }));
   }
   // Ежедневные поручения — после всей цепочки у этого поручителя
   const daily = (g) => harder(dailyBase(g));
   const dailyBase = (g) => {
     const t = TOWN_TIER[g.town], last = X.DUNGEONS[g.town][5];
-    if (g.id.endsWith('_cap')) return { id: `${g.id}_daily`, name: 'Ночной дозор', desc: 'Уничтожьте 40 монстров в любых данжах этого мира.', type: 'kill', town: g.town, goal: 40, reward: { gold: 600 * t, xp: xpAt(last.lv[1]), gems: 10 } };
-    if (g.id.endsWith('_herb')) return { id: `${g.id}_daily`, name: 'Пополнить кладовую', desc: `Принесите 10 × ${I.MATS[`ore${t}`].name}.`, type: 'collect', mat: `ore${t}`, goal: 10, reward: { gold: 500 * t, mats: { potHp2: 2, elxAtk: 1 }, gems: 10 } };
-    return { id: `${g.id}_daily`, name: 'Свежий след', desc: 'Победите редких монстров (жёлтые имена) в данжах этого мира: 2.', type: 'rare', goal: 2, town: g.town, reward: { gold: 700 * t, xp: xpAt(last.lv[1]), mats: { dust: 1 }, gems: 10 } };
+    if (g.id.endsWith('_cap')) return { id: `${g.id}_daily`, name: 'Ночной дозор', desc: 'Уничтожьте 40 монстров в любых данжах этого мира.', type: 'kill', town: g.town, goal: 40, reward: { gold: 600 * t, xp: xpAt(last.lv[1]), gems: freeGems(10) } };
+    if (g.id.endsWith('_herb')) return { id: `${g.id}_daily`, name: 'Пополнить кладовую', desc: `Принесите 10 × ${I.MATS[`ore${t}`].name}.`, type: 'collect', mat: `ore${t}`, goal: 10, reward: { gold: 500 * t, mats: { potHp2: 2, elxAtk: 1 }, gems: freeGems(10) } };
+    return { id: `${g.id}_daily`, name: 'Свежий след', desc: 'Победите редких монстров (жёлтые имена) в данжах этого мира: 2.', type: 'rare', goal: 2, town: g.town, reward: { gold: 700 * t, xp: xpAt(last.lv[1]), mats: { dust: 1 }, gems: freeGems(10) } };
   };
 
   // ---------- Состояние ----------

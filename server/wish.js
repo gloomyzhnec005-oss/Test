@@ -14,7 +14,7 @@ const WEEK = 7 * 864e5;
 const WEEK0 = Date.UTC(2024, 0, 1); // понедельник — начало отсчёта недель баннеров
 const RATES = { mythic: 0.008, legendary: 0.055, epic: 0.14, rare: 0.3 };
 const SOFT = 66, HARD = 80, LEG_EVERY = 12; // уровень общий на всех героев — новый герой сразу в строю, поэтому легендарный гарант — раз в 12
-const GEMS_PER_WISH = 160;
+const GEMS_PER_WISH = 200; // самоцветов за призыв героя без печати (было 160: печати за звёзды выгоднее самоцветов)
 const GLITTER = { common: 1, rare: 1, epic: 2, legendary: 5, mythic: 10 };
 const GLITTER_PRICE = { hero: 20, gear: 15 }; // блеска за молитву героя / снаряжения
 const HIST = 60;

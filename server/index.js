@@ -916,11 +916,11 @@ const Arena = require('./arena')({
 const CLAN = { price: 10000, max: 30, vault: 50, takesPerDay: 3 };
 // Клановые задания недели: общий прогресс всех участников; награду забирает каждый, кто внёс вклад
 const CLAN_QUESTS = [
-  { id: 'ck', icon: '⚔️', name: 'Охота клана', desc: 'Победите монстров всем кланом', type: 'kill', goal: 3000, reward: { gold: 2000, gems: 30 } },
-  { id: 'cd', icon: '⭐', name: 'Гроза подземелий', desc: 'Победите полубоссов и боссов данжей', type: 'dungeon', goal: 40, reward: { gold: 3000, gems: 50, mats: { luckStone: 1 } } },
-  { id: 'cw', icon: '👹', name: 'Против исполинов', desc: 'Победите мировых боссов', type: 'world', goal: 10, reward: { gold: 4000, gems: 80, itemSpins: 1 } },
-  { id: 'ca', icon: '🏟️', name: 'Слава арены', desc: 'Проведите бои на арене', type: 'arena', goal: 30, reward: { gold: 2500, gems: 50 } },
-  { id: 'cs', icon: '🎰', name: 'Зов алтаря', desc: 'Сделайте призывы', type: 'summon', goal: 50, reward: { gems: 100 } },
+  { id: 'ck', icon: '⚔️', name: 'Охота клана', desc: 'Победите монстров всем кланом', type: 'kill', goal: 3000, reward: { gold: 2000, gems: 20 } },
+  { id: 'cd', icon: '⭐', name: 'Гроза подземелий', desc: 'Победите полубоссов и боссов данжей', type: 'dungeon', goal: 40, reward: { gold: 3000, gems: 30, mats: { luckStone: 1 } } },
+  { id: 'cw', icon: '👹', name: 'Против исполинов', desc: 'Победите мировых боссов', type: 'world', goal: 10, reward: { gold: 4000, gems: 50, itemSpins: 1 } },
+  { id: 'ca', icon: '🏟️', name: 'Слава арены', desc: 'Проведите бои на арене', type: 'arena', goal: 30, reward: { gold: 2500, gems: 30 } },
+  { id: 'cs', icon: '🎰', name: 'Зов алтаря', desc: 'Сделайте призывы', type: 'summon', goal: 50, reward: { gems: 60 } },
 ];
 const weekNo = () => Math.floor((Date.now() - Date.UTC(2024, 0, 1)) / (7 * 864e5));
 const clanWeek = (c) => { if (!c.cq || c.cq.week !== weekNo()) c.cq = { week: weekNo(), prog: {}, by: {}, claimed: {} }; return c.cq; };
@@ -2155,7 +2155,7 @@ function grantXp(p, amount, gold, shared = false) {
       p.socket.emit('chat', { sys: true, text: `🎁 10 уровень! Подарок новичку: ${v ? v.name : 'эпическая вещь'}` });
     }
     // Каждые 10 уровней героя — самоцветы (на один призыв)
-    if (p.char.level % 10 === 0 && (!MOBX.bal2() || p.char.level <= 30)) { const lg = MOBX.bal2() ? 320 : 160; pr.gems = (pr.gems || 0) + lg; p.socket.emit('chat', { sys: true, text: `💎 ${p.hero.name} — ${p.char.level} уровень: +${lg} самоцветов` }); } // уровни вдвое длиннее — награда вдвое больше
+    if (p.char.level % 10 === 0 && (!MOBX.bal2() || p.char.level <= 30)) { const lg = MOBX.bal2() ? 200 : 160; pr.gems = (pr.gems || 0) + lg; p.socket.emit('chat', { sys: true, text: `💎 ${p.hero.name} — ${p.char.level} уровень: +${lg} самоцветов` }); } // уровни вдвое длиннее — награда вдвое больше
   }
   markDirty(p);
 }
