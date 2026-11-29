@@ -2028,6 +2028,7 @@ function setAutofarm(p, on) {
   if (on && (world.byId.get(p.zone) || {}).kind !== 'dungeon') return 'Автобой работает только в данжах';
   if (on && (pr.karma || 0) > 0) return '🔴 Красному автобой недоступен — отмывайте карму сами';
   if (on && !p.autofarm) p.afTick = Date.now();
+  if (on) try { flushChests(p); } catch (e) { console.error('chest flush', e); } // включил автобой — свои сундуки открываются сразу
   if (on && !p.autofarm && !p.afTip && afLimitMs(p, pr, true) === 0) { p.afTip = true; p.socket.emit('chat', { sys: true, text: '🤖 Автобой идёт, пока вы в игре. Выйдете — герой остановится и при входе будет в городе. Автобой без вас — с Золотого ордена' }); }
   p.autofarm = !!on;
   p.socket.emit('autofarm', p.autofarm);
@@ -2487,11 +2488,14 @@ function flushChests(o) {
 setInterval(() => {
   const now = Date.now();
   for (const c of [...chests.values()]) {
+    // Автобой (в игре или без игрока) — свою добычу из сундука забирает сам, в любой момент, без нажатия
+    for (const uid of [...c.pend.keys()]) { const o = [...players.values()].find((x) => x.uid === uid && x.autofarm); if (o) openChest(o, c.id, true); }
+    if (!chests.has(c.id)) continue;
     if (now < c.until) continue;
     for (const uid of [...c.pend.keys()]) { const o = [...players.values()].find((x) => x.uid === uid); if (o) openChest(o, c.id, true); else c.pend.delete(uid); }
     chests.delete(c.id);
   }
-}, 5000);
+}, 2000);
 function lootFor(o, m, tier, boss, at) {
   {
     const pr = getProfile(o.uid);
