@@ -385,7 +385,7 @@ const SKILLS = {
     p.reapStacks = 0;
     const lethal = hidden && unaware;
     ctx.pushFx({ t: 'skill', s: 'shadowStrike', from: p.id, x: t.x, y: t.y, lethal });
-    if (lethal && !t.boss) ctx.damageMonster(p, t, t.hp + 1, { fixed: true, crit: true });
+    if (lethal && !isBig(ctx, t)) ctx.damageMonster(p, t, t.hp + 1, { fixed: true, crit: true });
     else ctx.damageMonster(p, t, p.dmg * (lethal ? 6 : hidden || unaware ? 4 : 2) * reap, { crit: hidden || unaware });
     return null;
   },
@@ -401,10 +401,10 @@ const SKILLS = {
   // Кассиан: казнь — добивает раненого монстра, при успехе без перезарядки
   execution(ctx, p, t) {
     if (!t) return 'Нет цели рядом';
-    const threshold = t.boss ? 0.15 : 0.3;
+    const big = isBig(ctx, t), threshold = big ? 0.15 : 0.3;
     if (t.hp / t.maxHp < threshold) {
       ctx.pushFx({ t: 'skill', s: 'execution', from: p.id, x: t.x, y: t.y, ok: true });
-      ctx.damageMonster(p, t, t.hp + 1, { fixed: true, crit: true });
+      ctx.damageMonster(p, t, big ? Math.min(t.hp + 1, p.dmg * BIG_HIT) : t.hp + 1, { fixed: true, crit: true });
       if (!t.pvpOf) p.skillNoCd = true; // успешная казнь — навык сразу готов снова (на арене — нет)
     } else {
       ctx.pushFx({ t: 'skill', s: 'execution', from: p.id, x: t.x, y: t.y, ok: false });
@@ -1359,10 +1359,10 @@ const SKILLS = {
   },
   sacrifice(ctx, p, t, now) {
     if (!t) return 'Нет цели';
-    const def = ctx.monsterDef(t);
-    if (t.hp > t.maxHp * (def.boss ? 0.15 : 0.35)) return 'Жертва ещё слишком сильна';
+    const big = isBig(ctx, t);
+    if (t.hp > t.maxHp * (big ? 0.15 : 0.35)) return 'Жертва ещё слишком сильна';
     ctx.pushFx({ t: 'skill', s: 'sacrifice', from: p.id, x: t.x, y: t.y, fx: p.x, fy: p.y });
-    ctx.damageMonster(p, t, t.hp + 1, { fixed: true });
+    ctx.damageMonster(p, t, big ? Math.min(t.hp + 1, p.dmg * BIG_HIT) : t.hp + 1, { fixed: true });
     p.darkCharges = Math.min(15, (p.darkCharges || 0) + 1);
     p.abyssUntil = now + 10000;
     ctx.healPlayer(p, p.maxHp * 0.1);
@@ -1721,16 +1721,20 @@ const facetCounts = (cr) => cr.reduce((o, f) => ((o[f] = (o[f] || 0) + 1), o), {
 const facetPower = (cnt, f) => 1 + 0.5 * Math.floor((cnt[f] || 0) / 2);
 
 // Мороз Итилиора: при 100 монстр разбивается и ранит соседей
+// Большая цель: босс, полубосс, мировой босс (в т. ч. сделанные из обычных монстров). Им «добивания» наносят сильный удар,
+// но не мгновенную смерть: не больше BIG_HIT обычных атак героя (иначе мировой босс терял бы 15–20% здоровья за удар)
+const isBig = (ctx, m) => !!(m && (m.boss || m.mini || ['boss', 'mini', 'world'].includes(m.rank) || (ctx.monsterDef(m) || {}).boss));
+const BIG_HIT = 12;
 function addFrost(ctx, p, m, amount) {
   if (!ctx.monsters.has(m.id) || m.hp <= 0) return;
   m.frost = Math.min(100, (m.frost || 0) + amount);
   m.frostAt = Date.now(); m.frostBy = p.id;
   if (m.frost < 100) return;
   m.frost = 0;
-  const boss = ctx.monsterDef(m).boss;
+  const boss = isBig(ctx, m);
   ctx.pushFx({ t: 'skill', s: 'shatter', from: p.id, x: m.x, y: m.y, r: 90, quiet: true });
   const x = m.x, y = m.y;
-  ctx.damageMonster(p, m, boss ? m.maxHp * 0.2 : m.hp + 1, { fixed: true });
+  ctx.damageMonster(p, m, boss ? Math.min(m.maxHp * 0.08, p.dmg * BIG_HIT) : m.hp + 1, { fixed: true });
   setImmediate(() => {
     if (!ctx.players.has(p.id)) return;
     for (const o of inRadius(ctx, x, y, 90)) { if (o === m) continue; ctx.damageMonster(p, o, p.dmg * 1.5); addFrost(ctx, p, o, 25); }

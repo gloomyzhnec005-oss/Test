@@ -618,7 +618,12 @@
     // Сервер сократил перезарядку (убийство Найри) — обновляем таймеры кнопок
     socket.on('skillCds', (cds) => Object.entries(cds).forEach(([id, c]) => startSkillCd(id, c.left, c.total)));
     // Отказ сервера: локальная отметка «умение только что нажато» сбрасывается, чтобы следующее нажатие снова дало отклик
-    socket.on('skillFail', (msg) => { hudToast(msg); if (window.gameScene) window.gameScene.skillAt = {}; });
+    socket.on('skillFail', (msg) => {
+      const sc = window.gameScene;
+      // Автобой: умение не сработало из-за условия — 3 с его не берём, чтобы не застревать (и без всплывающих сообщений)
+      if (sc && sc.autoFarm && sc.lastSkillSent && performance.now() - sc.lastSkillSent.at < 1500) { (sc.skillReady ??= {})[sc.lastSkillSent.id] = performance.now() + 3000; return; }
+      hudToast(msg); if (sc) sc.skillAt = {};
+    });
     // Обрыв связи: игра не останавливается, сверху — значок; через 2 минуты без связи сервер отпустит героя
     socket.on('disconnect', () => { if (game) $('netBadge').classList.remove('hidden'); });
     socket.on('resumed', (d) => { $('netBadge').classList.add('hidden'); if (window.gameScene && window.gameScene.me) { window.gameScene.me.x = d.x; window.gameScene.me.y = d.y; } });

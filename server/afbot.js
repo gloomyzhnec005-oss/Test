@@ -103,8 +103,13 @@ module.exports = function createAfBot({ C, world, players, monsters, SOLID, getP
         const cfg = (deps.getProfile(p.uid).skillCfg || {})[p.heroId] || {}, off = new Set(cfg.off || []), ord = cfg.order || [];
         const rank = (x) => { const i = ord.indexOf(x.id); return i < 0 ? 100 + p.hero.skills.indexOf(x) : i; };
         const sk = open.filter((x) => !off.has(x.id)).sort((a, c) => rank(a) - rank(c));
-        const s = sk.find((x) => now >= ((p.skillReadyAt || {})[x.id] || 0) && (p.res === undefined || p.res >= (x.cost || 0)));
-        if (s) call(p, 'skill', { id: s.id, targetId: m.id, x: m.x, y: m.y });
+        const skip = (b.skSkip ??= {});
+        const s = sk.find((x) => now >= ((p.skillReadyAt || {})[x.id] || 0) && now >= (skip[x.id] || 0) && (p.res === undefined || p.res >= (x.cost || 0)));
+        if (s) {
+          call(p, 'skill', { id: s.id, targetId: m.id, x: m.x, y: m.y });
+          // Не сработало (условие: «жертва ещё сильна», «нет окаменевших»…) — откладываем на 3 с, чтобы не застревать на нём
+          if (!(((p.skillReadyAt || {})[s.id] || 0) > now)) skip[s.id] = now + 3000;
+        }
       }
       b.movedAt = now; b.path = null;
       return;

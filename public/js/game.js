@@ -3348,6 +3348,7 @@ window.GameScene = class GameScene extends Phaser.Scene {
       if (!me.data.dead) {
         const t = this.skillTargetFor(skillId);
         this.net.emit('skill', { id: skillId, targetId: t ? t.data.id : null });
+        this.lastSkillSent = { id: skillId, at: performance.now() };
         this.predictSkill(skillId);
       }
     }
