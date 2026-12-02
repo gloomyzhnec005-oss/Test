@@ -104,7 +104,7 @@ module.exports = function createAdmin(ctx) {
   function sessionView(p) {
     return {
       id: p.id, hero: p.heroId, heroName: p.hero.name, level: p.char.level, zone: p.zone, zoneName: zoneName(p.zone),
-      hp: Math.ceil(p.hp), maxHp: p.maxHp, dmg: p.dmg, x: Math.round(p.x), y: Math.round(p.y), dead: !!p.dead, god: !!p.god, oneShot: !!p.oneShot, afBot: !!p.afBot, offline: !!p.offline,
+      hp: Math.ceil(p.hp), maxHp: p.maxHp, dmg: p.dmg, x: Math.round(p.x), y: Math.round(p.y), dead: !!p.dead, god: !!p.god, oneShot: !!p.oneShot, afBot: !!p.afBot, offline: !!p.offline, dbg: p.dbg || undefined, res: Math.round(p.res || 0), resMax: p.resMax,
     };
   }
   function kick(uid, text) {

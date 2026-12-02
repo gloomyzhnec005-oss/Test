@@ -1702,6 +1702,8 @@ function pvpKill(victim) {
 }
 
 // Урон монстру с учётом разброса и усилений; возвращает нанесённый урон
+// HERO_DBG=1 — только для тестового стенда: счётчики урона, применений и отказов умений героя (в админке → обзор)
+const HERO_DBG = process.env.HERO_DBG === '1';
 function damageMonster(p, m, raw, opt = {}) {
   if (!monsters.has(m.id) || m.hp <= 0) return 0;
   p.lastFight = Date.now(); // «в бою» — для телепорта к другу
@@ -1739,6 +1741,7 @@ function damageMonster(p, m, raw, opt = {}) {
   // Щит монстра поглощает урон первым
   let left = dmg;
   if (m.shieldHp > 0) { const a = Math.min(m.shieldHp, left); m.shieldHp -= a; left -= a; }
+  if (HERO_DBG) { const d = Math.max(0, Math.min(left, m.hp)); p.dbg ??= { dmg: 0, casts: {}, fails: {}, pet: 0 }; p.dbg.dmg += d; if (opt.pet) p.dbg.pet += d; }
   m.hp -= left;
   D.onHurt(m, p, dmg, opt, now0);
   D.onMonsterHp(m, now0);
@@ -2020,7 +2023,8 @@ const skillCtx = {
   monsters, players, teleport,
   damageMonster: (p, m, dmg, o) => damageMonster(p, m, dmg * curSkillMul, o), // + уровень умения, которое сейчас применяется
   // Лечение умением: + половина Силы умений заклинателя, не больше +50% (щиты и снижение урона в % — без усиления)
-  healPlayer: (p, amount, ...a) => { if (curCaster && hostile(curCaster, p)) return; healPlayer(p, amount * curSkillMul * (curCaster && curCaster.gear && curCaster.gear.skill > 0 ? 1 + Math.min(0.5, curCaster.gear.skill / 200) : 1) * (inPvp(p) ? PVP_HEAL_K : 1), ...a); }, // врагов не лечим; в PvP — вдвое слабее knockback, addTotem, addGround, takeCorpse: (x, y, r, now) => takeCorpse(x, y, r, now) || arenaCorpse(), giveShield, addPet, removePet,
+  healPlayer: (p, amount, ...a) => { if (curCaster && hostile(curCaster, p)) return; healPlayer(p, amount * curSkillMul * (curCaster && curCaster.gear && curCaster.gear.skill > 0 ? 1 + Math.min(0.5, curCaster.gear.skill / 200) : 1) * (inPvp(p) ? PVP_HEAL_K : 1), ...a); }, // врагов не лечим; в PvP — вдвое слабее
+  knockback, addTotem, addGround, takeCorpse: (x, y, r, now) => takeCorpse(x, y, r, now) || arenaCorpse(), giveShield, addPet, removePet,
   isSolidAt: (x, y) => world.isSolidAt(x, y),
   monsterDef: (m) => C.MONSTERS[m.type] || {},
   pushFx: (f) => fx.push(f),
@@ -2899,7 +2903,7 @@ io.on('connection', (socket) => {
     p.actAt = Date.now(); // для очереди: кто давно ничего не делает
     const now = Date.now();
     const sk = p.hero.skills.find((k) => k.id === d.id) || p.hero.skills[0];
-    const fail = (reason) => socket.emit('skillFail', reason);
+    const fail = (reason) => { if (HERO_DBG) { p.dbg ??= { dmg: 0, casts: {}, fails: {}, pet: 0 }; p.dbg.fails[reason] = (p.dbg.fails[reason] || 0) + 1; } socket.emit('skillFail', reason); };
     const ccS = D.ccActive(p, now);
     if (ccS === 'stun' || ccS === 'freeze') return fail(ccS === 'stun' ? '💫 Оглушение!' : '🧊 Заморожен!');
     // Умения открываются по уровню или дубликатам героя
@@ -2937,6 +2941,7 @@ io.on('connection', (socket) => {
     p.castPower = 1;
     p.castFree = false;
     if (err) return fail(err);
+    if (HERO_DBG) { p.dbg ??= { dmg: 0, casts: {}, fails: {}, pet: 0 }; p.dbg.casts[sk.id] = (p.dbg.casts[sk.id] || 0) + 1; }
     if (sk.id !== 'shadowCloak') p.stealthUntil = 0; // навык выводит из тени
     p.lastSkill = sk.name; // для «Зеркала» Аватара бездны
     if (!cast.free) p.res -= sk.cost;
