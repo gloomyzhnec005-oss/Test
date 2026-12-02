@@ -1386,6 +1386,12 @@ function playerEffects(p, now = Date.now()) {
   if (p.shieldHp > 0 && !(p.shieldUntil > now)) out.push({ k: 'shieldHp', b: 1, i: 'shield', n: 'Щит', d: `Поглотит ещё ${Math.round(p.shieldHp)} урона`, l: 0 });
   if (p.cc && p.cc.until > now && FX_CC[p.cc.type]) { const [i, n, d] = FX_CC[p.cc.type]; out.push({ k: 'cc', b: 0, i, n, d, l: left(p.cc.until) }); }
   for (const x of p.pdots || []) if (x.until > now && FX_DOT[x.kind]) { const [i, n, d] = FX_DOT[x.kind]; out.push({ k: 'dot_' + x.kind, b: 0, i, n, d, l: left(x.until) }); }
+  // Тибор: эликсиры с таймером и токсичность (значки под здоровьем)
+  if (p.potions) {
+    if (p.potions.thunder > now) out.push({ k: 'pot_thunder', b: 1, i: 'rage', n: 'Гром', d: 'Урон +30%', l: left(p.potions.thunder) });
+    if (p.potions.oriole > now) out.push({ k: 'pot_oriole', b: 1, i: 'shield', n: 'Иволга', d: 'Получаемый урон −30%', l: left(p.potions.oriole) });
+  }
+  if (p.tox > 0) { const tx = Math.round(p.tox); out.push({ k: 'tox', b: 0, i: 'poison', n: `Токсичность ${tx}%`, d: tx >= 70 ? 'От 70% — герой теряет здоровье. Больше 100% — отравление: −15% здоровья, токсичность сбрасывается' : 'От 40% — урон выше. От 70% — герой теряет здоровье. Больше 100% — отравление', l: 0, tox: tx }); }
   const pr = getProfile(p.uid);
   for (const [buff, until] of Object.entries(pr.buffs || {})) if (until > now && FX_ELX[buff]) { const m = I.MATS[FX_ELX[buff]]; out.push({ k: 'elx_' + buff, b: 1, art: 'mat_' + FX_ELX[buff], ic: m.icon, n: m.name, d: m.desc, l: left(until) }); }
   return out;
@@ -1910,6 +1916,8 @@ function hurtPlayer(target, raw, m, now, viaVow = false) {
   }
   target.hp -= dmg;
   target.lastHurt = now;
+  // Ресурс (кроме маны) копится и от полученного урона: −10% здоровья → +5% шкалы, не больше 15% за удар (и на арене)
+  { const rs = target.hero.resource; if (rs && rs.name !== 'Мана' && target.resMax > 0 && dmg > 0 && target.res < target.resMax) { target.res = Math.min(target.resMax, target.res + Math.min(target.resMax * 0.15, dmg / target.maxHp * target.resMax * 0.5)); } }
   fx.push({ t: 'hit', kind: 'p', target: target.id, dmg, from: m ? m.id : null });
   if (ps && ps.onHurt && target.hp > 0) ps.onHurt(skillCtx, target, dmg, m);
   // Пассивка может спасти от смерти (Вебранд)
@@ -2870,7 +2878,8 @@ io.on('connection', (socket) => {
     if (ps1 && ps1.onBasicHit && monsters.has(m.id)) ps1.onBasicHit(skillCtx, p, m, now); // мороз Итилиора
     // Ресурс, который копится от ударов (ярость Вебранда)
     p.lastHit = now;
-    if (p.hero.resource.perHit) { p.res = Math.min(p.resMax, p.res + p.hero.resource.perHit); markDirty(p); }
+    // Ресурс за удар: ярость/безумие/мрак — своё значение; остальные (кроме маны: вера, энергия, ци, руны…) — +3% шкалы
+    { const rs = p.hero.resource, g = rs.perHit || (rs.name !== 'Мана' ? Math.max(2, p.resMax * 0.03) : 0); if (g > 0 && p.res < p.resMax) { p.res = Math.min(p.resMax, p.res + g); markDirty(p); } }
   });
 
   // Уникальное умение героя

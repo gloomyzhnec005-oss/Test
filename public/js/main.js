@@ -279,7 +279,7 @@
     const now = Date.now();
     fxList = fxList.filter((e) => !e.end || e.end > now);
     requestAnimationFrame(() => document.getElementById('hud').style.setProperty('--fxh', ($('fxBar').offsetHeight ? $('fxBar').offsetHeight + 4 : 0) + 'px')); // группа и кнопки слева — ниже баффов
-    $('fxBar').innerHTML = fxList.map((e, i) => `<button class="fx ${e.b ? 'buff' : 'debuff'}" data-i="${i}">${fxIcon(e)}${e.end ? `<em>${fxTime(Math.ceil((e.end - now) / 1000))}</em>` : ''}</button>`).join('');
+    $('fxBar').innerHTML = fxList.map((e, i) => `<button class="fx ${e.b ? 'buff' : 'debuff'}" data-i="${i}">${fxIcon(e)}${e.end ? `<em>${fxTime(Math.ceil((e.end - now) / 1000))}</em>` : e.tox ? `<em>${e.tox}%</em>` : ''}</button>`).join('');
   }
   setInterval(() => { if (fxList.length) drawFx(); }, 1000);
   $('fxBar').addEventListener('pointerdown', (ev) => {

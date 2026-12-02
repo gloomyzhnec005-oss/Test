@@ -880,7 +880,7 @@ const SKILLS = {
     let poisoned = false;
     if (p.tox > 100) {
       poisoned = true;
-      p.tox = 100;
+      p.tox = 0; // отравление «очищает»: −15% здоровья, токсичность сбрасывается (иначе каждое следующее зелье снова травило)
       const dmg = Math.min(p.hp - 1, p.maxHp * 0.15);
       p.hp -= dmg;
       ctx.pushFx({ t: 'hit', kind: 'p', target: p.id, dmg: Math.round(dmg), from: null });
