@@ -891,6 +891,8 @@ const D = createDungeons({
   },
 });
 // Режимы арены: дуэль, команды, клон, тень чемпиона (server/arena.js)
+// Данные зоны для клиента + флаг клана-владельца замка (в городе и во дворе замка)
+const zoneOut = (z) => { const o = world.payload(z); const t = z.castle || (z.kind === 'town' ? z.town : null); if (t && typeof Castle !== 'undefined') o.flag = Castle.flagOf(t); return o; };
 const Castle = require('./castle')({ world, players, monsters, D, MOBX, store, Trade, getProfile: (uid) => getProfile(uid), clansFn: () => clans, clanOf: (uid) => clanOf(uid),
   saveClans: () => saveClans(), moveToZone: (...a) => moveToZone(...a), notifyUid: (uid, t) => notifyUid(uid, t), evCast: (m) => evCast(m), markDirty: (p) => markDirty(p), profilesFn: () => profiles });
 // «Кровавый сад» — недельный ивент убийств в опасных данжах с призом GRAM (server/blood.js)
@@ -1559,7 +1561,7 @@ function moveToZone(p, zoneId, pos) {
   if (z.kind === 'town') Q.track(p.uid, 'town', z.tier);
   if (p.autofarm) setAutofarm(p, z.kind === 'dungeon'); // автобой — только в данжах; в новом данже замер темпа заново
   for (const pet of p.pets || []) { pet.x = p.x + (Math.random() - 0.5) * 40; pet.y = p.y + 16; pet.target = null; }
-  p.socket.emit('zone', { zone: world.payload(z), x: p.x, y: p.y });
+  p.socket.emit('zone', { zone: zoneOut(z), x: p.x, y: p.y });
   markDirty(p);
 }
 
@@ -2820,7 +2822,7 @@ io.on('connection', (socket) => {
     socket.emit('welcome', {
       id: socket.id,
       tile: C.TILE,
-      zone: world.payload(world.byId.get(p.zone) || start), // зона, где герой на самом деле (город, своё тело в опасном данже, свой автобой)
+      zone: zoneOut(world.byId.get(p.zone) || start), // зона, где герой на самом деле (город, своё тело в опасном данже, свой автобой)
       towns: world.towns,
       skillUnlock: C.SKILL_UNLOCK,
       heroes: C.HEROES,

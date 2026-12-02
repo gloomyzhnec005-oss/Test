@@ -328,6 +328,39 @@ window.GameScene = class GameScene extends Phaser.Scene {
     }
   }
 
+  // Флаг клана-владельца замка (z.flag: тег и оттенок клана): во дворе — у ворот и кристалла, в городе — у телепорта.
+  // Древко — как нарисовано, полотно перекрашивается в цвет клана; над флагом — тег. Картинки грузятся при первой встрече
+  drawClanFlags(z) {
+    const f = z.flag;
+    if (!f) return;
+    const T = this.T;
+    let spots = [];
+    if (z.castle) spots = [[13.6, 16.95], [22.4, 16.95], [14.6, 6.4], [21.4, 6.4]].map(([x, y]) => [z.ox + x * T, z.oy + y * T]);
+    else { const tp = (z.objs || []).find((o) => o.place === 'teleport'); if (tp) spots = [[tp.x - 70, tp.y + 6], [tp.x + 70, tp.y + 6]]; }
+    if (!spots.length) return;
+    const zid = z.id;
+    const draw = () => {
+      if (!this.zone || this.zone.id !== zid) return;
+      if (this.zoneObjs.some((o) => o.texture && o.texture.key === 'cflag_base')) return; // уже стоят (зона пересобрана, пока грузилась картинка)
+      if (!this.anims.exists('cflag_base')) {
+        for (const k of ['base', 'cloth']) this.anims.create({ key: 'cflag_' + k, frames: this.anims.generateFrameNumbers('cflag_' + k, { start: 0, end: 3 }), frameRate: 5, repeat: -1 });
+      }
+      const col = Phaser.Display.Color.HSVToRGB(f.hue / 360, 0.7, 1).color;
+      const style = { fontSize: '11px', fontFamily: 'Arial', fontStyle: 'bold', color: '#fff6d8', stroke: '#000', strokeThickness: 3, resolution: 2 };
+      spots.forEach(([x, y], i) => {
+        const d = 10 + y, sc = 0.62;
+        const b = this.add.sprite(x, y, 'cflag_base').setOrigin(0.5, 0.97).setScale(sc).setDepth(d);
+        const c = this.add.sprite(x, y, 'cflag_cloth').setOrigin(0.5, 0.97).setScale(sc).setDepth(d + 0.1).setTint(col);
+        b.play({ key: 'cflag_base', startFrame: i % 4 }); c.play({ key: 'cflag_cloth', startFrame: i % 4 });
+        const t = this.add.text(x, y - 180 * sc - 2, `[${f.tag}]`, style).setOrigin(0.5, 1).setDepth(3000);
+        this.zoneObjs.push(b, c, t);
+      });
+    };
+    if (this.textures.exists('cflag_base') && this.textures.exists('cflag_cloth')) return draw();
+    for (const k of ['base', 'cloth']) if (!this.textures.exists('cflag_' + k)) this.load.spritesheet('cflag_' + k, `assets/world/props/clanFlag_${k}.png`, { frameWidth: 88, frameHeight: 180 });
+    this.lazyLoad(draw);
+  }
+
   // Анимации нарисованного монстра: ходьба (по кругу) и удар (один раз)
   makeMobAnims(id) {
     const m = Skins.MOBS[id];
@@ -583,6 +616,7 @@ window.GameScene = class GameScene extends Phaser.Scene {
       if (this.textures.exists(key)) this.zoneObjs.push(this.add.image(d.x, d.y, key).setOrigin(0.5, 1).setDepth(10 + d.y));
     }
     const keep = (o) => { this.zoneObjs.push(o); return o; };
+    this.drawClanFlags(z);
     const labelStyle = { fontSize: '11px', fontFamily: 'Arial', color: '#fff6d8', stroke: '#000', strokeThickness: 3, resolution: 2 };
     // Подпись здания: нарисованный значок места + название
     const placeLabel = (o, x, y) => {

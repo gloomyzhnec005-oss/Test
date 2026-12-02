@@ -274,5 +274,12 @@ module.exports = function createCastle(dep) {
     }
     run = null; save();
   }
-  return { wipe, act, onDeal, crystalK, crystalDown, onDeath, sameSide, sideOf, liab, startSiege, SIEGE, st, isCastle: (zid) => !!(zid && zid.startsWith('castle_')) };
+  // Флаг клана-владельца (у ворот и кристалла замка, в городе у телепорта): тег и цвет клана (цвет — от id клана, постоянный)
+  function flagOf(t) {
+    const c = st[t], cl = c && c.owner && clans()[c.owner];
+    if (!cl) return null;
+    let h = 0; for (const ch of String(cl.id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    return { tag: cl.tag, name: cl.name, hue: h % 360 };
+  }
+  return { flagOf, wipe, act, onDeal, crystalK, crystalDown, onDeath, sameSide, sideOf, liab, startSiege, SIEGE, st, isCastle: (zid) => !!(zid && zid.startsWith('castle_')) };
 };
