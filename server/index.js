@@ -2022,6 +2022,9 @@ function syncCooldowns(p, now) {
 let curSkillMul = 1, curCaster = null, arenaBones = 0; // curCaster — кто сейчас применяет умение (лечение от его Силы умений)
 const skillCtx = {
   zoneMonsters: (z) => zoneMons.get(z) || [],
+  // Звери и призванные сами бьют вражеских героев (их двойников) — на арене и при осаде замка; в опасном данже — только по приказу,
+  // иначе питомец мог бы сделать хозяина розовым без его решения
+  petFoe: (owner, m) => { if (!m.pvpOf || m.pvpOf === owner.id || isPkZone(owner.zone)) return false; const v = players.get(m.pvpOf); return !!(v && !v.dead && v.zone === owner.zone && hostile(owner, v)); },
   moveEntity, syncCooldowns, passiveOf,
   isUndead: (m) => !!C.MONSTERS[m.type].undead,
   raiseMinion,

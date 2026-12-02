@@ -94,12 +94,13 @@ function stepTo(ctx, pet, x, y, speed, dt) {
 
 // Ближайший монстр. Двойники героев (pvpOf — цели PvP в опасных данжах и на аренах) сами звери не выбирают:
 // иначе зверь «бил» двойника своего же хозяина (он стоит в той же точке) и не трогал монстров. Игроков — только по приказу
-function nearestMonster(ctx, x, y, r, zone) {
+function nearestMonster(ctx, x, y, r, zone, owner) {
   let best = null, bd = r;
   // Монстры своей зоны (список строит игровой цикл раз в такт) — а не все монстры сервера на каждого зверя
   const list = (zone && ctx.zoneMonsters && ctx.zoneMonsters(zone)) || ctx.monsters.values();
   for (const m of list) {
-    if (m.pvpOf || !(m.hp > 0)) continue; // список собран в начале такта — убитых за такт пропускаем
+    if (!(m.hp > 0)) continue; // список собран в начале такта — убитых за такт пропускаем
+    if (m.pvpOf && !(owner && ctx.petFoe && ctx.petFoe(owner, m))) continue; // враг-герой — только на арене и при осаде
     const dx = m.x - x, dy = m.y - y;
     if (dx > bd || dx < -bd || dy > bd || dy < -bd) continue; // дёшево отсечь дальних
     const d = Math.hypot(dx, dy);
@@ -137,7 +138,7 @@ function updatePets(ctx, owner, now, dt) {
     else {
       pet.sicTarget = null;
       if (pet.target && ctx.monsters.has(pet.target.id) && pet.target.pvpOf !== owner.id && Math.hypot(pet.target.x - owner.x, pet.target.y - owner.y) < LEASH) target = pet.target;
-      else target = nearestMonster(ctx, owner.x, owner.y, AGGRO, owner.zone);
+      else target = nearestMonster(ctx, owner.x, owner.y, AGGRO, owner.zone, owner);
     }
     // Хозяин отступает — звери бросают бой и бегут за ним (приказ натравливания держит дольше)
     if (target && fromOwner > (pet.sicTarget ? LEASH * 1.5 : LEASH)) target = null;
