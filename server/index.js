@@ -1628,7 +1628,7 @@ const markDirty = (p) => { p.dirty = true; };
 const PVP_K = 0.3; // урон героев рассчитан на монстров — по игрокам он ниже: равные бьются ~10–20 с, без убийств в одно касание
 // Разница в снаряжении в PvP сглажена: урон по игроку × (сила цели / сила атакующего)^0,25, в пределах 0,6…1,6.
 // Сильный всё равно выигрывает (впятеро сильнее — ~в 2,2 раза быстрее), но слабый успевает ответить. Сила = урон × здоровье
-const pvpGap = (a, v) => Math.min(1.6, Math.max(0.6, ((v.dmg * v.maxHp) / Math.max(1, a.dmg * a.maxHp)) ** 0.25));
+const pvpGap = (a, v) => Math.min(1.15, Math.max(0.85, ((v.dmg * v.maxHp) / Math.max(1, a.dmg * a.maxHp)) ** 0.25)); // было 0,6–1,6: сила героя должна решать (слабому — лишь небольшая поправка)
 const PVP_LEVELS = { town1: [1, 20], town2: [15, 35], town3: [30, 99] };
 let pvpSeq = 9e6;
 function pvpSync(now) {
@@ -1833,6 +1833,16 @@ const addGround = (g) => addTotem({ ...g, next: Date.now() + 300 });
 let corpses = [];
 // Арена: трупов монстров нет — призыв поднимает «кости из земли» рядом с заклинателем (не больше 2 за умение).
 // Сила такого слуги — от героя-заклинателя (здоровье 30%, урон 35% его урона), а не от монстра
+// PvP-обстановка: арена, опасный данж, осада замка — здесь лечение слабее и не действует на врагов
+const inPvp = (o) => !!(o && (o.match || /^pvp/.test(String(o.zone)) || isPkZone(o.zone) || Castle.isCastle(o.zone)));
+function hostile(a, b) {
+  if (!a || !b || a === b) return false;
+  if (a.match || b.match) return !Arena.sameTeam(a, b);
+  if (Castle.isCastle(a.zone) && Castle.isCastle(b.zone)) return !Castle.sameSide(a, b);
+  if (inPvp(a) && inPvp(b)) return !((a.party && a.party === b.party) || (clanOf(a.uid) && clanOf(a.uid) === clanOf(b.uid)));
+  return false;
+}
+const PVP_HEAL_K = 0.5; // лечение умениями в PvP — вдвое слабее
 function arenaCorpse() {
   const p = curCaster;
   if (!p || arenaBones <= 0 || !(p.match || /^pvp/.test(String(p.zone)))) return null;
@@ -1892,7 +1902,7 @@ function hurtPlayer(target, raw, m, now, viaVow = false) {
   // Множители входящего урона: «в ущерб защите» (Вайалд), «Зов стаи» (Урсус), пассивки (Брендан)
   let dmg = raw * (target.hero.dmgTaken || 1) * (target.packUntil > now ? 0.65 : 1)
     * (target.pactUntil > now && target.pactType === 'stone' ? 0.6 : 1)
-    * (target.blessUntil > now ? 0.8 : 1) * (target.holyAuraUntil > now ? target.holyAuraMult : 1) * (ps && ps.dmgTakenMult ? pasScaleTaken(target, ps.dmgTakenMult(target)) : 1)
+    * (target.blessUntil > now ? 0.8 : 1) * (target.holyAuraUntil > now ? target.holyAuraMult : 1) * (ps && ps.dmgTakenMult ? (!m && inPvp(target) ? Math.max(0.7, pasScaleTaken(target, ps.dmgTakenMult(target))) : pasScaleTaken(target, ps.dmgTakenMult(target))) : 1) // от игроков пассивка снижает урон не больше чем на 30%
     * (1 - ((target.gear && target.gear.def) || 0) / 100 * (1 - ((m && m._pierce) || 0))) // защита с экипировки (бронебойные игнорируют часть)
     * (m && target.hero.fireImmune && C.MONSTERS[m.type] && C.MONSTERS[m.type].fire ? 0.3 : 1); // Кальдеро не боится огня
   // Обет защиты (Брендан): 40% урона союзника принимает на себя защитник, остальное союзнику −20%
@@ -2010,7 +2020,7 @@ const skillCtx = {
   monsters, players, teleport,
   damageMonster: (p, m, dmg, o) => damageMonster(p, m, dmg * curSkillMul, o), // + уровень умения, которое сейчас применяется
   // Лечение умением: + половина Силы умений заклинателя, не больше +50% (щиты и снижение урона в % — без усиления)
-  healPlayer: (p, amount, ...a) => healPlayer(p, amount * curSkillMul * (curCaster && curCaster.gear && curCaster.gear.skill > 0 ? 1 + Math.min(0.5, curCaster.gear.skill / 200) : 1), ...a), knockback, addTotem, addGround, takeCorpse: (x, y, r, now) => takeCorpse(x, y, r, now) || arenaCorpse(), giveShield, addPet, removePet,
+  healPlayer: (p, amount, ...a) => { if (curCaster && hostile(curCaster, p)) return; healPlayer(p, amount * curSkillMul * (curCaster && curCaster.gear && curCaster.gear.skill > 0 ? 1 + Math.min(0.5, curCaster.gear.skill / 200) : 1) * (inPvp(p) ? PVP_HEAL_K : 1), ...a); }, // врагов не лечим; в PvP — вдвое слабее knockback, addTotem, addGround, takeCorpse: (x, y, r, now) => takeCorpse(x, y, r, now) || arenaCorpse(), giveShield, addPet, removePet,
   isSolidAt: (x, y) => world.isSolidAt(x, y),
   monsterDef: (m) => C.MONSTERS[m.type] || {},
   pushFx: (f) => fx.push(f),
