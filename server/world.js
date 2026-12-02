@@ -550,6 +550,7 @@ function buildWorld() {
   const zoneMobs = (z) => {
     if (z.kind === 'dungeon' && z.dg) return [...new Set([...z.dg.pool, ...(z.dg.minis || []), ...(z.dg.bosses || [z.dg.boss])])];
     if (z.kind === 'worldboss' && WORLD_BOSSES[z.town]) return WORLD_BOSSES[z.town].list;
+    if (z.castle) return [`castleCrystal${String(z.castle).replace('town', '')}`]; // кристалл замка — грузится заранее
     return [];
   };
   // Данные зоны для клиента

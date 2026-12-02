@@ -159,6 +159,9 @@ mob('wbTentacle', 'Щупальце глубин', 'tank', { hpK: 1, still: true
 mob('wbEgg', 'Драконье яйцо', 'tank', { hpK: 1, still: true, look: { b: 'blob', col: '#bfe8ff', glow: '#ffffff', sz: 0.7 } });
 mob('wbRift', 'Разлом хаоса', 'tank', { hpK: 1, still: true, look: { b: 'ghost', col: '#4a1a5a', eye: '#ff6ad8', sz: 1 } });
 mob('crystalGuardian', 'Кристальный страж', 'support', { hpK: 5, ab: { type: 'shieldAlly', frac: 0.3, r: 220, cd: 9000 }, look: { b: 'golem', col: '#b08ae0', glow: '#e0c0ff' } });
+// Кристаллы замков (осада, server/castle.js): свой рисунок на каждый мир — изумрудный, кровавый, золотой. Не ходят и не бьют
+[['1', '#3fd070', '#a0ffc0'], ['2', '#e04030', '#ffb080'], ['3', '#f0c040', '#fff0a0']].forEach(([n, col, glow]) =>
+  mob('castleCrystal' + n, 'Кристалл замка', 'support', { hpK: 5, speed: 0, look: { b: 'golem', col, glow } }));
 // ---------- ПОЛУБОССЫ ----------
 mob('orcChief', 'Орк-вождь', 'melee', { rank: 'mini', enrage: { below: 0.4, mult: 1.5 }, ab: { type: 'stunHit', mult: 1.8, ms: TURN / 2, cd: 8000 }, look: { b: 'hum', skin: '#4f7a28', cloth: '#7a2a1a', head: 'tusksHelm', wpn: 'axe', sz: 1.2 } });
 mob('necroPriest', 'Некро-жрец', 'summoner', { rank: 'mini', undead: true, range: 190, proj: 'necro', ab: { type: 'resurrect', n: 3, r: 300, cd: 12000, heal: 0.15 }, look: { b: 'hum', skin: '#b8c8b0', cloth: '#0a2a1a', head: 'crown', wpn: 'staff', gem: '#5fffb0' } });

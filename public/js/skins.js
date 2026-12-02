@@ -313,7 +313,7 @@ window.Skins = (() => {
   // Нарисованные монстры: лист кадров в ряд (монстр смотрит вправо), какие кадры — ходьба, какие — удар
   const MOBS = {};
   // Все монстры нарисованы генератором tools/gen_mobs.py (размеры — public/js/mobart.js): 4 кадра ходьбы, 3 кадра удара
-  for (const [id, m] of Object.entries(window.MOB_ART || {})) MOBS[id] = { sheet: `assets/mobs/${id}.png`, w: m.w, h: m.h, body: m.body, scale: m.scale || 1, walk: [0, 1, 2, 3], attack: [4, 5, 6] };
+  for (const [id, m] of Object.entries(window.MOB_ART || {})) MOBS[id] = { sheet: `assets/mobs/${id}.png`, w: m.w, h: m.h, body: m.body, scale: m.scale || 1, walk: [0, 1, 2, 3], attack: m.idle ? [0, 1, 2, 3] : [4, 5, 6], idle: !!m.idle }; // idle — 4 кадра на месте по кругу (кристалл замка)
   const DIRS = ['down', 'down-right', 'right', 'up-right', 'up', 'up-left', 'left', 'down-left'];
   // угол движения (0 = вправо, по часовой) → ряд листа
   const ROW_BY_OCTANT = [2, 1, 0, 7, 6, 5, 4, 3];

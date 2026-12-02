@@ -109,7 +109,7 @@ module.exports = function createCastle(dep) {
     const z = zoneOf(t);
     if (R.crystal && monsters.has(R.crystal)) monsters.delete(R.crystal);
     const nAtk = Math.max(1, Object.values(R.side).filter((s) => s === 'atk').length);
-    const m = D.create(z, 'crystalGuardian', z.crystalAt, crystalLevel(t), { rank: 'boss', name: `Кристалл замка ${world.byId.get(t).name}`, hpMult: Math.max(3, 1.2 * nAtk) });
+    const m = D.create(z, `castleCrystal${String(t).replace('town', '')}`, z.crystalAt, crystalLevel(t), { rank: 'boss', name: `Кристалл замка ${world.byId.get(t).name}`, hpMult: Math.max(3, 1.2 * nAtk) });
     Object.assign(m, { dmg: 0, speed: 0, aggro: 0, cd: 1e12, xp: 0, castleCrystal: t, lootMult: 0, abAt: 1e15, contrib: null, boss: false });
     R.crystal = m.id;
   }

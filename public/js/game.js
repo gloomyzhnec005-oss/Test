@@ -332,7 +332,7 @@ window.GameScene = class GameScene extends Phaser.Scene {
   makeMobAnims(id) {
     const m = Skins.MOBS[id];
     if (!m || !this.textures.exists('mskin_' + id) || this.anims.exists(`mwalk_${id}`)) return;
-    this.anims.create({ key: `mwalk_${id}`, frames: m.walk.map((f) => ({ key: 'mskin_' + id, frame: f })), frameRate: 8, repeat: -1 });
+    this.anims.create({ key: `mwalk_${id}`, frames: m.walk.map((f) => ({ key: 'mskin_' + id, frame: f })), frameRate: m.idle ? 5 : 8, repeat: -1 });
     this.anims.create({ key: `matk_${id}`, frames: m.attack.map((f) => ({ key: 'mskin_' + id, frame: f })), frameRate: 9, repeat: 0 });
   }
 
@@ -3257,7 +3257,7 @@ window.GameScene = class GameScene extends Phaser.Scene {
       if (e.heroClone && e.skinOn) { const mv = Math.hypot(mx, my) > 1; this.animSkin(e, mv ? mx : 0, mv ? my : 0, mv); continue; }
       // Нарисованный монстр: шагает, пока движется, стоит — первый кадр ходьбы
       if (e.mskin && !e.attacking) {
-        const moving = Math.hypot(mx, my) > 0.8;
+        const moving = Math.hypot(mx, my) > 0.8 || Skins.MOBS[e.mskin].idle; // idle — пульсирует и стоя
         if (moving && !e.sprite.anims.isPlaying) e.sprite.play(`mwalk_${e.mskin}`);
         else if (!moving && e.sprite.anims.isPlaying) { e.sprite.stop(); e.sprite.setFrame(Skins.MOBS[e.mskin].walk[0]); }
       }
