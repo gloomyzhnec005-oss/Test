@@ -28,8 +28,8 @@ module.exports = function createEvents({ store, getProfile, I, X, notifyUid, pus
     summon: { icon: '🔮', name: 'Звёздный призыв', days: 3, kind: 'milestone', short: 'Подарки за 10, 30 и 50 призывов героев',
       steps: [[10, { itemSpins: 2 }, '2 печати снаряжения'], [30, { heroSpins: 1 }, 'печать призыва героя'], [50, { heroSpins: 2, elxHero: 1 }, '2 печати призыва и Эликсир героя']],
       rules: () => 'Считаются призывы героев за время ивента. Подарок приходит сразу, как набрали рубеж.' },
-    clan: { icon: '🏰', name: 'Клановая лихорадка', days: 7, kind: 'clan', unit: 'очков клана', clanMult: 2, gemsEach: 200, gram: [60, 30, 15], // фонд 105 GRAM (02.12) — весь клану-победителю, делится между участниками по вкладу
-      short: 'Очки войны кланов ×2 · лучший клан получает награду', rules: () => 'Очки войны кланов идут вдвое больше. Каждому участнику клана-победителя — 200 💎; фонд GRAM (если включён) делится по вкладу.' },
+    clan: { icon: '🏰', name: 'Клановая лихорадка', days: 7, kind: 'clan', unit: 'очков клана', clanMult: 2, gemsEach: 200, gram: [50, 30, 20], // первые три клана: 50 / 30 / 20 GRAM (02.12), внутри клана — по вкладу
+      short: 'Очки войны кланов ×2 · награды первым трём кланам', rules: (r) => `Очки войны кланов идут вдвое больше. 1 место — 200 💎 каждому участнику${r && r.gram ? `; GRAM: 1 место — ${r.gram[0]}, 2 — ${r.gram[1]}, 3 — ${r.gram[2]}, внутри клана — по вкладу` : ''}.` },
     mentor: { icon: '🤝', name: 'Наставник недели', days: 7, kind: 'score', unit: 'очков', gems: [300, 200, 150, 80, 80, 80, 80, 80, 80, 80], min: 20,
       short: 'Помогайте новичкам — очки за охоту с ними и за приглашённых друзей',
       rules: () => '1 очко за монстра, убитого рядом с союзником по группе, который младше вас на 10+ уровней (до 200 в день); 50 очков — приглашённый друг дошёл до 10 уровня.' },
@@ -88,18 +88,20 @@ module.exports = function createEvents({ store, getProfile, I, X, notifyUid, pus
         notifyUid(uid, `${E.icon} «${E.name}»: ${i + 1} место — ${rewardText(rew)}${r.gram && r.gram[i] ? `. Приз ${r.gram[i]} GRAM придёт после проверки администрацией` : ''}`);
       }
     } else if (E.kind === 'clan') {
-      const best = Object.entries(r.clans || {}).sort((a, b) => b[1].pts - a[1].pts)[0];
-      if (best) {
-        const [cid, c] = best, tot = Object.values(c.by).reduce((a, x) => a + x, 0) || 1;
-        const fund = r.gram ? r.gram.reduce((a, x) => a + x, 0) : 0;
+      // Первые три клана (02.12): фонд места (r.gram[0..2] — 50 / 30 / 20 GRAM) делится между участниками клана по вкладу; 1-му месту ещё 200 💎 каждому
+      const top = Object.entries(r.clans || {}).filter(([, c]) => c.pts > 0).sort((a, b) => b[1].pts - a[1].pts).slice(0, 3);
+      top.forEach(([cid, c], k) => {
+        const tot = Object.entries(c.by).filter(([u]) => ok(u)).reduce((a, [, x]) => a + x, 0) || 1; // делим между теми, кому положен приз
+        const fund = r.gram ? r.gram[k] || 0 : 0, gems = k === 0 ? E.gemsEach : 0;
         for (const [uid, v] of Object.entries(c.by).sort((a, b) => b[1] - a[1])) {
           if (!ok(uid)) continue;
-          give(uid, { gems: E.gemsEach });
+          if (gems) give(uid, { gems });
           const g = fund ? Math.floor((fund * v / tot) * 100) / 100 : 0;
-          list.push({ place: list.length + 1, uid, name: nameOf(uid), score: v, gram: g, reward: `${E.gemsEach} 💎`, clan: c.name || cid });
-          notifyUid(uid, `${E.icon} «${E.name}»: ваш клан победил! +${E.gemsEach} 💎${g ? `, приз ${g} GRAM — после проверки администрацией` : ''}`);
+          if (!g && !gems) continue;
+          list.push({ place: k + 1, uid, name: nameOf(uid), score: v, gram: g, reward: gems ? `${gems} 💎` : '—', clan: c.name || cid });
+          notifyUid(uid, `${E.icon} «${E.name}»: ваш клан — ${k + 1} место!${gems ? ` +${gems} 💎` : ''}${g ? `${gems ? ',' : ''} приз ${g} GRAM — после проверки администрацией` : ''}`);
         }
-      }
+      });
     }
     const gramSum = Math.round(list.reduce((a, x) => a + (x.gram || 0), 0) * 100) / 100;
     st.res.unshift({ id, name: E.name, icon: E.icon, at: now(), list, gram: gramSum, paid: gramSum ? 0 : 1 });
