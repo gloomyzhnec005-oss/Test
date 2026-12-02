@@ -203,6 +203,12 @@ if (STAR_K !== 1) {
   { const C = require('./config'); C.GACHA.spinPrice = starPrice(C.GACHA.spinPrice); C.GACHA.spin10Price = starPrice(C.GACHA.spin10Price);
     for (const b of C.LOBBY_BACKGROUNDS) if (b.price > 0) b.price = starPrice(b.price); }
 }
+// Сколько золота вложено в ветку героя (для возврата при сбросе). Уровни, купленные до учёта, — по прежней цене (честно: не больше, чем платили)
+function treeSpentInit(ch) {
+  if (ch.treeGold !== undefined) return;
+  let g = 0; for (const L of Object.values(ch.tree || {})) for (let i = 0; i < (L || 0); i++) g += I.treeCostOld(i);
+  ch.treeGold = g;
+}
 module.exports = function createMeta(deps) {
   if (deps.relAt) relAtFn = deps.relAt;
   const { C, getProfile, saveProfiles, players, refreshPlayer, notifyUid, profiles } = deps;
@@ -291,6 +297,7 @@ module.exports = function createMeta(deps) {
         dust: (pr.mats || {}).dust || 0, crystals: (pr.mats || {}).skillCrystal || 0,
         // Зал мастеров: ветка характеристик и мастерство пассивки
         tree: Object.fromEntries(Object.entries(I.TREE).map(([k, n]) => { const L = ((p.char.tree || {})[k]) || 0; return [k, { name: n.name, desc: n.desc, per: n.stats, lvl: L, max: I.TREE_MAX, req: I.treeReq(L), cost: I.treeCost(L) }]; })),
+        treeReset: { ...I.TREE_RESET, back: (() => { treeSpentInit(p.char); return Math.floor(p.char.treeGold * I.TREE_RESET.refund); })() },
         pas: (() => { const L = p.char.pasLv || 1; return { lvl: L, max: I.PAS_MAX, req: I.pasReq(L), cost: I.pasCost(L), pct: Math.round(I.PAS_STEP * (L - 1) * 100), next: Math.round(I.PAS_STEP * L * 100) }; })() },
       // Все характеристики героя с учётом снаряжения, комплектов, эликсиров, спутника и Зала мастеров
       full: (() => {
@@ -464,9 +471,25 @@ module.exports = function createMeta(deps) {
       if (p.char.level < I.treeReq(L)) return { error: `Нужен ${I.treeReq(L)} уровень героя (сейчас ${p.char.level})` };
       const cost = I.treeCost(L);
       if (pr.gold < cost) return { error: `Нужно ${cost.toLocaleString('ru-RU')} 💰` };
-      pr.gold -= cost; t[d.k] = L + 1;
+      treeSpentInit(p.char);
+      pr.gold -= cost; t[d.k] = L + 1; p.char.treeGold += cost;
       refreshPlayer(p);
       return { toast: `${n.name}: уровень ${L + 1}`, inv: invView(p) };
+    },
+    // Сброс ветки характеристик героя: 300 💎 + волшебная пыль; возвращается 70% золота, вложенного в ветку этого героя
+    treeReset(p, d, pr) {
+      const t = p.char.tree || {}, lv = Object.values(t).reduce((a, n) => a + (n || 0), 0);
+      if (!lv) return { error: 'Ветка ещё не прокачана — сбрасывать нечего' };
+      const R = I.TREE_RESET, mats = pr.mats || {};
+      if ((pr.gems || 0) < R.gems) return { error: `Нужно ${R.gems} 💎 (есть ${pr.gems || 0})` };
+      if ((mats.dust || 0) < R.dust) return { error: `Нужно ✨ ${R.dust} волшебной пыли (есть ${mats.dust || 0})` };
+      treeSpentInit(p.char);
+      const back = Math.floor(p.char.treeGold * R.refund);
+      pr.gems -= R.gems; mats.dust -= R.dust; pr.mats = mats;
+      pr.gold = (pr.gold || 0) + back;
+      p.char.tree = {}; p.char.treeGold = 0;
+      refreshPlayer(p);
+      return { toast: `Ветка сброшена: возвращено ${back.toLocaleString('ru-RU')} 💰`, inv: invView(p) };
     },
     // Мастерство пассивного навыка: уровень не выше половины уровня героя, за золото и волшебную пыль
     pasUp(p, d, pr) {

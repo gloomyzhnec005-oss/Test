@@ -1983,7 +1983,7 @@ function syncCooldowns(p, now) {
   for (const sk of p.hero.skills) left[sk.id] = { left: Math.max(0, (p.skillReadyAt[sk.id] || 0) - now), total: sk.cooldown };
   p.socket.emit('skillCds', left);
 }
-let curSkillMul = 1;
+let curSkillMul = 1, curCaster = null; // curCaster — кто сейчас применяет умение (лечение от его Силы умений)
 const skillCtx = {
   zoneMonsters: (z) => zoneMons.get(z) || [],
   moveEntity, syncCooldowns, passiveOf,
@@ -1991,7 +1991,8 @@ const skillCtx = {
   raiseMinion,
   monsters, players, teleport,
   damageMonster: (p, m, dmg, o) => damageMonster(p, m, dmg * curSkillMul, o), // + уровень умения, которое сейчас применяется
-  healPlayer: (p, amount, ...a) => healPlayer(p, amount * curSkillMul, ...a), knockback, addTotem, addGround, takeCorpse, giveShield, addPet, removePet,
+  // Лечение умением: + половина Силы умений заклинателя, не больше +50% (щиты и снижение урона в % — без усиления)
+  healPlayer: (p, amount, ...a) => healPlayer(p, amount * curSkillMul * (curCaster && curCaster.gear && curCaster.gear.skill > 0 ? 1 + Math.min(0.5, curCaster.gear.skill / 200) : 1), ...a), knockback, addTotem, addGround, takeCorpse, giveShield, addPet, removePet,
   isSolidAt: (x, y) => world.isSolidAt(x, y),
   monsterDef: (m) => C.MONSTERS[m.type] || {},
   pushFx: (f) => fx.push(f),
@@ -2902,7 +2903,8 @@ io.on('connection', (socket) => {
     p.castFree = cast.free;
     curSkillMul = I.skillMul(((getProfile(p.uid).skillLv || {})[p.heroId] || [])[si] || 1); // уровень умения (server/meta.js → skillUp)
     let err;
-    try { err = SKILLS[sk.id](skillCtx, p, target, now); } finally { curSkillMul = 1; }
+    curCaster = p;
+    try { err = SKILLS[sk.id](skillCtx, p, target, now); } finally { curSkillMul = 1; curCaster = null; }
     p.castPower = 1;
     p.castFree = false;
     if (err) return fail(err);

@@ -892,8 +892,12 @@ window.Town = (() => {
             <div class="tn-main"><b>${n.name} · ${n.lvl} / ${n.max}</b><small>${n.lvl ? `Сейчас: ${per(n.per, n.lvl)}` : `За уровень: ${per(n.per)}`}</small>
             <small>${maxed ? 'Максимум' : `→ ${n.lvl + 1}: 💰 ${fmt(n.cost)}${low ? ` · нужен ${n.req} ур. героя` : ''}`}</small></div>
             <button class="l2-btn" data-k="${k}" ${maxed || low ? 'disabled' : ''}>+</button></div>`;
-        }).join('')}</div>`);
+        }).join('')}</div>
+        ${spent && hero.treeReset ? `<div class="tw-reset"><small>Ошиблись с выбором? Сброс ветки этого героя: ${hero.treeReset.gems} 💎 и ✨ ${hero.treeReset.dust} волшебной пыли. Вернётся ${Math.round(hero.treeReset.refund * 100)}% вложенного золота — ${fmt(hero.treeReset.back)} 💰</small>
+          <button class="l2-btn" id="treeReset">♻️ Сбросить ветку</button></div>` : ''}`);
       box.querySelectorAll('[data-k]').forEach((b) => { b.onclick = async () => again(await Bag.act('treeUp', { k: b.dataset.k }), 1); });
+      const rb = box.querySelector('#treeReset');
+      if (rb) rb.onclick = async () => { if (!confirm(`Сбросить всю ветку характеристик героя? Спишется ${hero.treeReset.gems} 💎 и ✨ ${hero.treeReset.dust}, вернётся ${fmt(hero.treeReset.back)} 💰`)) return; again(await Bag.act('treeReset'), 1); };
       return box;
     };
     open('📖 Зал мастеров', tabs([['Умения и пассивка', skills], ['Ветка характеристик', tree]], tabIdx || 0));

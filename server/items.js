@@ -369,7 +369,7 @@ MATS.dust = { name: 'Волшебная пыль', icon: '✨', color: '#c99bff'
 MATS.skillCrystal = { name: 'Кристалл мастерства', icon: '💠', color: '#ff7ad9', kind: 'mat', desc: 'Нужен, чтобы поднять умение на 10, 20, 30 и 40 уровень. Редко падает с боссов данжей и мировых боссов.', price: 0, buy: 1500 };
 // Сколько стоит поднять умение с уровня L на L+1 и насколько оно сильнее на уровне L
 const SKILL_UP = { per: 0.03 };
-const skillUpCost = (L) => ({ dust: 1 + Math.floor(L / 3), skillCrystal: (L + 1) % 10 === 0 ? (L + 1) / 10 : 0, gold: 150 * L });
+const skillUpCost = (L) => ({ dust: 1 + Math.floor(L / 3), skillCrystal: (L + 1) % 10 === 0 ? (L + 1) / 10 : 0, gold: 525 * L }); // золото ×3,5 к прежнему
 const skillMul = (L) => 1 + SKILL_UP.per * (Math.max(1, L) - 1);
 MATS.luckStone = { name: 'Камень удачи', icon: '🔷', color: '#5ad8ff', kind: 'mat', desc: 'Кладётся в кузнице к рецепту: +10% к шансу успешной ковки (до 3 камней). Редко падает с полубоссов, боссов и мировых боссов.', price: 0, buy: 500 };
 // Расходники
@@ -559,11 +559,13 @@ const TREE = {
 };
 const TREE_MAX = 25;
 const treeReq = (L) => 2 * (L + 1);                                   // уровень героя для следующего уровня узла
-const treeCost = (L) => Math.round(80 * Math.pow(L + 1, 1.5) / 10) * 10; // золото за следующий уровень
+const treeCostOld = (L) => Math.round(80 * Math.pow(L + 1, 1.5) / 10) * 10; // прежняя цена (до 30.11) — для возврата при сбросе за уровни, купленные по ней
+const treeCost = (L) => Math.round(280 * Math.pow(L + 1, 1.5) / 10) * 10; // золото за следующий уровень (×3,5 к прежней)
+const TREE_RESET = { gems: 300, dust: 3, refund: 0.7 }; // сброс ветки героя: 300 💎 + 3 пыли, возвращается 70% вложенного золота
 // Пассивка: 1 уровень — как есть; каждый следующий усиливает её множители на 4% и даёт +1% урона и здоровья
 const PAS_MAX = 25, PAS_STEP = 0.04;
 const pasReq = (L) => 2 * L;                                          // L — текущий уровень пассивки
-const pasCost = (L) => ({ gold: 500 * L, dust: 1 + Math.floor(L / 2) });
+const pasCost = (L) => ({ gold: 1500 * L, dust: 1 + Math.floor(L / 2) }); // золото ×3 к прежнему
 function treeStats(pr, heroId) {
   const ch = (pr.chars || {})[heroId] || {}, out = {};
   for (const [k, n] of Object.entries(TREE)) { const L = (ch.tree || {})[k] || 0; if (L) for (const [s, v] of Object.entries(n.stats)) out[s] = (out[s] || 0) + v * L; }
@@ -792,7 +794,7 @@ module.exports = {
   ENCH, enchCost, repairCost,
   LUCK_STONE, WORLD_CRAFT, worldRecipes, findRecipe, CRAFT_SLOTS, refineItem,
   RARITY_ORDER, ITEM_RARITIES, TEMPLATES, ATTRS, CATEGORIES, SLOTS, SLOT_ORDER, SLOT_NAMES, SET_SLOTS, WEAR_CATS, slotCat, TIER_MULT, DUPE_MAX, DUPE_STEP,
-  SKILL_UP, skillUpCost, skillMul, buffLuck, ELIXIR_OF, COMPANIONS, TREE, TREE_MAX, treeReq, treeCost, PAS_MAX, PAS_STEP, pasReq, pasCost, CAPS, BUFF_LUCK,
+  SKILL_UP, skillUpCost, skillMul, buffLuck, ELIXIR_OF, COMPANIONS, TREE, TREE_MAX, treeReq, treeCost, treeCostOld, TREE_RESET, PAS_MAX, PAS_STEP, pasReq, pasCost, CAPS, BUFF_LUCK,
   CLASSES, CLASS_ORDER, classOf, SETS, setIdOf, MATS, BUFF_STATS, UPGRADE, SET_CRAFT,
   createItem, createSetItem, rollItem, rollRarity, rollAttrs, itemStats, gearStats, setState, findItem, addItem, detach, mergeItems,
   SACK_MSG, inSack, sackMat, boundRune, SHARD_CRAFT, shardOf, shardCraftCost, bindLoot, upgradeCost, setCraftCost, salvage, addMat, takeMats, matView, matPrice, migrate, cleanItem, itemView, plainTpls, classesFor, canWear, CLASS_GEAR, reqLevel, heroLevel, usable, BAG_SLOTS, createBag,

@@ -240,7 +240,7 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
 
   // ---------- Экономика ----------
   const SRC = { kills: 'монстры', autosell: 'авто-продажа', sell: 'продажа вещей', sellMat: 'продажа материалов', buy: 'лавки', refund: 'возврат в лавку',
-    quests: 'задания', npc: 'поручения НПС', clan: 'клан', craft: 'кузница', upgrade: 'улучшение', setCraft: 'комплекты', treeUp: 'Зал мастеров: характеристики',
+    quests: 'задания', npc: 'поручения НПС', clan: 'клан', craft: 'кузница', upgrade: 'улучшение', setCraft: 'комплекты', treeReset: 'сброс ветки характеристик', treeUp: 'Зал мастеров: характеристики',
     pasUp: 'Зал мастеров: пассивка', skillUp: 'умения', whUpgrade: 'склад', marketBuy: 'рынок: покупка', marketSell: 'рынок', auctionBid: 'аукцион: ставка',
     itemSpin: 'призыв снаряжения', heroSummon: 'призыв героев', loginClaim: 'награда за вход', passClaim: 'орден', cardClaim: 'карта месяца', cosmeticBuy: 'косметика',
     companionBuy: 'спутники', unsocket: 'извлечь руну', other: 'прочее (боссы, арена, рынок…)' };
