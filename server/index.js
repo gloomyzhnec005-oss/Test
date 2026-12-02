@@ -2446,14 +2446,14 @@ setInterval(() => {
 }, 2000);
 // Карма — очки (см. KARMA): со временем не уходит, отмывается монстрами (karmaWash)
 
-// Опасный данж: золото и добыча ×8, опыт ×3,5; в автобое вдвое меньше (автобойный штраф ×0,6 там не действует).
+// Опасный данж: золото и добыча ×3,5, опыт ×2 (было ×8 и ×3,5 — урезано 02.12); в автобое вдвое меньше (автобойный штраф ×0,6 там не действует).
 // Добыча там «в мешке», пока не вынесешь (см. мешок добычи выше) — риск окупается
 const isPkZone = (zid) => { const z = world.byId.get(zid); return !!(z && z.pk); };
-const pkRate = (p) => (isPkZone(p.zone) ? (p.autofarm ? 4 : 8) : 1); // золото и добыча
+const pkRate = (p) => (isPkZone(p.zone) ? (p.autofarm ? 1.75 : 3.5) : 1); // золото и добыча
 // Автобой в обычных данжах: добыча ×0,6 (как опыт), золото ×0,8 (зелья автобой пьёт сам). В опасном данже — свои рейты (pkRate)
 const afLootK = (p) => (p.autofarm && !isPkZone(p.zone) ? 0.6 : 1);
 const afGoldK = (p) => (p.autofarm && !isPkZone(p.zone) ? 0.8 : 1);
-const pkXpRate = (p) => (isPkZone(p.zone) ? (p.autofarm ? 1.75 : 3.5) : 1); // опыт: ×3,5, в автобое ×1,75
+const pkXpRate = (p) => (isPkZone(p.zone) ? (p.autofarm ? 1 : 2) : 1); // опыт: ×2, в автобое ×1
 function xpBonusK(p) {
   if (!MOBX.bal2() || !isPkZone(p.zone)) return pkXpRate(p) * (p.autofarm && MOBX.bal2() ? 0.6 : 1); // бонус группы — только в опасном данже
   let other = 0, clan = 0;
