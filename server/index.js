@@ -187,9 +187,9 @@ app.use((req, res, next) => {
 // ---------- Приглашения друзей (реферальная ссылка игрока) ----------
 // Ссылка: https://t.me/<бот>/<приложение>?startapp=r<код>, код — Telegram ID в 36-ричной записи.
 // Новичок по ссылке: +100 💎 и 1 печать призыва героя. Пригласившему: друг достиг 10 ур. — 100 💎, 20 ур. — 100 💎 и 2 призыва
-// снаряжения; с каждой покупки друга — самоцветы на 10% её стоимости (навсегда). Считается только для новых аккаунтов.
-const REF = { newGems: 100, newSpins: 1, l10: { gems: 200 }, l20: { gems: 200, itemSpins: 4 }, // за 10 и 20 ур. приглашённого — удвоено вместе с длиной уровней
-  share: 0.1, gemsPerStar: 330 / 50 };
+// снаряжения. Самоцветов с покупок друга нет (убрано 02.12). Считается только для новых аккаунтов.
+const REF = { newGems: 100, newSpins: 1, l10: { gems: 100 }, l20: { gems: 200, itemSpins: 4 }, // за 10 и 20 ур. приглашённого — удвоено вместе с длиной уровней
+  share: 0, gemsPerStar: 330 / 50 }; // share 0 — самоцветов с покупок друга нет
 const refCode = (uid) => (/^tg\d+$/.test(uid) ? 'r' + Number(uid.slice(2)).toString(36) : null);
 const refUid = (code) => (/^r[0-9a-z]{1,14}$/.test(code || '') ? 'tg' + parseInt(code.slice(1), 36) : null);
 // При запуске: кто уже пришёл по чьей-то ссылке, но не был засчитан (ошибка до открытия) — засчитать сейчас
@@ -203,7 +203,7 @@ function refJoin(uid, pr, code) {
   pr.refBy = inv; pr.refAt = Date.now();
   pr.gems = (pr.gems || 0) + REF.newGems; pr.paidSpins = (pr.paidSpins || 0) + REF.newSpins;
   const ip = profiles[inv]; (ip.refs ??= []).push(uid); ip.refN = (ip.refN || 0) + 1;
-  notifyUid(inv, `👥 По вашей ссылке пришёл новый игрок! Награды — когда друг достигнет 10 и 20 уровня, и 10% самоцветами с его покупок`);
+  notifyUid(inv, `👥 По вашей ссылке пришёл новый игрок! Награды — когда друг достигнет 10 и 20 уровня`);
   admin.log('ref', `${uid} пришёл по приглашению ${inv}`);
 }
 function refReward(inv, r, why) {
@@ -223,6 +223,7 @@ function refLevel(uid, lvl) {
 function refPaid(pr, info) {
   if (!pr.refBy) return;
   const stars = info.currency === 'GRAM' ? (Number(info.amount) || 0) / Math.max(1e-9, ton.rate()) : Number(info.amount) || 0;
+  if (!(REF.share > 0)) return; // самоцветы с покупок друга отключены
   const gems = Math.round(stars * REF.gemsPerStar * REF.share);
   if (gems > 0) refReward(pr.refBy, { gems }, `Покупка приглашённого друга (${pr.name || 'друг'})`);
 }
