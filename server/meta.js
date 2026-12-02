@@ -329,12 +329,14 @@ module.exports = function createMeta(deps) {
       art: Object.keys(r.mats || {}).map((k) => matKey(k, t))[0] || null, big: i === 6 })) };
   }
   const STARTER_MS = 72 * 3600e3;
+  // Набор новичка — 72 ч от регистрации, но не раньше релиза (02.12): у ветеранов ЗБТ дата регистрации ноябрьская, а начали они заново
+  const starterFrom = (pr) => Math.max(pr.created || 0, relAt());
   const mskDayKey = () => new Date(Date.now() + 3 * 36e5).toISOString().slice(0, 10);
   // Можно ли купить особый товар (null — можно, иначе причина)
   function canBuy(kind, pr) {
     if (kind !== 'starter') return null;
     if (pr.starterBought) return 'Набор новичка уже куплен';
-    if (Date.now() > (pr.created || 0) + STARTER_MS) return 'Предложение для новичков закончилось';
+    if (Date.now() > starterFrom(pr) + STARTER_MS) return 'Предложение для новичков закончилось';
     return null;
   }
   const cardReady = (pr) => !!(pr.card && pr.card.until > Date.now() && pr.card.last !== mskDayKey());
@@ -1053,7 +1055,7 @@ module.exports = function createMeta(deps) {
       return { firstBuy: !pr.paidOnce, sub: isSub(pr) ? pr.subUntil : 0, subPrice: SHOP.sub.price, passTier: passTier(pr), passTiers: SHOP.passTiers,
         itemSpin: SHOP.itemSpin, gemPacks: Object.entries(SHOP.gems).map(([id, g]) => ({ id, ...g, x2: !(pr.gemFirst || {})[id] })), gems: pr.gems || 0, adsLeft: SHOP.ads.perDay - pr.adCount, gold: pr.gold,
         chests: Object.entries(CHESTS).filter(([, c]) => !c.special).map(([k, c]) => ({ id: k, title: c.title, desc: c.description, amount: c.amount, bag: !!c.bag, elixir: !!c.elixir })),
-        starter: canBuy('starter', pr) ? null : { left: pr.created + STARTER_MS - Date.now(), amount: CHESTS.starter.amount, desc: CHESTS.starter.description },
+        starter: canBuy('starter', pr) ? null : { left: starterFrom(pr) + STARTER_MS - Date.now(), amount: CHESTS.starter.amount, desc: CHESTS.starter.description },
         card: { amount: CHESTS.card30.amount, desc: CHESTS.card30.description, until: pr.card && pr.card.until > Date.now() ? pr.card.until : 0, ready: cardReady(pr) } };
     },
     // Карта месяца: 100 самоцветов в день
