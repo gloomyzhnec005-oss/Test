@@ -1660,7 +1660,7 @@ function pvpHit(p, m, raw, opt) {
   let crit = opt.crit ?? false;
   if (opt.basic && p.nextCritUntil > Date.now()) { crit = true; p.nextCritUntil = 0; }
   // «Добивания» по монстрам (казнь, жертва, раскол льда…) наносят здоровье цели целиком — по героям не больше 25% их здоровья
-  const dmg = opt.fixed ? Math.min(raw * PVP_K, victim.maxHp * 0.25) : raw * dmgMult(p) * (0.85 + Math.random() * 0.3) * (crit ? 1.6 : 1) * PVP_K * pvpGap(p, victim)
+  const dmg = opt.fixed ? Math.min(raw * PVP_K, victim.maxHp * 0.25) : raw * dmgMult(p) * (C.HERO_TUNE[p.heroId] || 1) * (0.85 + Math.random() * 0.3) * (crit ? 1.6 : 1) * PVP_K * pvpGap(p, victim)
     * (!opt.basic && !opt.pet && p.gear && p.gear.skill ? 1 + p.gear.skill / 100 : 1);
   pkOnHit(p, victim); // опасный данж: напал на мирного — «розовый»
   // PvP-щит: сначала урон игроков принимает он (с учётом защиты цели), потом здоровье
@@ -1724,7 +1724,7 @@ function damageMonster(p, m, raw, opt = {}) {
   if (opt.basic && ps && ps.forceCrit && ps.forceCrit(p, m)) crit = true; // соколиный глаз Фаэлина
   // fixed — урон без множителей (отражённый урон Малакора)
   const dmg = opt.fixed ? Math.max(1, Math.round(raw))
-    : Math.max(1, Math.round(raw * dmgMult(p) * tMult * (0.85 + Math.random() * 0.3) * (crit ? 2 + ((p.gear && p.gear.critDmg) || 0) / 100 : 1)
+    : Math.max(1, Math.round(raw * dmgMult(p) * (C.HERO_TUNE[p.heroId] || 1) * tMult * (0.85 + Math.random() * 0.3) * (crit ? 2 + ((p.gear && p.gear.critDmg) || 0) / 100 : 1)
       * (!opt.basic && !opt.pet && p.gear && p.gear.skill ? 1 + p.gear.skill / 100 : 1))); // сила умений с экипировки
   if (p.gear && p.gear.ls && !opt.pet && !opt.fixed && p.hp < p.maxHp && !p.dead) { p.hp = Math.min(p.maxHp, p.hp + Math.min(dmg, m.hp) * p.gear.ls / 100 * (isPkZone(p.zone) ? 0.5 : 1)); markDirty(p); } // опасный данж: вампиризм вдвое слабее (умения лечения — как есть) // вампиризм
   if (ps && ps.onDealt) ps.onDealt(skillCtx, p, Math.min(dmg, m.hp), Date.now()); // вампиризм Кельт'о
@@ -1741,7 +1741,7 @@ function damageMonster(p, m, raw, opt = {}) {
   // Щит монстра поглощает урон первым
   let left = dmg;
   if (m.shieldHp > 0) { const a = Math.min(m.shieldHp, left); m.shieldHp -= a; left -= a; }
-  if (HERO_DBG) { const d = Math.max(0, Math.min(left, m.hp)); p.dbg ??= { dmg: 0, casts: {}, fails: {}, pet: 0 }; p.dbg.dmg += d; if (opt.pet) p.dbg.pet += d; }
+  if (HERO_DBG) { const d = Math.max(0, Math.min(left, m.hp)); p.dbg ??= { dmg: 0, casts: {}, fails: {}, pet: 0 }; p.dbg.dmg += d; if (opt.pet) p.dbg.pet += d; (p.dbg.byT ??= {})[m.id] = (p.dbg.byT[m.id] || 0) + d; }
   m.hp -= left;
   D.onHurt(m, p, dmg, opt, now0);
   D.onMonsterHp(m, now0);
@@ -1848,7 +1848,7 @@ function hostile(a, b) {
 const PVP_HEAL_K = 0.5; // лечение умениями в PvP — вдвое слабее
 function arenaCorpse() {
   const p = curCaster;
-  if (!p || arenaBones <= 0 || !(p.match || /^pvp/.test(String(p.zone)))) return null;
+  if (!p || arenaBones <= 0) return null; // нет трупа рядом (арена, бой с боссом) — «кости из земли»
   arenaBones--;
   const a = Math.random() * Math.PI * 2;
   return { x: p.x + Math.cos(a) * 40, y: p.y + Math.sin(a) * 40, t: Date.now(), type: 'skeletonSword', zone: p.zone, level: p.char.level, maxHp: Math.round((p.maxHp || 300) * 0.3), dmg: Math.max(5, (p.dmg || 20) * 0.35), speed: 90 };

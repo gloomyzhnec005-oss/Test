@@ -1702,7 +1702,7 @@ function addLava(ctx, p, x, y, r, until) {
   p.lavas = (p.lavas || []).filter((z) => z.until > now);
   if (p.lavas.length >= 8) { p.lavas[0].until = now; p.lavas.shift(); }
   const z = ctx.addGround({ kind: 'lava', owner: p.id, x, y, r, until, period: 500,
-    tick() { if (!ctx.players.has(p.id)) return; for (const m of inRadius(ctx, x, y, r)) { m.burnUntil = Date.now() + 700; ctx.damageMonster(p, m, p.dmg * 0.25); } } });
+    tick() { if (!ctx.players.has(p.id)) return; const t = Date.now(); for (const m of inRadius(ctx, x, y, r)) { m.burnUntil = t + 700; const k = 'lava' + p.id; if (t - (m[k] || 0) < 450) continue; m[k] = t; ctx.damageMonster(p, m, p.dmg * 0.25); } } }); // лужи одного героя не складываются: монстр горит не чаще раза в 0,5 с
   p.lavas.push(z);
 }
 // Окаменение Медеи: при 100 монстр каменеет на 5 с
@@ -1734,7 +1734,7 @@ function addFrost(ctx, p, m, amount) {
   const boss = isBig(ctx, m);
   ctx.pushFx({ t: 'skill', s: 'shatter', from: p.id, x: m.x, y: m.y, r: 90, quiet: true });
   const x = m.x, y = m.y;
-  ctx.damageMonster(p, m, boss ? Math.min(m.maxHp * 0.08, p.dmg * BIG_HIT) : m.hp + 1, { fixed: true });
+  ctx.damageMonster(p, m, boss ? Math.min(m.maxHp * 0.05, p.dmg * 5) : m.hp + 1, { fixed: true }); // по большой цели — не больше 5% здоровья и 5 атак героя
   setImmediate(() => {
     if (!ctx.players.has(p.id)) return;
     for (const o of inRadius(ctx, x, y, 90)) { if (o === m) continue; ctx.damageMonster(p, o, p.dmg * 1.5); addFrost(ctx, p, o, 25); }
