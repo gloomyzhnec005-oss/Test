@@ -530,7 +530,7 @@ module.exports = function createMeta(deps) {
       const bind = require('./mobs').bal2() && it.rar === 'mythic' && !it.bound;
       if (bind) it.bound = 1;
       refreshPlayer(p);
-      return { toast: `Надето: ${I.itemView(it).name}${bind ? ' · 🔒 привязана к вам' : ''}` };
+      return { toast: `Надето: ${I.itemView(it).name}${bind ? ' · 🔒 привязана к вам' : ''}${it.dur !== undefined && it.dur <= 0 ? ' · 🔧 сломана — не даёт статов, почините' : ''}` };
     },
     // Ремонт в кузнице: одна вещь (d.id) или всё надетое (d.all)
     repair(p, d, pr) {

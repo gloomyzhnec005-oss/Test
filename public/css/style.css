@@ -1244,6 +1244,9 @@ canvas.skin { object-fit: contain; }
 
 /* Классы героев и снаряжения */
 .it.nofit, .pd-slot.nofit { filter: grayscale(.85) brightness(.6); }
+.pd-slot.broken { filter: grayscale(.7) brightness(.7); }
+.pd-slot.broken::after { content: '🔧'; position: absolute; right: 3px; top: 1px; font-size: 13px; filter: drop-shadow(0 0 2px #000); }
+.ward-warn .l2-btn { margin-left: 6px; padding: 2px 8px; font-size: 12px; }
 .pd-slot.nofit::after { content: '✕'; position: absolute; right: 4px; top: 2px; color: #ff6a6a; font-size: 13px; text-shadow: 0 0 3px #000; }
 .ic-cls { margin: 6px 0 2px; font-size: 12px; }
 .ic-cls.ok { color: #8fe08a; }

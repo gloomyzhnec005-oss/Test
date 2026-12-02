@@ -224,7 +224,7 @@ window.Bag = (() => {
   const unfit = (s) => inv.items.filter((i) => i.cat === slotCat(s) && i.loc !== 'wh' && !isEquipped(i) && !fitsHero(i)).length;
   function slotBtn(s) {
     const it = worn(s);
-    return `<button class="pd-slot ${it ? 'full fr-' + it.rar : ''} ${it && !fitsHero(it) ? 'nofit' : ''} ${s === heroSel ? 'on' : ''}" data-s="${s}" style="--rc:${it ? it.color : '#5a4830'}">
+    return `<button class="pd-slot ${it ? 'full fr-' + it.rar : ''} ${it && !fitsHero(it) ? 'nofit' : ''} ${it && it.dur !== null && it.dur !== undefined && it.dur <= 0 ? 'broken' : ''} ${s === heroSel ? 'on' : ''}" data-s="${s}" style="--rc:${it ? it.color : '#5a4830'}">
       ${it ? `<span>${art(it)}</span>${it.set ? '<s>◆</s>' : ''}` : `<span class="ghost">${ghost(s)}</span>`}
       <em>${it ? it.name : inv.slotNames[s]}</em></button>`;
   }
@@ -258,7 +258,8 @@ window.Bag = (() => {
           <small>${Object.entries(cur.stats).map(([k, v]) => statLine(k, v)).join(' · ')}</small></div><button class="l2-btn" data-a="info">ⓘ</button><button class="l2-btn" data-a="off">Снять</button></div>`
         : `<div class="ward-cur none"><span class="it-mini slot-ghost">${ghost(s)}</span> Ячейка пуста — выберите вещь ниже</div>`}
         ${cur && !fitsClass(cur) ? '<p class="ward-warn">⚠️ Эта вещь не для класса вашего героя — она не даёт статов. Снимите её и наденьте подходящую.</p>' : ''}
-        ${cur && fitsClass(cur) && !fitsLevel(cur) ? `<p class="ward-warn">⚠️ Нужен ${cur.reqLevel} уровень — пока герой не дорастёт, вещь не даёт статов.</p>` : ''}`;
+        ${cur && fitsClass(cur) && !fitsLevel(cur) ? `<p class="ward-warn">⚠️ Нужен ${cur.reqLevel} уровень — пока герой не дорастёт, вещь не даёт статов.</p>` : ''}
+        ${cur && cur.dur !== null && cur.dur !== undefined && cur.dur <= 0 ? `<p class="ward-warn">🔧 Вещь сломана (прочность 0%) — она не даёт статов, пока её не починят. <button class="l2-btn" data-a="fix">Починить · ${(cur.repairCost || 0).toLocaleString('ru-RU')} 💰</button></p>` : ''}`;
       ward.append(grid(list, (it) => card(it, itemActions(it, { town: Town.inTown(), after: rerender, slot: s }), cur), {
         fill: Math.max(6, Math.ceil(list.length / 6) * 6), empty: '' }));
       if (!list.length) ward.insertAdjacentHTML('beforeend', s === 'bag'
@@ -269,6 +270,7 @@ window.Bag = (() => {
       const ab = (a) => ward.querySelector(`[data-a="${a}"]`);
       if (cur) {
         ab('info').onclick = () => card(cur, itemActions(cur, { after: rerender }));
+        if (ab('fix')) ab('fix').onclick = async () => { const r = await act('repair', { id: cur.id }); toast(r.error || r.toast || 'Починено'); await refresh(); rerender(); };
         ab('off').onclick = async () => { const r = await act('unequip', { slot: s }); toast(r.error || r.toast || 'Снято'); await refresh(); rerender(); };
         ward.querySelector('.ward-cur .it').onclick = () => ab('info').onclick();
       }
