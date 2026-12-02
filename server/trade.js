@@ -131,7 +131,7 @@ module.exports = function createTrade(deps) {
   // внешний вид, почта, взнос осады) сначала оплачиваются им; Торговый дом, заявки, турнир и вывод — только GRAM
   function spend(uid, a, kind, text) {
     const pr = getProfile(uid), g = G(pr), b = bal(pr);
-    const per = rate() * NANO;
+    const per = rate() * NANO / (deps.starK || 1); // кредит — в реальных ⭐ (с наценкой), цены в GRAM — от базовой ⭐
     const credit = kind === 'shop' && (pr.zbtCredit || 0) > 0 && per > 0 ? Math.min(a, Math.floor(pr.zbtCredit * per)) : 0;
     if (b.total < a - credit) return false;
     if (credit) pr.zbtCredit = Math.max(0, Math.round((pr.zbtCredit - credit / per) * 100) / 100);
@@ -282,7 +282,7 @@ module.exports = function createTrade(deps) {
         wLevel: CFG.wLevel, wAgeDays: CFG.wAgeDays, level: tw ? Math.max(CFG.wLevel, maxLevel(pr)) : maxLevel(pr), ageDays: tw ? Math.max(CFG.wAgeDays, Math.floor((now() - (pr.created || now())) / 864e5)) : Math.floor((now() - (pr.created || now())) / 864e5),
         order: o ? { ...o, until: deps.passEnds ? (deps.passTier(pr) >= 5 ? deps.passEnds() : pr.tOrder.until) : 0 } : null, wd: mine,
         orders: deps.passOrders ? deps.passOrders(pr).map((x) => ({ ...x, gram: gramOf(x.cost / (deps.starK || 1)) })) : [], // GRAM — от базовой цены (без наценки на ⭐)
-        zbtCredit: pr.zbtCredit || 0, zbtCreditGram: toNano(gramOf(pr.zbtCredit || 0)),
+        zbtCredit: pr.zbtCredit || 0, zbtCreditGram: toNano(gramOf((pr.zbtCredit || 0) / (deps.starK || 1))),
       } };
     },
     // Поиск получателя подарка или перевода: по нику (от 2 букв) или ID вида tg123…

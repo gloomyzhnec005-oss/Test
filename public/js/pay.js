@@ -95,7 +95,7 @@ window.Pay = (() => {
       m.className = 'pay-modal';
       const cr = Math.floor(window.ZBT_CREDIT || 0); // кредит ЗБТ (вложения тестеров ×1,5) — третьим способом, пока есть
       m.innerHTML = `<div class="pay-box"><b class="pay-title"></b><small>Выберите способ оплаты</small>
-        ${cr > 0 ? `<button class="l2-btn pay-opt zbt" data-m="zbt" ${cr < (base || stars) ? 'disabled' : ''}>🎟️ Кредит ЗБТ · ${base || stars} ⭐ <small>(осталось ${cr})</small></button>` : ''}
+        ${cr > 0 ? `<button class="l2-btn pay-opt zbt" data-m="zbt" ${cr < stars ? 'disabled' : ''}>🎟️ Кредит ЗБТ · ${stars} ⭐ <small>(осталось ${cr})</small></button>` : ''}
         <button class="l2-btn pay-opt" data-m="stars">⭐ Telegram Stars · ${stars}</button>
         ${ton ? `<button class="l2-btn pay-opt ton" data-m="ton">💎 GRAM · ${ton} <small>выгоднее</small></button>` : ''}
         <div class="pay-wallet hidden"><span></span><button data-m="switch">Сменить кошелёк</button></div>
