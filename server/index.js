@@ -3573,6 +3573,8 @@ if (C.TICK_MS >= 100) setTimeout(() => setInterval(() => { // при 20 тика
 process.on('uncaughtException', (e) => console.error('uncaughtException', e));
 process.on('unhandledRejection', (e) => console.error('unhandledRejection', e));
 
+// Игрок оборвал связь, пока отправлял запрос (закрыл игру, пропал интернет) — не ошибка сервера: тихо закрываем, без записи в «Ошибки»
+app.use((err, req, res, next) => { if (err && (err.type === 'request.aborted' || err.code === 'ECONNABORTED' || err.code === 'ECONNRESET')) { if (!res.headersSent) try { res.status(400).end(); } catch { /* соединение уже закрыто */ } return; } next(err); });
 server.listen(PORT, () => {
   console.log(`MMORPG сервер запущен: http://localhost:${PORT}`);
   if (BOT_TOKEN && process.env.RUN_BOT !== 'false') bot = require('../bot/bot')({ onStart: (id) => noteBotUser(id), links: () => ({ channel: S.channel || '', chat: S.chat || '', bug: S.bugChat || '' }), onPaid, isValidPayload, profiles: () => profiles, save: () => saveProfiles(),
