@@ -794,9 +794,12 @@ module.exports = function createMeta(deps) {
         if (p.dead) return { error: 'Герой повержен' };
         if (/^surv\d/.test(String(p.zone))) return { error: 'В данже выживания зелья запрещены — только сила героя' };
         if (/^pvp/.test(String(p.zone))) return { error: 'На арене зелья запрещены — только сила героя' };
-        if (now < (p.potionAt || 0)) return { error: `Зелье будет готово через ${Math.ceil((p.potionAt - now) / 1000)} с` };
+        // Зелья здоровья и зелье энергии — у каждого своя перезарядка 8 с (выпил ману — лечиться можно сразу)
+        const cdKey = m.res && !m.heal ? 'potionResAt' : 'potionAt';
+        if (now < (p[cdKey] || 0)) return { error: `Зелье будет готово через ${Math.ceil((p[cdKey] - now) / 1000)} с` };
         if (m.heal && !m.res && p.hp >= p.maxHp) return { error: 'Здоровье и так полное' }; // не тратим зелье впустую
-        p.potionAt = now + 8000;
+        if (m.res && !m.heal && p.resMax > 0 && p.res >= p.resMax) return { error: 'Ресурс и так полный' };
+        p[cdKey] = now + 8000;
         const pkz = /^pk_/.test(String(p.zone)); // опасный данж: зелья на 70% слабее (и лечение, и ресурс)
         const hk = m.heal ? m.heal * (1 + require('./collection').k(pr, 'potion')) * (pkz ? 0.3 : 1) : 0; // Друиды в коллекции — зелья сильнее
         if (m.heal) { healed = Math.round(Math.min(p.maxHp - p.hp, p.maxHp * hk)); p.hp = Math.min(p.maxHp, p.hp + p.maxHp * hk); msg = `${m.icon} +${healed} здоровья`; }

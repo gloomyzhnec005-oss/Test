@@ -250,7 +250,7 @@
   chatInput.addEventListener('focus', () => gameKeys(false));
 
   // ---------- HUD ----------
-  let resName = '';
+  let resName = '', resRegen = false, resNow = 0, resMax = 0; // resRegen — ресурс восстанавливается сам (мана, энергия), а не копится в бою (ярость)
   let shownForm; // undefined — подписи ещё не выставлены
   // Подписи кнопок под текущий облик (Талиесин)
   // Подписи кнопок под текущее состояние героя: облик/стихия/обет (s.form) или своё поле кнопки (sk.formKey)
@@ -316,6 +316,7 @@
     if (s.resMax) {
       $('resFill').style.width = (100 * s.res / s.resMax) + '%';
       $('resText').textContent = `${resName}: ${s.res} / ${s.resMax}`;
+      resNow = s.res; resMax = s.resMax;
     }
     $('xpFill').style.width = (100 * s.xp / s.xpNext) + '%';
     $('xpText').textContent = `${s.xp} / ${s.xpNext} XP`;
@@ -634,7 +635,7 @@
       $('heroName').textContent = `${name} · ${hero.name}`;
       const sk = window.Skins && Skins.get(selected);
       if (sk && sk.portrait) $('hudAvaImg').src = sk.portrait; else $('hudAva').classList.add('hidden');
-      resName = hero.resource.name;
+      resName = hero.resource.name; resRegen = hero.resource.regen > 0;
       $('resFill').style.background = hero.resource.color;
       buildSkills({ ...hero, id: selected });
       const atkArt = SkillArt.attack(selected);
@@ -704,6 +705,20 @@
         if (!r.error) autoPotNext = Date.now() + 8000;
         else if (r.error === NO_POT) { autoPotNext = Date.now() + 20000; if (!noPotWarned) { noPotWarned = true; Town.toast('Автозелье: зелья закончились'); } }
       }, 250);
+      // Автозелье энергии (Настройки → Управление): маны/энергии/ци меньше порога — пьём «Зелье энергии».
+      // Своя перезарядка на сервере (не мешает зелью здоровья). У ярости и похожих ресурсов (копятся в бою) — не пьём
+      let autoResNext = 0, noResWarned = false;
+      setInterval(async () => {
+        const sc = window.gameScene, d = sc && sc.me && sc.me.data;
+        if (!sc || !sc.zone || sc.zone.kind === 'survival' || sc.zone.kind === 'pvp') return;
+        if (!Settings.get('autoRes') || !resRegen || !d || d.dead || !(resMax > 0) || Date.now() < autoResNext) return;
+        if (resNow / resMax * 100 >= Settings.get('autoResAt')) { noResWarned = false; return; }
+        autoResNext = Date.now() + 1000;
+        const r = await Bag.act('useMat', { mat: 'potRes' });
+        if (!r || !r.error) { autoResNext = Date.now() + 8000; return; }
+        if (r.error === NO_POT) { autoResNext = Date.now() + 30000; if (!noResWarned) { noResWarned = true; Town.toast('Автозелье энергии: зелья энергии закончились'); } }
+        else autoResNext = Date.now() + 3000;
+      }, 400);
       // Профиль другого игрока: герой, сила, надетое снаряжение (тап — карточка вещи), приглашение в группу
       const openPlayer = async (id) => {
         if (!Bag.inv()) await Bag.refresh(); // справочники для карточек вещей
@@ -1412,6 +1427,8 @@
         row('Джойстик справа', 'Для левой руки: атака и умения слева', opt('leftHand'));
         row('Автозелье', 'Само пьёт зелье здоровья, когда его мало', opt('autoPot'));
         row('Порог автозелья', 'Пить, когда здоровья меньше, %', slider('autoPotAt', 20, 70));
+        row('Автозелье энергии', 'Само пьёт зелье энергии, когда мало маны, энергии или ци (у ярости — нет)', opt('autoRes'));
+        row('Порог зелья энергии', 'Пить, когда ресурса меньше, %', slider('autoResAt', 10, 60));
         sec('🌐 Язык');
         const lg = document.createElement('div'); lg.className = 'set-langs notr';
         lg.innerHTML = Object.entries(I18N.LANGS).map(([k, n]) => `<button type="button" data-lang="${k}" class="${k === I18N.lang ? 'on' : ''}">${n}</button>`).join('');

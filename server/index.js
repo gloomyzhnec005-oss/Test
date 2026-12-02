@@ -1825,6 +1825,15 @@ const addGround = (g) => addTotem({ ...g, next: Date.now() + 300 });
 
 // Павшие враги (для «Восстания мёртвых»): хранятся 15 с
 let corpses = [];
+// Арена: трупов монстров нет — призыв поднимает «кости из земли» рядом с заклинателем (не больше 2 за умение).
+// Сила такого слуги — от героя-заклинателя (здоровье 30%, урон 35% его урона), а не от монстра
+function arenaCorpse() {
+  const p = curCaster;
+  if (!p || arenaBones <= 0 || !(p.match || /^pvp/.test(String(p.zone)))) return null;
+  arenaBones--;
+  const a = Math.random() * Math.PI * 2;
+  return { x: p.x + Math.cos(a) * 40, y: p.y + Math.sin(a) * 40, t: Date.now(), type: 'skeletonSword', zone: p.zone, level: p.char.level, maxHp: Math.round((p.maxHp || 300) * 0.3), dmg: Math.max(5, (p.dmg || 20) * 0.35), speed: 90 };
+}
 function takeCorpse(x, y, r, now) {
   corpses = corpses.filter((c) => now - c.t < 15000);
   let best = null, bd = r;
@@ -1984,7 +1993,7 @@ function syncCooldowns(p, now) {
   for (const sk of p.hero.skills) left[sk.id] = { left: Math.max(0, (p.skillReadyAt[sk.id] || 0) - now), total: sk.cooldown };
   p.socket.emit('skillCds', left);
 }
-let curSkillMul = 1, curCaster = null; // curCaster — кто сейчас применяет умение (лечение от его Силы умений)
+let curSkillMul = 1, curCaster = null, arenaBones = 0; // curCaster — кто сейчас применяет умение (лечение от его Силы умений)
 const skillCtx = {
   zoneMonsters: (z) => zoneMons.get(z) || [],
   moveEntity, syncCooldowns, passiveOf,
@@ -1993,7 +2002,7 @@ const skillCtx = {
   monsters, players, teleport,
   damageMonster: (p, m, dmg, o) => damageMonster(p, m, dmg * curSkillMul, o), // + уровень умения, которое сейчас применяется
   // Лечение умением: + половина Силы умений заклинателя, не больше +50% (щиты и снижение урона в % — без усиления)
-  healPlayer: (p, amount, ...a) => healPlayer(p, amount * curSkillMul * (curCaster && curCaster.gear && curCaster.gear.skill > 0 ? 1 + Math.min(0.5, curCaster.gear.skill / 200) : 1), ...a), knockback, addTotem, addGround, takeCorpse, giveShield, addPet, removePet,
+  healPlayer: (p, amount, ...a) => healPlayer(p, amount * curSkillMul * (curCaster && curCaster.gear && curCaster.gear.skill > 0 ? 1 + Math.min(0.5, curCaster.gear.skill / 200) : 1), ...a), knockback, addTotem, addGround, takeCorpse: (x, y, r, now) => takeCorpse(x, y, r, now) || arenaCorpse(), giveShield, addPet, removePet,
   isSolidAt: (x, y) => world.isSolidAt(x, y),
   monsterDef: (m) => C.MONSTERS[m.type] || {},
   pushFx: (f) => fx.push(f),
@@ -2904,7 +2913,7 @@ io.on('connection', (socket) => {
     p.castFree = cast.free;
     curSkillMul = I.skillMul(((getProfile(p.uid).skillLv || {})[p.heroId] || [])[si] || 1); // уровень умения (server/meta.js → skillUp)
     let err;
-    curCaster = p;
+    curCaster = p; arenaBones = 2; // арена: без трупов — до 2 «костей из земли» за одно умение
     try { err = SKILLS[sk.id](skillCtx, p, target, now); } finally { curSkillMul = 1; curCaster = null; }
     p.castPower = 1;
     p.castFree = false;

@@ -9,6 +9,7 @@ window.Settings = (() => {
     // качество картинки: auto (по частоте кадров) / high / fast; показывать FPS и пинг
     ctrlSize: 100, ctrlOpacity: 100, leftHand: false, // размер и прозрачность кнопок управления (%), джойстик справа
     autoPot: true, autoPotAt: 35, // автозелье: пить само, когда здоровья меньше autoPotAt %
+    autoRes: true, autoResAt: 25, // автозелье энергии: мана, энергия, ци — когда меньше autoResAt % (у ярости и похожих — не пьёт)
     lang: null, // язык; null — по языку Telegram или браузера
     skillCfg: {}, // умения по героям: { герой: { order: [id…], auto: { id: true } — само по перезарядке, off: { id: true } — не в автобое } }
   };
