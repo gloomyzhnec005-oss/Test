@@ -2708,7 +2708,9 @@ window.GameScene = class GameScene extends Phaser.Scene {
     const cur = this.targetId && this.monsters.get(this.targetId);
     const seen = (e) => this.lineOfSight(me.x, me.y, e.c.x, e.c.y); // за стеной цель не выбирается
     const gone = (e) => e.killAt && performance.now() - e.killAt < 1200; // уже добит своим ударом, ждём подтверждения сервера
-    if (cur && !gone(cur) && Phaser.Math.Distance.Between(me.x, me.y, cur.c.x, cur.c.y) <= range + 120 && seen(cur)) return cur;
+    // Цель, выбранная кнопкой смены цели, держится дальше: к ней подходим, а не переключаемся на ближайшую
+    const keep = cur && cur.data && cur.data.id === this.pickedId ? Math.max(range + 120, 480) : range + 120;
+    if (cur && !gone(cur) && Phaser.Math.Distance.Between(me.x, me.y, cur.c.x, cur.c.y) <= keep && seen(cur)) return cur;
     let best = null, bestD = range + 60;
     for (const [id, e] of this.monsters) {
       if (gone(e)) continue;
@@ -2719,6 +2721,30 @@ window.GameScene = class GameScene extends Phaser.Scene {
     }
     this.targetId = best ? best.data.id : null;
     return best;
+  }
+
+  // Кнопки смены цели: pl — следующий игрок (опасный данж, арена, осада), иначе — следующий монстр. Ближние — первыми
+  tgtList(pl) {
+    const me = this.me; if (!me) return [];
+    const out = [];
+    for (const e of this.monsters.values()) {
+      if (!e.data || e.data.hp <= 0 || (e.killAt && performance.now() - e.killAt < 1200)) continue;
+      if (!!(e.pvp || e.heroClone) !== pl) continue;
+      const d = Math.hypot(e.c.x - me.x, e.c.y - me.y);
+      if (d > 480 || !this.lineOfSight(me.x, me.y, e.c.x, e.c.y)) continue;
+      out.push([d, e]);
+    }
+    return out.sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+  }
+  cycleTarget(pl) {
+    const L = this.tgtList(pl);
+    if (!L.length) { this.ui.toast && this.ui.toast(pl ? 'Рядом нет игроков' : 'Рядом нет монстров'); return; }
+    const i = L.findIndex((e) => e.data.id === this.targetId);
+    const t = L[(i + 1) % L.length];
+    this.targetId = this.pickedId = t.data.id;
+    this.autoWalk = null;
+    const pv = t.pvp && this.players.get(t.data.pv);
+    this.floatText(t.c.x, t.c.y - 40, '🎯 ' + ((pv && pv.data && pv.data.name) || t.data.name || ''), '#ffcc4d', 10);
   }
 
   tryAttack(force) {

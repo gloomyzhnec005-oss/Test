@@ -694,6 +694,18 @@
       };
       // pointerdown, а не click: на iPhone click не приходит, пока другой палец держит джойстик или атаку
       $('potBtn').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); vibrate('light'); drinkPotion(false); });
+      // Смена цели: следующий монстр / следующий игрок. Кнопка видна, пока рядом бывают такие цели (гаснет через 5 с без них)
+      const tgtSeen = { mob: 0, pl: 0 };
+      for (const [id, pl] of [['tgtMob', false], ['tgtPl', true]]) $(id).addEventListener('pointerdown', (e) => {
+        e.preventDefault(); e.stopPropagation(); vibrate('light'); const sc = window.gameScene; if (sc && sc.me) sc.cycleTarget(pl);
+      });
+      setInterval(() => {
+        const sc = window.gameScene, now = Date.now();
+        const alive = !!(sc && sc.me && sc.me.data && !sc.me.data.dead && sc.monsters);
+        if (alive) for (const e of sc.monsters.values()) { if (!e.data || e.data.hp <= 0) continue; if (e.pvp || e.heroClone) tgtSeen.pl = now; else tgtSeen.mob = now; }
+        $('tgtMob').classList.toggle('hidden', !alive || now - tgtSeen.mob > 5000);
+        $('tgtPl').classList.toggle('hidden', !alive || now - tgtSeen.pl > 5000);
+      }, 500);
       // Автозелье (Настройки → Управление): здоровья меньше порога — пьём само
       let autoPotNext = 0, noPotWarned = false;
       setInterval(async () => {
@@ -1652,6 +1664,7 @@
         onNear: (o) => { near = o; },
         onActivate: (o) => activate(o),
         onPlayer: (id) => openPlayer(id),
+        toast: (t) => hudToast(t),
         skillReady: (id) => { const b = skillBtns[id]; return !!b && !b.el.classList.contains('cooling') && !b.el.classList.contains('locked'); },
         onTarget: (name, hp, maxHp) => {
           if (!name) { $('target').classList.add('hidden'); return; }

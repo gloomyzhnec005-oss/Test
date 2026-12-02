@@ -997,7 +997,17 @@ canvas.skin { object-fit: contain; }
 .tw-banner.tour { background: linear-gradient(135deg, rgba(200,150,40,.4), rgba(40,25,5,.75)); }
 .tour-top { margin: 4px 0; }
 /* Зелье — над умениями справа, под большим пальцем */
-#potBtn { top: auto; right: 38px; bottom: calc(var(--nav) + 196px + env(safe-area-inset-bottom)); width: 50px; height: 50px; }
+#potBtn { top: auto; right: 38px; bottom: calc(var(--nav) + 266px + env(safe-area-inset-bottom)); width: 50px; height: 50px; }
+/* Смена цели — над умениями: монстр (над левым умением) и игрок (над правым); зелье — выше них */
+.tgt-btn { position: absolute; z-index: 5; width: 46px; height: 46px; border-radius: 50%; border: 1px solid #a8864a; background: rgba(10,14,22,.72);
+  color: #fff; font-size: 20px; line-height: 1; padding: 0; opacity: var(--co); transform: scale(var(--cs)); transform-origin: right bottom; touch-action: none; }
+.tgt-btn i { position: absolute; right: -3px; bottom: -3px; font-style: normal; font-size: 14px; }
+.tgt-btn:active { filter: brightness(1.4); }
+#tgtMob { right: 110px; bottom: calc(var(--nav) + 186px + env(safe-area-inset-bottom)); }
+#tgtPl { right: 44px; bottom: calc(var(--nav) + 206px + env(safe-area-inset-bottom)); }
+.lefty .tgt-btn { transform-origin: left bottom; }
+.lefty #tgtMob { right: auto; left: 110px; }
+.lefty #tgtPl { right: auto; left: 44px; }
 
 /* Окно чата: поверх игры, высота — видимая часть экрана (над клавиатурой телефона) */
 .chat-win { position: fixed; left: 0; right: 0; top: 0; height: 100%; z-index: 40; background: rgba(0,0,0,.5); display: flex; align-items: flex-end; justify-content: center; }
