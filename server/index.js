@@ -1704,6 +1704,9 @@ function pvpKill(victim) {
 // Урон монстру с учётом разброса и усилений; возвращает нанесённый урон
 // HERO_DBG=1 — только для тестового стенда: счётчики урона, применений и отказов умений героя (в админке → обзор)
 const HERO_DBG = process.env.HERO_DBG === '1';
+// Поправка силы героев по монстрам (02.12): усиления — полностью, ослабления — на треть и не ниже ×0,85 (в PvP — полная таблица)
+const PVE_NERF = { share: 1 / 3, floor: 0.85 };
+const pveTune = (id) => { const t = C.HERO_TUNE[id] || 1; return t >= 1 ? t : Math.max(PVE_NERF.floor, 1 - (1 - t) * PVE_NERF.share); };
 function damageMonster(p, m, raw, opt = {}) {
   if (!monsters.has(m.id) || m.hp <= 0) return 0;
   p.lastFight = Date.now(); // «в бою» — для телепорта к другу
@@ -1724,7 +1727,7 @@ function damageMonster(p, m, raw, opt = {}) {
   if (opt.basic && ps && ps.forceCrit && ps.forceCrit(p, m)) crit = true; // соколиный глаз Фаэлина
   // fixed — урон без множителей (отражённый урон Малакора)
   const dmg = opt.fixed ? Math.max(1, Math.round(raw))
-    : Math.max(1, Math.round(raw * dmgMult(p) * (C.HERO_TUNE[p.heroId] || 1) * tMult * (0.85 + Math.random() * 0.3) * (crit ? 2 + ((p.gear && p.gear.critDmg) || 0) / 100 : 1)
+    : Math.max(1, Math.round(raw * dmgMult(p) * pveTune(p.heroId) * tMult * (0.85 + Math.random() * 0.3) * (crit ? 2 + ((p.gear && p.gear.critDmg) || 0) / 100 : 1)
       * (!opt.basic && !opt.pet && p.gear && p.gear.skill ? 1 + p.gear.skill / 100 : 1))); // сила умений с экипировки
   if (p.gear && p.gear.ls && !opt.pet && !opt.fixed && p.hp < p.maxHp && !p.dead) { p.hp = Math.min(p.maxHp, p.hp + Math.min(dmg, m.hp) * p.gear.ls / 100 * (isPkZone(p.zone) ? 0.5 : 1)); markDirty(p); } // опасный данж: вампиризм вдвое слабее (умения лечения — как есть) // вампиризм
   if (ps && ps.onDealt) ps.onDealt(skillCtx, p, Math.min(dmg, m.hp), Date.now()); // вампиризм Кельт'о
