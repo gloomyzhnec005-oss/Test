@@ -10,8 +10,8 @@ module.exports = function createEvents({ store, getProfile, I, X, notifyUid, pus
   const GRAM51 = [15, 10, 5, 3, 3, 3, 3, 3, 3, 3];
   const CAT = {
     hunt: { icon: '🐺', name: 'Охота недели', days: 7, kind: 'score', unit: 'очков', gems: [300, 200, 150, 80, 80, 80, 80, 80, 80, 80], top3: { scrollL: 1 }, min: 10,
-      short: 'Убивайте монстра недели — чем больше, тем выше место',
-      rules: (r) => `Цель: ${r.targetName || 'монстр недели'}. 1 очко за каждого убитого.` },
+      short: 'Каждый день — новый монстр в другом данже. Чем больше убьёте, тем выше место',
+      rules: (r) => { const c = huntNow(r), nx = huntNow(r, 1); return `Сегодня: ${c.targetName || 'монстр дня'}. 1 очко за каждого убитого. Цель меняется каждый день в 00:00 МСК${nx && nx.targetName && nx !== c ? ` · завтра: ${nx.targetName}` : ''}.`; } },
     royal: { icon: '👑', name: 'Королевская кровь', days: 7, kind: 'score', unit: 'урона', gems: GEMS10, gram: GRAM51, min: 1000,
       short: 'Наносите урон мировым боссам — рейтинг по сумме за неделю', rules: () => 'Считается весь урон по мировым боссам за время ивента.' },
     tower: { icon: '🗼', name: 'Штурм башни', days: 7, kind: 'max', unit: 'этаж', gems: GEMS10, gram: GRAM51, min: 5,
@@ -113,6 +113,7 @@ module.exports = function createEvents({ store, getProfile, I, X, notifyUid, pus
     try {
       for (const [id, r] of Object.entries(st.run)) {
         if (!r.announced && r.start <= now()) begin(id);
+        if (id === 'hunt' && r.plan && r.announced && r.start <= now()) { const day = mskDay(now()); if (r.huntDay !== day) { const first = r.huntDay === undefined; r.huntDay = day; save(); if (!first) try { cast(`🐺 Охота недели: новая цель на сегодня — ${huntNow(r).targetName}`); } catch { /* оповещение — не главное */ } } }
         if (now() >= r.end) finish(id, true);
       }
     } catch (e) { console.error('events tick', e); }
@@ -126,7 +127,7 @@ module.exports = function createEvents({ store, getProfile, I, X, notifyUid, pus
   // Из трекера заданий и других мест игры: (uid, тип события, число, подробности)
   function track(uid, type, n = 1, info = {}) {
     if (!Object.keys(st.run).length) return;
-    if (type === 'kill') { const r = active('hunt'); if (r && info.type === r.target) add('hunt', uid, n); }
+    if (type === 'kill') { const r = active('hunt'); if (r && info.type === huntNow(r).target) add('hunt', uid, n); }
     else if (type === 'wbDamage') add('royal', uid, n);
     else if (type === 'tower') max('tower', uid, n);
     else if (type === 'survival' && !info.strong) max('waves', uid, n);
@@ -199,7 +200,7 @@ module.exports = function createEvents({ store, getProfile, I, X, notifyUid, pus
         const r = st.run[id];
         const t = r && r.scores ? Object.entries(r.scores).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([u, v]) => ({ uid: u, name: nameOf(u), score: Math.round(v) })) : [];
         return { id, icon: E.icon, name: E.name, short: E.short, days: E.days, soon: E.kind === 'soon', gramDefault: !!E.gram, gramFund: E.gram ? E.gram.reduce((a, x) => a + x, 0) : 0,
-          run: r ? { start: r.start, end: r.end, live: r.start <= now(), gram: r.gram ? r.gram.reduce((a, x) => a + x, 0) : 0, target: r.targetName || null, players: Object.keys(r.scores || r.cnt || r.adv || {}).length, top: t } : null };
+          run: r ? { start: r.start, end: r.end, live: r.start <= now(), gram: r.gram ? r.gram.reduce((a, x) => a + x, 0) : 0, target: (id === 'hunt' ? huntNow(r).targetName : r.targetName) || null, players: Object.keys(r.scores || r.cnt || r.adv || {}).length, top: t } : null };
       }),
       results: st.res.map((x, i) => ({ ...x, idx: i })),
     };
@@ -215,14 +216,32 @@ module.exports = function createEvents({ store, getProfile, I, X, notifyUid, pus
     const r = { start: at, end: at + days * 864e5, scores: {} };
     if (E.gram && d.gram) r.gram = E.gram.slice();
     if (id === 'hunt') {
-      const tier = [1, 2, 3].includes(+d.tier) ? +d.tier : 1, town = `town${tier}`;
-      const pool = [...new Set((X.DUNGEONS[town] || []).flatMap((dg) => dg.pool))];
-      r.target = pool[Math.floor(Math.random() * pool.length)]; r.targetName = `${(X.MOBS[r.target] || {}).name || r.target} (мир ${['I', 'II', 'III'][tier - 1]})`;
+      const tier = [1, 2, 3].includes(+d.tier) ? +d.tier : 1;
+      r.plan = huntPlan(tier, days); r.target = r.plan[0].target; r.targetName = r.plan[0].targetName;
     }
     st.run[id] = r; save();
     if (at <= now()) begin(id);
     log(`ивент «${E.name}» ${at <= now() ? 'запущен' : `запланирован на ${fmtD(at)}`} на ${days} дн.${r.gram ? ' с фондом GRAM' : ''}`);
     return { text: `${E.icon} Ивент «${E.name}» ${at <= now() ? 'запущен' : `начнётся ${fmtD(at)} МСК`} · ${days} дн.${r.target ? ` · цель: ${r.targetName}` : ''}` };
+  }
+  // Охота недели (02.12): цель меняется каждый день в 00:00 МСК — каждый день другой данж мира и монстр, который водится именно там
+  function huntPlan(tier, days) {
+    const dgs = (X.DUNGEONS[`town${tier}`] || []).slice().sort(() => Math.random() - 0.5);
+    const cnt = {}; for (const dg of dgs) for (const m of new Set(dg.pool)) cnt[m] = (cnt[m] || 0) + 1;
+    const plan = [], used = new Set();
+    for (let i = 0; i < days; i++) {
+      const dg = dgs[i % dgs.length];
+      const own = dg.pool.filter((m) => cnt[m] === 1 && !used.has(m)), any = dg.pool.filter((m) => !used.has(m));
+      const list = own.length ? own : any.length ? any : dg.pool, m = list[Math.floor(Math.random() * list.length)];
+      plan.push({ target: m, targetName: `${(X.MOBS[m] || {}).name || m} · ${dg.name} (мир ${['I', 'II', 'III'][tier - 1]})` }); used.add(m);
+    }
+    return plan;
+  }
+  const mskDay = (t) => Math.floor((t + 3 * 36e5) / 864e5);
+  function huntNow(r, ahead = 0) {
+    if (!r || !r.plan || !r.plan.length) return r || {}; // старый запуск — одна цель на всё время
+    const i = Math.max(0, mskDay(now()) - mskDay(r.start)) + ahead;
+    return i < r.plan.length ? r.plan[i] : ahead ? null : r.plan[r.plan.length - 1];
   }
   function stop(id, pay) { if (!st.run[id]) return { error: 'Ивент не идёт' }; const E = CAT[id]; finish(id, !!pay); return { text: `Ивент «${E.name}» ${pay ? 'завершён, награды выданы' : 'отменён без наград'}` }; }
   function payRes(idx) {
