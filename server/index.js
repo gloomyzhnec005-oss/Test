@@ -188,7 +188,7 @@ app.use((req, res, next) => {
 // Ссылка: https://t.me/<бот>/<приложение>?startapp=r<код>, код — Telegram ID в 36-ричной записи.
 // Новичок по ссылке: +100 💎 и 1 печать призыва героя. Пригласившему: друг достиг 10 ур. — 100 💎, 20 ур. — 100 💎 и 2 призыва
 // снаряжения. Самоцветов с покупок друга нет (убрано 02.12). Считается только для новых аккаунтов.
-const REF = { newGems: 100, newSpins: 1, l10: { gems: 100 }, l20: { gems: 200, itemSpins: 4 }, // за 10 и 20 ур. приглашённого — удвоено вместе с длиной уровней
+const REF = { newGems: 100, newSpins: 1, l10: { gems: 100 }, l20: { gems: 200, itemSpins: 2 }, // за 10 и 20 ур. приглашённого — удвоено вместе с длиной уровней
   share: 0, gemsPerStar: 330 / 50 }; // share 0 — самоцветов с покупок друга нет
 const refCode = (uid) => (/^tg\d+$/.test(uid) ? 'r' + Number(uid.slice(2)).toString(36) : null);
 const refUid = (code) => (/^r[0-9a-z]{1,14}$/.test(code || '') ? 'tg' + parseInt(code.slice(1), 36) : null);
