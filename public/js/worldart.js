@@ -65,7 +65,12 @@ window.WorldArt = (() => {
   function preloadArena(scene, th) {
     if (!THEMES[th] || scene.textures.exists('arena_' + th)) return false;
     scene.load.image('arena_' + th, `assets/world/arena/${th}.webp`);
-    if ((window.ART_HAS || {})['castle_' + th]) scene.load.image('castle_' + th, `assets/world/castle/${th}.webp`); // замок осады (ЗМ-3), когда будет картинка
+    return true;
+  }
+  // Двор замка осады (ЗМ-3) — одна картинка 1165×1350 на мир, грузится при входе в замок (арена мирового босса там не нужна)
+  function preloadCastle(scene, th) {
+    if (!THEMES[th] || scene.textures.exists('castle_' + th)) return false;
+    scene.load.image('castle_' + th, `assets/world/castle/${th}.webp`);
     return true;
   }
   const SIDE_GATES = ['green', 'abyss', 'sky']; // миры, для которых уже нарисованы боковые ворота (assets/world/gates/<мир>_side_<состояние>.webp)
@@ -191,5 +196,5 @@ window.WorldArt = (() => {
     return out;
   }
 
-  return { has, preload, preloadTheme, preloadArena, remap, treeAt, decalAt, hash, lobbyBgs, terrain };
+  return { has, preload, preloadTheme, preloadArena, preloadCastle, remap, treeAt, decalAt, hash, lobbyBgs, terrain };
 })();

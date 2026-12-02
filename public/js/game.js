@@ -249,7 +249,8 @@ window.GameScene = class GameScene extends Phaser.Scene {
   // Графика мира зоны, её арена и монстры, которые там водятся (список присылает сервер)
   queueZoneAssets(z) {
     let any = WorldArt.preloadTheme(this, z.theme);
-    if (z.kind === 'worldboss' || z.kind === 'pvp') any = WorldArt.preloadArena(this, z.theme) || any;
+    if (z.castle) any = WorldArt.preloadCastle(this, z.theme) || any;
+    else if (z.kind === 'worldboss' || z.kind === 'pvp') any = WorldArt.preloadArena(this, z.theme) || any;
     for (const t of z.mobs || []) any = this.queueMob(t) || any;
     return any;
   }
@@ -335,7 +336,7 @@ window.GameScene = class GameScene extends Phaser.Scene {
     if (!f) return;
     const T = this.T;
     let spots = [];
-    if (z.castle) spots = [[13.6, 16.95], [22.4, 16.95], [14.6, 6.4], [21.4, 6.4]].map(([x, y]) => [z.ox + x * T, z.oy + y * T]);
+    if (z.castle) spots = [[14.9, 19.9], [21.1, 19.9], [12.8, 9.4], [24.2, 9.4]].map(([x, y]) => [z.ox + x * T, z.oy + y * T]);
     else { const tp = (z.objs || []).find((o) => o.place === 'teleport'); if (tp) spots = [[tp.x - 70, tp.y + 6], [tp.x + 70, tp.y + 6]]; }
     if (!spots.length) return;
     const zid = z.id;
