@@ -169,6 +169,7 @@ module.exports = function createCastle(dep) {
   }
   // Кристалл разбит: замок — нападающим, они встают на защиту
   function crystalDown(t) {
+    if (test[t] && !(run && run.towns[t] && !run.towns[t].done)) { const T = test[t]; T.crystal = null; console.log(`[castle] тест: кристалл ${t} разбит (${T.uid})`); say(t, '🧪 Тест: кристалл разбит! В настоящей осаде замок стал бы вашим. Через 5 с — в город'); setTimeout(() => { if (test[t] === T) testEnd(t); }, 5000); return; }
     if (!run || !run.towns[t]) return;
     const R = run.towns[t], atk = R.queue[R.i];
     if (!atk || R.won) return;
@@ -180,6 +181,7 @@ module.exports = function createCastle(dep) {
     nextSlot(t, Date.now());
   }
   function tick(now = Date.now()) {
+    for (const t of Object.keys(test)) if (!inZone(t).some((o) => o.uid === test[t].uid)) testEnd(t); // админ ушёл — тест убран
     const ns = nextStart(now);
     if (!run && now >= ns && now < ns + 60e3 && st.lastStart !== ns) { st.lastStart = ns; startSiege(now); }
     if (!run) return;
@@ -203,7 +205,12 @@ module.exports = function createCastle(dep) {
   }
   // Множитель урона по кристаллу (из damageMonster): 0 — нельзя, 0.5 — рядом защитник
   function crystalK(p, m) {
-    const t = m.castleCrystal; if (!run || !run.towns[t]) return 0;
+    const t = m.castleCrystal;
+    if (test[t] && test[t].crystal === m.id) { // тест админа: бьёт только он; рядом страж — урон вдвое меньше
+      if (test[t].uid !== p.uid) return 0;
+      return (test[t].guards || []).some((id) => { const g = monsters.get(id); return g && Math.hypot(g.x - m.x, g.y - m.y) < 220; }) ? 0.5 : 1;
+    }
+    if (!run || !run.towns[t]) return 0;
     const R = run.towns[t];
     if (R.side[p.uid] !== 'atk') return 0;
     if (m.invuln) return 0;
@@ -232,8 +239,32 @@ module.exports = function createCastle(dep) {
   const sideOf = (p) => { if (!run || !p.zone || !p.zone.startsWith('castle_')) return null; const R = run.towns[p.zone.slice(7)]; return R ? R.side[p.uid] || null : null; };
   const sameSide = (a, b) => { const sa = sideOf(a); return !!sa && sa === sideOf(b); };
   // Гибель в замке: жизнь −1, возрождение у своего лагеря через 10 с; жизней нет — в город
+  // ---------- Тестовый вход админа (02.12): двор, кристалл и стражи — только для него, вне осады. Взятие ничего не меняет ----------
+  const test = {}; // t → { uid, crystal, guards }
+  function testEnd(t, text) {
+    const T = test[t]; if (!T) return;
+    delete test[t];
+    if (T.crystal) monsters.delete(T.crystal);
+    for (const id of T.guards || []) monsters.delete(id);
+    for (const o of inZone(t)) kick(o, text || null);
+  }
+  function testEnter(p, t) {
+    if (!dep.isAdmin || !dep.isAdmin(p.uid)) return { error: 'Только для администратора' };
+    if (!TOWNS.includes(t)) return { error: 'Нет такого замка' };
+    if (run && run.towns[t] && !run.towns[t].done) return { error: 'Сейчас идёт настоящая осада этого замка' };
+    if (test[t] && test[t].uid !== p.uid) return { error: 'Замок уже занят тестом другого администратора' };
+    testEnd(t);
+    const T = (test[t] = { uid: p.uid, side: { [p.uid]: 'atk' }, guards: [] });
+    spawnCrystal(t, T); spawnGuards(t, T);
+    const z = zoneOf(t);
+    p.castleOut = false;
+    moveToZone(p, z.id, { x: z.atkSpawn.x, y: z.atkSpawn.y });
+    p.socket.emit('chat', { sys: true, text: '🧪 Тест осады (только вы): разбейте кристалл. Стражи настоящие. Владелец замка не меняется; выйти — телепорт в город' });
+    return { close: true };
+  }
   function onDeath(v) {
     const t = v.zone.slice(7), R = run && run.towns[t];
+    if (!R && test[t] && test[t].uid === v.uid) { testEnd(t); return { town: true, text: '🧪 Тест осады: вы погибли — тест окончен' }; }
     if (!R) return { town: true };
     R.lives[v.uid] = Math.max(0, (R.lives[v.uid] ?? SIEGE.lives) - 1);
     if (R.lives[v.uid] <= 0) return { town: true, text: '💀 Жизни в этом ходе закончились — вы в городе' };
@@ -245,7 +276,7 @@ module.exports = function createCastle(dep) {
     const cl = clanOf(p.uid), now = Date.now(), start = run ? run.start : nextStart();
     return {
       start, now, running: !!run, fee: fmt(Trade.nanoOf(SIEGE.feeStars)), slotMin: SIEGE.slotMin, lives: SIEGE.lives, regOpen: !run && now < nextStart() - SIEGE.regCloseMin * 60e3,
-      myClan: cl ? { id: cl.id, tag: cl.tag, leader: cl.leader === p.uid } : null,
+      myClan: cl ? { id: cl.id, tag: cl.tag, leader: cl.leader === p.uid } : null, admin: !!(dep.isAdmin && dep.isAdmin(p.uid)),
       castles: TOWNS.map((t) => {
         const c = st[t], R = run && run.towns[t];
         const mine = R && cl && !R.done && (cl.id === R.queue[R.i] ? 'atk' : cl.id === R.defender ? 'def' : null);
@@ -259,6 +290,7 @@ module.exports = function createCastle(dep) {
     if (d.op === 'castleInfo') return view(p);
     if (d.op === 'castleReg') return { ...register(p, String(d.t || '')), ...view(p) };
     if (d.op === 'castleJoin') return join(p, String(d.t || ''));
+    if (d.op === 'castleTest') return testEnter(p, String(d.t || ''));
     return { error: 'Неизвестное действие' };
   }
   setInterval(() => { try { tick(); } catch (e) { console.error('castle tick', e); } }, 1000);
@@ -269,8 +301,7 @@ module.exports = function createCastle(dep) {
       try { payout(t); } catch (e) { console.error('castle wipe payout', e); }
       for (const r of c.reg) if (r.by && r.parts) Trade.giveBack(r.by, r.parts, `Обнуление игры: заявка на осаду замка ${world.byId.get(t).name} снята — взнос возвращён`);
       c.reg = [];
-      const cl = c.owner && clans()[c.owner];
-      if (!cl || !cl.members.some((u) => keep.has(u))) { c.owner = null; c.since = 0; }
+      c.owner = null; c.since = 0; // замки после обнуления — ничьи (и у клана админа тоже)
     }
     run = null; save();
   }

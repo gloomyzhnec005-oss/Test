@@ -894,7 +894,7 @@ const D = createDungeons({
 // Данные зоны для клиента + флаг клана-владельца замка (в городе и во дворе замка)
 const zoneOut = (z) => { const o = world.payload(z); const t = z.castle || (z.kind === 'town' ? z.town : null); if (t && typeof Castle !== 'undefined') o.flag = Castle.flagOf(t); return o; };
 const Castle = require('./castle')({ world, players, monsters, D, MOBX, store, Trade, getProfile: (uid) => getProfile(uid), clansFn: () => clans, clanOf: (uid) => clanOf(uid),
-  saveClans: () => saveClans(), moveToZone: (...a) => moveToZone(...a), notifyUid: (uid, t) => notifyUid(uid, t), evCast: (m) => evCast(m), markDirty: (p) => markDirty(p), profilesFn: () => profiles });
+  saveClans: () => saveClans(), moveToZone: (...a) => moveToZone(...a), notifyUid: (uid, t) => notifyUid(uid, t), evCast: (m) => evCast(m), markDirty: (p) => markDirty(p), profilesFn: () => profiles, isAdmin: (uid) => admin.isAdminUid(uid) });
 // «Кровавый сад» — недельный ивент убийств в опасных данжах с призом GRAM (server/blood.js)
 const Blood = require('./blood')({ store, I, getProfile: (uid) => getProfile(uid), profilesFn: () => profiles, notifyUid: (uid, t) => notifyUid(uid, t),
   grantGram: (uid, gram, text) => Trade.grant(uid, Math.round(gram * 1e9), 'prize', text), friends: (a, b) => pkFriends(a, b),
@@ -3024,7 +3024,7 @@ io.on('connection', (socket) => {
       return;
     }
     if (/^mail(List|Send|Quote|Read|Take|Del)$/.test(op)) { try { const r = Mail.act(p, d, (pr) => meta.bagSize(pr)); cb(r); if (r && (r.refresh || r.toast)) refreshPlayer(p); } catch (e) { console.error('mail', e); cb({ error: 'Ошибка сервера' }); } return; }
-    if (/^castle(Info|Reg|Join)$/.test(op)) { try { cb(Castle.act(p, d)); } catch (e) { console.error('castle', e); cb({ error: 'Ошибка сервера' }); } return; }
+    if (/^castle(Info|Reg|Join|Test)$/.test(op)) { try { cb(Castle.act(p, d)); } catch (e) { console.error('castle', e); cb({ error: 'Ошибка сервера' }); } return; }
     if (op === 'evList') { cb({ list: Events.list() }); return; }
     if (op === 'evInfo') { try { cb(Events.info(p, String(d.id || ''))); } catch (e) { console.error('event info', e); cb({ error: 'Ошибка сервера' }); } return; }
     if (op === 'evAdvent') { try { const r = Events.claimAdvent(p); markDirty(p); cb(r); } catch (e) { console.error('advent', e); cb({ error: 'Ошибка сервера' }); } return; }

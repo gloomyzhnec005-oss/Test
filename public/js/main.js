@@ -1067,7 +1067,8 @@
             ${c.cur ? `<div class="wm-chips"><span class="wm-c story">Ход ${c.cur.i}/${c.cur.n}: ${esc(c.cur.atk)} · ${c.cur.prep ? 'сбор' : 'бой'} · ${mm(c.cur.left)}</span>${c.lives !== null ? `<span class="wm-c here">❤️ жизней: ${c.lives}</span>` : ''}</div>` : ''}
             ${c.reg.length ? `<small>Очередь: ${c.reg.map((x, i) => `${i + 1}. ${esc(x)}`).join(' · ')}</small>` : '<small>Заявок нет</small>'}
             <div class="btn-row" style="margin-top:6px">${c.join ? `<button class="l2-btn" data-op="castleJoin">${c.join === 'atk' ? '⚔️ В бой' : '🛡️ На защиту'}</button>` : ''}
-              ${r.regOpen && r.myClan && r.myClan.leader && !c.mineOwn ? `<button class="l2-btn" data-op="castleReg" data-fee="${c.fee}">📜 Заявка · ${c.fee} GRAM</button>` : ''}</div>
+              ${r.regOpen && r.myClan && r.myClan.leader && !c.mineOwn ? `<button class="l2-btn" data-op="castleReg" data-fee="${c.fee}">📜 Заявка · ${c.fee} GRAM</button>` : ''}
+              ${r.admin && !c.cur ? '<button class="l2-btn" data-op="castleTest">🧪 Тест: зайти одному</button>' : ''}</div>
           </div>`).join('')}`;
         box.onclick = async (e) => {
           const b = e.target.closest('button[data-op]'); if (!b) return;
