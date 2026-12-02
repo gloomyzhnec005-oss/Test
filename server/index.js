@@ -292,7 +292,8 @@ app.post('/api/ref', (req, res) => {
 // Окно «Обновления»: только опубликованные (не черновики), новые сверху
 const NEWS = require('./news');
 // Посты «Обновлений»: черновик (draft) показывается, когда его опубликовали в админке; любой пост можно скрыть
-const newsShown = (n) => (n.draft ? !!(S.newsPub || {})[n.id] : !(S.newsHide || {})[n.id]);
+// После релиза (02.12) окно начинается с чистого листа: показываются только посты с rel: true (написанные после обнуления)
+const newsShown = (n) => (S.zbtReleased && !n.rel ? false : n.draft ? !!(S.newsPub || {})[n.id] : !(S.newsHide || {})[n.id]);
 app.get('/api/news', (req, res) => res.json({ list: NEWS.filter(newsShown).slice(0, 20) }));
 admin.ctx.news = () => NEWS.map((n) => ({ id: n.id, date: n.date, title: n.title, items: n.items, draft: !!n.draft, shown: newsShown(n) }));
 
