@@ -456,6 +456,8 @@ const relWhen = () => { const d = new Date(S.releaseAt + 3 * 36e5).toISOString()
 const relText = (k) => RELEASE_BOT[k].replace('2 декабря в 14:00 МСК', relWhen()).replace('в 14:00 МСК', `в ${relWhen().split(' в ')[1]}`);
 const relPending = () => Object.values(profiles).filter((pr) => pr.zbt && pr.zbt.choice === 'refund' && (pr.payments || []).some((x) => (x.cur || 'XTR') === 'XTR' && x.charge && !x.refunded && !/^(dev|zbt)/.test(x.charge))).length;
 let releasing = false;
+// 02.12: релиз в 14:00 сорвался из-за просьб о возврате (теперь они релиз не держат) — один раз включаем автозапуск снова
+if (!S.zbtReleased && S.releaseAt && S.releaseAt <= Date.now() && !S.relRetry) { S.relRetry = 1; S.releaseAuto = true; admin.saveSettings(); console.log('[release] автозапуск снова включён'); }
 function releaseTick(now) {
   const at = S.releaseAt;
   if (!at || S.zbtReleased || releasing) return;

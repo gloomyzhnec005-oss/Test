@@ -472,7 +472,9 @@ module.exports = function createAdmin(ctx) {
     // Релиз: после него вернуть звёзды уже нельзя — сначала обработайте все просьбы «Вернуть звёзды»
     if (d.release) {
       const pend = Object.entries(ctx.profiles).filter(([, pr]) => pr.zbt && pr.zbt.choice === 'refund' && (pr.payments || []).some((x) => (x.cur || 'XTR') === 'XTR' && x.charge && !x.refunded && !/^(dev|zbt)/.test(x.charge)));
-      if (pend.length) return { error: `Сначала верните звёзды: ${pend.length} игрок(ов) просят возврат (кнопка «Кто просит вернуть донат»). После релиза вернуть уже нельзя` };
+      // 02.12: релиз не блокируется — платежи и выбор «вернуть» переживают обнуление (кредит ЗБТ им без этих звёзд), вернуть можно и после
+      if (pend.length) alertFn && alertFn(`⚠️ Релиз проведён, но ${pend.length} игрок(ов) ждут возврата звёзд — верните их: ЗБТ → «Кто просит вернуть донат» (кнопки работают и после релиза)`, true);
+      if (false) return { error: `Сначала верните звёзды: ${pend.length} игрок(ов) просят возврат (кнопка «Кто просит вернуть донат»). После релиза вернуть уже нельзя` };
     }
     const r = wipeFn(new Set(keep), { release: !!d.release });
     return { text: `Удалено игроков: ${r.players}, кланов: ${r.clans}, лотов: ${r.lots}. GRAM-кошельков сохранено: ${r.gram || 0}. Оставлены: ${keep.join(', ') || '—'}${snap}${d.release ? ` · Ветеранам ЗБТ выданы подарки: ${r.vets || 0}` : ''}` };
