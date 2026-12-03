@@ -2846,6 +2846,7 @@ io.on('connection', (socket) => {
     if (afz && afResume.af !== false && afLeftMs(p, false) !== 0) setTimeout(() => { if (players.get(socket.id) === p && p.zone === afz.id) { setAutofarm(p, true); markDirty(p); } }, 300);
     socket.emit('welcome', {
       id: socket.id,
+      ver: VERSION, // версия сервера: открытая со старой версии игра после обновления перезагружается сама
       tile: C.TILE,
       zone: zoneOut(world.byId.get(p.zone) || start), // зона, где герой на самом деле (город, своё тело в опасном данже, свой автобой)
       towns: world.towns,
