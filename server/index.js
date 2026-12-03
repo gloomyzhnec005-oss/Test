@@ -2060,7 +2060,7 @@ const skillCtx = {
 // (meta.SHOP.autofarmMin). Работает только в данжах. Вышел из игры с включённым автобоем в данже — герой остаётся
 // и фармит сам (сервер ведёт его, afBotTick), пока не кончится время или его не убьют. Счёт — по дням МСК
 const afDay = () => new Date(Date.now() + 3 * 36e5).toISOString().slice(0, 10);
-// Два запаса в день: автобой в игре (autofarmMin) и автобой без игрока, когда он вышел (autofarmOffMin, с Золотого ордена). −1 — без ограничений
+// Два запаса в день: автобой в игре (autofarmMin) и автобой без игрока, когда он вышел (autofarmOffMin, бесплатно 1 ч). −1 — без ограничений
 function afLimitMs(p, pr, off = !!(p && p.afBot)) { const m = meta.SHOP[off ? 'autofarmOffMin' : 'autofarmMin'][meta.passTier(pr)] ?? (off ? 0 : 15); return m < 0 ? Infinity : m * 60e3; }
 function afUsed(pr, off = false) { if (!pr.afUse || pr.afUse.day !== afDay()) pr.afUse = { day: afDay(), ms: 0, off: 0 }; return off ? pr.afUse.off || 0 : pr.afUse.ms; }
 function afLeftMs(p, off = !!p.afBot) { const pr = getProfile(p.uid), lim = afLimitMs(p, pr, off); return lim === Infinity ? -1 : Math.max(0, lim - afUsed(pr, off)); }
@@ -2088,7 +2088,7 @@ function setAutofarm(p, on) {
   if (on && (pr.karma || 0) > 0) return '🔴 Красному автобой недоступен — отмывайте карму сами';
   if (on && !p.autofarm) p.afTick = Date.now();
   if (on) try { flushChests(p); } catch (e) { console.error('chest flush', e); } // включил автобой — свои сундуки открываются сразу
-  if (on && !p.autofarm && !p.afTip && afLimitMs(p, pr, true) === 0) { p.afTip = true; p.socket.emit('chat', { sys: true, text: '🤖 Автобой идёт, пока вы в игре. Выйдете — герой остановится и при входе будет в городе. Автобой без вас — с Золотого ордена' }); }
+  if (on && !p.autofarm && !p.afTip && afLimitMs(p, pr, true) === 0) { p.afTip = true; p.socket.emit('chat', { sys: true, text: '🤖 Автобой идёт, пока вы в игре. Выйдете — герой остановится и при входе будет в городе. Автобой без вас закончился на сегодня' }); }
   p.autofarm = !!on;
   p.socket.emit('autofarm', p.autofarm);
   return null;
