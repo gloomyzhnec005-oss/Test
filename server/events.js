@@ -5,7 +5,7 @@
 // Особые: «Звёздный призыв» (рубежи по числу призывов), «Календарь адвента» (подарок каждый день),
 // «Кровавый сад» (свой модуль server/blood.js — здесь только включение/выключение).
 // «Охота за сокровищами» — сундуки в server/treasure.js. «Ночь нежити», «Турнир чемпионов», «Захват флага» — в каталоге, но требуют доработки.
-module.exports = function createEvents({ store, getProfile, I, X, notifyUid, pushAll, cast, grantGram, alert, log, blood, clanOf }) {
+module.exports = function createEvents({ store, getProfile, I, X, notifyUid, pushAll, cast, remind = () => {}, grantGram, alert, log, blood, clanOf }) {
   const GEMS10 = [500, 300, 200, 100, 100, 100, 100, 100, 100, 100];
   const GRAM51 = [15, 10, 5, 3, 3, 3, 3, 3, 3, 3];
   const GRAM50 = [15, 10, 5, ...Array(7).fill(3), ...Array(10).fill(2), ...Array(10).fill(1.5), ...Array(20).fill(0.7)]; // 100 GRAM на 50 мест
@@ -119,7 +119,15 @@ module.exports = function createEvents({ store, getProfile, I, X, notifyUid, pus
       for (const [id, r] of Object.entries(st.run)) {
         if (!r.announced && r.start <= now()) begin(id);
         if (id === 'hunt' && r.plan && r.announced && r.start <= now()) { const day = mskDay(now()); if (r.huntDay !== day) { const first = r.huntDay === undefined; r.huntDay = day; save(); if (!first) try { cast(`🐺 Охота недели: новая цель на сегодня — ${huntNow(r).targetName}`); } catch { /* оповещение — не главное */ } } }
-        if (now() >= r.end) finish(id, true);
+        if (now() >= r.end) { finish(id, true); continue; }
+        // Ивенты с призом GRAM (03.12): раз в день в 18:00 МСК — напоминание ботом (кто не в игре) и в игре. В день старта — нет, там своё объявление
+        if (r.gram && r.announced && mskDay(now()) > mskDay(r.start) && (now() + 3 * 36e5) % 864e5 >= 18 * 36e5 && r.remDay !== mskDay(now())) {
+          r.remDay = mskDay(now()); save();
+          const E = CAT[id], fund = Math.round(r.gram.reduce((a, x) => a + x, 0) * 100) / 100, last = r.end - now() < 864e5;
+          const text = last ? `${E.icon} «${E.name}» — последние часы! Итоги ${fmtD(r.end)} МСК, призовой фонд ${fund} GRAM: успейте подняться в рейтинге`
+            : `${E.icon} «${E.name}» идёт до ${fmtD(r.end)} МСК. Призовой фонд ${fund} GRAM: успейте подняться в рейтинге`;
+          try { remind(id, text); } catch (e) { console.error('event remind', e); }
+        }
       }
     } catch (e) { console.error('events tick', e); }
   }, 30e3);

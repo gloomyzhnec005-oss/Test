@@ -907,7 +907,7 @@ const Blood = require('./blood')({ store, I, getProfile: (uid) => getProfile(uid
 admin.ctx.blood = Blood;
 // Ивенты (server/events.js): каталог, запуск из админки, рейтинги и награды; события игры приходят через Q.track
 const Events = require('./events')({ store, I, X: MOBX, getProfile: (uid) => getProfile(uid), notifyUid: (uid, t) => notifyUid(uid, t),
-  pushAll: (t) => Push.sendAll('event', t), cast: (t) => evCast({ ev: 'event', title: t }), clanOf: (uid) => clanOf(uid), blood: Blood,
+  pushAll: (t) => Push.sendAll('event', t), cast: (t) => evCast({ ev: 'event', title: t }), remind: (id, t) => { Push.sendAll('remind:' + id, t); evCast({ ev: 'event', title: t }); }, clanOf: (uid) => clanOf(uid), blood: Blood,
   grantGram: (uid, gram, text) => Trade.grant(uid, Math.round(gram * 1e9), 'prize', text), alert: (t) => adminAlert(t), log: (t) => admin.log('event', t) });
 admin.ctx.events = Events;
 // «Охота за сокровищами» (server/treasure.js): сундуки в данжах, пока идёт ивент
