@@ -292,7 +292,7 @@ module.exports = function createAdmin(ctx) {
       case 'blogger': case 'partner':
         pr.test ??= {};
         pr.test[d.action] = !!d.value;
-        return { text: d.action === 'blogger' ? `Блогер: ${d.value ? 'вкл — 10% GRAM с покупок приглашённых' : 'выкл — 5%'}` : `Партнёр: ${d.value ? 'вкл — комиссия вывода на 5% меньше' : 'выкл'}` };
+        return { text: d.action === 'blogger' ? `Блогер: ${d.value ? 'вкл — 15% GRAM с покупок приглашённых' : 'выкл — 10%'}` : `Партнёр: ${d.value ? 'вкл — комиссия вывода на 5% меньше' : 'выкл'}` };
       case 'wdTest':
         pr.test ??= {};
         pr.test.wdTest = !!d.value;
