@@ -1529,6 +1529,11 @@
           socket.emit('autofarm', !autoOn);
         }];
       };
+      // Кнопка автобоя на главном экране (рядом с чатом): видна в данже или пока автобой идёт; светится, когда включён
+      { const afBtn = $('afBtn');
+        const afSync = () => { const show = !!((zone && zone.kind === 'dungeon') || autoOn); afBtn.classList.toggle('hidden', !show); afBtn.classList.toggle('on', !!autoOn); };
+        afBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); vibrate('light'); autofarmRow()[3](); setTimeout(afSync, 300); });
+        setInterval(afSync, 700); }
       // Смена героя прямо из игры: список своих героев → перезапуск с выбранным
       const openHeroSwitch = () => {
         const pr = Lobby.profile() || {}, list = (pr.heroes || []).filter((id) => w.heroes[id]);
