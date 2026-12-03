@@ -607,10 +607,21 @@
     socket.on('chatHistory', (list) => { chatList.innerHTML = ''; for (const m of list || []) addChat(m, true); });
     socket.on('stats', setStats);
     socket.on('skillUsed', ({ id, cooldown }) => startSkillCd(id, cooldown));
+    // Экран не гаснет, пока идёт автобой и игра открыта (Wake Lock; где не поддерживается — просто ничего не делает).
+    // Телефон снимает блокировку при сворачивании — вернулись в игру с автобоем — ставим снова
+    let wakeLock = null, wakeWant = false;
+    const keepAwake = async (on) => {
+      wakeWant = on;
+      try {
+        if (on && !wakeLock && navigator.wakeLock && !document.hidden) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); }
+        else if (!on && wakeLock) { const l = wakeLock; wakeLock = null; await l.release(); }
+      } catch { wakeLock = null; } // не дали (энергосбережение и т. п.) — не страшно
+    };
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && wakeWant) keepAwake(true); });
     // ---------- Автобой (Золотой орден и выше) ----------
     socket.on('autofarm', (on) => {
       if (autoOn !== on) Town.toast(on ? '⚔️ Автобой включён — герой сражается сам' : 'Автобой выключен');
-      autoOn = on; window.__autoOn = on;
+      autoOn = on; window.__autoOn = on; keepAwake(on);
       if (window.gameScene) { window.gameScene.autoFarm = on; if (!on) { window.gameScene.walkTo = null; window.gameScene.autoWalk = null; } }
       document.querySelector('[data-nav="play"]').classList.toggle('auto-on', on); // светится, пока идёт автобой
     });
@@ -631,7 +642,7 @@
       window.P_DEF = w.pDef || null;
       // Новый вход: автобой — выключен, пока сервер сам не включит его снова (вернулись в свой данж). Иначе после захода
       // в город включённый на телефоне автобой гонял героя по городу
-      autoOn = false; window.__autoOn = false; if (window.gameScene) { window.gameScene.autoFarm = false; window.gameScene.walkTo = null; window.gameScene.autoWalk = null; }
+      autoOn = false; window.__autoOn = false; keepAwake(false); if (window.gameScene) { window.gameScene.autoFarm = false; window.gameScene.walkTo = null; window.gameScene.autoWalk = null; }
       { const nb = document.querySelector('[data-nav="play"]'); if (nb) nb.classList.remove('auto-on'); }
       if (game) { // переподключение после долгого обрыва: входим заново без перезагрузки страницы
         $('netBadge').classList.add('hidden');
@@ -831,7 +842,7 @@
           ${c.system ? '<p class="sheet-hint">🎓 Академия — клан для обучения: чат и помощь наставников. Хотите в настоящий клан — подайте заявку во вкладке «Рейтинг кланов» (из Академии выйдете, когда вас примут) или создайте свой.</p>' : ''}<div class="ic-sec">Участники</div>`;
           for (const m of c.members.sort((a, b) => b.online - a.online)) {
             const row = document.createElement('div'); row.className = 'tw-ev';
-            row.innerHTML = `<div><b></b><small>${m.leader ? '👑 глава · ' : ''}${m.online ? '🟢 в сети' : '⚫ не в сети'}</small></div>${lead && !m.leader ? '<button class="l2-btn ghost">Исключить</button>' : ''}`;
+            row.innerHTML = `<div><b></b><small>${m.leader ? '👑 глава · ' : ''}ур. ${m.lvl || 1} · ${m.online ? '🟢 в сети' : `⚫ ${(() => { const h = Math.floor((Date.now() - (m.seen || 0)) / 36e5); return !m.seen ? 'не в сети' : h < 1 ? 'был меньше часа назад' : h < 24 ? `был ${h} ч назад` : `был ${Math.floor(h / 24)} дн. назад`; })()}`}</small></div>${lead && !m.leader ? '<button class="l2-btn ghost">Исключить</button>' : ''}`;
             row.querySelector('b').textContent = m.name;
             const k = row.querySelector('button');
             if (k) k.onclick = async () => { const x = await clanAct({ op: 'kick', uid: m.uid }); Town.toast(x.error || x.toast); reopen(0); };
@@ -1305,11 +1316,11 @@
       socket.on('online', (o) => { lastOnline = o; showOnline(); });
       const showBrk = () => {
         const el = $('brkBanner');
-        if (!brk || brk.at <= Date.now()) { el.classList.add('hidden'); return; }
+        if (!brk || brk.at <= Date.now()) { el.classList.add('hidden'); document.body.classList.remove('brk-on'); return; }
         const m = Math.max(1, Math.ceil((brk.at - Date.now()) / 60000));
         const hm = new Date(brk.at + 3 * 36e5).toISOString().slice(11, 16); // время МСК
         el.textContent = m > 60 ? `🔧 Перерыв ${hm} МСК · ${brk.min} мин` : `🔧 Перерыв через ${m} мин · ${brk.min} мин`; // маленькая плашка справа под чатом
-        el.classList.remove('hidden');
+        el.classList.remove('hidden'); document.body.classList.add('brk-on'); // плашка ивентов сдвигается ниже, чтобы не закрывать перерыв
       };
       socket.on('brk', (b) => { brk = b; showBrk(); });
       setInterval(showBrk, 20000);

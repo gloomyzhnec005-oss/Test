@@ -2901,7 +2901,13 @@ window.GameScene = class GameScene extends Phaser.Scene {
           this.walkTo = path && path.length ? { path, stuck: 0 } : null; this.autoWalk = null;
           if (!path) { skip.set(t.data.id, time + 20000); this.targetId = null; } // недостижим — возьмём другого
         }
-      } else { this.autoWalk = null; this.walkTo = null; }
+      } else {
+        this.autoWalk = null; this.walkTo = null;
+        // Бьём, а здоровье цели 15 с не падает (лечится быстрее, неуязвима) — бросаем её на минуту и идём к другим
+        const hp = t.data.hp, mk = this.afHpMark;
+        if (!mk || mk.id !== t.data.id || hp < mk.hp - 1) this.afHpMark = { id: t.data.id, hp, at: time };
+        else if (time - mk.at > 15000) { skip.set(t.data.id, time + 60000); this.targetId = null; this.afHpMark = null; return; }
+      }
       // Умения: готовые по перезарядке и ресурсу; переключатели облика/стихии/обета не трогаем
       if (d <= range + 20 && time > (this.afSkillAt || 0) && this.lineOfSight(me.x, me.y, t.c.x, t.c.y)) {
         this.afSkillAt = time + 450;
