@@ -1156,7 +1156,7 @@
         let html = `<p class="sheet-hint">${r.short}. ${when}.</p>${r.rules ? `<p class="sheet-hint">${r.rules}</p>` : ''}`;
         if (r.kind === 'score' || r.kind === 'max') {
           html += `<div class="pd-power"><span class="pw">Вы: <b>${r.my.toLocaleString('ru-RU')}</b> ${r.unit}</span><span>Место: ${r.rank || '—'}</span></div>
-            <div class="ic-sec">Призы</div>${r.prizes.slice(0, 4).map((x, i) => `<div class="top-row"><span>${i < 3 ? i + 1 : '4–10'}</span><b></b><em>${x}</em></div>`).join('')}
+            <div class="ic-sec">Призы</div>${r.prizeRows ? r.prizeRows.map((x) => `<div class="top-row"><span>${x.p}</span><b></b><em>${x.t}</em></div>`).join('') : r.prizes.slice(0, 4).map((x, i) => `<div class="top-row"><span>${i < 3 ? i + 1 : '4–10'}</span><b></b><em>${x}</em></div>`).join('')}
             <small>Приз — от ${r.min} ${r.unit}, аккаунтам старше 3 дней.</small>
             <div class="ic-sec">Топ</div>${r.top.length ? r.top.map((x, i) => `<div class="top-row"><span>${i + 1}</span><b class="nm"></b><em>${x.score.toLocaleString('ru-RU')}</em></div>`).join('') : '<small>Пока никого</small>'}`;
         } else if (r.kind === 'milestone') {

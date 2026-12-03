@@ -908,6 +908,8 @@ const Events = require('./events')({ store, I, X: MOBX, getProfile: (uid) => get
   pushAll: (t) => Push.sendAll('event', t), cast: (t) => evCast({ ev: 'event', title: t }), clanOf: (uid) => clanOf(uid), blood: Blood,
   grantGram: (uid, gram, text) => Trade.grant(uid, Math.round(gram * 1e9), 'prize', text), alert: (t) => adminAlert(t), log: (t) => admin.log('event', t) });
 admin.ctx.events = Events;
+// «Охота за сокровищами» (server/treasure.js): сундуки в данжах, пока идёт ивент
+const Treasure = require('./treasure')({ world, players, monsters, D, Events, io, chat: (o, text) => o.socket.emit('chat', { sys: true, text }) });
 const Tower = require('./tower')({ ev: (uid, f) => Events.track(uid, 'tower', f), world, players, monsters, D, X: MOBX, store, I, getProfile: (uid) => getProfile(uid), profilesFn: () => profiles, notifyUid: (uid, t) => notifyUid(uid, t),
   moveToZone: (...a) => moveToZone(...a), markDirty: (p) => markDirty(p), evCast: (m) => evCast(m), save: () => saveProfiles() });
 const Arena = require('./arena')({
@@ -1568,6 +1570,7 @@ function moveToZone(p, zoneId, pos) {
   if (p.autofarm) setAutofarm(p, z.kind === 'dungeon'); // автобой — только в данжах; в новом данже замер темпа заново
   for (const pet of p.pets || []) { pet.x = p.x + (Math.random() - 0.5) * 40; pet.y = p.y + 16; pet.target = null; }
   p.socket.emit('zone', { zone: zoneOut(z), x: p.x, y: p.y });
+  if (z.kind === 'dungeon') { const tl = Treasure.listFor(z.id); if (tl.length) p.socket.emit('treasures', { zone: z.id, list: tl }); }
   markDirty(p);
 }
 
@@ -3039,6 +3042,7 @@ io.on('connection', (socket) => {
     if (/^castle(Info|Reg|Join|Test)$/.test(op)) { try { cb(Castle.act(p, d)); } catch (e) { console.error('castle', e); cb({ error: 'Ошибка сервера' }); } return; }
     if (op === 'evList') { cb({ list: Events.list() }); return; }
     if (op === 'evInfo') { try { cb(Events.info(p, String(d.id || ''))); } catch (e) { console.error('event info', e); cb({ error: 'Ошибка сервера' }); } return; }
+    if (op === 'treasure') { try { const r = Treasure.act(p, d); if (r.gone) { markDirty(p); refreshPlayer(p); } cb(r); } catch (e) { console.error('treasure', e); cb({ error: 'Ошибка сервера' }); } return; }
     if (op === 'evAdvent') { try { const r = Events.claimAdvent(p); markDirty(p); cb(r); } catch (e) { console.error('advent', e); cb({ error: 'Ошибка сервера' }); } return; }
     if (op === 'bloodInfo') { try { cb(Blood.info(p)); } catch (e) { console.error('blood', e); cb({ error: 'Ошибка сервера' }); } return; }
     if (op === 'towerInfo' || op === 'towerEnter') { try { cb(Tower.act(p, d)); } catch (e) { console.error('tower', e); cb({ error: 'Ошибка сервера' }); } return; }

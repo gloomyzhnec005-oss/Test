@@ -191,9 +191,53 @@ window.GameScene = class GameScene extends Phaser.Scene {
       for (const [id, e] of this.players) if (id !== this.myId) { e.c.destroy(); this.players.delete(id); }
       for (const e of this.monsters.values()) if (!e.pvp) e.c.destroy();
       this.monsters.clear();
-      this.targetId = null; this.autoWalk = null;
+      this.targetId = null; this.autoWalk = null; this.trWant = null; this.trBusy = false;
+      this.drawTreasures();
       if (this.me) { this.me.x = d.x; this.me.y = d.y; this.me.e.c.setPosition(d.x, d.y); }
       this.cameras.main.flash(350, 255, 255, 255);
+    };
+    // «Охота за сокровищами»: сундуки ивента в данже. Нажали — герой идёт к сундуку; рядом — 3 с открытия (отошёл — сброс)
+    this.trData = null; this.trObjs = [];
+    this.net.on('treasures', (d) => { this.trData = d; this.drawTreasures(); });
+    this.drawTreasures = () => {
+      this.trObjs.forEach((o) => { this.tweens.killTweensOf(o); o.destroy(); }); this.trObjs = [];
+      const d = this.trData;
+      if (!d || !this.zone || this.zone.id !== d.zone || !this.textures.exists('prop_chestClosed')) return;
+      for (const c of d.list) {
+        const img = this.add.image(c.x, c.y + 10, 'prop_chestClosed').setOrigin(0.5, 1).setScale(c.gold ? 1.15 : 0.95).setDepth(10 + c.y);
+        if (c.gold) img.setTint(0xffe27a);
+        const glow = this.add.ellipse(c.x, c.y + 2, 64, 30, c.gold ? 0xffd040 : 0x7fd8ff, 0.3).setBlendMode(Phaser.BlendModes.ADD).setDepth(9 + c.y);
+        this.tweens.add({ targets: glow, alpha: 0.1, scaleX: 1.3, scaleY: 1.3, duration: 800, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+        this.trObjs.push(img, glow);
+        img.setInteractive({ useHandCursor: true }).on('pointerdown', (ptr) => { if (!this.uiBlocked(ptr)) this.trTap(c); });
+      }
+    };
+    this.trTap = async (c) => {
+      if (!this.me || this.trBusy) return;
+      if (Math.hypot(this.me.x - c.x, this.me.y - c.y) > 70) {
+        this.goTo({ x: c.x, y: c.y + 20, kind: 'chest' }); this.trWant = c;
+        const until = performance.now() + 20000, w = this.time.addEvent({ delay: 250, loop: true, callback: () => {
+          if (this.trWant !== c || !this.me || performance.now() > until) { w.remove(); return; }
+          if (Math.hypot(this.me.x - c.x, this.me.y - c.y) <= 70) { w.remove(); this.trWant = null; this.trTap(c); }
+        } });
+        return;
+      }
+      this.trBusy = true;
+      const r = await window.Bag.act('treasure', { id: c.id, step: 'start' });
+      if (r.error) { this.trBusy = false; if (window.Town) Town.toast(r.error); return; }
+      const bg = this.add.rectangle(c.x, c.y - 44, 54, 7, 0x000000, 0.6).setDepth(3000), bar = this.add.rectangle(c.x - 26, c.y - 44, 1, 5, 0xffd36a).setOrigin(0, 0.5).setDepth(3001);
+      const t0 = performance.now(), hold = r.hold || 3000;
+      const tick = this.time.addEvent({ delay: 50, loop: true, callback: async () => {
+        const far = !this.me || Math.hypot(this.me.x - c.x, this.me.y - c.y) > 75, k = Math.min(1, (performance.now() - t0) / hold);
+        bar.width = 52 * k;
+        if (!far && k < 1) return;
+        tick.remove(); bg.destroy(); bar.destroy();
+        if (far) { this.trBusy = false; if (window.Town) Town.toast('Не отходите от сундука, пока он открывается'); return; }
+        const x = await window.Bag.act('treasure', { id: c.id });
+        this.trBusy = false;
+        if (window.Town) Town.toast(x.error || x.toast);
+        if (!x.error) { this.burst(c.x, c.y - 10, c.gold ? 0xffd040 : 0x7fd8ff, 18); if (window.Sfx) Sfx.play('chest'); }
+      } });
     };
     // Новые объекты зоны (выход из пройденного данжа)
     this.net.on('zoneObjs', (objs) => {

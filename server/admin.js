@@ -317,7 +317,7 @@ module.exports = function createAdmin(ctx) {
         return { text: 'Герой убит' };
       case 'teleport': {
         if (!ctx.world.byId.get(d.zone)) return { error: 'Нет такой зоны' };
-        for (const p of live) ctx.moveToZone(p, d.zone);
+        for (const p of live) ctx.moveToZone(p, d.zone, Number.isFinite(+d.x) && Number.isFinite(+d.y) && d.x !== undefined ? { x: +d.x, y: +d.y } : undefined);
         return { text: `Перемещён: ${zoneName(d.zone)}` };
       }
       case 'xp': {

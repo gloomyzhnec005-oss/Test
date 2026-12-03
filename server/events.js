@@ -4,10 +4,11 @@
 // GRAM (если включён фонд) — только после подтверждения админом. Приз — аккаунтам старше 3 дней, без бана.
 // Особые: «Звёздный призыв» (рубежи по числу призывов), «Календарь адвента» (подарок каждый день),
 // «Кровавый сад» (свой модуль server/blood.js — здесь только включение/выключение).
-// «Ночь нежити», «Охотник за сокровищами», «Турнир чемпионов», «Захват флага» — в каталоге, но требуют доработки.
+// «Охота за сокровищами» — сундуки в server/treasure.js. «Ночь нежити», «Турнир чемпионов», «Захват флага» — в каталоге, но требуют доработки.
 module.exports = function createEvents({ store, getProfile, I, X, notifyUid, pushAll, cast, grantGram, alert, log, blood, clanOf }) {
   const GEMS10 = [500, 300, 200, 100, 100, 100, 100, 100, 100, 100];
   const GRAM51 = [15, 10, 5, 3, 3, 3, 3, 3, 3, 3];
+  const GRAM50 = [15, 10, 5, ...Array(7).fill(3), ...Array(10).fill(2), ...Array(10).fill(1.5), ...Array(20).fill(0.7)]; // 100 GRAM на 50 мест
   const CAT = {
     hunt: { icon: '🐺', name: 'Охота недели', days: 7, kind: 'score', unit: 'очков', gems: [300, 200, 150, 80, 80, 80, 80, 80, 80, 80], top3: { scrollL: 1 }, min: 10,
       short: 'Каждый день — новый монстр в другом данже. Чем больше убьёте, тем выше место',
@@ -19,7 +20,9 @@ module.exports = function createEvents({ store, getProfile, I, X, notifyUid, pus
     waves: { icon: '🌊', name: 'Волна за волной', days: 7, kind: 'max', unit: 'волна', gems: [300, 200, 150, 80, 80, 80, 80, 80, 80, 80], top3: { scrollE: 2 }, min: 5,
       short: 'Лучшая волна в данже выживания', rules: () => 'Считается лучшая волна в выживании своего мира (сильнее мира больше чем на 3 уровня — не в счёт).' },
     undead: { icon: '💀', name: 'Ночь нежити', days: 2, kind: 'soon', short: 'Призрачные монстры по вечерам, особая добыча и лавка обмена', rules: () => '' },
-    treasure: { icon: '🎯', name: 'Охотник за сокровищами', days: 3, kind: 'soon', short: 'Спрятанные сундуки в данжах — открывает первый нашедший', rules: () => '' },
+    treasure: { icon: '🗝️', name: 'Охота за сокровищами', days: 7, kind: 'score', unit: 'очков', gems: GEMS10, gram: GRAM50, min: 3,
+      short: 'Сундуки в данжах своего мира — открывает первый, кто найдёт',
+      rules: () => 'С 5 уровня. В обычных данжах вашего мира появляются сундуки с охраной (мир I — до 15 ур., II — 15–29, III — 30+). Нажмите на сундук и постойте рядом 3 секунды. Обычный сундук — 1 очко, золотой — 5 очков и печать призыва героя. Автобой сундуки не открывает. Приз GRAM — 50 лучшим.' },
     forge: { icon: '⚒️', name: 'Мастер кузни', days: 7, kind: 'score', unit: 'очков', gems: [300, 200, 150, 80, 80, 80, 80, 80, 80, 80], top3: { luckStone: 3 }, min: 10,
       short: 'Улучшайте и куйте вещи — очки за редкость результата',
       rules: () => 'Улучшение редкости, ковка из осколков, вещи комплекта, реликвии: редкая — 1, эпическая — 3, легендарная — 10, мифическая — 30.' },
@@ -80,12 +83,12 @@ module.exports = function createEvents({ store, getProfile, I, X, notifyUid, pus
     const ok = (uid) => { const pr = getProfile(uid); return pr && !pr.banned && pr.created && now() - pr.created >= AGE; };
     if (E.kind === 'score' || E.kind === 'max') {
       for (const [uid, sc] of Object.entries(r.scores || {}).sort((a, b) => b[1] - a[1])) {
-        if (list.length >= 10) break;
+        if (list.length >= Math.max(10, r.gram ? r.gram.length : 0)) break;
         if (sc < (E.min || 1) || !ok(uid)) continue;
-        const i = list.length, rew = { gems: E.gems[i], mats: i < 3 && E.top3 ? E.top3 : undefined };
+        const i = list.length, rew = { gems: E.gems[i] || 0, mats: i < 3 && E.top3 ? E.top3 : undefined };
         give(uid, rew);
-        list.push({ place: i + 1, uid, name: nameOf(uid), score: Math.round(sc), gram: r.gram ? r.gram[i] || 0 : 0, reward: rewardText(rew) });
-        notifyUid(uid, `${E.icon} «${E.name}»: ${i + 1} место — ${rewardText(rew)}${r.gram && r.gram[i] ? `. Приз ${r.gram[i]} GRAM придёт после проверки администрацией` : ''}`);
+        list.push({ place: i + 1, uid, name: nameOf(uid), score: Math.round(sc), gram: r.gram ? r.gram[i] || 0 : 0, reward: rewardText(rew) || '—' });
+        notifyUid(uid, `${E.icon} «${E.name}»: ${i + 1} место${rewardText(rew) ? ' — ' + rewardText(rew) : ''}${r.gram && r.gram[i] ? `. Приз ${r.gram[i]} GRAM придёт после проверки администрацией` : ''}`);
       }
     } else if (E.kind === 'clan') {
       // Первые три клана (02.12): фонд места (r.gram[0..2] — 50 / 30 / 20 GRAM) делится между участниками клана по вкладу; 1-му месту ещё 200 💎 каждому
@@ -170,6 +173,10 @@ module.exports = function createEvents({ store, getProfile, I, X, notifyUid, pus
       out.top = t.slice(0, 10).map(([u, v]) => ({ name: nameOf(u), score: Math.round(v) }));
       out.prizes = E.gems.map((g, i) => `${r.gram && r.gram[i] ? `${r.gram[i]} GRAM + ` : ''}${g} 💎${i < 3 && E.top3 ? ' + ' + rewardText({ mats: E.top3 }) : ''}`);
       out.min = E.min;
+      if (r.gram && r.gram.length > 10) { // длинная сетка (сундуки): места группами с одинаковым призом
+        out.prizeRows = [];
+        for (let i = 0; i < r.gram.length;) { let j = i; while (j + 1 < r.gram.length && r.gram[j + 1] === r.gram[i] && (E.gems[j + 1] || 0) === (E.gems[i] || 0) && j + 1 > 2) j++; out.prizeRows.push({ p: i === j ? String(i + 1) : `${i + 1}–${j + 1}`, t: `${r.gram[i]} GRAM${E.gems[i] ? ` + ${E.gems[i]} 💎` : ''}` }); i = j + 1; }
+      }
     } else if (E.kind === 'milestone') {
       out.my = ((r.cnt || {})[p.uid]) || 0; out.steps = E.steps.map(([need, , txt]) => ({ need, txt, done: out.my >= need }));
     } else if (E.kind === 'clan') {
@@ -181,6 +188,14 @@ module.exports = function createEvents({ store, getProfile, I, X, notifyUid, pus
       out.gifts = Array.from({ length: E.days }, (_, i) => rewardText(ADVENT[i % ADVENT.length])); out.buy = ADVENT_BUY;
     }
     return out;
+  }
+  // Сундук «Охоты за сокровищами» открыт (server/treasure.js): награда сразу и очки в рейтинг. Золото — по миру сундука
+  function treasureFound(uid, golden, tier) {
+    const g = [400, 1200, 3000][tier - 1] || 400, roll = Math.random();
+    const rew = golden ? { gold: g * 3, heroSpins: 1, mats: { dust: 2 } }
+      : roll < 0.15 ? { gold: g, gems: 10 } : roll < 0.45 ? { gold: g, mats: { dust: 1 } } : { gold: g, mats: { potHp2: 2 } };
+    give(uid, rew); add('treasure', uid, golden ? 5 : 1); save();
+    return `${rewardText(rew)} · +${golden ? 5 : 1} очк.`;
   }
   function claimAdvent(p) {
     const r = active('advent'); if (!r) return { error: 'Календарь сейчас закрыт' };
@@ -203,8 +218,8 @@ module.exports = function createEvents({ store, getProfile, I, X, notifyUid, pus
         // Клановый ивент: участники и топ — по кланам (r.clans), а не по r.scores (там пусто — счётчик показывал 0)
         let clPl = 0, clTop = []; if (r && E.kind === 'clan') { const cl = Object.entries(r.clans || {}).filter(([k]) => k !== 'academy').map(([, c]) => c); clPl = new Set(cl.flatMap((c) => Object.keys(c.by || {}))).size; clTop = cl.sort((a, b) => b.pts - a.pts).slice(0, 10).map((c) => ({ uid: '', name: `🏰 ${c.name}`, score: Math.round(c.pts) })); }
         const t = r && E.kind === 'clan' ? clTop : r && r.scores ? Object.entries(r.scores).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([u, v]) => ({ uid: u, name: nameOf(u), score: Math.round(v) })) : [];
-        return { id, icon: E.icon, name: E.name, short: E.short, days: E.days, soon: E.kind === 'soon', gramDefault: !!E.gram, gramFund: E.gram ? E.gram.reduce((a, x) => a + x, 0) : 0,
-          run: r ? { start: r.start, end: r.end, live: r.start <= now(), gram: r.gram ? r.gram.reduce((a, x) => a + x, 0) : 0, target: (id === 'hunt' ? huntNow(r).targetName : r.targetName) || null, players: E.kind === 'clan' ? clPl : Object.keys(r.scores || r.cnt || r.adv || {}).length, top: t } : null };
+        return { id, icon: E.icon, name: E.name, short: E.short, days: E.days, soon: E.kind === 'soon', gramDefault: !!E.gram, gramFund: E.gram ? Math.round(E.gram.reduce((a, x) => a + x, 0) * 100) / 100 : 0,
+          run: r ? { start: r.start, end: r.end, live: r.start <= now(), gram: r.gram ? Math.round(r.gram.reduce((a, x) => a + x, 0) * 100) / 100 : 0, target: (id === 'hunt' ? huntNow(r).targetName : r.targetName) || null, players: E.kind === 'clan' ? clPl : Object.keys(r.scores || r.cnt || r.adv || {}).length, top: t } : null };
       }),
       results: st.res.map((x, i) => ({ ...x, idx: i })),
     };
@@ -260,5 +275,5 @@ module.exports = function createEvents({ store, getProfile, I, X, notifyUid, pus
   function noPay(idx) { const x = st.res[idx]; if (!x || x.paid) return { error: 'Нечего отменять' }; x.paid = -now(); save(); log(`ивент «${x.name}»: выплата GRAM отменена`); return { text: 'Выплата GRAM отменена' }; }
   function wipe() { for (const r of Object.values(st.run)) { r.scores = {}; delete r.cnt; delete r.adv; delete r.clans; delete r.day; } save(); }
 
-  return { CAT, track, list, info, claimAdvent, adminView, start, stop, payRes, noPay, wipe, clanMult, feeCut, active };
+  return { CAT, track, list, info, claimAdvent, treasureFound, adminView, start, stop, payRes, noPay, wipe, clanMult, feeCut, active };
 };
