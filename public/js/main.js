@@ -900,7 +900,8 @@
           }
           return box;
         };
-        Town.open('🛡️ Клан', Town.tabs([['Участники', members], ['Задания' + (ready ? ` (${ready})` : ''), quests], [`Хранилище (${c.vault.length})`, vault],
+        // Академия героев — клан для обучения: только участники и чат, без заданий и хранилища (оставшиеся там вещи можно забрать)
+        Town.open('🛡️ Клан', Town.tabs([['Участники', members], ...(c.system ? [] : [['Задания' + (ready ? ` (${ready})` : ''), quests]]), ...(c.system && !c.vault.length ? [] : [[`Хранилище (${c.vault.length})`, vault]]),
           ...(lead ? [[`Заявки${c.reqs.length ? ` (${c.reqs.length})` : ''}`, reqs]] : []), ['Рейтинг кланов', clanList(false)]], tabIdx));
       };
       socket.on('clanInvite', (d) => {

@@ -932,7 +932,7 @@ const weekNo = () => Math.floor((Date.now() - Date.UTC(2024, 0, 1)) / (7 * 864e5
 const clanWeek = (c) => { if (!c.cq || c.cq.week !== weekNo()) c.cq = { week: weekNo(), prog: {}, by: {}, claimed: {} }; return c.cq; };
 function clanTrack(uid, type, n = 1) {
   const c = clanOf(uid);
-  if (!c || !CLAN_QUESTS.some((q) => q.type === type)) return;
+  if (!c || c.system || !CLAN_QUESTS.some((q) => q.type === type)) return; // Академия героев — только для обучения: без клановых заданий
   const cq = clanWeek(c);
   for (const q of CLAN_QUESTS) {
     if (q.type !== type) continue;
@@ -952,7 +952,7 @@ const WAR_PTS = { dungeon: 3, boss: 10, world: 8, arena: 1 }; // dungeon — п�
 const warWeek = () => Math.floor((Date.now() + 3 * 36e5 - Date.UTC(2024, 0, 1)) / (7 * 864e5));
 function clanWar(uid, type) {
   const c = WAR_PTS[type] && clanOf(uid);
-  if (!c) return;
+  if (!c || c.system) return; // Академия в войне кланов не участвует
   if (!c.war || c.war.w !== warWeek()) c.war = { w: warWeek(), pts: 0 };
   const wp = WAR_PTS[type] * Events.clanMult(); // «Клановая лихорадка» — ×2
   c.war.pts += wp;
@@ -1052,7 +1052,7 @@ function clanAct(p, d) {
   let mine = clanOf(p.uid);
   // Из Академии — сами: создать свой клан, подать заявку, принять приглашение
   if (mine && mine.system && ['create', 'apply', 'accept'].includes(d.op)) { leaveAcademy(p.uid); mine = null; }
-  if (d.op === 'info') return { clan: mine ? clanView(mine) : null, quests: mine ? clanQuestView(mine, p.uid) : null, price: CLAN.price };
+  if (d.op === 'info') return { clan: mine ? clanView(mine) : null, quests: mine && !mine.system ? clanQuestView(mine, p.uid) : null, price: CLAN.price };
   // Список кланов по рейтингу и заявка на вступление (глава принимает или отклоняет во вкладке «Заявки»)
   if (d.op === 'list') {
     const list = Object.values(clans).map((c) => ({ id: c.id, name: c.name, tag: c.tag, n: c.members.length, max: c.system ? 999 : CLAN.max, rating: clanRating(c),
@@ -1092,6 +1092,7 @@ function clanAct(p, d) {
   // Клановое хранилище: вложить вещь из сумки / забрать (участник — до 3 вещей в день, глава — без лимита)
   if (d.op === 'vaultPut') {
     if (!mine) return { error: 'Вы не в клане' };
+    if (mine.system) return { error: 'В Академии героев нет хранилища — оно есть в обычных кланах' };
     const it = I.findItem(pr, String(d.id || ''));
     if (!it) return { error: 'Предмет не найден' };
     if (Object.values(pr.equip || {}).includes(it.id)) return { error: 'Сначала снимите предмет' };
@@ -1128,6 +1129,7 @@ function clanAct(p, d) {
   }
   if (d.op === 'questClaim') {
     if (!mine) return { error: 'Вы не в клане' };
+    if (mine.system) return { error: 'В Академии героев нет клановых заданий' };
     const q = CLAN_QUESTS.find((x) => x.id === d.id), cq = clanWeek(mine);
     if (!q) return { error: 'Нет такого задания' };
     if ((cq.prog[q.id] || 0) < q.goal) return { error: 'Задание ещё не выполнено' };
@@ -1850,7 +1852,7 @@ function hostile(a, b) {
   if (!a || !b || a === b) return false;
   if (a.match || b.match) return !Arena.sameTeam(a, b);
   if (Castle.isCastle(a.zone) && Castle.isCastle(b.zone)) return !Castle.sameSide(a, b);
-  if (inPvp(a) && inPvp(b)) return !((a.party && a.party === b.party) || (clanOf(a.uid) && clanOf(a.uid) === clanOf(b.uid)));
+  if (inPvp(a) && inPvp(b)) { const ca = clanOf(a.uid); return !((a.party && a.party === b.party) || (ca && !ca.system && ca === clanOf(b.uid))); }
   return false;
 }
 const PVP_HEAL_K = 0.5; // лечение умениями в PvP — вдвое слабее
@@ -2471,7 +2473,7 @@ function xpBonusK(p) {
   const myClan = clanOf(p.uid);
   for (const o of partyMembers(p)) {
     if (o === p || o.dead || !D.groupNear(p, o)) continue; // бонус — только за тех, кто в той же или соседней комнате
-    if (myClan && clanOf(o.uid) === myClan) clan++; else other++;
+    if (myClan && !myClan.system && clanOf(o.uid) === myClan) clan++; else other++; // Академия — не соклановцы для бонуса
   }
   // В группе до 4 героев (3 союзника): чужие — до +10%, соклановцы — до +20%, всего не больше +20%
   const grp = Math.min(0.2, Math.min(0.1, (0.1 / 3) * other) + Math.min(0.2, (0.2 / 3) * clan)); // вдвое меньше прежнего: чужие до +10%, соклановцы до +20%
