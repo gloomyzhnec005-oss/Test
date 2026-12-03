@@ -294,6 +294,7 @@ window.GameScene = class GameScene extends Phaser.Scene {
   queueZoneAssets(z) {
     let any = WorldArt.preloadTheme(this, z.theme);
     if (z.castle) any = WorldArt.preloadCastle(this, z.theme) || any;
+    else if (z.tower) any = WorldArt.preloadTower(this) || any;
     else if (z.kind === 'worldboss' || z.kind === 'pvp') any = WorldArt.preloadArena(this, z.theme) || any;
     for (const t of z.mobs || []) any = this.queueMob(t) || any;
     return any;
@@ -599,6 +600,11 @@ window.GameScene = class GameScene extends Phaser.Scene {
     // Замок осады (z.castle) — своя прямоугольная карта со стеной и колоннами: рисуем по клеткам, а не круглой ареной
     if (art && z.castle && this.textures.exists('castle_' + z.theme)) {
       this.terrainImg = this.add.image(z.ox, z.oy, 'castle_' + z.theme).setOrigin(0, 0).setDisplaySize(z.w * T, z.h * T).setDepth(0);
+      this.layer.setVisible(false);
+    } else if (art && z.tower && this.textures.exists('arena_tower')) {
+      // Зал башни нарисован чуть сверху-сбоку: пол — овал (по ширине ~0,39 картинки, по высоте ~0,33) — растягиваем до круга площадки
+      const R = (Math.min(z.w, z.h) / 2 - 1) * T;
+      this.terrainImg = this.add.image(z.ox + z.w * T / 2, z.oy + z.h * T / 2, 'arena_tower').setDisplaySize(R / 0.39, R / 0.33).setDepth(0);
       this.layer.setVisible(false);
     } else if (art && !z.castle && (z.kind === 'worldboss' || z.kind === 'pvp') && this.textures.exists('arena_' + z.theme)) {
       const R = (Math.min(z.w, z.h) / 2 - 1) * T, size = R / 0.39;
