@@ -799,7 +799,7 @@
           if (!(L.list || []).length) box.insertAdjacentHTML('beforeend', '<div class="tw-soon">Кланов пока нет — создайте первый!</div>');
           for (const k of L.list || []) {
             const row = document.createElement('div'); row.className = 'tw-ev';
-            row.innerHTML = `<span class="tw-ev-i clan-place">${k.place <= 3 ? ['🥇', '🥈', '🥉'][k.place - 1] : k.place}</span><div><b></b><small>⭐ ${k.rating} · ${k.n}/${k.max} · глава ${''}${k.reign ? ' · 👑 владыки' : ''}</small></div>${canApply ? `<button class="l2-btn ${k.applied ? 'ghost' : ''}" ${k.n >= k.max && !k.applied ? 'disabled' : ''}>${k.applied ? 'Отозвать' : k.n >= k.max ? 'Мест нет' : 'Заявка'}</button>` : ''}`;
+            row.innerHTML = `<span class="tw-ev-i clan-place">${k.place <= 3 ? ['🥇', '🥈', '🥉'][k.place - 1] : k.place}</span><div><b></b><small>⭐ ${k.rating} · ${k.n}/${k.max} · глава ${''}${k.reign ? ' · 👑 владыки' : ''}</small></div>${canApply && k.id !== canApply ? `<button class="l2-btn ${k.applied ? 'ghost' : ''}" ${k.n >= k.max && !k.applied ? 'disabled' : ''}>${k.applied ? 'Отозвать' : k.n >= k.max ? 'Мест нет' : 'Заявка'}</button>` : ''}`;
             row.querySelector('b').textContent = `${k.name} [${k.tag}]`;
             row.querySelector('small').childNodes[0].textContent = `⭐ ${k.rating} · ${k.n}/${k.max} · глава ${k.leader}${k.reign ? ' · 👑 владыки' : ''}`;
             const btn = row.querySelector('button');
@@ -826,8 +826,9 @@
         const members = () => {
           const box = document.createElement('div');
           box.innerHTML = `<div class="pass-head"><b><img class="clan-emb" src="assets/ui/ic_clan.webp" alt="">${c.name} [${c.tag}]</b><small>⭐ Рейтинг ${c.rating} · Участников: ${c.members.length} / ${c.max} · в сети ${c.members.filter((m) => m.online).length} · тег [${c.tag}] виден над именами героев</small>
-            <small>⚔️ Война кланов: ${c.war.pts} очков за неделю${c.war.reign ? ` · 👑 Владыки недели: +10% опыта и золота · казна ${(c.war.pool / 1e9).toFixed(2)} GRAM (10% дохода Рынка и Торгового дома, делится в понедельник)` : ''}${c.war.reigns ? ` · побед: ${c.war.reigns}` : ''}</small>
-          <button class="l2-btn" id="clChat">💬 Клановый чат</button></div><div class="ic-sec">Участники</div>`;
+            ${c.system ? '' : `<small>⚔️ Война кланов: ${c.war.pts} очков за неделю${c.war.reign ? ` · 👑 Владыки недели: +10% опыта и золота · казна ${(c.war.pool / 1e9).toFixed(2)} GRAM (10% дохода Рынка и Торгового дома, делится в понедельник)` : ''}${c.war.reigns ? ` · побед: ${c.war.reigns}` : ''}</small>`}
+          <div class="btn-row"><button class="l2-btn" id="clChat">💬 Клановый чат</button><button class="l2-btn ghost" id="clLeave">${c.system ? 'Выйти из Академии' : 'Покинуть клан'}</button></div></div>
+          ${c.system ? '<p class="sheet-hint">🎓 Академия — клан для обучения: чат и помощь наставников. Хотите в настоящий клан — подайте заявку во вкладке «Рейтинг кланов» (из Академии выйдете, когда вас примут) или создайте свой.</p>' : ''}<div class="ic-sec">Участники</div>`;
           for (const m of c.members.sort((a, b) => b.online - a.online)) {
             const row = document.createElement('div'); row.className = 'tw-ev';
             row.innerHTML = `<div><b></b><small>${m.leader ? '👑 глава · ' : ''}${m.online ? '🟢 в сети' : '⚫ не в сети'}</small></div>${lead && !m.leader ? '<button class="l2-btn ghost">Исключить</button>' : ''}`;
@@ -836,7 +837,7 @@
             if (k) k.onclick = async () => { const x = await clanAct({ op: 'kick', uid: m.uid }); Town.toast(x.error || x.toast); reopen(0); };
             box.append(row);
           }
-          box.insertAdjacentHTML('beforeend', '<p class="sheet-hint">Новые участники подают заявку во вкладке «Клан → Кланы»; ещё можно пригласить из профиля игрока (тап по герою на карте) → «В клан».</p><button class="l2-btn wide ghost" id="clLeave">Покинуть клан</button>');
+          box.insertAdjacentHTML('beforeend', '<p class="sheet-hint">Новые участники подают заявку во вкладке «Клан → Кланы»; ещё можно пригласить из профиля игрока (тап по герою на карте) → «В клан».</p>');
           box.querySelector('#clChat').onclick = () => { Town.close(); openChat(); setTab('clan'); };
           box.querySelector('#clLeave').onclick = async () => { const x = await clanAct({ op: 'leave' }); Town.toast(x.error || x.toast); Town.close(); };
           return box;
@@ -902,7 +903,7 @@
         };
         // Академия героев — клан для обучения: только участники и чат, без заданий и хранилища (оставшиеся там вещи можно забрать)
         Town.open('🛡️ Клан', Town.tabs([['Участники', members], ...(c.system ? [] : [['Задания' + (ready ? ` (${ready})` : ''), quests]]), ...(c.system && !c.vault.length ? [] : [[`Хранилище (${c.vault.length})`, vault]]),
-          ...(lead ? [[`Заявки${c.reqs.length ? ` (${c.reqs.length})` : ''}`, reqs]] : []), ['Рейтинг кланов', clanList(false)]], tabIdx));
+          ...(lead ? [[`Заявки${c.reqs.length ? ` (${c.reqs.length})` : ''}`, reqs]] : []), ['Рейтинг кланов', clanList(c.system ? c.id : false)]], tabIdx));
       };
       socket.on('clanInvite', (d) => {
         const box = $('partyInvite');

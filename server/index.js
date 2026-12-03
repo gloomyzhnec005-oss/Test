@@ -1051,7 +1051,7 @@ function clanAct(p, d) {
   const pr = getProfile(p.uid);
   let mine = clanOf(p.uid);
   // Из Академии — сами: создать свой клан, подать заявку, принять приглашение
-  if (mine && mine.system && ['create', 'apply', 'accept'].includes(d.op)) { leaveAcademy(p.uid); mine = null; }
+  if (mine && mine.system && ['create', 'accept'].includes(d.op)) { leaveAcademy(p.uid); mine = null; } // заявку из Академии можно подать, не выходя: выйдет, когда примут
   if (d.op === 'info') return { clan: mine ? clanView(mine) : null, quests: mine && !mine.system ? clanQuestView(mine, p.uid) : null, price: CLAN.price };
   // Список кланов по рейтингу и заявка на вступление (глава принимает или отклоняет во вкладке «Заявки»)
   if (d.op === 'list') {
@@ -1064,7 +1064,8 @@ function clanAct(p, d) {
     const c = clans[String(d.id || '')];
     if (!c) return { error: 'Клан не найден' };
     if (d.op === 'unapply') { c.reqs = (c.reqs || []).filter((r) => r.uid !== p.uid); saveClans(); return { toast: 'Заявка отозвана' }; }
-    if (mine) return { error: 'Сначала выйдите из своего клана' };
+    if (mine && !mine.system) return { error: 'Сначала выйдите из своего клана' };
+    if (c.system && mine) return { error: 'Вы уже в Академии' };
     if (c.system) { if (p.char.level >= 20) return { error: 'Академия — для героев до 20 уровня' }; pr.academyLeft = false; academyJoin(p); return { toast: '🎓 Вы снова в Академии героев' }; }
     if (c.members.length >= CLAN.max) return { error: 'В клане нет мест' };
     c.reqs ??= [];
