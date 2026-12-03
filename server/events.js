@@ -29,7 +29,7 @@ module.exports = function createEvents({ store, getProfile, I, X, notifyUid, pus
       steps: [[10, { itemSpins: 2 }, '2 печати снаряжения'], [30, { heroSpins: 1 }, 'печать призыва героя'], [50, { heroSpins: 2, elxHero: 1 }, '2 печати призыва и Эликсир героя']],
       rules: () => 'Считаются призывы героев за время ивента. Подарок приходит сразу, как набрали рубеж.' },
     clan: { icon: '🏰', name: 'Клановая лихорадка', days: 7, kind: 'clan', unit: 'очков клана', clanMult: 2, gemsEach: 200, gram: [50, 30, 20], // первые три клана: 50 / 30 / 20 GRAM (02.12), внутри клана — по вкладу
-      short: 'Очки войны кланов ×2 · награды первым трём кланам', rules: (r) => `Очки войны кланов идут вдвое больше. 1 место — 200 💎 каждому участнику${r && r.gram ? `; GRAM: 1 место — ${r.gram[0]}, 2 — ${r.gram[1]}, 3 — ${r.gram[2]}, внутри клана — по вкладу` : ''}.` },
+      short: 'Очки войны кланов ×2 · награды первым трём кланам', rules: (r) => `Очки войны кланов идут вдвое больше. Академия героев не участвует — создайте свой клан или вступите в клан. 1 место — 200 💎 каждому участнику${r && r.gram ? `; GRAM: 1 место — ${r.gram[0]}, 2 — ${r.gram[1]}, 3 — ${r.gram[2]}, внутри клана — по вкладу` : ''}.` },
     mentor: { icon: '🤝', name: 'Наставник недели', days: 7, kind: 'score', unit: 'очков', gems: [300, 200, 150, 80, 80, 80, 80, 80, 80, 80], min: 20,
       short: 'Помогайте новичкам — очки за охоту с ними и за приглашённых друзей',
       rules: () => '1 очко за монстра, убитого рядом с союзником по группе, который младше вас на 10+ уровней (до 200 в день); 50 очков — приглашённый друг дошёл до 10 уровня.' },
@@ -89,7 +89,7 @@ module.exports = function createEvents({ store, getProfile, I, X, notifyUid, pus
       }
     } else if (E.kind === 'clan') {
       // Первые три клана (02.12): фонд места (r.gram[0..2] — 50 / 30 / 20 GRAM) делится между участниками клана по вкладу; 1-му месту ещё 200 💎 каждому
-      const top = Object.entries(r.clans || {}).filter(([, c]) => c.pts > 0).sort((a, b) => b[1].pts - a[1].pts).slice(0, 3);
+      const top = Object.entries(r.clans || {}).filter(([k, c]) => c.pts > 0 && k !== 'academy').sort((a, b) => b[1].pts - a[1].pts).slice(0, 3);
       top.forEach(([cid, c], k) => {
         const tot = Object.entries(c.by).filter(([u]) => ok(u)).reduce((a, [, x]) => a + x, 0) || 1; // делим между теми, кому положен приз
         const fund = r.gram ? r.gram[k] || 0 : 0, gems = k === 0 ? E.gemsEach : 0;
@@ -143,7 +143,7 @@ module.exports = function createEvents({ store, getProfile, I, X, notifyUid, pus
       for (const [need, rew, txt] of CAT.summon.steps) if (was < need && m[uid] >= need) { give(uid, rew); notifyUid(uid, `🔮 «Звёздный призыв»: ${need} призывов — ${txt}!`); }
       r.dirty = 1;
     } else if (type === 'clanWar') {
-      const r = active('clan'), c = clanOf(uid); if (!r || !c) return;
+      const r = active('clan'), c = clanOf(uid); if (!r || !c || c.system) return; // Академия героев (клан новичков) в «Клановой лихорадке» не участвует
       const e = ((r.clans ??= {})[c.id || c.tag] ??= { name: c.name, pts: 0, by: {} }); e.pts += n; e.by[uid] = (e.by[uid] || 0) + n; r.dirty = 1;
     }
   }
@@ -173,8 +173,8 @@ module.exports = function createEvents({ store, getProfile, I, X, notifyUid, pus
     } else if (E.kind === 'milestone') {
       out.my = ((r.cnt || {})[p.uid]) || 0; out.steps = E.steps.map(([need, , txt]) => ({ need, txt, done: out.my >= need }));
     } else if (E.kind === 'clan') {
-      out.top = Object.values(r.clans || {}).sort((a, b) => b.pts - a.pts).slice(0, 10).map((c) => ({ name: c.name, score: c.pts }));
-      const c = clanOf(p.uid); out.my = c && r.clans && r.clans[c.id || c.tag] ? r.clans[c.id || c.tag].by[p.uid] || 0 : 0;
+      out.top = Object.entries(r.clans || {}).filter(([k]) => k !== 'academy').map(([, c]) => c).sort((a, b) => b.pts - a.pts).slice(0, 10).map((c) => ({ name: c.name, score: c.pts }));
+      const c = clanOf(p.uid); out.my = c && !c.system && r.clans && r.clans[c.id || c.tag] ? r.clans[c.id || c.tag].by[p.uid] || 0 : 0;
     } else if (E.kind === 'advent') {
       const a = ((r.adv || {})[p.uid]) || { c: 0, last: '' }, day = Math.floor((now() - r.start) / 864e5) + 1;
       out.claimed = a.c; out.day = Math.min(day, E.days); out.today = a.last === new Date(now() + 3 * 36e5).toISOString().slice(0, 10);
@@ -201,7 +201,7 @@ module.exports = function createEvents({ store, getProfile, I, X, notifyUid, pus
       catalog: Object.entries(CAT).map(([id, E]) => {
         const r = st.run[id];
         // Клановый ивент: участники и топ — по кланам (r.clans), а не по r.scores (там пусто — счётчик показывал 0)
-        let clPl = 0, clTop = []; if (r && E.kind === 'clan') { const cl = Object.values(r.clans || {}); clPl = new Set(cl.flatMap((c) => Object.keys(c.by || {}))).size; clTop = cl.sort((a, b) => b.pts - a.pts).slice(0, 10).map((c) => ({ uid: '', name: `🏰 ${c.name}`, score: Math.round(c.pts) })); }
+        let clPl = 0, clTop = []; if (r && E.kind === 'clan') { const cl = Object.entries(r.clans || {}).filter(([k]) => k !== 'academy').map(([, c]) => c); clPl = new Set(cl.flatMap((c) => Object.keys(c.by || {}))).size; clTop = cl.sort((a, b) => b.pts - a.pts).slice(0, 10).map((c) => ({ uid: '', name: `🏰 ${c.name}`, score: Math.round(c.pts) })); }
         const t = r && E.kind === 'clan' ? clTop : r && r.scores ? Object.entries(r.scores).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([u, v]) => ({ uid: u, name: nameOf(u), score: Math.round(v) })) : [];
         return { id, icon: E.icon, name: E.name, short: E.short, days: E.days, soon: E.kind === 'soon', gramDefault: !!E.gram, gramFund: E.gram ? E.gram.reduce((a, x) => a + x, 0) : 0,
           run: r ? { start: r.start, end: r.end, live: r.start <= now(), gram: r.gram ? r.gram.reduce((a, x) => a + x, 0) : 0, target: (id === 'hunt' ? huntNow(r).targetName : r.targetName) || null, players: E.kind === 'clan' ? clPl : Object.keys(r.scores || r.cnt || r.adv || {}).length, top: t } : null };
