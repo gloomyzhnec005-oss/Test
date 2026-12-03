@@ -2711,6 +2711,9 @@ io.on('connection', (socket) => {
     for (const o of [...players.values()]) if (o.uid === uid && o.offline) {
       if (o.pkBody) { resume = { zone: o.zone, x: o.x, y: o.y, hp: o.hp, flag: o.pkFlagUntil }; const sock = o.pkBody; o.pkBody = null; removePlayerG(o, sock); continue; }
       if (o.afBot) { afResume = { zone: o.zone, x: o.x, y: o.y, hp: o.hp }; afBotEnd(o, 'вы вернулись в игру'); continue; }
+      // Ждал после обрыва связи или сворачивания игры в обычном данже — вернётся туда же (раньше — в город), автобой — если был включён
+      const oz = world.byId.get(o.zone);
+      if (!afResume && !o.dead && oz && oz.kind === 'dungeon' && !oz.pk && o.heroId === String(data.hero || '')) afResume = { zone: o.zone, x: o.x, y: o.y, hp: o.hp, af: !!o.afWas };
       clearTimeout(o.graceTimer); removePlayer(o.socket, o);
     }
     { // автобой без игрока прервал перезапуск сервера — герой возвращается в тот же данж, автобой продолжится
@@ -2824,7 +2827,7 @@ io.on('connection', (socket) => {
     p.cp = (getProfile(uid).comp || {}).active || null; // спутник рядом с героем
 
     // Вернулся к своему автобою: зона и место уже выставлены выше (и уходят в welcome); автобой — снова, если остались минуты
-    if (afz && afLeftMs(p, false) !== 0) setTimeout(() => { if (players.get(socket.id) === p && p.zone === afz.id) { setAutofarm(p, true); markDirty(p); } }, 300);
+    if (afz && afResume.af !== false && afLeftMs(p, false) !== 0) setTimeout(() => { if (players.get(socket.id) === p && p.zone === afz.id) { setAutofarm(p, true); markDirty(p); } }, 300);
     socket.emit('welcome', {
       id: socket.id,
       tile: C.TILE,
@@ -3198,8 +3201,10 @@ io.on('connection', (socket) => {
       return;
     }
     // Обрыв связи (не выход из игры): герой ждёт в мире, пока игрок не переподключится
-    if (reason !== 'client namespace disconnect' && reason !== 'server namespace disconnect' && !p.match) {
-      p.offline = true; p.autofarm = false;
+    // Свернул игру с автобоем, а «автобоя без вас» нет (младшие ордена) — тоже ждёт в данже: вернулся — там же, автобой продолжится
+    const afAway = reason === 'client namespace disconnect' && p.autofarm && !p.match && !p.dead && (world.byId.get(p.zone) || {}).kind === 'dungeon';
+    if ((reason !== 'client namespace disconnect' && reason !== 'server namespace disconnect' && !p.match) || afAway) {
+      p.afWas = !!p.autofarm; p.offline = true; p.autofarm = false;
       p.socket = offlineSocket(socket); // сообщения (добыча, награды) копятся и придут, когда связь вернётся
       clearTimeout(p.graceTimer);
       p.graceTimer = setTimeout(() => { if (players.get(socket.id) === p && p.offline) removePlayer(socket, p); }, GRACE_MS);

@@ -629,6 +629,10 @@
     socket.on('resumed', (d) => { $('netBadge').classList.add('hidden'); if (window.gameScene && window.gameScene.me) { window.gameScene.me.x = d.x; window.gameScene.me.y = d.y; } });
     socket.on('welcome', (w) => {
       window.P_DEF = w.pDef || null;
+      // Новый вход: автобой — выключен, пока сервер сам не включит его снова (вернулись в свой данж). Иначе после захода
+      // в город включённый на телефоне автобой гонял героя по городу
+      autoOn = false; window.__autoOn = false; if (window.gameScene) { window.gameScene.autoFarm = false; window.gameScene.walkTo = null; window.gameScene.autoWalk = null; }
+      { const nb = document.querySelector('[data-nav="play"]'); if (nb) nb.classList.remove('auto-on'); }
       if (game) { // переподключение после долгого обрыва: входим заново без перезагрузки страницы
         $('netBadge').classList.add('hidden');
         try { if (window.gameScene && window.gameScene.rejoin && w.x !== undefined) { window.gameScene.rejoin(w); setStats(w.stats); return; } } catch (e) { console.error('rejoin', e); }
