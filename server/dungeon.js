@@ -254,9 +254,16 @@ module.exports = function createDungeons(d) {
         return true;
       case 'resurrect': {
         const k = resurrect(m, ab.n, ab.r, now);
-        if (ab.heal) for (const o of monsters.values()) if (o.zone === m.zone && dist(o, m) < ab.r && o.hp < o.maxHp) { o.hp = Math.min(o.maxHp, o.hp + o.maxHp * ab.heal); }
-        if (k) fx({ t: 'mtext', from: m.id, x: m.x, y: m.y, text: name, color: '#5fffb0' });
-        return k > 0;
+        // Лечение — часть того же заклинания и только вместе с его перезарядкой (03.12): раньше без трупов рядом умение считалось
+        // «не применённым», перезарядка не вставала, и жрец лечил себя на 15% каждую секунду — его было не убить.
+        // Сам себя — вдвое слабее; боссов и полубоссов не лечит (процент от их огромного здоровья — слишком много)
+        let healed = 0;
+        if (ab.heal) for (const o of monsters.values()) {
+          if (o.zone !== m.zone || o.pvpOf || dist(o, m) >= ab.r || o.hp >= o.maxHp || (o !== m && BIG_RANK.has(o.rank))) continue;
+          o.hp = Math.min(o.maxHp, o.hp + o.maxHp * ab.heal * (o === m ? 0.5 : 1)); healed++;
+        }
+        if (k || healed) fx({ t: 'mtext', from: m.id, x: m.x, y: m.y, text: name, color: '#5fffb0' });
+        return k > 0 || healed > 0;
       }
       case 'heal': {
         let best = null;
