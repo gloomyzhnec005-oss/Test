@@ -200,9 +200,11 @@ module.exports = function createEvents({ store, getProfile, I, X, notifyUid, pus
     return {
       catalog: Object.entries(CAT).map(([id, E]) => {
         const r = st.run[id];
-        const t = r && r.scores ? Object.entries(r.scores).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([u, v]) => ({ uid: u, name: nameOf(u), score: Math.round(v) })) : [];
+        // Клановый ивент: участники и топ — по кланам (r.clans), а не по r.scores (там пусто — счётчик показывал 0)
+        let clPl = 0, clTop = []; if (r && E.kind === 'clan') { const cl = Object.values(r.clans || {}); clPl = new Set(cl.flatMap((c) => Object.keys(c.by || {}))).size; clTop = cl.sort((a, b) => b.pts - a.pts).slice(0, 10).map((c) => ({ uid: '', name: `🏰 ${c.name}`, score: Math.round(c.pts) })); }
+        const t = r && E.kind === 'clan' ? clTop : r && r.scores ? Object.entries(r.scores).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([u, v]) => ({ uid: u, name: nameOf(u), score: Math.round(v) })) : [];
         return { id, icon: E.icon, name: E.name, short: E.short, days: E.days, soon: E.kind === 'soon', gramDefault: !!E.gram, gramFund: E.gram ? E.gram.reduce((a, x) => a + x, 0) : 0,
-          run: r ? { start: r.start, end: r.end, live: r.start <= now(), gram: r.gram ? r.gram.reduce((a, x) => a + x, 0) : 0, target: (id === 'hunt' ? huntNow(r).targetName : r.targetName) || null, players: Object.keys(r.scores || r.cnt || r.adv || {}).length, top: t } : null };
+          run: r ? { start: r.start, end: r.end, live: r.start <= now(), gram: r.gram ? r.gram.reduce((a, x) => a + x, 0) : 0, target: (id === 'hunt' ? huntNow(r).targetName : r.targetName) || null, players: E.kind === 'clan' ? clPl : Object.keys(r.scores || r.cnt || r.adv || {}).length, top: t } : null };
       }),
       results: st.res.map((x, i) => ({ ...x, idx: i })),
     };
