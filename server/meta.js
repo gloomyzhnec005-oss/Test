@@ -826,7 +826,9 @@ module.exports = function createMeta(deps) {
       if (!m || !(n > 0) || ((pr.mats || {})[d.mat] || 0) < n) return { error: 'Не хватает' };
       if (!m.buy) return { error: 'Торговец это не покупает' };
       if (I.sackMat(pr, d.mat)) return { error: I.SACK_MSG };
-      const v = Math.round(m.buy * (m.tier ? 1 : F(tierOf(p)))) * n;
+      // Цена скупки — одна во всех мирах (03.12): раньше зелья и свитки без мира скупались по множителю мира лавки (×2,2 / ×4,5),
+      // и купленное в 1-м мире продавалось во 2-м дороже, чем стоило (эликсир вампира: 325 → 352). Скупка всегда ниже цены лавки 1-го мира
+      const v = Math.round(m.buy) * n;
       I.takeMats(pr, { [d.mat]: n });
       pr.gold += v;
       return { toast: `Продано: ${matName(d.mat, n)} за ${v} 💰` };
