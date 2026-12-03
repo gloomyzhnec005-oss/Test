@@ -607,10 +607,21 @@
     socket.on('chatHistory', (list) => { chatList.innerHTML = ''; for (const m of list || []) addChat(m, true); });
     socket.on('stats', setStats);
     socket.on('skillUsed', ({ id, cooldown }) => startSkillCd(id, cooldown));
+    // Экран не гаснет, пока идёт автобой и игра открыта (Wake Lock; где не поддерживается — просто ничего не делает).
+    // Телефон снимает блокировку при сворачивании — вернулись в игру с автобоем — ставим снова
+    let wakeLock = null, wakeWant = false;
+    const keepAwake = async (on) => {
+      wakeWant = on;
+      try {
+        if (on && !wakeLock && navigator.wakeLock && !document.hidden) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); }
+        else if (!on && wakeLock) { const l = wakeLock; wakeLock = null; await l.release(); }
+      } catch { wakeLock = null; } // не дали (энергосбережение и т. п.) — не страшно
+    };
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && wakeWant) keepAwake(true); });
     // ---------- Автобой (Золотой орден и выше) ----------
     socket.on('autofarm', (on) => {
       if (autoOn !== on) Town.toast(on ? '⚔️ Автобой включён — герой сражается сам' : 'Автобой выключен');
-      autoOn = on; window.__autoOn = on;
+      autoOn = on; window.__autoOn = on; keepAwake(on);
       if (window.gameScene) { window.gameScene.autoFarm = on; if (!on) { window.gameScene.walkTo = null; window.gameScene.autoWalk = null; } }
       document.querySelector('[data-nav="play"]').classList.toggle('auto-on', on); // светится, пока идёт автобой
     });
@@ -631,7 +642,7 @@
       window.P_DEF = w.pDef || null;
       // Новый вход: автобой — выключен, пока сервер сам не включит его снова (вернулись в свой данж). Иначе после захода
       // в город включённый на телефоне автобой гонял героя по городу
-      autoOn = false; window.__autoOn = false; if (window.gameScene) { window.gameScene.autoFarm = false; window.gameScene.walkTo = null; window.gameScene.autoWalk = null; }
+      autoOn = false; window.__autoOn = false; keepAwake(false); if (window.gameScene) { window.gameScene.autoFarm = false; window.gameScene.walkTo = null; window.gameScene.autoWalk = null; }
       { const nb = document.querySelector('[data-nav="play"]'); if (nb) nb.classList.remove('auto-on'); }
       if (game) { // переподключение после долгого обрыва: входим заново без перезагрузки страницы
         $('netBadge').classList.add('hidden');
@@ -799,7 +810,7 @@
           if (!(L.list || []).length) box.insertAdjacentHTML('beforeend', '<div class="tw-soon">Кланов пока нет — создайте первый!</div>');
           for (const k of L.list || []) {
             const row = document.createElement('div'); row.className = 'tw-ev';
-            row.innerHTML = `<span class="tw-ev-i clan-place">${k.place <= 3 ? ['🥇', '🥈', '🥉'][k.place - 1] : k.place}</span><div><b></b><small>⭐ ${k.rating} · ${k.n}/${k.max} · глава ${''}${k.reign ? ' · 👑 владыки' : ''}</small></div>${canApply ? `<button class="l2-btn ${k.applied ? 'ghost' : ''}" ${k.n >= k.max && !k.applied ? 'disabled' : ''}>${k.applied ? 'Отозвать' : k.n >= k.max ? 'Мест нет' : 'Заявка'}</button>` : ''}`;
+            row.innerHTML = `<span class="tw-ev-i clan-place">${k.place <= 3 ? ['🥇', '🥈', '🥉'][k.place - 1] : k.place}</span><div><b></b><small>⭐ ${k.rating} · ${k.n}/${k.max} · глава ${''}${k.reign ? ' · 👑 владыки' : ''}</small></div>${canApply && k.id !== canApply ? `<button class="l2-btn ${k.applied ? 'ghost' : ''}" ${k.n >= k.max && !k.applied ? 'disabled' : ''}>${k.applied ? 'Отозвать' : k.n >= k.max ? 'Мест нет' : 'Заявка'}</button>` : ''}`;
             row.querySelector('b').textContent = `${k.name} [${k.tag}]`;
             row.querySelector('small').childNodes[0].textContent = `⭐ ${k.rating} · ${k.n}/${k.max} · глава ${k.leader}${k.reign ? ' · 👑 владыки' : ''}`;
             const btn = row.querySelector('button');
@@ -826,17 +837,18 @@
         const members = () => {
           const box = document.createElement('div');
           box.innerHTML = `<div class="pass-head"><b><img class="clan-emb" src="assets/ui/ic_clan.webp" alt="">${c.name} [${c.tag}]</b><small>⭐ Рейтинг ${c.rating} · Участников: ${c.members.length} / ${c.max} · в сети ${c.members.filter((m) => m.online).length} · тег [${c.tag}] виден над именами героев</small>
-            <small>⚔️ Война кланов: ${c.war.pts} очков за неделю${c.war.reign ? ` · 👑 Владыки недели: +10% опыта и золота · казна ${(c.war.pool / 1e9).toFixed(2)} GRAM (10% дохода Рынка и Торгового дома, делится в понедельник)` : ''}${c.war.reigns ? ` · побед: ${c.war.reigns}` : ''}</small>
-          <button class="l2-btn" id="clChat">💬 Клановый чат</button></div><div class="ic-sec">Участники</div>`;
+            ${c.system ? '' : `<small>⚔️ Война кланов: ${c.war.pts} очков за неделю${c.war.reign ? ` · 👑 Владыки недели: +10% опыта и золота · казна ${(c.war.pool / 1e9).toFixed(2)} GRAM (10% дохода Рынка и Торгового дома, делится в понедельник)` : ''}${c.war.reigns ? ` · побед: ${c.war.reigns}` : ''}</small>`}
+          <div class="btn-row"><button class="l2-btn" id="clChat">💬 Клановый чат</button><button class="l2-btn ghost" id="clLeave">${c.system ? 'Выйти из Академии' : 'Покинуть клан'}</button></div></div>
+          ${c.system ? '<p class="sheet-hint">🎓 Академия — клан для обучения: чат и помощь наставников. Хотите в настоящий клан — подайте заявку во вкладке «Рейтинг кланов» (из Академии выйдете, когда вас примут) или создайте свой.</p>' : ''}<div class="ic-sec">Участники</div>`;
           for (const m of c.members.sort((a, b) => b.online - a.online)) {
             const row = document.createElement('div'); row.className = 'tw-ev';
-            row.innerHTML = `<div><b></b><small>${m.leader ? '👑 глава · ' : ''}${m.online ? '🟢 в сети' : '⚫ не в сети'}</small></div>${lead && !m.leader ? '<button class="l2-btn ghost">Исключить</button>' : ''}`;
+            row.innerHTML = `<div><b></b><small>${m.leader ? '👑 глава · ' : ''}ур. ${m.lvl || 1} · ${m.online ? '🟢 в сети' : `⚫ ${(() => { const h = Math.floor((Date.now() - (m.seen || 0)) / 36e5); return !m.seen ? 'не в сети' : h < 1 ? 'был меньше часа назад' : h < 24 ? `был ${h} ч назад` : `был ${Math.floor(h / 24)} дн. назад`; })()}`}</small></div>${lead && !m.leader ? '<button class="l2-btn ghost">Исключить</button>' : ''}`;
             row.querySelector('b').textContent = m.name;
             const k = row.querySelector('button');
             if (k) k.onclick = async () => { const x = await clanAct({ op: 'kick', uid: m.uid }); Town.toast(x.error || x.toast); reopen(0); };
             box.append(row);
           }
-          box.insertAdjacentHTML('beforeend', '<p class="sheet-hint">Новые участники подают заявку во вкладке «Клан → Кланы»; ещё можно пригласить из профиля игрока (тап по герою на карте) → «В клан».</p><button class="l2-btn wide ghost" id="clLeave">Покинуть клан</button>');
+          box.insertAdjacentHTML('beforeend', '<p class="sheet-hint">Новые участники подают заявку во вкладке «Клан → Кланы»; ещё можно пригласить из профиля игрока (тап по герою на карте) → «В клан».</p>');
           box.querySelector('#clChat').onclick = () => { Town.close(); openChat(); setTab('clan'); };
           box.querySelector('#clLeave').onclick = async () => { const x = await clanAct({ op: 'leave' }); Town.toast(x.error || x.toast); Town.close(); };
           return box;
@@ -900,8 +912,9 @@
           }
           return box;
         };
-        Town.open('🛡️ Клан', Town.tabs([['Участники', members], ['Задания' + (ready ? ` (${ready})` : ''), quests], [`Хранилище (${c.vault.length})`, vault],
-          ...(lead ? [[`Заявки${c.reqs.length ? ` (${c.reqs.length})` : ''}`, reqs]] : []), ['Рейтинг кланов', clanList(false)]], tabIdx));
+        // Академия героев — клан для обучения: только участники и чат, без заданий и хранилища (оставшиеся там вещи можно забрать)
+        Town.open('🛡️ Клан', Town.tabs([['Участники', members], ...(c.system ? [] : [['Задания' + (ready ? ` (${ready})` : ''), quests]]), ...(c.system && !c.vault.length ? [] : [[`Хранилище (${c.vault.length})`, vault]]),
+          ...(lead ? [[`Заявки${c.reqs.length ? ` (${c.reqs.length})` : ''}`, reqs]] : []), ['Рейтинг кланов', clanList(c.system ? c.id : false)]], tabIdx));
       };
       socket.on('clanInvite', (d) => {
         const box = $('partyInvite');
@@ -1143,7 +1156,7 @@
         let html = `<p class="sheet-hint">${r.short}. ${when}.</p>${r.rules ? `<p class="sheet-hint">${r.rules}</p>` : ''}`;
         if (r.kind === 'score' || r.kind === 'max') {
           html += `<div class="pd-power"><span class="pw">Вы: <b>${r.my.toLocaleString('ru-RU')}</b> ${r.unit}</span><span>Место: ${r.rank || '—'}</span></div>
-            <div class="ic-sec">Призы</div>${r.prizes.slice(0, 4).map((x, i) => `<div class="top-row"><span>${i < 3 ? i + 1 : '4–10'}</span><b></b><em>${x}</em></div>`).join('')}
+            <div class="ic-sec">Призы</div>${r.prizeRows ? r.prizeRows.map((x) => `<div class="top-row"><span>${x.p}</span><b></b><em>${x.t}</em></div>`).join('') : r.prizes.slice(0, 4).map((x, i) => `<div class="top-row"><span>${i < 3 ? i + 1 : '4–10'}</span><b></b><em>${x}</em></div>`).join('')}
             <small>Приз — от ${r.min} ${r.unit}, аккаунтам старше 3 дней.</small>
             <div class="ic-sec">Топ</div>${r.top.length ? r.top.map((x, i) => `<div class="top-row"><span>${i + 1}</span><b class="nm"></b><em>${x.score.toLocaleString('ru-RU')}</em></div>`).join('') : '<small>Пока никого</small>'}`;
         } else if (r.kind === 'milestone') {
@@ -1303,11 +1316,11 @@
       socket.on('online', (o) => { lastOnline = o; showOnline(); });
       const showBrk = () => {
         const el = $('brkBanner');
-        if (!brk || brk.at <= Date.now()) { el.classList.add('hidden'); return; }
+        if (!brk || brk.at <= Date.now()) { el.classList.add('hidden'); document.body.classList.remove('brk-on'); return; }
         const m = Math.max(1, Math.ceil((brk.at - Date.now()) / 60000));
         const hm = new Date(brk.at + 3 * 36e5).toISOString().slice(11, 16); // время МСК
         el.textContent = m > 60 ? `🔧 Перерыв ${hm} МСК · ${brk.min} мин` : `🔧 Перерыв через ${m} мин · ${brk.min} мин`; // маленькая плашка справа под чатом
-        el.classList.remove('hidden');
+        el.classList.remove('hidden'); document.body.classList.add('brk-on'); // плашка ивентов сдвигается ниже, чтобы не закрывать перерыв
       };
       socket.on('brk', (b) => { brk = b; showBrk(); });
       setInterval(showBrk, 20000);
@@ -1503,7 +1516,7 @@
       // Автобой в меню «Игра»: включается только в данже, нужен Золотой орден
       const autofarmRow = () => {
         const inDg = zone && zone.kind === 'dungeon';
-        // Минут в день — по ордену (бесплатный 15 мин … Вечность 12 ч). Выйти из игры с включённым автобоем — герой фармит сам
+        // Минут в день — по ордену (бесплатный 2 ч, с Чемпиона без ограничений). Выйти из игры с включённым автобоем — герой фармит сам
         const unl = afLeft === -1, mins = Math.ceil(afLeft / 60e3);
         const locked = false, out = !unl && afLeft <= 0 && !autoOn;
         const desc = out ? 'На сегодня закончился · больше времени — сезонный орден'
@@ -1516,6 +1529,11 @@
           socket.emit('autofarm', !autoOn);
         }];
       };
+      // Кнопка автобоя на главном экране (рядом с чатом): видна в данже или пока автобой идёт; светится, когда включён
+      { const afBtn = $('afBtn');
+        const afSync = () => { const show = !!((zone && zone.kind === 'dungeon') || autoOn); afBtn.classList.toggle('hidden', !show); afBtn.classList.toggle('on', !!autoOn); };
+        afBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); vibrate('light'); autofarmRow()[3](); setTimeout(afSync, 300); });
+        setInterval(afSync, 700); }
       // Смена героя прямо из игры: список своих героев → перезапуск с выбранным
       const openHeroSwitch = () => {
         const pr = Lobby.profile() || {}, list = (pr.heroes || []).filter((id) => w.heroes[id]);

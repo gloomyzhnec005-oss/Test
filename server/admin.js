@@ -292,7 +292,7 @@ module.exports = function createAdmin(ctx) {
       case 'blogger': case 'partner':
         pr.test ??= {};
         pr.test[d.action] = !!d.value;
-        return { text: d.action === 'blogger' ? `Блогер: ${d.value ? 'вкл — 10% GRAM с покупок приглашённых' : 'выкл — 5%'}` : `Партнёр: ${d.value ? 'вкл — комиссия вывода на 5% меньше' : 'выкл'}` };
+        return { text: d.action === 'blogger' ? `Блогер: ${d.value ? 'вкл — 15% GRAM с покупок приглашённых' : 'выкл — 10%'}` : `Партнёр: ${d.value ? 'вкл — комиссия вывода на 5% меньше' : 'выкл'}` };
       case 'wdTest':
         pr.test ??= {};
         pr.test.wdTest = !!d.value;
@@ -317,7 +317,7 @@ module.exports = function createAdmin(ctx) {
         return { text: 'Герой убит' };
       case 'teleport': {
         if (!ctx.world.byId.get(d.zone)) return { error: 'Нет такой зоны' };
-        for (const p of live) ctx.moveToZone(p, d.zone);
+        for (const p of live) ctx.moveToZone(p, d.zone, Number.isFinite(+d.x) && Number.isFinite(+d.y) && d.x !== undefined ? { x: +d.x, y: +d.y } : undefined);
         return { text: `Перемещён: ${zoneName(d.zone)}` };
       }
       case 'xp': {

@@ -67,6 +67,12 @@ window.WorldArt = (() => {
     scene.load.image('arena_' + th, `assets/world/arena/${th}.webp`);
     return true;
   }
+  // Зал Бесконечной башни (БШ-1) — одна картинка на все этажи, грузится при входе в башню
+  function preloadTower(scene) {
+    if (scene.textures.exists('arena_tower')) return false;
+    scene.load.image('arena_tower', 'assets/world/arena/tower.webp');
+    return true;
+  }
   // Двор замка осады (ЗМ-3) — одна картинка 1165×1350 на мир, грузится при входе в замок (арена мирового босса там не нужна)
   function preloadCastle(scene, th) {
     if (!THEMES[th] || scene.textures.exists('castle_' + th)) return false;
@@ -196,5 +202,5 @@ window.WorldArt = (() => {
     return out;
   }
 
-  return { has, preload, preloadTheme, preloadArena, preloadCastle, remap, treeAt, decalAt, hash, lobbyBgs, terrain };
+  return { has, preload, preloadTheme, preloadArena, preloadTower, preloadCastle, remap, treeAt, decalAt, hash, lobbyBgs, terrain };
 })();

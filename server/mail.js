@@ -64,7 +64,9 @@ module.exports = function createMail({ I, Trade, getProfile, profilesFn, notifyU
     if (box(tp).length >= MAX_BOX) return { error: 'Почтовый ящик игрока переполнен' };
     if (q.gold + q.goldFee > (pr.gold || 0)) return { error: `Не хватает золота: нужно ${q.gold + q.goldFee} (с платой 10%)` };
     if (q.nano > 0 && !d.confirm) return { confirm: true, nano: q.nano, text: `Отправка стоит ${fmt(q.nano)} GRAM${q.gold ? ` и ${q.goldFee} 💰` : ''}` };
-    if (q.nano > 0 && !Trade.spendGram(p.uid, q.nano, `Почта: письмо для ${nameOf(to)}`)) return { error: `Не хватает GRAM: нужно ${fmt(q.nano)}` };
+    const paid = q.nano > 0 ? Trade.spendGram(p.uid, q.nano, `Почта: письмо для ${nameOf(to)}`) : null;
+    if (q.nano > 0 && !paid) return { error: `Не хватает GRAM: нужно ${fmt(q.nano)}` };
+    const byCredit = paid && paid.credit >= q.nano; // кредит ЗБТ платит первым — GRAM тогда не списываются
     if (q.mat && !I.takeMats(pr, { [q.mat.id]: q.mat.n })) return { error: 'Не хватает материалов' };
     pr.gold -= q.gold + q.goldFee;
     pr.items = (pr.items || []).filter((it) => !q.items.includes(it));
@@ -75,7 +77,7 @@ module.exports = function createMail({ I, Trade, getProfile, profilesFn, notifyU
     save();
     const att = q.items.length || q.mat || q.gold;
     notifyUid(to, `✉️ Письмо от ${p.name}${att ? ' с вложением' : ''} — меню → Почта`);
-    return { toast: `✉️ Письмо отправлено: ${nameOf(to)}${q.nano ? ` · −${fmt(q.nano)} GRAM` : ''}` };
+    return { toast: `✉️ Письмо отправлено: ${nameOf(to)}${q.nano ? (byCredit ? ' · оплачено кредитом ЗБТ' : ` · −${fmt(q.nano - ((paid && paid.credit) || 0))} GRAM${paid && paid.credit ? ' (часть — кредитом ЗБТ)' : ''}`) : ''}` };
   }
 
   // Вложения не забраны 30 дней — назад отправителю (если он ещё есть), письмо удаляется

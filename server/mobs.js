@@ -59,7 +59,7 @@ const CLASS = {
   melee:    { hpK: 4,   dmgK: 0.015, cd: 1100, speed: 80,  range: 0 },
   ranged:   { hpK: 3,   dmgK: 0.014, cd: 1600, speed: 70,  range: 220, proj: 'arrow' },
   mage:     { hpK: 3,   dmgK: 0.022, cd: 2000, speed: 60,  range: 200, proj: 'arcane' },
-  tank:     { hpK: 9,   dmgK: 0.015, cd: 1500, speed: 50,  range: 0 },
+  tank:     { hpK: 7,   dmgK: 0.015, cd: 1500, speed: 50,  range: 0 },
   assassin: { hpK: 3,   dmgK: 0.021, cd: 900,  speed: 115, range: 0 },
   summoner: { hpK: 4,   dmgK: 0.011, cd: 1800, speed: 55,  range: 180, proj: 'necro' },
   support:  { hpK: 3.5, dmgK: 0.009, cd: 1800, speed: 60,  range: 170, proj: 'holy' },
@@ -96,15 +96,16 @@ function mob(id, name, cls, o = {}) {
   M[id] = { id, name, cls, rank: o.rank || 'normal', ...CLASS[cls], ...(o.rank === 'mini' ? MINI : o.rank === 'boss' ? BOSS : o.rank === 'world' ? WORLD : {}), ...o };
 }
 
+// 03.12: обычные танки ослаблены (здоровье ~−25%, броня и иммунитеты мягче) — их били в ~10 раз дольше обычного монстра
 // ---------- БЛИЖНИЙ БОЙ ----------
 mob('goblinRaider', 'Гоблин-рубака', 'melee', { hpK: 2.5, dmgK: 0.011, speed: 150, pack: 1.3, look: { b: 'hum', skin: '#6aa040', cloth: '#7a5a3a', head: 'ears', wpn: 'sword', sz: 0.8 } });
 mob('orcWarrior', 'Орк-воин', 'melee', { hpK: 6, dmgK: 0.0189, speed: 60, ab: { type: 'stunHit', mult: 1.5, ms: TURN / 2, cd: 8000 }, look: { b: 'hum', skin: '#5f8f30', cloth: '#5a3a1a', head: 'tusks', wpn: 'axe', sz: 1.1 } });
 mob('skeletonSword', 'Скелет-мечник', 'melee', { undead: true, revive: 0.5, ab: { type: 'spin', r: 80, mult: 1.2, cd: 7000 }, look: { b: 'hum', skin: '#ece6cc', cloth: '#ece6cc', head: 'skull', wpn: 'sword', bones: true } });
 mob('zombieBerserk', 'Зомби-берсерк', 'melee', { undead: true, speed: 45, dmgK: 0.0189, enrage: { below: 0.3, mult: 1.5 }, look: { b: 'hum', skin: '#7a9a6a', cloth: '#4a4a3a', head: 'none', wpn: 'none', torn: true } });
 mob('alphaWolf', 'Волк-альфа', 'melee', { speed: 125, ab: { type: 'summon', mob: 'wolf', n: 2, cap: 4, cd: 12000 }, look: { b: 'beast', fur: '#6a6a72', eye: '#ffde3a', sz: 1.1 } });
-mob('minotaur', 'Минотавр', 'tank', { hpK: 10, dmgK: 0.0205, speed: 65, ab: { type: 'dash', mult: 1.6, range: 260, knock: 80, cd: 8000 }, look: { b: 'hum', skin: '#7a4a2a', cloth: '#5a3a1a', head: 'bull', wpn: 'axe', sz: 1.3 } });
+mob('minotaur', 'Минотавр', 'tank', { hpK: 8, dmgK: 0.0205, speed: 65, ab: { type: 'dash', mult: 1.6, range: 260, knock: 80, cd: 8000 }, look: { b: 'hum', skin: '#7a4a2a', cloth: '#5a3a1a', head: 'bull', wpn: 'axe', sz: 1.3 } });
 mob('vampireDuelist', 'Вампир-дуэлянт', 'melee', { speed: 115, lifesteal: 0.3, look: { b: 'hum', skin: '#e8e0f0', cloth: '#5a0a1a', head: 'collar', wpn: 'sword' } });
-mob('stoneGolem', 'Каменный голем', 'tank', { hpK: 14, speed: 35, ab: { type: 'aoe', r: 120, mult: 1.6, delay: 900, cd: 9000, color: 0x8a6a4a }, look: { b: 'golem', col: '#8a8580', glow: '#c8a040', sz: 1.3 } });
+mob('stoneGolem', 'Каменный голем', 'tank', { hpK: 10, speed: 35, ab: { type: 'aoe', r: 120, mult: 1.6, delay: 900, cd: 9000, color: 0x8a6a4a }, look: { b: 'golem', col: '#8a8580', glow: '#c8a040', sz: 1.3 } });
 mob('demonButcher', 'Демон-мясник', 'melee', { dmgK: 0.0189, speed: 95, fire: true, onHit: { dot: 0.012, ms: 3 * TURN, kind: 'bleed' }, look: { b: 'hum', skin: '#a02a2a', cloth: '#3a1a1a', head: 'horns', wpn: 'cleaver' } });
 mob('lycanthrope', 'Ликантроп', 'melee', { ab: { type: 'form', every: 8000 }, look: { b: 'beast', fur: '#5a4a3a', eye: '#9aff6a', upright: true } });
 // ---------- ДАЛЬНИЙ БОЙ ----------
@@ -128,13 +129,13 @@ mob('druid', 'Друид-отступник', 'mage', { reflect: 0.2, proj: 'lea
 mob('pyromancer', 'Пиромант', 'mage', { fire: true, proj: 'fireball', ab: { type: 'aoe', r: 110, mult: 1.8, delay: 1000, cd: 9000, color: 0xff6a1a, dot: { dot: 0.01, ms: 3 * TURN, kind: 'burn' } }, look: { b: 'hum', skin: '#e8b080', cloth: '#c0401a', head: 'none', wpn: 'staff', gem: '#ffb030' } });
 mob('cryomancer', 'Криомант', 'mage', { proj: 'frost', ab: { type: 'aoe', r: 160, mult: 0.8, delay: 1000, cd: 10000, color: 0x8ad3ff, slow: 4000 }, look: { b: 'hum', skin: '#d8f0ff', cloth: '#5a8ac0', head: 'wizard', wpn: 'staff', gem: '#bfe8ff' } });
 // ---------- ТАНКИ ----------
-mob('stoneGuard', 'Каменный страж', 'tank', { taken: 0.7, ab: { type: 'selfDef', mult: 0.5, ms: 2 * TURN, cd: 9000 }, look: { b: 'golem', col: '#9a9590', glow: '#5fb0ff' } });
-mob('ironGolem', 'Железный голем', 'tank', { physImmune: 0.5, ab: { type: 'selfDef', mult: 0, ms: TURN, physOnly: true, cd: 8000 }, look: { b: 'golem', col: '#6a7080', glow: '#ff6a3a' } });
-mob('ent', 'Древний энт', 'tank', { speed: 35, regen: 0.01, ab: { type: 'trap', ms: TURN, heal: 0.08, range: 200, cd: 9000 }, look: { b: 'tree', col: '#5a3a20', leaf: '#3f8a2f' } });
-mob('boneTitan', 'Костяной титан', 'tank', { undead: true, hpK: 11, ab: { type: 'shield', frac: 0.25, cd: 10000 }, look: { b: 'golem', col: '#e8e2cc', glow: '#5fffb0', bones: true } });
-mob('hellGuard', 'Демонический страж', 'tank', { fire: true, reflect: 0.25, look: { b: 'hum', skin: '#8a1a1a', cloth: '#2a2a2a', head: 'horns', wpn: 'shield', sz: 1.2 } });
-mob('iceColossus', 'Ледяной колосс', 'tank', { hpK: 11, speed: 40, freezeOnHit: TURN / 2, look: { b: 'golem', col: '#a8d8f0', glow: '#ffffff' } });
-mob('cursedKnight', 'Проклятый рыцарь', 'tank', { taken: 0.8, lifesteal: 0.25, dmgK: 0.0158, look: { b: 'hum', skin: '#2a2a32', cloth: '#3a3a48', head: 'helm', wpn: 'greatsword', eye: '#ff3a3a' } });
+mob('stoneGuard', 'Каменный страж', 'tank', { taken: 0.85, ab: { type: 'selfDef', mult: 0.5, ms: 2 * TURN, cd: 9000 }, look: { b: 'golem', col: '#9a9590', glow: '#5fb0ff' } });
+mob('ironGolem', 'Железный голем', 'tank', { physImmune: 0.75, ab: { type: 'selfDef', mult: 0.5, ms: TURN, physOnly: true, cd: 8000 }, look: { b: 'golem', col: '#6a7080', glow: '#ff6a3a' } });
+mob('ent', 'Древний энт', 'tank', { speed: 35, regen: 0.005, ab: { type: 'trap', ms: TURN, heal: 0.08, range: 200, cd: 9000 }, look: { b: 'tree', col: '#5a3a20', leaf: '#3f8a2f' } });
+mob('boneTitan', 'Костяной титан', 'tank', { undead: true, hpK: 8.5, ab: { type: 'shield', frac: 0.25, cd: 10000 }, look: { b: 'golem', col: '#e8e2cc', glow: '#5fffb0', bones: true } });
+mob('hellGuard', 'Демонический страж', 'tank', { fire: true, reflect: 0.15, look: { b: 'hum', skin: '#8a1a1a', cloth: '#2a2a2a', head: 'horns', wpn: 'shield', sz: 1.2 } });
+mob('iceColossus', 'Ледяной колосс', 'tank', { hpK: 8.5, speed: 40, freezeOnHit: TURN / 2, look: { b: 'golem', col: '#a8d8f0', glow: '#ffffff' } });
+mob('cursedKnight', 'Проклятый рыцарь', 'tank', { taken: 0.9, lifesteal: 0.25, dmgK: 0.0158, look: { b: 'hum', skin: '#2a2a32', cloth: '#3a3a48', head: 'helm', wpn: 'greatsword', eye: '#ff3a3a' } });
 // ---------- АССАСИНЫ ----------
 mob('shadow', 'Тень', 'assassin', { stealth: true, backstab: 2, noclip: false, look: { b: 'ghost', col: '#2a2a3a', eye: '#c070ff' } });
 mob('nightBlade', 'Клинок ночи', 'assassin', { crit: 0.25, ab: { type: 'critHit', mult: 2.5, cd: 7000 }, look: { b: 'hum', skin: '#c8a090', cloth: '#1a1a2a', head: 'mask', wpn: 'daggers' } });
@@ -164,7 +165,7 @@ mob('crystalGuardian', 'Кристальный страж', 'support', { hpK: 5,
   mob('castleCrystal' + n, 'Кристалл замка', 'support', { hpK: 5, speed: 0, look: { b: 'golem', col, glow } }));
 // ---------- ПОЛУБОССЫ ----------
 mob('orcChief', 'Орк-вождь', 'melee', { rank: 'mini', enrage: { below: 0.4, mult: 1.5 }, ab: { type: 'stunHit', mult: 1.8, ms: TURN / 2, cd: 8000 }, look: { b: 'hum', skin: '#4f7a28', cloth: '#7a2a1a', head: 'tusksHelm', wpn: 'axe', sz: 1.2 } });
-mob('necroPriest', 'Некро-жрец', 'summoner', { rank: 'mini', undead: true, range: 190, proj: 'necro', ab: { type: 'resurrect', n: 3, r: 300, cd: 12000, heal: 0.15 }, look: { b: 'hum', skin: '#b8c8b0', cloth: '#0a2a1a', head: 'crown', wpn: 'staff', gem: '#5fffb0' } });
+mob('necroPriest', 'Некро-жрец', 'summoner', { rank: 'mini', undead: true, range: 190, proj: 'necro', ab: { type: 'resurrect', n: 3, r: 300, cd: 12000, heal: 0.1 }, look: { b: 'hum', skin: '#b8c8b0', cloth: '#0a2a1a', head: 'crown', wpn: 'staff', gem: '#5fffb0' } });
 mob('dragonWhelp', 'Дракон-детёныш', 'melee', { rank: 'mini', fire: true, fly: true, noclip: true, ab: { type: 'cone', r: 170, mult: 1.6, delay: 800, cd: 7000, color: 0xff6a1a, dot: { dot: 0.01, ms: 2 * TURN, kind: 'burn' } }, look: { b: 'dragon', col: '#c03a30', belly: '#f0a05a', sz: 0.8 } });
 mob('skeletonKing', 'Король скелетов', 'melee', { rank: 'mini', undead: true, aura: { atk: 1.2, r: 260, only: 'undead' }, ab: { type: 'aoe', r: 140, mult: 1.6, delay: 900, cd: 8000, color: 0xece6cc }, look: { b: 'hum', skin: '#ece6cc', cloth: '#5a2a8a', head: 'crown', wpn: 'greatsword', bones: true } });
 mob('demonExecutioner', 'Демон-палач', 'melee', { rank: 'mini', fire: true, execute: { below: 0.25, mult: 4 }, look: { b: 'hum', skin: '#7a1a1a', cloth: '#1a1a1a', head: 'hoodHorns', wpn: 'bigaxe' } });

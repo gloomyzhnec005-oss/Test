@@ -398,7 +398,7 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
       </div>
 
       <div class="card"><h3>🤝 Блогер / партнёр</h3>
-        <label class="switch"><input type="checkbox" data-flag="blogger" ${p.test.blogger ? 'checked' : ''}> Блогер: 10% GRAM с покупок приглашённых (вместо 5%)</label>
+        <label class="switch"><input type="checkbox" data-flag="blogger" ${p.test.blogger ? 'checked' : ''}> Блогер / канал: 15% GRAM с покупок приглашённых (вместо 10%)</label>
         <label class="switch"><input type="checkbox" data-flag="partner" ${p.test.partner ? 'checked' : ''}> Особый партнёр: комиссия вывода GRAM на 5% меньше</label>
         <small class="muted">Канал блогера — в «Особые задания» (настройки → ссылки)</small>
       </div>

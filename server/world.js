@@ -554,7 +554,7 @@ function buildWorld() {
     return [];
   };
   // Данные зоны для клиента
-  const payload = (z) => ({ id: z.id, idx: z.idx, kind: z.kind, pk: !!z.pk, castle: z.castle || null, inst: !!z.inst, name: z.name, sub: z.sub, theme: z.theme, tier: z.tier, level: z.level || null,
+  const payload = (z) => ({ id: z.id, idx: z.idx, kind: z.kind, pk: !!z.pk, tower: !!z.tower, castle: z.castle || null, inst: !!z.inst, name: z.name, sub: z.sub, theme: z.theme, tier: z.tier, level: z.level || null,
     town: z.town, w: z.w, h: z.h, ox: z.ox, oy: z.oy, tiles: z.tiles, objs: z.objs, deco: z.deco || [], solid: [...SOLID], fog: z.kind === 'dungeon', mobs: zoneMobs(z), npcs: z.npcs || [], gates: (z.gates || []).map((g) => ({ i: g.i, x: g.x, y: g.y, w: g.w, n: g.n, side: g.side, state: g.state })) });
 
   return { zones, byId, zoneAtX, isSolidAt, lineOfSight, freeSpot, payload, addSurvival, addDungeon, addPvpInstance, removeZone, towns: WORLDS.map((w) => ({ id: w.id, name: w.name, sub: w.sub, theme: w.theme, level: w.level, minLevel: w.minLevel || 1 })) };

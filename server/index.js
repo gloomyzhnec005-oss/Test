@@ -227,11 +227,10 @@ function refPaid(pr, info) {
   const gems = Math.round(stars * REF.gemsPerStar * REF.share);
   if (gems > 0) refReward(pr.refBy, { gems }, `Покупка приглашённого друга (${pr.name || 'друг'})`);
 }
-// Доля пригласившего в GRAM: с каждой GRAM-покупки друга (Рынок, Торговый дом, заявки, внешний вид) — 5% суммы,
-// 10% — только блогерам и каналам (флаг «блогер» в админке у пригласившего). Платится из дохода игры (на Торговом доме — не больше половины комиссии,
+// Доля пригласившего в GRAM: с каждой GRAM-покупки друга (Рынок, Торговый дом, заявки, внешний вид) — 10% суммы,
+// 15% — только блогерам и каналам (флаг «блогер» в админке у пригласившего). Платится из дохода игры (на Торговом доме — не больше половины комиссии,
 // чтобы торговля «сам с собой» через второй аккаунт не становилась выгодной). К выводу — через 3 дня, как деньги с продаж
-const REF_GRAM = { rate: 0.05, early: 0.1 }; // блогерам — 10% (было 7%, 02.12); не больше половины дохода игры с покупки (refHouse)
-// Блогер (флаг в админке у пригласившего) — 7% со всех покупок приглашённых
+const REF_GRAM = { rate: 0.1, early: 0.15 }; // всем — 10%, блогерам и каналам (флаг в админке) — 15% (03.12; было 5% / 10%); не больше половины дохода игры с покупки (refHouse)
 const refRate = (pr) => (((profiles[pr.refBy] || {}).test || {}).blogger ? REF_GRAM.early : REF_GRAM.rate);
 // Владыки недели (клан-победитель войны кланов): 10% дохода игры с Рынка и Торгового дома — в казну, в понедельник
 // делится поровну между участниками, заходившими за неделю. Деньги — только из дохода игры, новых не появляется
@@ -255,7 +254,10 @@ function refHouse(uid, amount, house, city) {
   else { try { reignHouse(house); } catch (e) { console.error('reign', e); } }
   const pr = profiles[uid];
   if (!pr || !pr.refBy || !profiles[pr.refBy]) return;
-  const share = Math.min(amount * refRate(pr), house * 0.5);
+  let share = Math.min(amount * refRate(pr), house * 0.5);
+  // У пригласившего торговый орден (Купец и выше): на Торговом доме его 10% не урезаются до половины комиссии — разницу
+  // доплачивает игра. Но не больше всей комиссии сделки: торговать «сам с собой» через второй аккаунт всё равно не выгодно
+  if (meta.passTier(profiles[pr.refBy]) >= 5) share = Math.max(share, Math.min(amount * REF_GRAM.rate, house));
   if (!(share >= 1e6)) return; // меньше 0,001 GRAM — не начисляем
   Trade.grant(pr.refBy, share, 'ref', `Доля за покупку друга ${pr.name || ''} (${Math.round(refRate(pr) * 100)}%)`);
   const ip = profiles[pr.refBy]; ip.refGram = (ip.refGram || 0) + Math.round(share);
@@ -908,6 +910,8 @@ const Events = require('./events')({ store, I, X: MOBX, getProfile: (uid) => get
   pushAll: (t) => Push.sendAll('event', t), cast: (t) => evCast({ ev: 'event', title: t }), clanOf: (uid) => clanOf(uid), blood: Blood,
   grantGram: (uid, gram, text) => Trade.grant(uid, Math.round(gram * 1e9), 'prize', text), alert: (t) => adminAlert(t), log: (t) => admin.log('event', t) });
 admin.ctx.events = Events;
+// «Охота за сокровищами» (server/treasure.js): сундуки в данжах, пока идёт ивент
+const Treasure = require('./treasure')({ world, players, monsters, D, Events, io, chat: (o, text) => o.socket.emit('chat', { sys: true, text }) });
 const Tower = require('./tower')({ ev: (uid, f) => Events.track(uid, 'tower', f), world, players, monsters, D, X: MOBX, store, I, getProfile: (uid) => getProfile(uid), profilesFn: () => profiles, notifyUid: (uid, t) => notifyUid(uid, t),
   moveToZone: (...a) => moveToZone(...a), markDirty: (p) => markDirty(p), evCast: (m) => evCast(m), save: () => saveProfiles() });
 const Arena = require('./arena')({
@@ -932,7 +936,7 @@ const weekNo = () => Math.floor((Date.now() - Date.UTC(2024, 0, 1)) / (7 * 864e5
 const clanWeek = (c) => { if (!c.cq || c.cq.week !== weekNo()) c.cq = { week: weekNo(), prog: {}, by: {}, claimed: {} }; return c.cq; };
 function clanTrack(uid, type, n = 1) {
   const c = clanOf(uid);
-  if (!c || !CLAN_QUESTS.some((q) => q.type === type)) return;
+  if (!c || c.system || !CLAN_QUESTS.some((q) => q.type === type)) return; // Академия героев — только для обучения: без клановых заданий
   const cq = clanWeek(c);
   for (const q of CLAN_QUESTS) {
     if (q.type !== type) continue;
@@ -952,7 +956,7 @@ const WAR_PTS = { dungeon: 3, boss: 10, world: 8, arena: 1 }; // dungeon — п�
 const warWeek = () => Math.floor((Date.now() + 3 * 36e5 - Date.UTC(2024, 0, 1)) / (7 * 864e5));
 function clanWar(uid, type) {
   const c = WAR_PTS[type] && clanOf(uid);
-  if (!c) return;
+  if (!c || c.system) return; // Академия в войне кланов не участвует
   if (!c.war || c.war.w !== warWeek()) c.war = { w: warWeek(), pts: 0 };
   const wp = WAR_PTS[type] * Events.clanMult(); // «Клановая лихорадка» — ×2
   c.war.pts += wp;
@@ -989,7 +993,7 @@ const clanNotify = (c, text) => { for (const o of players.values()) if (c.member
 function clanView(c) {
   const online = new Set([...players.values()].map((o) => o.uid));
   return { id: c.id, name: c.name, tag: c.tag, leader: c.leader, max: c.system ? 999 : CLAN.max, system: !!c.system,
-    members: c.members.map((uid) => { const pr = getProfile(uid); return { uid, name: pr.name || 'Герой', online: online.has(uid), leader: uid === c.leader }; }),
+    members: c.members.map((uid) => { const pr = getProfile(uid); return { uid, name: pr.name || 'Герой', online: online.has(uid), leader: uid === c.leader, lvl: (pr.acct || {}).level || 1, seen: pr.lastSeen || 0 }; }), // уровень и последний вход — глава видит, кто играет
     war: { pts: c.war && c.war.w === warWeek() ? c.war.pts : 0, reign: c.reignUntil > Date.now() ? c.reignUntil : 0, reigns: c.reigns || 0, pool: c.reignPool || 0 },
     log: (c.log || []).slice(-30), vault: (c.vault || []).map((it) => ({ ...I.itemView(it), by: it.clanBy || '' })), vaultMax: CLAN.vault,
     rating: clanRating(c), reqs: (c.reqs || []).map((r) => ({ uid: r.uid, name: r.name, lvl: r.lvl, at: r.at })) };
@@ -1051,8 +1055,8 @@ function clanAct(p, d) {
   const pr = getProfile(p.uid);
   let mine = clanOf(p.uid);
   // Из Академии — сами: создать свой клан, подать заявку, принять приглашение
-  if (mine && mine.system && ['create', 'apply', 'accept'].includes(d.op)) { leaveAcademy(p.uid); mine = null; }
-  if (d.op === 'info') return { clan: mine ? clanView(mine) : null, quests: mine ? clanQuestView(mine, p.uid) : null, price: CLAN.price };
+  if (mine && mine.system && ['create', 'accept'].includes(d.op)) { leaveAcademy(p.uid); mine = null; } // заявку из Академии можно подать, не выходя: выйдет, когда примут
+  if (d.op === 'info') return { clan: mine ? clanView(mine) : null, quests: mine && !mine.system ? clanQuestView(mine, p.uid) : null, price: CLAN.price };
   // Список кланов по рейтингу и заявка на вступление (глава принимает или отклоняет во вкладке «Заявки»)
   if (d.op === 'list') {
     const list = Object.values(clans).map((c) => ({ id: c.id, name: c.name, tag: c.tag, n: c.members.length, max: c.system ? 999 : CLAN.max, rating: clanRating(c),
@@ -1064,7 +1068,8 @@ function clanAct(p, d) {
     const c = clans[String(d.id || '')];
     if (!c) return { error: 'Клан не найден' };
     if (d.op === 'unapply') { c.reqs = (c.reqs || []).filter((r) => r.uid !== p.uid); saveClans(); return { toast: 'Заявка отозвана' }; }
-    if (mine) return { error: 'Сначала выйдите из своего клана' };
+    if (mine && !mine.system) return { error: 'Сначала выйдите из своего клана' };
+    if (c.system && mine) return { error: 'Вы уже в Академии' };
     if (c.system) { if (p.char.level >= 20) return { error: 'Академия — для героев до 20 уровня' }; pr.academyLeft = false; academyJoin(p); return { toast: '🎓 Вы снова в Академии героев' }; }
     if (c.members.length >= CLAN.max) return { error: 'В клане нет мест' };
     c.reqs ??= [];
@@ -1092,6 +1097,7 @@ function clanAct(p, d) {
   // Клановое хранилище: вложить вещь из сумки / забрать (участник — до 3 вещей в день, глава — без лимита)
   if (d.op === 'vaultPut') {
     if (!mine) return { error: 'Вы не в клане' };
+    if (mine.system) return { error: 'В Академии героев нет хранилища — оно есть в обычных кланах' };
     const it = I.findItem(pr, String(d.id || ''));
     if (!it) return { error: 'Предмет не найден' };
     if (Object.values(pr.equip || {}).includes(it.id)) return { error: 'Сначала снимите предмет' };
@@ -1128,6 +1134,7 @@ function clanAct(p, d) {
   }
   if (d.op === 'questClaim') {
     if (!mine) return { error: 'Вы не в клане' };
+    if (mine.system) return { error: 'В Академии героев нет клановых заданий' };
     const q = CLAN_QUESTS.find((x) => x.id === d.id), cq = clanWeek(mine);
     if (!q) return { error: 'Нет такого задания' };
     if ((cq.prog[q.id] || 0) < q.goal) return { error: 'Задание ещё не выполнено' };
@@ -1565,6 +1572,7 @@ function moveToZone(p, zoneId, pos) {
   if (p.autofarm) setAutofarm(p, z.kind === 'dungeon'); // автобой — только в данжах; в новом данже замер темпа заново
   for (const pet of p.pets || []) { pet.x = p.x + (Math.random() - 0.5) * 40; pet.y = p.y + 16; pet.target = null; }
   p.socket.emit('zone', { zone: zoneOut(z), x: p.x, y: p.y });
+  if (z.kind === 'dungeon') { const tl = Treasure.listFor(z.id); if (tl.length) p.socket.emit('treasures', { zone: z.id, list: tl }); }
   markDirty(p);
 }
 
@@ -1598,13 +1606,15 @@ function moveEntity(e, dx, dy) {
 
 // Значения «по умолчанию» у записи героя в пакете состояния: такие поля не отправляем (клиент восстанавливает их из pDef,
 // присланного в welcome) — пакет с 10 героями рядом становится в несколько раз меньше
-const P_DEF = { pk: null, psh: undefined, tag: null, cp: null, dm: 0, nc: null, au: null, dead: false, form: null, rage: false, guard: false, smoke: false, sh: false, stealth: false, pact: null, elem: null, asp: null, phase: null,
+// Печать кары / метка на двойнике героя (арена, опасный данж) — значок над самим героем
+const pvpMarks = (p) => { const m = p.pvpProxy && monsters.get(p.pvpProxy), t = Date.now(); return m ? (m.sealUntil > t ? 1 : 0) + (m.markUntil > t ? 2 : 0) : 0; };
+const P_DEF = { pk: null, psh: undefined, tag: null, cp: null, dm: 0, sl: 0, nc: null, au: null, dead: false, form: null, rage: false, guard: false, smoke: false, sh: false, stealth: false, pact: null, elem: null, asp: null, phase: null,
   heat: 0, abyss: false, mt: null, pcc: null, pdot: null, pslow: false, pweak: false, flame: null, ash: false, rootSelf: false, cry: null, wrune: null, might: false, stoneArmor: false, vow: null,
   bless: false, song: null, haste: false, fly: false, tree: false, emp: false };
 function slimPlayer(o) { for (const k in P_DEF) if (o[k] === P_DEF[k] || o[k] === undefined) delete o[k]; return o; }
 function publicPlayer(p) {
   return { id: p.id, name: p.name, hero: p.heroId, x: Math.round(p.x), y: Math.round(p.y), dir: p.dir,
-    hp: p.hp, maxHp: p.maxHp, lvl: p.char.level, pk: isPkZone(p.zone) && pkState(p) !== 'white' ? pkState(p) : null, psh: p.pvpShZone ? Math.round(p.pvpSh / (p.maxHp * 2) * 50) / 50 : undefined, tag: p.clanTag || null, cp: p.cp || null, dm: p.deathMarkUntil > Date.now() ? 1 : 0, nc: (p.look && p.look.nc) || null, au: (p.look && p.look.au) || null, dead: p.dead, form: p.form || null, rage: p.roarUntil > Date.now() || p.frenzyUntil > Date.now(),
+    hp: p.hp, maxHp: p.maxHp, lvl: p.char.level, pk: isPkZone(p.zone) && pkState(p) !== 'white' ? pkState(p) : null, psh: p.pvpShZone ? Math.round(p.pvpSh / (p.maxHp * 2) * 50) / 50 : undefined, tag: p.clanTag || null, cp: p.cp || null, dm: p.deathMarkUntil > Date.now() ? 1 : 0, sl: pvpMarks(p), nc: (p.look && p.look.nc) || null, au: (p.look && p.look.au) || null, dead: p.dead, form: p.form || null, rage: p.roarUntil > Date.now() || p.frenzyUntil > Date.now(),
     guard: p.packUntil > Date.now(), smoke: p.dodgeUntil > Date.now(),
     sh: p.shieldUntil > Date.now() && p.shieldHp > 0, stealth: p.stealthUntil > Date.now(),
     pact: p.pactUntil > Date.now() ? p.pactType : null, elem: p.hero.elements ? p.form : null, asp: p.hero.aspects ? p.form : null, phase: p.hero.phases ? p.form : null, heat: Math.round(p.heat || 0), abyss: p.abyssUntil > Date.now(), mt: p.match ? `${p.match}:${p.team}` : null, pcc: D.ccActive(p), pdot: (p.pdots || []).filter((x) => x.until > Date.now()).map((x) => x.kind)[0] || null, pslow: p.slowUntil > Date.now(), pweak: p.weakUntil > Date.now(), flame: p.hero.flames ? p.form : null, ash: p.ashArmorUntil > Date.now(), rootSelf: p.rootSelfUntil > Date.now(), cry: p.crystals && p.crystals.length ? p.crystals : null, wrune: p.weaponRuneUntil > Date.now() ? p.weaponRuneType : null, might: p.mightUntil > Date.now(), stoneArmor: p.stoneArmorUntil > Date.now(), vow: p.hero.vows ? p.form : null, bless: p.blessUntil > Date.now(),
@@ -1665,7 +1675,7 @@ function pvpHit(p, m, raw, opt) {
   let crit = opt.crit ?? false;
   if (opt.basic && p.nextCritUntil > Date.now()) { crit = true; p.nextCritUntil = 0; }
   // «Добивания» по монстрам (казнь, жертва, раскол льда…) наносят здоровье цели целиком — по героям не больше 25% их здоровья
-  const dmg = opt.fixed ? Math.min(raw * PVP_K, victim.maxHp * 0.25) : raw * dmgMult(p) * (C.HERO_TUNE[p.heroId] || 1) * (0.85 + Math.random() * 0.3) * (crit ? 1.6 : 1) * PVP_K * pvpGap(p, victim)
+  const dmg = opt.fixed ? Math.min(raw * (opt.reflect ? 1 : PVP_K), victim.maxHp * 0.25) /* отражение считается от уже полученного урона — без второго ×0,3 */ : raw * dmgMult(p) * (C.HERO_TUNE[p.heroId] || 1) * (0.85 + Math.random() * 0.3) * (crit ? 1.6 : 1) * PVP_K * pvpGap(p, victim)
     * (!opt.basic && !opt.pet && p.gear && p.gear.skill ? 1 + p.gear.skill / 100 : 1);
   pkOnHit(p, victim); // опасный данж: напал на мирного — «розовый»
   // PvP-щит: сначала урон игроков принимает он (с учётом защиты цели), потом здоровье
@@ -1674,11 +1684,17 @@ function pvpHit(p, m, raw, opt) {
     const defK = 1 - ((victim.gear && victim.gear.def) || 0) / 100, eff = raw2 * defK, a = Math.min(victim.pvpSh, eff);
     victim.pvpSh -= a; raw2 = defK > 0 ? (eff - a) / defK : 0; victim.pvpShAt = Date.now(); markDirty(victim);
     if (a > 0) fx.push({ t: 'absorb', target: victim.id, amount: Math.round(a) });
+    // Малакор отражает и удары, принятые PvP-щитом (иначе на арене «Возмездие» молчит, пока щит цел)
+    const vps = passiveOf(victim);
+    if (a > 0 && vps && vps.shieldToo && !opt.reflect && !victim.dead) { victim.pvpBy = monsters.get(p.pvpProxy) || null; vps.onHurt(skillCtx, victim, a, null); victim.pvpBy = null; }
   }
   victim.pvpShAt = Date.now();
   const before = victim.hp;
   victim.lastPvpBy = p.id; victim.lastPvpAt = Date.now();
+  // Кто ударил — для отражения Малакора («Возмездие», «Печать кары»): атакующий — его двойник. Отражённый урон сам не отражается
+  victim.pvpBy = opt.reflect ? null : monsters.get(p.pvpProxy) || null;
   if (raw2 > 0) hurtPlayer(victim, raw2, null, Date.now());
+  victim.pvpBy = null;
   const dealt = Math.max(0, before - Math.max(0, victim.hp));
   if (p.gear && p.gear.ls && dealt > 0 && !p.dead) { p.hp = Math.min(p.maxHp, p.hp + dealt * p.gear.ls / 100 * (isPkZone(p.zone) ? 0.25 : 0.5)); markDirty(p); } // вампиризм по игрокам — вдвое слабее
   return dealt;
@@ -1850,7 +1866,7 @@ function hostile(a, b) {
   if (!a || !b || a === b) return false;
   if (a.match || b.match) return !Arena.sameTeam(a, b);
   if (Castle.isCastle(a.zone) && Castle.isCastle(b.zone)) return !Castle.sameSide(a, b);
-  if (inPvp(a) && inPvp(b)) return !((a.party && a.party === b.party) || (clanOf(a.uid) && clanOf(a.uid) === clanOf(b.uid)));
+  if (inPvp(a) && inPvp(b)) { const ca = clanOf(a.uid); return !((a.party && a.party === b.party) || (ca && !ca.system && ca === clanOf(b.uid))); }
   return false;
 }
 const PVP_HEAL_K = 0.5; // лечение умениями в PvP — вдвое слабее
@@ -2046,7 +2062,7 @@ const skillCtx = {
 // (meta.SHOP.autofarmMin). Работает только в данжах. Вышел из игры с включённым автобоем в данже — герой остаётся
 // и фармит сам (сервер ведёт его, afBotTick), пока не кончится время или его не убьют. Счёт — по дням МСК
 const afDay = () => new Date(Date.now() + 3 * 36e5).toISOString().slice(0, 10);
-// Два запаса в день: автобой в игре (autofarmMin) и автобой без игрока, когда он вышел (autofarmOffMin, с Золотого ордена). −1 — без ограничений
+// Два запаса в день: автобой в игре (autofarmMin) и автобой без игрока, когда он вышел (autofarmOffMin, бесплатно 1 ч). −1 — без ограничений
 function afLimitMs(p, pr, off = !!(p && p.afBot)) { const m = meta.SHOP[off ? 'autofarmOffMin' : 'autofarmMin'][meta.passTier(pr)] ?? (off ? 0 : 15); return m < 0 ? Infinity : m * 60e3; }
 function afUsed(pr, off = false) { if (!pr.afUse || pr.afUse.day !== afDay()) pr.afUse = { day: afDay(), ms: 0, off: 0 }; return off ? pr.afUse.off || 0 : pr.afUse.ms; }
 function afLeftMs(p, off = !!p.afBot) { const pr = getProfile(p.uid), lim = afLimitMs(p, pr, off); return lim === Infinity ? -1 : Math.max(0, lim - afUsed(pr, off)); }
@@ -2074,7 +2090,7 @@ function setAutofarm(p, on) {
   if (on && (pr.karma || 0) > 0) return '🔴 Красному автобой недоступен — отмывайте карму сами';
   if (on && !p.autofarm) p.afTick = Date.now();
   if (on) try { flushChests(p); } catch (e) { console.error('chest flush', e); } // включил автобой — свои сундуки открываются сразу
-  if (on && !p.autofarm && !p.afTip && afLimitMs(p, pr, true) === 0) { p.afTip = true; p.socket.emit('chat', { sys: true, text: '🤖 Автобой идёт, пока вы в игре. Выйдете — герой остановится и при входе будет в городе. Автобой без вас — с Золотого ордена' }); }
+  if (on && !p.autofarm && !p.afTip && afLimitMs(p, pr, true) === 0) { p.afTip = true; p.socket.emit('chat', { sys: true, text: '🤖 Автобой идёт, пока вы в игре. Выйдете — герой остановится и при входе будет в городе. Автобой без вас закончился на сегодня' }); }
   p.autofarm = !!on;
   p.socket.emit('autofarm', p.autofarm);
   return null;
@@ -2471,7 +2487,7 @@ function xpBonusK(p) {
   const myClan = clanOf(p.uid);
   for (const o of partyMembers(p)) {
     if (o === p || o.dead || !D.groupNear(p, o)) continue; // бонус — только за тех, кто в той же или соседней комнате
-    if (myClan && clanOf(o.uid) === myClan) clan++; else other++;
+    if (myClan && !myClan.system && clanOf(o.uid) === myClan) clan++; else other++; // Академия — не соклановцы для бонуса
   }
   // В группе до 4 героев (3 союзника): чужие — до +10%, соклановцы — до +20%, всего не больше +20%
   const grp = Math.min(0.2, Math.min(0.1, (0.1 / 3) * other) + Math.min(0.2, (0.2 / 3) * clan)); // вдвое меньше прежнего: чужие до +10%, соклановцы до +20%
@@ -3036,6 +3052,7 @@ io.on('connection', (socket) => {
     if (/^castle(Info|Reg|Join|Test)$/.test(op)) { try { cb(Castle.act(p, d)); } catch (e) { console.error('castle', e); cb({ error: 'Ошибка сервера' }); } return; }
     if (op === 'evList') { cb({ list: Events.list() }); return; }
     if (op === 'evInfo') { try { cb(Events.info(p, String(d.id || ''))); } catch (e) { console.error('event info', e); cb({ error: 'Ошибка сервера' }); } return; }
+    if (op === 'treasure') { try { const r = Treasure.act(p, d); if (r.gone) { markDirty(p); refreshPlayer(p); } cb(r); } catch (e) { console.error('treasure', e); cb({ error: 'Ошибка сервера' }); } return; }
     if (op === 'evAdvent') { try { const r = Events.claimAdvent(p); markDirty(p); cb(r); } catch (e) { console.error('advent', e); cb({ error: 'Ошибка сервера' }); } return; }
     if (op === 'bloodInfo') { try { cb(Blood.info(p)); } catch (e) { console.error('blood', e); cb({ error: 'Ошибка сервера' }); } return; }
     if (op === 'towerInfo' || op === 'towerEnter') { try { cb(Tower.act(p, d)); } catch (e) { console.error('tower', e); cb({ error: 'Ошибка сервера' }); } return; }

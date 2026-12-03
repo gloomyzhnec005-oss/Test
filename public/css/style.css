@@ -1678,6 +1678,17 @@ canvas.skin { object-fit: contain; }
   background: linear-gradient(180deg, #5a1f2e, #2a0e16); color: #ffe9b0; font: 12px/1.2 Georgia, serif; box-shadow: 0 2px 8px rgba(0,0,0,.5); }
 .ev-chip b { display: inline-block; min-width: 16px; padding: 0 4px; border-radius: 8px; background: #d6b06a; color: #2a0e16; font-size: 11px; }
 @media (min-width: 700px) { .ev-chip { top: calc(162px + env(safe-area-inset-top)); } }
+/* Объявлен технический перерыв — плашка ивентов ниже его строки, не перекрывает */
+.brk-on .ev-chip { top: calc(172px + env(safe-area-inset-top)); }
+/* Кнопка автобоя — слева от кнопки чата */
+.af-btn { position: absolute; right: 50px; top: calc(102px + env(safe-area-inset-top)); z-index: 6; width: 40px; height: 40px; border-radius: 50%; padding: 0;
+  border: 1px solid #a8864a; background: rgba(10,14,22,.72); color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; touch-action: none; }
+.af-btn b { font-size: 15px; font-weight: normal; }
+.af-btn i { font-style: normal; font-size: 7.5px; letter-spacing: .3px; color: #d8c49a; margin-top: 1px; }
+.af-btn.on { border-color: #ffd36a; background: rgba(90,60,10,.85); box-shadow: 0 0 10px rgba(255,200,80,.7); }
+.af-btn.on i { color: #ffe9a8; }
+.lefty .af-btn { right: 50px; }
+@media (min-width: 700px) { .brk-on .ev-chip { top: calc(188px + env(safe-area-inset-top)); } }
 .ev-row { cursor: pointer; }
 .ev-row .ev-when { font-size: 11px; opacity: .8; }
 .adv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 6px; }

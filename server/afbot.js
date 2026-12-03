@@ -94,6 +94,9 @@ module.exports = function createAfBot({ C, world, players, monsters, SOLID, getP
     const range = (F ? F.range : p.hero.range) || p.hero.range || 60;
     const d = Math.hypot(m.x - p.x, m.y - p.y);
     if (d <= range + 6 && world.lineOfSight(p.x, p.y, m.x, m.y)) {
+      // Цель не теряет здоровья 15 с (лечится быстрее, чем бьём, или неуязвима) — бросаем на минуту, берём другую
+      if (!b.hpMark || b.hpMark.id !== m.id || m.hp < b.hpMark.hp - 1) b.hpMark = { id: m.id, hp: m.hp, at: now };
+      else if (now - b.hpMark.at > 15000) { b.skip.set(m.id, now + 60000); b.tgt = null; b.path = null; b.nextPlan = 0; b.hpMark = null; return; }
       call(p, 'attack', { targetId: m.id });
       // Умения — по очереди, когда готовы (сервер сам откажет, если перезарядка или нет ресурса)
       if (now - (b.skAt || 0) > 900) {
