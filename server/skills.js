@@ -1837,9 +1837,11 @@ const PASSIVES = {
 
   // Малакор: возмездие — гнев от ударов усиливает навыки и отражает урон
   retribution: {
+    shieldToo: true, // на арене отражает и удары по PvP-щиту
     beforeCast: (p) => ({ free: false, power: 1 + 0.6 * (p.wrath || 0) / 100 }),
     onHurt(ctx, p, dmg, attacker) {
       const now = Date.now();
+      attacker = attacker || p.pvpBy; // на арене бьёт герой — отражаем в его двойника (урон уйдёт самому герою)
       p.wrath = Math.min(100, (p.wrath || 0) + 12);
       p.dirty = true;
       if (!attacker || !ctx.monsters.has(attacker.id)) return;

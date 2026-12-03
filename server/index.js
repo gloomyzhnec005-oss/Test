@@ -1604,13 +1604,15 @@ function moveEntity(e, dx, dy) {
 
 // Значения «по умолчанию» у записи героя в пакете состояния: такие поля не отправляем (клиент восстанавливает их из pDef,
 // присланного в welcome) — пакет с 10 героями рядом становится в несколько раз меньше
-const P_DEF = { pk: null, psh: undefined, tag: null, cp: null, dm: 0, nc: null, au: null, dead: false, form: null, rage: false, guard: false, smoke: false, sh: false, stealth: false, pact: null, elem: null, asp: null, phase: null,
+// Печать кары / метка на двойнике героя (арена, опасный данж) — значок над самим героем
+const pvpMarks = (p) => { const m = p.pvpProxy && monsters.get(p.pvpProxy), t = Date.now(); return m ? (m.sealUntil > t ? 1 : 0) + (m.markUntil > t ? 2 : 0) : 0; };
+const P_DEF = { pk: null, psh: undefined, tag: null, cp: null, dm: 0, sl: 0, nc: null, au: null, dead: false, form: null, rage: false, guard: false, smoke: false, sh: false, stealth: false, pact: null, elem: null, asp: null, phase: null,
   heat: 0, abyss: false, mt: null, pcc: null, pdot: null, pslow: false, pweak: false, flame: null, ash: false, rootSelf: false, cry: null, wrune: null, might: false, stoneArmor: false, vow: null,
   bless: false, song: null, haste: false, fly: false, tree: false, emp: false };
 function slimPlayer(o) { for (const k in P_DEF) if (o[k] === P_DEF[k] || o[k] === undefined) delete o[k]; return o; }
 function publicPlayer(p) {
   return { id: p.id, name: p.name, hero: p.heroId, x: Math.round(p.x), y: Math.round(p.y), dir: p.dir,
-    hp: p.hp, maxHp: p.maxHp, lvl: p.char.level, pk: isPkZone(p.zone) && pkState(p) !== 'white' ? pkState(p) : null, psh: p.pvpShZone ? Math.round(p.pvpSh / (p.maxHp * 2) * 50) / 50 : undefined, tag: p.clanTag || null, cp: p.cp || null, dm: p.deathMarkUntil > Date.now() ? 1 : 0, nc: (p.look && p.look.nc) || null, au: (p.look && p.look.au) || null, dead: p.dead, form: p.form || null, rage: p.roarUntil > Date.now() || p.frenzyUntil > Date.now(),
+    hp: p.hp, maxHp: p.maxHp, lvl: p.char.level, pk: isPkZone(p.zone) && pkState(p) !== 'white' ? pkState(p) : null, psh: p.pvpShZone ? Math.round(p.pvpSh / (p.maxHp * 2) * 50) / 50 : undefined, tag: p.clanTag || null, cp: p.cp || null, dm: p.deathMarkUntil > Date.now() ? 1 : 0, sl: pvpMarks(p), nc: (p.look && p.look.nc) || null, au: (p.look && p.look.au) || null, dead: p.dead, form: p.form || null, rage: p.roarUntil > Date.now() || p.frenzyUntil > Date.now(),
     guard: p.packUntil > Date.now(), smoke: p.dodgeUntil > Date.now(),
     sh: p.shieldUntil > Date.now() && p.shieldHp > 0, stealth: p.stealthUntil > Date.now(),
     pact: p.pactUntil > Date.now() ? p.pactType : null, elem: p.hero.elements ? p.form : null, asp: p.hero.aspects ? p.form : null, phase: p.hero.phases ? p.form : null, heat: Math.round(p.heat || 0), abyss: p.abyssUntil > Date.now(), mt: p.match ? `${p.match}:${p.team}` : null, pcc: D.ccActive(p), pdot: (p.pdots || []).filter((x) => x.until > Date.now()).map((x) => x.kind)[0] || null, pslow: p.slowUntil > Date.now(), pweak: p.weakUntil > Date.now(), flame: p.hero.flames ? p.form : null, ash: p.ashArmorUntil > Date.now(), rootSelf: p.rootSelfUntil > Date.now(), cry: p.crystals && p.crystals.length ? p.crystals : null, wrune: p.weaponRuneUntil > Date.now() ? p.weaponRuneType : null, might: p.mightUntil > Date.now(), stoneArmor: p.stoneArmorUntil > Date.now(), vow: p.hero.vows ? p.form : null, bless: p.blessUntil > Date.now(),
@@ -1671,7 +1673,7 @@ function pvpHit(p, m, raw, opt) {
   let crit = opt.crit ?? false;
   if (opt.basic && p.nextCritUntil > Date.now()) { crit = true; p.nextCritUntil = 0; }
   // «Добивания» по монстрам (казнь, жертва, раскол льда…) наносят здоровье цели целиком — по героям не больше 25% их здоровья
-  const dmg = opt.fixed ? Math.min(raw * PVP_K, victim.maxHp * 0.25) : raw * dmgMult(p) * (C.HERO_TUNE[p.heroId] || 1) * (0.85 + Math.random() * 0.3) * (crit ? 1.6 : 1) * PVP_K * pvpGap(p, victim)
+  const dmg = opt.fixed ? Math.min(raw * (opt.reflect ? 1 : PVP_K), victim.maxHp * 0.25) /* отражение считается от уже полученного урона — без второго ×0,3 */ : raw * dmgMult(p) * (C.HERO_TUNE[p.heroId] || 1) * (0.85 + Math.random() * 0.3) * (crit ? 1.6 : 1) * PVP_K * pvpGap(p, victim)
     * (!opt.basic && !opt.pet && p.gear && p.gear.skill ? 1 + p.gear.skill / 100 : 1);
   pkOnHit(p, victim); // опасный данж: напал на мирного — «розовый»
   // PvP-щит: сначала урон игроков принимает он (с учётом защиты цели), потом здоровье
@@ -1680,11 +1682,17 @@ function pvpHit(p, m, raw, opt) {
     const defK = 1 - ((victim.gear && victim.gear.def) || 0) / 100, eff = raw2 * defK, a = Math.min(victim.pvpSh, eff);
     victim.pvpSh -= a; raw2 = defK > 0 ? (eff - a) / defK : 0; victim.pvpShAt = Date.now(); markDirty(victim);
     if (a > 0) fx.push({ t: 'absorb', target: victim.id, amount: Math.round(a) });
+    // Малакор отражает и удары, принятые PvP-щитом (иначе на арене «Возмездие» молчит, пока щит цел)
+    const vps = passiveOf(victim);
+    if (a > 0 && vps && vps.shieldToo && !opt.reflect && !victim.dead) { victim.pvpBy = monsters.get(p.pvpProxy) || null; vps.onHurt(skillCtx, victim, a, null); victim.pvpBy = null; }
   }
   victim.pvpShAt = Date.now();
   const before = victim.hp;
   victim.lastPvpBy = p.id; victim.lastPvpAt = Date.now();
+  // Кто ударил — для отражения Малакора («Возмездие», «Печать кары»): атакующий — его двойник. Отражённый урон сам не отражается
+  victim.pvpBy = opt.reflect ? null : monsters.get(p.pvpProxy) || null;
   if (raw2 > 0) hurtPlayer(victim, raw2, null, Date.now());
+  victim.pvpBy = null;
   const dealt = Math.max(0, before - Math.max(0, victim.hp));
   if (p.gear && p.gear.ls && dealt > 0 && !p.dead) { p.hp = Math.min(p.maxHp, p.hp + dealt * p.gear.ls / 100 * (isPkZone(p.zone) ? 0.25 : 0.5)); markDirty(p); } // вампиризм по игрокам — вдвое слабее
   return dealt;

@@ -48,7 +48,13 @@ module.exports = function createTreasure({ world, players, monsters, D, Events, 
       try { const m = D.create(z, pool[Math.floor(Math.random() * pool.length)], world.isSolidAt(pos.x, pos.y) ? { x: c.x, y: c.y } : pos, lv, { extra: true }); if (m) c.guards.push(m.id); } catch (e) { console.error('treasure guard', e.message); }
     }
     push(z.id);
-    for (const o of players.values()) if (o.zone === z.id && !o.offline) chat(o, c.gold ? '🗝️ В этом данже появился золотой сундук! Найдите его первым' : '🗝️ В этом данже появился сундук! Найдите его первым');
+    // Оповещение: кто уже в этом данже — «здесь»; остальным героям этого мира (с 5 ур.) — «в одном из данжей», без названия
+    const W = ['', 'I', 'II', 'III'][tier];
+    for (const o of players.values()) {
+      if (o.offline || !o.char) continue;
+      if (o.zone === z.id) chat(o, c.gold ? '🗝️ В этом данже появился золотой сундук! Найдите его первым' : '🗝️ В этом данже появился сундук! Найдите его первым');
+      else if (o.char.level >= MIN_LVL && homeTier(o.char.level) === tier) chat(o, c.gold ? `🗝️ В одном из данжей мира ${W} появился золотой сундук!` : `🗝️ В одном из данжей мира ${W} появился сундук!`);
+    }
   }
   setInterval(() => {
     try {
