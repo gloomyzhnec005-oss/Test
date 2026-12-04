@@ -739,10 +739,15 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
       <div class="card"><h3>🤝 Партнёры</h3><p class="muted">Каналы и игры партнёров — в игре: меню «Игра» → «Партнёры» и кнопка в лобби. По одному на строку:
         <b>Название | описание | ссылка</b> (ссылка: @имя, t.me/… или https://…). Описание можно пропустить: «Название | ссылка». Пусто — раздела нет.</p>
         <textarea id="sPartners" class="wide" rows="5" placeholder="Канал Игровые новости | Обзоры Telegram-игр | @gamenews">${esc((s.partners || []).map((x) => [x.name, x.desc, x.url].filter(Boolean).join(' | ')).join('\n'))}</textarea></div>
+      <div class="card"><h3>🔌 API для партнёров</h3><p class="muted">Другая игра проверяет по Telegram ID, достиг ли игрок нужного уровня.
+        Впишите название партнёра и нажмите «Сохранить» — сервер сам создаст ключ и метку ссылки. Удалите строку — ключ перестанет работать.
+        Ключ отправляйте партнёру лично, не в открытый чат. Описание для партнёра — docs/PARTNER_API.md.</p>
+        <textarea id="sPartnerApi" class="wide" rows="3" placeholder="Название игры">${esc((s.partnerApi || []).map((x) => [x.name, x.key, x.code].join(' | ')).join('\n'))}</textarea>
+        ${(s.partnerApi || []).map((x) => `<p class="muted">${esc(x.name)}: к ссылке на игру добавить <b>?startapp=${esc(x.code)}</b> · запросов ${x.n || 0}</p>`).join('')}</div>
       <div class="row"><button id="cSave" class="btn primary">Сохранить</button></div>`;
     $('bcBtn').onclick = async () => { const r2 = await api('broadcast', { text: $('bcText').value }); if (!r2.error) $('bcText').value = ''; };
     $('cSave').onclick = async () => {
-      await api('settings', { set: { motd: $('sMotd').value, channel: $('sChannel').value, chat: $('sChat').value, bugChat: $('sBug').value, spBug: $('sSpBug').value, partners: $('sPartners').value, spChannel: $('sSpChannel').value, spChat: $('sSpChat').value, special: $('sSpecial').value } });
+      await api('settings', { set: { motd: $('sMotd').value, channel: $('sChannel').value, chat: $('sChat').value, bugChat: $('sBug').value, spBug: $('sSpBug').value, partners: $('sPartners').value, partnerApi: $('sPartnerApi').value, spChannel: $('sSpChannel').value, spChat: $('sSpChat').value, special: $('sSpecial').value } });
       drawComm();
     };
     $('tab-comm').querySelectorAll('[data-news]').forEach((b) => { b.onclick = async () => { const x = await api('newsSet', { id: b.dataset.news, show: !!b.dataset.show }); toast(x.error || x.text, !!x.error); drawComm(); }; });

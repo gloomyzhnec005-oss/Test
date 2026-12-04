@@ -8,6 +8,7 @@ const KINDS = {
   notify: 5 * 60e3, // личное: лот продан, исключили из клана и т. п.
   clan: 6 * 3600e3, // клановое задание выполнено
   event: 12 * 3600e3, // начался ивент (не чаще раза в 12 ч)
+  remind: 20 * 3600e3, // ежедневное напоминание об ивенте с призом GRAM (вид remind:<ивент> — у каждого ивента своя пауза)
   comeback: 7 * 864e5, // не заходил сутки — позвать (+50 💎 за возвращение), не чаще раза в неделю
 };
 const DAY_MAX = 6, ACTIVE_DAYS = 14;
@@ -22,7 +23,7 @@ module.exports = function createPush({ getBot, profiles, isOnline, webAppUrl, sa
     if (!pr || pr.notifyOff || pr.pushBlocked) return false;
     const P = (pr.push ??= { at: {}, day: '', n: 0 });
     if (P.day !== day()) { P.day = day(); P.n = 0; }
-    if (P.n >= DAY_MAX || Date.now() - (P.at[kind] || 0) < KINDS[kind]) return false;
+    if (P.n >= DAY_MAX || Date.now() - (P.at[kind] || 0) < (KINDS[kind] ?? KINDS[kind.split(':')[0]] ?? 0)) return false;
     return true;
   }
   function send(uid, kind, text) {

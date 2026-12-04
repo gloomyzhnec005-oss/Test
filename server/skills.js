@@ -315,7 +315,7 @@ const SKILLS = {
   shieldWall(ctx, p, _t, now) {
     const r = 150, amount = p.maxHp * 0.25;
     ctx.pushFx({ t: 'skill', s: 'shieldWall', from: p.id, x: p.x, y: p.y, r });
-    for (const o of ctx.players.values()) {
+    for (const o of ctx.allies(p)) {
       if (o.dead || dist(o, p) > r) continue;
       ctx.giveShield(o, amount, now + 8000);
     }
@@ -334,7 +334,7 @@ const SKILLS = {
   // Брендан: обет защиты — связь с ближайшим союзником
   vowOfProtection(ctx, p, _t, now) {
     let ally = null, best = 250;
-    for (const o of ctx.players.values()) {
+    for (const o of ctx.allies(p)) {
       if (o === p || o.dead) continue;
       const d = dist(o, p);
       if (d < best) { best = d; ally = o; }
@@ -474,7 +474,7 @@ const SKILLS = {
   forestBlessing(ctx, p, _t, now) {
     const pw = p.castPower || 1, r = 160;
     ctx.pushFx({ t: 'skill', s: 'forestBlessing', from: p.id, x: p.x, y: p.y, r });
-    for (const o of ctx.players.values()) {
+    for (const o of ctx.allies(p)) {
       if (o.dead || dist(o, p) > r) continue;
       ctx.healPlayer(o, o.maxHp * 0.2 * pw);
       o.regenUntil = now + 5000;
@@ -573,7 +573,7 @@ const SKILLS = {
     } else {
       const r = 160;
       ctx.pushFx({ t: 'skill', s: 'forestBlessing', from: p.id, x: p.x, y: p.y, r });
-      for (const o of ctx.players.values()) if (!o.dead && dist(o, p) <= r) ctx.healPlayer(o, o.maxHp * 0.2);
+      for (const o of ctx.allies(p)) if (!o.dead && dist(o, p) <= r) ctx.healPlayer(o, o.maxHp * 0.2);
     }
     return null;
   },
@@ -656,7 +656,7 @@ const SKILLS = {
     } else {
       ctx.damageMonster(p, t, p.dmg * 1.8 * pw);
       if (vow === 'protection') ctx.giveShield(p, p.maxHp * 0.15 * pw, now + 8000);
-      if (vow === 'mercy') for (const o of ctx.players.values()) if (!o.dead && dist(o, p) <= 150) ctx.healPlayer(o, o.maxHp * 0.1 * pw);
+      if (vow === 'mercy') for (const o of ctx.allies(p)) if (!o.dead && dist(o, p) <= 150) ctx.healPlayer(o, o.maxHp * 0.1 * pw);
     }
     return null;
   },
@@ -669,7 +669,7 @@ const SKILLS = {
       tick(tnow) {
         if (!ctx.players.has(p.id)) return;
         for (const m of inRadius(ctx, x, y, r)) ctx.damageMonster(p, m, p.dmg * 0.5 * (vow === 'retribution' ? 1.8 : 1) * pw);
-        for (const o of ctx.players.values()) {
+        for (const o of ctx.allies(p)) {
           if (o.dead || Math.hypot(o.x - x, o.y - y) > r) continue;
           ctx.healPlayer(o, o.maxHp * (vow === 'mercy' ? 0.04 : 0.02) * pw);
           o.holyAuraUntil = tnow + 1100;
@@ -685,7 +685,7 @@ const SKILLS = {
   healingPrayer(ctx, p, _t, now) {
     const pw = p.castPower || 1, r = 180;
     ctx.pushFx({ t: 'skill', s: 'healingPrayer', from: p.id, x: p.x, y: p.y, r });
-    for (const o of ctx.players.values()) {
+    for (const o of ctx.allies(p)) {
       if (o.dead || dist(o, p) > r) continue;
       ctx.healPlayer(o, o.maxHp * 0.25 * pw * (p.healBoost || 1));
       o.debuffs = []; // ослабления на игроках (задел: монстры пока их не накладывают)
@@ -710,7 +710,7 @@ const SKILLS = {
   blessing(ctx, p, _t, now) {
     const pw = p.castPower || 1, r = 200;
     const ids = [];
-    for (const o of ctx.players.values()) {
+    for (const o of ctx.allies(p)) {
       if (o.dead || dist(o, p) > r) continue;
       o.blessUntil = now + 8000 * pw;
       ids.push(o.id);
@@ -745,7 +745,7 @@ const SKILLS = {
   // Джакомо: овация — союзникам ускорение перезарядки и усиленная следующая атака
   ovation(ctx, p, _t, now) {
     const r = 200, ids = [];
-    for (const o of ctx.players.values()) {
+    for (const o of ctx.allies(p)) {
       if (o.dead || dist(o, p) > r) continue;
       for (const id of Object.keys(o.skillReadyAt || {})) o.skillReadyAt[id] = Math.max(now, o.skillReadyAt[id] - 3000);
       if (o !== p) ctx.syncCooldowns(o, now);
@@ -815,7 +815,7 @@ const SKILLS = {
   // Фаэлин: свет ветра — ускорение себя и союзников
   windLight(ctx, p, _t, now) {
     const ids = [];
-    for (const o of ctx.players.values()) {
+    for (const o of ctx.allies(p)) {
       if (o.dead || dist(o, p) > 200) continue;
       o.hasteUntil = now + 7000; ids.push(o.id); o.dirty = true;
     }
@@ -998,7 +998,7 @@ const SKILLS = {
 
   // Талмира: клич валькирии — бафф союзникам и страх монстрам
   valkyrieCry(ctx, p, _t, now) {
-    for (const o of ctx.players.values()) if (!o.dead && dist(o, p) <= 200) o.cryUntil = now + 8000;
+    for (const o of ctx.allies(p)) if (!o.dead && dist(o, p) <= 200) o.cryUntil = now + 8000;
     for (const m of inRadius(ctx, p.x, p.y, 150)) { m.fearUntil = now + 2000; m.fearX = p.x; m.fearY = p.y; m.target = null; }
     ctx.pushFx({ t: 'skill', s: 'valkyrieCry', from: p.id, x: p.x, y: p.y, r: 200 });
     return null;
@@ -1171,7 +1171,7 @@ const SKILLS = {
     else {
       if (ph === 'waning') t.slowUntil = Math.max(t.slowUntil || 0, now + 4000);
       if (ph === 'newmoon') { t.fearUntil = now + 2500; t.fearX = p.x; t.fearY = p.y; t.target = null; }
-      if (ph === 'full') for (const o of ctx.players.values()) if (!o.dead && dist(o, p) <= 180) ctx.healPlayer(o, o.maxHp * 0.12 * pw);
+      if (ph === 'full') for (const o of ctx.allies(p)) if (!o.dead && dist(o, p) <= 180) ctx.healPlayer(o, o.maxHp * 0.12 * pw);
       ctx.damageMonster(p, t, p.dmg * 1.4 * pw);
     }
     return null;
@@ -1184,7 +1184,7 @@ const SKILLS = {
   },
   moonVeil(ctx, p, _t, now) {
     const ph = p.form || 'waxing', ids = [];
-    for (const o of ctx.players.values()) {
+    for (const o of ctx.allies(p)) {
       if (o.dead || dist(o, p) > 200) continue;
       ids.push(o.id);
       if (ph === 'waxing') o.cryUntil = Math.max(o.cryUntil || 0, now + 6000);
@@ -1650,7 +1650,7 @@ const SKILLS = {
   },
   bloom(ctx, p, _t, now) {
     ctx.pushFx({ t: 'skill', s: 'bloom', from: p.id, x: p.x, y: p.y, r: 180 });
-    for (const o of ctx.players.values()) if (!o.dead && dist(o, p) <= 180) ctx.healPlayer(o, o.maxHp * 0.2);
+    for (const o of ctx.allies(p)) if (!o.dead && dist(o, p) <= 180) ctx.healPlayer(o, o.maxHp * 0.2);
     for (const m of inRadius(ctx, p.x, p.y, 140)) m.rootUntil = Math.max(m.rootUntil || 0, now + 2500);
     return null;
   },
@@ -1750,9 +1750,9 @@ function explodeRune(ctx, p, rune, power) {
   if (rune.sub === 'fire') for (const m of inRadius(ctx, rune.x, rune.y, r)) ctx.damageMonster(p, m, p.dmg * 2 * pw);
   if (rune.sub === 'ward') {
     for (const m of inRadius(ctx, rune.x, rune.y, r)) m.stunUntil = Math.max(m.stunUntil || 0, Date.now() + 1500 * pw);
-    for (const o of ctx.players.values()) if (!o.dead && Math.hypot(o.x - rune.x, o.y - rune.y) <= r) ctx.giveShield(o, o.maxHp * 0.15 * pw, Date.now() + 8000);
+    for (const o of ctx.allies(p)) if (!o.dead && Math.hypot(o.x - rune.x, o.y - rune.y) <= r) ctx.giveShield(o, o.maxHp * 0.15 * pw, Date.now() + 8000);
   }
-  if (rune.sub === 'heal') for (const o of ctx.players.values()) if (!o.dead && Math.hypot(o.x - rune.x, o.y - rune.y) <= r + 20) ctx.healPlayer(o, o.maxHp * 0.15 * pw);
+  if (rune.sub === 'heal') for (const o of ctx.allies(p)) if (!o.dead && Math.hypot(o.x - rune.x, o.y - rune.y) <= r + 20) ctx.healPlayer(o, o.maxHp * 0.15 * pw);
   p.runes = (p.runes || []).filter((x) => x !== rune);
   p.dirty = true;
 }
@@ -1848,8 +1848,8 @@ const PASSIVES = {
       // Враг копит «долг» — урон, нанесённый Карателю (для «Суда тени»)
       if (!attacker.debt || attacker.debt.by !== p.id || now - attacker.debt.t > 10000) attacker.debt = { by: p.id, sum: 0, t: now };
       attacker.debt.sum += dmg; attacker.debt.t = now;
-      // Отражение: пассивка 10–30% + печать кары 50%
-      const reflect = dmg * (0.1 + 0.2 * p.wrath / 100) + (isSealed(p, attacker, now) ? dmg * 0.5 : 0);
+      // Отражение: пассивка 10–30% + печать кары 50% (удары героев на арене и в PvP — 40%)
+      const reflect = dmg * (0.1 + 0.2 * p.wrath / 100) + (isSealed(p, attacker, now) ? dmg * (attacker.pvpOf ? 0.4 : 0.5) : 0);
       ctx.damageMonster(p, attacker, reflect, { fixed: true, reflect: true });
     },
     onTick(p, now) {
@@ -2062,7 +2062,7 @@ const PASSIVES = {
       const r = 180, pw = p.songPowerUntil > now ? p.songPower : 1;
       let affected = 0;
       if (p.form === 'inspire') {
-        for (const o of ctx.players.values()) {
+        for (const o of ctx.allies(p)) {
           if (o.dead || Math.hypot(o.x - p.x, o.y - p.y) > r) continue;
           o.songUntil = now + 600; o.songPw = pw; affected++;
         }

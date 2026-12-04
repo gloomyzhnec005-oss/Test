@@ -433,6 +433,28 @@ function onlineInfo() {
   return { total, dg, wb, town, showTotal: total >= (S.onlineMin ?? 20) };
 }
 const launchInfo = () => ({ links: { channel: S.channel || '', chat: S.chat || '', bug: S.bugChat || '', partners: S.partners || [], zbt: !!S.zbt }, openAt: S.openAt > Date.now() ? S.openAt : 0, release: S.releaseAt > Date.now() && !S.zbtReleased ? S.releaseAt : 0, brk: S.brk && S.brk.at + S.brk.min * 60e3 > Date.now() ? { at: S.brk.at, min: S.brk.min } : null, maint: !!S.maintenance, now: Date.now() });
+// ---------- API для партнёров: другая игра проверяет задание «достигни уровня N» по Telegram ID игрока ----------
+// GET /api/partner/check?tg_id=123&min_level=10, заголовок X-Api-Key (ключ — админка → Сообщество → «API для партнёров»).
+// Отдаём только уровень, дату регистрации и пришёл ли игрок по ссылке партнёра — без имён и других данных. Описание: docs/PARTNER_API.md
+const partnerHits = new Map(); // ключ → [минута, запросов] — не больше 600 запросов в минуту на ключ
+app.get('/api/partner/check', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const key = String(req.get('x-api-key') || req.query.key || '');
+  const P = key.length >= 32 && (S.partnerApi || []).find((x) => x.key === key);
+  if (!P) return res.status(401).json({ ok: false, error: 'bad_key' });
+  const min = Math.floor(Date.now() / 60e3), h = partnerHits.get(key);
+  if (h && h[0] === min && h[1] >= 600) return res.status(429).json({ ok: false, error: 'rate_limit' });
+  partnerHits.set(key, h && h[0] === min ? [min, h[1] + 1] : [min, 1]);
+  P.n = (P.n || 0) + 1;
+  const id = String(req.query.tg_id || req.query.user_id || '');
+  if (!/^\d{1,15}$/.test(id)) return res.status(400).json({ ok: false, error: 'bad_tg_id' });
+  const need = Math.max(1, Math.min(1000, Math.floor(Number(req.query.min_level) || 1)));
+  const pr = profiles['tg' + id];
+  const has = !!(pr && (pr.heroes || []).length);
+  const level = has ? Math.max(1, ...Object.values(pr.chars || {}).map((c) => c.level || 1)) : 0;
+  res.json({ ok: true, tg_id: Number(id), registered: has, level, min_level: need, done: has && level >= need,
+    registered_at: has && pr.created ? new Date(pr.created).toISOString() : null, from_partner: !!(pr && pr.tgInfo && pr.tgInfo.src === P.code) });
+});
 app.get('/api/status', (req, res) => res.json({ online: onlineInfo(), ...launchInfo() }));
 // «Напомнить об открытии» — бот напишет в момент открытия
 app.post('/api/remind', (req, res) => {
@@ -907,7 +929,7 @@ const Blood = require('./blood')({ store, I, getProfile: (uid) => getProfile(uid
 admin.ctx.blood = Blood;
 // Ивенты (server/events.js): каталог, запуск из админки, рейтинги и награды; события игры приходят через Q.track
 const Events = require('./events')({ store, I, X: MOBX, getProfile: (uid) => getProfile(uid), notifyUid: (uid, t) => notifyUid(uid, t),
-  pushAll: (t) => Push.sendAll('event', t), cast: (t) => evCast({ ev: 'event', title: t }), clanOf: (uid) => clanOf(uid), blood: Blood,
+  pushAll: (t) => Push.sendAll('event', t), cast: (t) => evCast({ ev: 'event', title: t }), remind: (id, t) => { Push.sendAll('remind:' + id, t); evCast({ ev: 'event', title: t }); }, clanOf: (uid) => clanOf(uid), blood: Blood,
   grantGram: (uid, gram, text) => Trade.grant(uid, Math.round(gram * 1e9), 'prize', text), alert: (t) => adminAlert(t), log: (t) => admin.log('event', t) });
 admin.ctx.events = Events;
 // «Охота за сокровищами» (server/treasure.js): сундуки в данжах, пока идёт ивент
@@ -1680,7 +1702,7 @@ function pvpHit(p, m, raw, opt) {
   pkOnHit(p, victim); // опасный данж: напал на мирного — «розовый»
   // PvP-щит: сначала урон игроков принимает он (с учётом защиты цели), потом здоровье
   let raw2 = dmg;
-  if (victim.pvpSh > 0 && !opt.fixed) {
+  if (victim.pvpSh > 0) { // и отражённый урон, и добивания — сначала в щит
     const defK = 1 - ((victim.gear && victim.gear.def) || 0) / 100, eff = raw2 * defK, a = Math.min(victim.pvpSh, eff);
     victim.pvpSh -= a; raw2 = defK > 0 ? (eff - a) / defK : 0; victim.pvpShAt = Date.now(); markDirty(victim);
     if (a > 0) fx.push({ t: 'absorb', target: victim.id, amount: Math.round(a) });
@@ -1862,6 +1884,8 @@ let corpses = [];
 // Сила такого слуги — от героя-заклинателя (здоровье 30%, урон 35% его урона), а не от монстра
 // PvP-обстановка: арена, опасный данж, осада замка — здесь лечение слабее и не действует на врагов
 const inPvp = (o) => !!(o && (o.match || /^pvp/.test(String(o.zone)) || isPkZone(o.zone) || Castle.isCastle(o.zone)));
+// Свои для баффов, щитов и лечения: та же зона и не враг (на арене — своя команда, в PvP — группа или клан)
+function allies(p) { const out = []; for (const o of players.values()) if (o.zone === p.zone && !hostile(p, o)) out.push(o); return out; }
 function hostile(a, b) {
   if (!a || !b || a === b) return false;
   if (a.match || b.match) return !Arena.sameTeam(a, b);
@@ -1985,7 +2009,7 @@ function hurtPlayer(target, raw, m, now, viaVow = false) {
     // Гибель союзника рядом усиливает Талмиру
     for (const o of players.values()) {
       const ops = passiveOf(o);
-      if (o !== target && !o.dead && ops && ops.onAllyDeath && Math.hypot(o.x - target.x, o.y - target.y) < 400) ops.onAllyDeath(skillCtx, o, now);
+      if (o !== target && !o.dead && ops && ops.onAllyDeath && o.zone === target.zone && !hostile(o, target) && Math.hypot(o.x - target.x, o.y - target.y) < 400) ops.onAllyDeath(skillCtx, o, now);
     }
     const victim = target;
     setTimeout(() => {
@@ -2051,7 +2075,7 @@ const skillCtx = {
   damageMonster: (p, m, dmg, o) => damageMonster(p, m, dmg * curSkillMul, o), // + уровень умения, которое сейчас применяется
   // Лечение умением: + половина Силы умений заклинателя, не больше +50% (щиты и снижение урона в % — без усиления)
   healPlayer: (p, amount, ...a) => { if (curCaster && hostile(curCaster, p)) return; healPlayer(p, amount * curSkillMul * (curCaster && curCaster.gear && curCaster.gear.skill > 0 ? 1 + Math.min(0.5, curCaster.gear.skill / 200) : 1) * (inPvp(p) ? PVP_HEAL_K : 1), ...a); }, // врагов не лечим; в PvP — вдвое слабее
-  knockback, addTotem, addGround, takeCorpse: (x, y, r, now) => takeCorpse(x, y, r, now) || arenaCorpse(), giveShield, addPet, removePet,
+  allies, knockback, addTotem, addGround, takeCorpse: (x, y, r, now) => takeCorpse(x, y, r, now) || arenaCorpse(), giveShield, addPet, removePet,
   isSolidAt: (x, y) => world.isSolidAt(x, y),
   monsterDef: (m) => C.MONSTERS[m.type] || {},
   pushFx: (f) => fx.push(f),
@@ -2846,6 +2870,7 @@ io.on('connection', (socket) => {
     if (afz && afResume.af !== false && afLeftMs(p, false) !== 0) setTimeout(() => { if (players.get(socket.id) === p && p.zone === afz.id) { setAutofarm(p, true); markDirty(p); } }, 300);
     socket.emit('welcome', {
       id: socket.id,
+      ver: VERSION, // версия сервера: открытая со старой версии игра после обновления перезагружается сама
       tile: C.TILE,
       zone: zoneOut(world.byId.get(p.zone) || start), // зона, где герой на самом деле (город, своё тело в опасном данже, свой автобой)
       towns: world.towns,
@@ -3445,8 +3470,9 @@ setInterval(() => {
     if (now >= t.next && now <= t.until) {
       t.next += t.period || 1000;
       if (t.tick) { t.tick(now); continue; }
-      for (const o of players.values()) {
-        if (!o.dead && Math.hypot(o.x - t.x, o.y - t.y) <= t.r) healPlayer(o, o.maxHp * t.heal);
+      const tow = players.get(t.owner);
+      for (const o of tow ? allies(tow) : players.values()) {
+        if (!o.dead && o.zone === (tow ? tow.zone : o.zone) && Math.hypot(o.x - t.x, o.y - t.y) <= t.r) healPlayer(o, o.maxHp * t.heal);
       }
     }
   }

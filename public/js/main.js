@@ -644,6 +644,10 @@
       // в город включённый на телефоне автобой гонял героя по городу
       autoOn = false; window.__autoOn = false; keepAwake(false); if (window.gameScene) { window.gameScene.autoFarm = false; window.gameScene.walkTo = null; window.gameScene.autoWalk = null; }
       { const nb = document.querySelector('[data-nav="play"]'); if (nb) nb.classList.remove('auto-on'); }
+      // Игра открыта со старой версии, а сервер уже обновился — перезагружаем страницу и сразу входим тем же героем,
+      // иначе новые кнопки и окна не появятся, пока игрок сам не закроет игру
+      if (w.ver && window.__srvVer && w.ver !== window.__srvVer) { store.set('lastHero', selected); store.set('autoStart', '1'); location.reload(); return; }
+      if (w.ver) window.__srvVer = w.ver;
       if (game) { // переподключение после долгого обрыва: входим заново без перезагрузки страницы
         $('netBadge').classList.add('hidden');
         try { if (window.gameScene && window.gameScene.rejoin && w.x !== undefined) { window.gameScene.rejoin(w); setStats(w.stats); return; } } catch (e) { console.error('rejoin', e); }
