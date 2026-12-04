@@ -1680,7 +1680,7 @@ function pvpHit(p, m, raw, opt) {
   pkOnHit(p, victim); // опасный данж: напал на мирного — «розовый»
   // PvP-щит: сначала урон игроков принимает он (с учётом защиты цели), потом здоровье
   let raw2 = dmg;
-  if (victim.pvpSh > 0 && !opt.fixed) {
+  if (victim.pvpSh > 0) { // и отражённый урон, и добивания — сначала в щит
     const defK = 1 - ((victim.gear && victim.gear.def) || 0) / 100, eff = raw2 * defK, a = Math.min(victim.pvpSh, eff);
     victim.pvpSh -= a; raw2 = defK > 0 ? (eff - a) / defK : 0; victim.pvpShAt = Date.now(); markDirty(victim);
     if (a > 0) fx.push({ t: 'absorb', target: victim.id, amount: Math.round(a) });
@@ -1862,6 +1862,8 @@ let corpses = [];
 // Сила такого слуги — от героя-заклинателя (здоровье 30%, урон 35% его урона), а не от монстра
 // PvP-обстановка: арена, опасный данж, осада замка — здесь лечение слабее и не действует на врагов
 const inPvp = (o) => !!(o && (o.match || /^pvp/.test(String(o.zone)) || isPkZone(o.zone) || Castle.isCastle(o.zone)));
+// Свои для баффов, щитов и лечения: та же зона и не враг (на арене — своя команда, в PvP — группа или клан)
+function allies(p) { const out = []; for (const o of players.values()) if (o.zone === p.zone && !hostile(p, o)) out.push(o); return out; }
 function hostile(a, b) {
   if (!a || !b || a === b) return false;
   if (a.match || b.match) return !Arena.sameTeam(a, b);
@@ -1985,7 +1987,7 @@ function hurtPlayer(target, raw, m, now, viaVow = false) {
     // Гибель союзника рядом усиливает Талмиру
     for (const o of players.values()) {
       const ops = passiveOf(o);
-      if (o !== target && !o.dead && ops && ops.onAllyDeath && Math.hypot(o.x - target.x, o.y - target.y) < 400) ops.onAllyDeath(skillCtx, o, now);
+      if (o !== target && !o.dead && ops && ops.onAllyDeath && o.zone === target.zone && !hostile(o, target) && Math.hypot(o.x - target.x, o.y - target.y) < 400) ops.onAllyDeath(skillCtx, o, now);
     }
     const victim = target;
     setTimeout(() => {
@@ -2051,7 +2053,7 @@ const skillCtx = {
   damageMonster: (p, m, dmg, o) => damageMonster(p, m, dmg * curSkillMul, o), // + уровень умения, которое сейчас применяется
   // Лечение умением: + половина Силы умений заклинателя, не больше +50% (щиты и снижение урона в % — без усиления)
   healPlayer: (p, amount, ...a) => { if (curCaster && hostile(curCaster, p)) return; healPlayer(p, amount * curSkillMul * (curCaster && curCaster.gear && curCaster.gear.skill > 0 ? 1 + Math.min(0.5, curCaster.gear.skill / 200) : 1) * (inPvp(p) ? PVP_HEAL_K : 1), ...a); }, // врагов не лечим; в PvP — вдвое слабее
-  knockback, addTotem, addGround, takeCorpse: (x, y, r, now) => takeCorpse(x, y, r, now) || arenaCorpse(), giveShield, addPet, removePet,
+  allies, knockback, addTotem, addGround, takeCorpse: (x, y, r, now) => takeCorpse(x, y, r, now) || arenaCorpse(), giveShield, addPet, removePet,
   isSolidAt: (x, y) => world.isSolidAt(x, y),
   monsterDef: (m) => C.MONSTERS[m.type] || {},
   pushFx: (f) => fx.push(f),
@@ -3446,8 +3448,9 @@ setInterval(() => {
     if (now >= t.next && now <= t.until) {
       t.next += t.period || 1000;
       if (t.tick) { t.tick(now); continue; }
-      for (const o of players.values()) {
-        if (!o.dead && Math.hypot(o.x - t.x, o.y - t.y) <= t.r) healPlayer(o, o.maxHp * t.heal);
+      const tow = players.get(t.owner);
+      for (const o of tow ? allies(tow) : players.values()) {
+        if (!o.dead && o.zone === (tow ? tow.zone : o.zone) && Math.hypot(o.x - t.x, o.y - t.y) <= t.r) healPlayer(o, o.maxHp * t.heal);
       }
     }
   }
