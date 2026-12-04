@@ -22,7 +22,7 @@ module.exports = function createAdmin(ctx) {
   // ---------- Настройки игры, меняются на лету ----------
   // openAt — время открытия игры (0 — открыта); onlineMin — с какого онлайна показывать общее число игроков;
   // brk — запланированный технический перерыв { at, min } (0 — нет)
-  const DEFAULTS = { xpMult: 1, goldMult: 1, dropMult: 1, freeSpins: false, maintenance: false, maxOnline: 160, perfMode: false, motd: '', openAt: 0, onlineMin: 20, brk: null, channel: '', chat: '', bugChat: '', spBug: 50, partners: [], spChannel: 150, spChat: 50, special: [], zbt: true, bal2: true };
+  const DEFAULTS = { xpMult: 1, goldMult: 1, dropMult: 1, freeSpins: false, maintenance: false, maxOnline: 160, perfMode: false, motd: '', openAt: 0, onlineMin: 20, brk: null, channel: '', chat: '', bugChat: '', spBug: 50, partners: [], spChannel: 150, spChat: 50, special: [], zbt: true, bal2: true, partnerApi: [] };
   const settings = { ...DEFAULTS };
   Object.assign(settings, store.readJSON('admin.json', {}));
   // Награды особых заданий подняты (канал 50 → 150, чат 30 → 50): сохранённые старые значения по умолчанию — заменить один раз
@@ -689,6 +689,14 @@ module.exports = function createAdmin(ctx) {
         const url = (v) => { v = String(v || '').trim(); if (/^https:\/\/[^\s<>"']{4,300}$/.test(v)) return v; return tme(v); };
         settings.partners = String(d.set.partners).split('\n').map((l) => l.split('|').map((x) => x.trim())).filter((a) => a[0])
           .map((a) => ({ name: a[0].slice(0, 40), desc: (a.length > 2 ? a[1] : '').slice(0, 90), url: url(a.length > 2 ? a[2] : a[1]) })).filter((x) => x.url).slice(0, 12);
+      }
+      // API партнёров (проверка заданий другой игры): строки «Название» — ключ и метка ссылки создаются сами; «Название | ключ | метка» — как есть
+      if (d.set.partnerApi !== undefined) {
+        const rnd = (n) => require('crypto').randomBytes(n).toString('hex');
+        const old = new Map((settings.partnerApi || []).map((x) => [x.key, x]));
+        settings.partnerApi = String(d.set.partnerApi).split('\n').map((l) => l.split('|').map((x) => x.trim())).filter((a) => a[0]).slice(0, 20)
+          .map((a) => { const key = /^[a-f0-9]{32,64}$/.test(a[1] || '') ? a[1] : rnd(24), code = /^p_[a-z0-9]{4,20}$/.test(a[2] || '') ? a[2] : 'p_' + rnd(4);
+            return { name: a[0].slice(0, 40), key, code, n: (old.get(key) || {}).n || 0 }; });
       }
       if (d.set.openAt !== undefined) settings.openAt = Math.max(0, Number(d.set.openAt) || 0);
       if (d.set.releaseAt !== undefined && !settings.zbtReleased) { settings.releaseAt = Math.max(0, Number(d.set.releaseAt) || 0); settings.relRem = {}; } // новая дата — напоминания заново

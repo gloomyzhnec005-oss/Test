@@ -433,6 +433,28 @@ function onlineInfo() {
   return { total, dg, wb, town, showTotal: total >= (S.onlineMin ?? 20) };
 }
 const launchInfo = () => ({ links: { channel: S.channel || '', chat: S.chat || '', bug: S.bugChat || '', partners: S.partners || [], zbt: !!S.zbt }, openAt: S.openAt > Date.now() ? S.openAt : 0, release: S.releaseAt > Date.now() && !S.zbtReleased ? S.releaseAt : 0, brk: S.brk && S.brk.at + S.brk.min * 60e3 > Date.now() ? { at: S.brk.at, min: S.brk.min } : null, maint: !!S.maintenance, now: Date.now() });
+// ---------- API для партнёров: другая игра проверяет задание «достигни уровня N» по Telegram ID игрока ----------
+// GET /api/partner/check?tg_id=123&min_level=10, заголовок X-Api-Key (ключ — админка → Сообщество → «API для партнёров»).
+// Отдаём только уровень, дату регистрации и пришёл ли игрок по ссылке партнёра — без имён и других данных. Описание: docs/PARTNER_API.md
+const partnerHits = new Map(); // ключ → [минута, запросов] — не больше 600 запросов в минуту на ключ
+app.get('/api/partner/check', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const key = String(req.get('x-api-key') || req.query.key || '');
+  const P = key.length >= 32 && (S.partnerApi || []).find((x) => x.key === key);
+  if (!P) return res.status(401).json({ ok: false, error: 'bad_key' });
+  const min = Math.floor(Date.now() / 60e3), h = partnerHits.get(key);
+  if (h && h[0] === min && h[1] >= 600) return res.status(429).json({ ok: false, error: 'rate_limit' });
+  partnerHits.set(key, h && h[0] === min ? [min, h[1] + 1] : [min, 1]);
+  P.n = (P.n || 0) + 1;
+  const id = String(req.query.tg_id || req.query.user_id || '');
+  if (!/^\d{1,15}$/.test(id)) return res.status(400).json({ ok: false, error: 'bad_tg_id' });
+  const need = Math.max(1, Math.min(1000, Math.floor(Number(req.query.min_level) || 1)));
+  const pr = profiles['tg' + id];
+  const has = !!(pr && (pr.heroes || []).length);
+  const level = has ? Math.max(1, ...Object.values(pr.chars || {}).map((c) => c.level || 1)) : 0;
+  res.json({ ok: true, tg_id: Number(id), registered: has, level, min_level: need, done: has && level >= need,
+    registered_at: has && pr.created ? new Date(pr.created).toISOString() : null, from_partner: !!(pr && pr.tgInfo && pr.tgInfo.src === P.code) });
+});
 app.get('/api/status', (req, res) => res.json({ online: onlineInfo(), ...launchInfo() }));
 // «Напомнить об открытии» — бот напишет в момент открытия
 app.post('/api/remind', (req, res) => {
