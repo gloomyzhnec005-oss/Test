@@ -1846,7 +1846,7 @@ function damageMonster(p, m, raw, opt = {}) {
     Q.track(p.uid, 'kill', 1, { tier: zt, zone: m.zone, type: m.type });
     if (['magic', 'rare', 'mini'].includes(m.rank)) Q.track(p.uid, 'elite', 1, { zone: m.zone, rank: m.rank });
     if (m.rank === 'boss' && !m.hall) Q.track(p.uid, 'boss'); // боссы данжей засчитываются всем участникам (server/dungeon.js)
-    if (m.rank === 'world') Q.track(p.uid, 'world');
+    // мировой босс засчитывается всем участникам в server/dungeon.js (rewardWorldBoss)
   }
   return dmg;
 }
