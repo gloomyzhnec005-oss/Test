@@ -1006,7 +1006,7 @@ window.Town = (() => {
     const items = inv.items.filter((i) => i.loc !== 'wh' && i.cat !== 'rune' && i.cat !== 'bag');
     if (itemId) upSel = itemId;
     const box = document.createElement('div');
-    box.innerHTML = '<p class="sheet-hint">Выберите вещь: поднимите её редкость (успех 100%, свойства сохраняются и усиливаются) или, если есть чертёж комплекта этого мира, сделайте её вещью комплекта. Личная вещь после улучшения остаётся личной.</p>';
+    box.innerHTML = '<p class="sheet-hint">Выберите вещь: поднимите её редкость (успех 100%, свойства сохраняются и усиливаются, звёзды ★ — пополам) или, если есть чертёж комплекта этого мира, сделайте её вещью комплекта. Личная вещь после улучшения остаётся личной.</p>';
     if (!items.length) { box.insertAdjacentHTML('beforeend', soon('Нет вещей для улучшения')); return box; }
     let it = items.find((i) => i.id === upSel);
     if (!it) { it = items.find((i) => Bag.isEquipped(i)) || items[0]; upSel = it.id; }
@@ -1022,10 +1022,22 @@ window.Town = (() => {
         ${up ? `<div class="ic-sec">⬆️ → <b style="color:${up.nextColor}">${up.nextName}</b> · успех 100%</div><div class="cr-need">${need(up.cells, up.gold)}</div>
           <button type="button" class="l2-btn wide" data-up="1" ${up.cells.every((m) => m.have >= m.need) && inv.gold >= up.gold ? '' : 'disabled'}>⬆️ Улучшить до «${up.nextName}»</button>` : `<p class="sheet-hint">${r.why}</p>`}</div>
         ${(r.sets || []).map((s, i) => `<div class="sh-row"><div class="ic-sec">🗺️ ${s.name} · слот, редкость и свойства сохранятся</div><div class="cr-need">${need(s.cells, s.gold)}</div>
-          <button type="button" class="l2-btn wide" data-set="${i}" ${s.cells.every((m) => m.have >= m.need) && inv.gold >= s.gold ? '' : 'disabled'}>🗺️ Сделать вещью комплекта</button></div>`).join('')}`;
+          <button type="button" class="l2-btn wide" data-set="${i}" ${s.cells.every((m) => m.have >= m.need) && inv.gold >= s.gold ? '' : 'disabled'}>🗺️ Сделать вещью комплекта</button></div>`).join('')}
+        ${r.absorb ? `<div class="sh-row"><div class="ic-sec">✨ Поглощение: +1 ★ (сейчас ${it.dupes || 0} из 10)</div>
+          <p class="sheet-hint">Вещь поглощает другую вещь того же слота и той же редкости — любого вида. Отданная вещь исчезает (вместе с заточкой).</p>
+          ${r.absorb.foods.length ? `<div class="ab-foods"></div><div class="cr-need">${need(r.absorb.cells, r.absorb.gold)}</div>
+          <button type="button" class="l2-btn wide" data-ab="1" disabled>✨ Поглотить выбранную</button>` : '<p class="sheet-hint">Нет подходящих вещей: нужна ещё одна вещь этого слота и этой редкости (не надетая, без рун).</p>'}</div>` : ''}`;
+      let food = null;
+      const fbox = panel.querySelector('.ab-foods');
+      if (fbox) {
+        const ok = r.absorb.cells.every((m) => m.have >= m.need) && inv.gold >= r.absorb.gold;
+        const draw = () => { fbox.innerHTML = ''; fbox.append(Bag.grid(r.absorb.foods, (x) => { food = x.id; draw(); const b = panel.querySelector('[data-ab]'); if (b) b.disabled = !ok; }, { selected: new Set(food ? [food] : []) })); };
+        draw();
+      }
       panel.onclick = async (e) => {
-        const b = e.target.closest('button[data-up], button[data-set]'); if (!b || b.disabled) return;
-        const res = b.dataset.up ? await Bag.act('upgrade', { id: it.id }) : await Bag.act('setCraft', { id: it.id, bp: r.sets[+b.dataset.set].bp });
+        const b = e.target.closest('button[data-up], button[data-set], button[data-ab]'); if (!b || b.disabled) return;
+        if (b.dataset.ab && !confirm('Отдать выбранную вещь? Она исчезнет, а эта вещь получит +1 ★')) return;
+        const res = b.dataset.ab ? await Bag.act('absorb', { id: it.id, food }) : b.dataset.up ? await Bag.act('upgrade', { id: it.id }) : await Bag.act('setCraft', { id: it.id, bp: r.sets[+b.dataset.set].bp });
         toast(res.error || res.toast);
         if (!res.error && window.Sfx) Sfx.play('reward');
         reload();

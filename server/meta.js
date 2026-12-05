@@ -611,7 +611,7 @@ module.exports = function createMeta(deps) {
       const r = I.mergeItems(pr, d.ids || []);
       if (r.error) return { error: r.error };
       refreshPlayer(p);
-      return { result: I.itemView(r.item), toast: `Соединение: ${I.itemView(r.item).name} (${I.ITEM_RARITIES[r.item.rar].name})` };
+      return { result: I.itemView(r.item), toast: r.dupe ? `Соединение: такая вещь уже есть — ${I.itemView(r.item).name} получает +1 ★` : `Соединение: ${I.itemView(r.item).name} (${I.ITEM_RARITIES[r.item.rar].name})` };
     },
 
     // ---------- Кузница: рецепты мира (что получится и что для этого нужно) ----------
@@ -695,7 +695,10 @@ module.exports = function createMeta(deps) {
       const why = !up ? (it.rar === 'mythic' ? 'Выше мифической редкости нет' : it.rar === 'legendary' && it.tier < 2 ? 'Мифические вещи куются только из вещей второго и третьего мира' : 'Эту вещь улучшить нельзя') : '';
       return { why, up: up && { ...up, cells: cells(up.need), nextName: I.ITEM_RARITIES[up.next].name, nextColor: I.ITEM_RARITIES[up.next].color, have: Object.fromEntries(Object.keys(up.need).map((k) => [k, (pr.mats || {})[k] || 0])), names: Object.fromEntries(Object.keys(up.need).map((k) => [k, matName(k, 1)])) },
         sets: canSet ? bps.map((bp) => { const c = I.setCraftCost(it, I.MATS[bp].set); return { bp, name: I.SETS[I.MATS[bp].set].name, ...c, cells: cells(c.need), have: Object.fromEntries(Object.keys(c.need).map((k) => [k, (pr.mats || {})[k] || 0])), names: Object.fromEntries(Object.keys(c.need).map((k) => [k, matName(k, 1)])) }; }) : [],
-        salvage: Object.entries(I.salvage({ ...it, rar: it.rar })).map(([k, n]) => matName(k, n)).join(', ') };
+        salvage: Object.entries(I.salvage({ ...it, rar: it.rar })).map(([k, n]) => matName(k, n)).join(', '),
+        absorb: (() => { const c = I.absorbCost(it); if (!c || (it.dupes || 0) >= I.DUPE_MAX) return null;
+          const foods = (pr.items || []).filter((x) => x !== it && x.cat === it.cat && x.rar === it.rar && x.loc !== 'wh' && !equipped(pr, x.id) && !x.sack && !(x.runes || []).length && !x.ltd);
+          return { ...c, cells: cells(c.need), foods: foods.map(I.itemView) }; })() };
     },
     upgrade(p, d, pr) {
       const it = I.findItem(pr, d.id);
@@ -711,12 +714,37 @@ module.exports = function createMeta(deps) {
       // раньше все свойства выпадали заново и удачные пропадали)
       const r0 = I.RARITY_ORDER.indexOf(it.rar), r1 = I.RARITY_ORDER.indexOf(up.next), k = (1 + 0.35 * r1) / (1 + 0.35 * Math.max(0, r0));
       it.rar = up.next;
+      if (it.dupes) it.dupes = Math.floor(it.dupes / 2); // звёзды при каждом повышении редкости — пополам: дешёвые копии не дают мифик с 10 ★ (05.12)
       it.attrs = (it.attrs || []).map((a) => ({ ...a, v: Math.round(a.v * k * 10) / 10 }));
       const [lo, hi] = I.ITEM_RARITIES[up.next].attrs, want = Math.round(lo + Math.random() * (hi - lo));
       while (it.attrs.length < want) { const a = I.rollAttr(up.next, it.tier, it.attrs.map((x) => x.k)); if (!a) break; it.attrs.push(a); }
       forgePts(p, it.rar);
       refreshPlayer(p);
       return { result: I.itemView(it), toast: `⚒️ Улучшено: ${I.itemView(it).name} — ${I.ITEM_RARITIES[it.rar].name}` };
+    },
+    // Поглощение: вещь d.id (легендарная/мифическая) поглощает d.food — вещь того же слота и редкости → +1 звезда
+    absorb(p, d, pr) {
+      const it = I.findItem(pr, d.id), food = I.findItem(pr, d.food);
+      if (!it || !food || it === food) return { error: 'Выберите вещь и что она поглотит' };
+      const c = I.absorbCost(it);
+      if (!c) return { error: 'Поглощать могут только легендарные и мифические вещи' };
+      if (food.cat !== it.cat || food.rar !== it.rar) return { error: 'Поглотить можно только вещь того же слота и той же редкости' };
+      if ((it.dupes || 0) >= I.DUPE_MAX) return { error: `У вещи уже ${I.DUPE_MAX} ★ — больше нельзя` };
+      if (equipped(pr, food.id)) return { error: 'Снимите вещь, которую хотите отдать' };
+      if (food.sack || it.sack) return { error: 'Сначала достаньте вещи из мешка добычи' };
+      if ((food.runes || []).length) return { error: 'Выньте руны из вещи, которую отдаёте' };
+      if (food.ltd) return { error: 'Лимитированные вещи поглощать нельзя' };
+      if (pr.gold < c.gold) return { error: `Нужно ${c.gold.toLocaleString('ru-RU')} 💰` };
+      const miss = Object.entries(c.need).filter(([k, n]) => ((pr.mats || {})[k] || 0) < n);
+      if (miss.length) return { error: `Не хватает: ${miss.map(([k, n]) => matName(k, n - ((pr.mats || {})[k] || 0))).join(', ')}` };
+      I.takeMats(pr, c.need);
+      pr.gold -= c.gold;
+      I.detach(pr, food);
+      pr.items = pr.items.filter((x) => x !== food);
+      it.dupes = Math.min(I.DUPE_MAX, (it.dupes || 0) + 1);
+      if (food.bound) it.bound = 1; // отдали личную — вещь становится личной
+      refreshPlayer(p);
+      return { result: I.itemView(it), toast: `✨ ${I.itemView(it).name}: +1 ★ (теперь ${it.dupes})` };
     },
     setCraft(p, d, pr) {
       const it = I.findItem(pr, d.id), bp = I.MATS[d.bp];

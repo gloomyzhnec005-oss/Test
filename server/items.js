@@ -648,10 +648,20 @@ function mergeItems(pr, ids) {
   if (items.some((i) => i.bound)) result.bound = 1; // из личных вещей выходит личная
   if (cat === 'weapon') result.runes = [];
   pr.items = pr.items.filter((i) => !uniq.includes(i.id));
+  // Получилась такая же вещь, как уже есть (вид, редкость, мир, личная/нет) — она становится её звездой (05.12)
+  const same = pr.items.find((i) => i.cat === result.cat && i.tpl === result.tpl && i.rar === result.rar && i.tier === result.tier && !!i.bound === !!result.bound && (i.dupes || 0) < DUPE_MAX);
+  if (same) { same.dupes = (same.dupes || 0) + 1; return { item: same, dupe: true, lost: pool.length - attrs.length }; }
   pr.items.push(result);
   return { item: result, lost: pool.length - attrs.length };
 }
 
+// Поглощение (кузница, 05.12): легендарная или мифическая вещь «съедает» другую вещь того же слота и редкости — +1 звезда
+const ABSORB = { legendary: { ore: 30, gold: 4000 }, mythic: { ore: 80, gold: 12000 } };
+function absorbCost(it) {
+  const a = ABSORB[it.rar];
+  if (!a || it.cat === 'rune' || it.cat === 'bag') return null;
+  return { need: { [`ore${it.tier}`]: a.ore }, gold: Math.round(a.gold * TIER_MULT[it.tier]) };
+}
 // ---------- Ковка ----------
 // Стоимость улучшения предмета до следующей редкости: свиток + материалы мира предмета + золото
 // Материалы ковки ×2 (28.11): свитков и ресурсов нужно вдвое больше, золото прежнее. Свиток подмастерья (вход для новичков),
@@ -794,7 +804,7 @@ module.exports = {
   ENCH, enchCost, repairCost,
   LUCK_STONE, WORLD_CRAFT, worldRecipes, findRecipe, CRAFT_SLOTS, refineItem,
   RARITY_ORDER, ITEM_RARITIES, TEMPLATES, ATTRS, CATEGORIES, SLOTS, SLOT_ORDER, SLOT_NAMES, SET_SLOTS, WEAR_CATS, slotCat, TIER_MULT, DUPE_MAX, DUPE_STEP,
-  SKILL_UP, skillUpCost, skillMul, buffLuck, ELIXIR_OF, COMPANIONS, TREE, TREE_MAX, treeReq, treeCost, treeCostOld, TREE_RESET, PAS_MAX, PAS_STEP, pasReq, pasCost, CAPS, BUFF_LUCK,
+  SKILL_UP, skillUpCost, absorbCost, DUPE_MAX, skillMul, buffLuck, ELIXIR_OF, COMPANIONS, TREE, TREE_MAX, treeReq, treeCost, treeCostOld, TREE_RESET, PAS_MAX, PAS_STEP, pasReq, pasCost, CAPS, BUFF_LUCK,
   CLASSES, CLASS_ORDER, classOf, SETS, setIdOf, MATS, BUFF_STATS, UPGRADE, SET_CRAFT,
   createItem, createSetItem, rollItem, rollRarity, rollAttrs, rollAttr, itemStats, gearStats, setState, findItem, addItem, detach, mergeItems,
   SACK_MSG, inSack, sackMat, boundRune, SHARD_CRAFT, shardOf, shardCraftCost, bindLoot, upgradeCost, setCraftCost, salvage, addMat, takeMats, matView, matPrice, migrate, cleanItem, itemView, plainTpls, classesFor, canWear, CLASS_GEAR, reqLevel, heroLevel, usable, BAG_SLOTS, createBag,
