@@ -1023,11 +1023,15 @@ window.Town = (() => {
           <button type="button" class="l2-btn wide" data-up="1" ${up.cells.every((m) => m.have >= m.need) && inv.gold >= up.gold ? '' : 'disabled'}>⬆️ Улучшить до «${up.nextName}»</button>` : `<p class="sheet-hint">${r.why}</p>`}</div>
         ${(r.sets || []).map((s, i) => `<div class="sh-row"><div class="ic-sec">🗺️ ${s.name} · слот, редкость и свойства сохранятся</div><div class="cr-need">${need(s.cells, s.gold)}</div>
           <button type="button" class="l2-btn wide" data-set="${i}" ${s.cells.every((m) => m.have >= m.need) && inv.gold >= s.gold ? '' : 'disabled'}>🗺️ Сделать вещью комплекта</button></div>`).join('')}
-        ${r.absorb ? `<div class="sh-row"><div class="ic-sec">✨ Поглощение: +1 ★ (сейчас ${it.dupes || 0} из 10)</div>
-          <p class="sheet-hint">Вещь поглощает другую вещь того же слота и той же редкости — любого вида. Отданная вещь исчезает (вместе с заточкой).</p>
+        ${r.absorb ? `<div class="sh-row"><div class="ic-sec">✨ Поглощение: +1 ★ (сейчас ${it.dupes || 0} из ${r.absorb.cap}) · успех <b class="ab-ch">${Math.round(r.absorb.chance * 100)}%</b></div>
+          <p class="sheet-hint">Вещь поглощает другую вещь того же слота и той же редкости — любого вида. Отданная вещь исчезает (вместе с заточкой). При неудаче вещь и ресурсы пропадают, звёзды остаются. Каждая следующая звезда дороже.</p>
           ${r.absorb.foods.length ? `<div class="ab-foods"></div><div class="cr-need">${need(r.absorb.cells, r.absorb.gold)}</div>
+          ${r.absorb.chance < 1 ? `<p class="sheet-hint">🔷 Камни удачи (+${Math.round(r.absorb.stone.per * 100)}% каждый, у вас ${r.absorb.stones}): ${[0, 1, 2, 3].filter((n) => n <= Math.min(r.absorb.stone.max, r.absorb.stones)).map((n) => `<button type="button" class="l2-btn ab-st${n ? '' : ' on'}" data-st="${n}">${n}</button>`).join(' ')}</p>` : ''}
           <button type="button" class="l2-btn wide" data-ab="1" disabled>✨ Поглотить выбранную</button>` : '<p class="sheet-hint">Нет подходящих вещей: нужна ещё одна вещь этого слота и этой редкости (не надетая, без рун).</p>'}</div>` : ''}`;
-      let food = null;
+      let food = null, stones = 0;
+      panel.querySelectorAll('[data-st]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); stones = +b.dataset.st;
+        panel.querySelectorAll('[data-st]').forEach((x) => x.classList.toggle('on', x === b));
+        panel.querySelector('.ab-ch').textContent = `${Math.round(Math.min(r.absorb.stone.cap, r.absorb.chance + stones * r.absorb.stone.per) * 100)}%`; }));
       const fbox = panel.querySelector('.ab-foods');
       if (fbox) {
         const ok = r.absorb.cells.every((m) => m.have >= m.need) && inv.gold >= r.absorb.gold;
@@ -1036,10 +1040,10 @@ window.Town = (() => {
       }
       panel.onclick = async (e) => {
         const b = e.target.closest('button[data-up], button[data-set], button[data-ab]'); if (!b || b.disabled) return;
-        if (b.dataset.ab && !confirm('Отдать выбранную вещь? Она исчезнет, а эта вещь получит +1 ★')) return;
-        const res = b.dataset.ab ? await Bag.act('absorb', { id: it.id, food }) : b.dataset.up ? await Bag.act('upgrade', { id: it.id }) : await Bag.act('setCraft', { id: it.id, bp: r.sets[+b.dataset.set].bp });
+        if (b.dataset.ab && !confirm('Отдать выбранную вещь? Она исчезнет. При успехе эта вещь получит +1 ★, при неудаче пропадут вещь и ресурсы')) return;
+        const res = b.dataset.ab ? await Bag.act('absorb', { id: it.id, food, stones }) : b.dataset.up ? await Bag.act('upgrade', { id: it.id }) : await Bag.act('setCraft', { id: it.id, bp: r.sets[+b.dataset.set].bp });
         toast(res.error || res.toast);
-        if (!res.error && window.Sfx) Sfx.play('reward');
+        if (!res.error && !res.fail && window.Sfx) Sfx.play('reward');
         reload();
       };
     }

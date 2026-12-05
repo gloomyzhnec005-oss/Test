@@ -1711,3 +1711,6 @@ canvas.skin { object-fit: contain; }
 /* Зал мастеров: сброс ветки характеристик */
 .tw-reset { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 8px; border-radius: 8px; border: 1px dashed #8a6a3a; }
 .tw-reset small { flex: 1; color: #d8c8a8; }
+
+.ab-st { min-width: 38px; padding: 4px 10px; margin: 2px; }
+.ab-st.on { outline: 2px solid #ffd36b; }

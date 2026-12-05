@@ -2684,7 +2684,7 @@ function giveLoot(o, pr, item, at, keep = false) {
   if (isPkZone(o.zone) && item.cat !== 'bag') { item.sack = 1; pr.sackOn = 1; setTimeout(() => sackSend(o), 0); } // опасный данж — в мешок добычи
   // Сумка полна и это не дубликат (дубликат усиливает вещь, места не занимает) — вещь продаётся торговцу сама
   const full = pr.items.filter((i) => i.loc !== 'wh').length >= meta.bagSize(pr);
-  const dupe = pr.items.some((i) => !!i.bound === !!item.bound && i.cat === item.cat && i.tpl === item.tpl && i.rar === item.rar && i.tier === item.tier && (i.dupes || 0) < I.DUPE_MAX); // как в I.addItem: личная и свободная не складываются
+  const dupe = pr.items.some((i) => !!i.bound === !!item.bound && i.cat === item.cat && i.tpl === item.tpl && i.rar === item.rar && i.tier === item.tier && (i.dupes || 0) < I.starCap(i)); // как в I.addItem: личная и свободная не складываются
   // Сумка полна: продаётся самая слабая простая вещь из сумки (ниже по редкости, чем новая; не надетая, без заточки,
   // рун, комплекта, тиража и привязки) — а новая ложится на её место. Если новая сама слабее всех — продаётся она
   if (full && !dupe && item.cat !== 'bag') {
