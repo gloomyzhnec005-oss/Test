@@ -2062,6 +2062,27 @@ function syncCooldowns(p, now) {
   for (const sk of p.hero.skills) left[sk.id] = { left: Math.max(0, (p.skillReadyAt[sk.id] || 0) - now), total: sk.cooldown };
   p.socket.emit('skillCds', left);
 }
+// Улучшение умения (+3% за уровень) — не только урон и лечение: щиты умения крепче, а усиления, ослабления и контроль,
+// которые оно наложило, длятся дольше: +1,5% за уровень, не больше +30% (иначе на высоких уровнях оглушение вдвое длиннее).
+// 05.12: раньше умения без урона от улучшения ничего не получали
+const SKILL_DUR = ['stunUntil', 'slowUntil', 'weakUntil', 'rootUntil', 'fearUntil', 'poisonUntil', 'frozenUntil', 'confusedUntil', 'regenUntil', 'hasteUntil',
+  'stoneUntil', 'stealthUntil', 'reflectShieldUntil', 'flyUntil', 'empoweredUntil', 'dodgeUntil', 'cryUntil', 'boostUntil', 'blindUntil', 'weaponRuneUntil',
+  'weakSpotUntil', 'vowUntil', 'tauntUntil', 'stoneArmorUntil', 'starUntil', 'songPowerUntil', 'sicUntil', 'shiftBuffUntil', 'sealUntil', 'runeBuffUntil',
+  'roarUntil', 'pactUntil', 'packUntil', 'mockUntil', 'mightUntil', 'markUntil', 'linkUntil', 'frenzyUntil', 'feralLeechUntil', 'elemBuffUntil', 'dualUntil',
+  'darkSealUntil', 'curseUntil', 'charmUntil', 'brokenUntil', 'bondUntil', 'bloodCurseUntil', 'blessUntil', 'bleedUntil', 'avengeUntil', 'ashArmorUntil', 'abyssUntil', 'shieldUntil'];
+function skillDurSnap(p, t) {
+  const out = [], near = (o) => o.zone === p.zone && (Math.hypot(o.x - p.x, o.y - p.y) < 600 || (t && Math.hypot(o.x - t.x, o.y - t.y) < 300));
+  const take = (o) => { const v = {}; for (const k of SKILL_DUR) v[k] = o[k]; out.push([o, v]); };
+  for (const o of players.values()) if (near(o)) take(o);
+  for (const m of monsters.values()) if (near(m)) take(m);
+  return out;
+}
+function skillDurApply(snap, mul, now) {
+  for (const [o, v] of snap) for (const k of SKILL_DUR) {
+    const x = o[k];
+    if (typeof x === 'number' && x !== v[k] && x > now) { o[k] = now + (x - now) * mul; if (o.socket) markDirty(o); }
+  }
+}
 let curSkillMul = 1, curCaster = null, arenaBones = 0; // curCaster — кто сейчас применяет умение (лечение от его Силы умений)
 const skillCtx = {
   zoneMonsters: (z) => zoneMons.get(z) || [],
@@ -2075,7 +2096,7 @@ const skillCtx = {
   damageMonster: (p, m, dmg, o) => damageMonster(p, m, dmg * curSkillMul, o), // + уровень умения, которое сейчас применяется
   // Лечение умением: + половина Силы умений заклинателя, не больше +50% (щиты и снижение урона в % — без усиления)
   healPlayer: (p, amount, ...a) => { if (curCaster && hostile(curCaster, p)) return; healPlayer(p, amount * curSkillMul * (curCaster && curCaster.gear && curCaster.gear.skill > 0 ? 1 + Math.min(0.5, curCaster.gear.skill / 200) : 1) * (inPvp(p) ? PVP_HEAL_K : 1), ...a); }, // врагов не лечим; в PvP — вдвое слабее
-  allies, knockback, addTotem, addGround, takeCorpse: (x, y, r, now) => takeCorpse(x, y, r, now) || arenaCorpse(), giveShield, addPet, removePet,
+  allies, knockback, addTotem, addGround, takeCorpse: (x, y, r, now) => takeCorpse(x, y, r, now) || arenaCorpse(), giveShield: (o, amount, until) => giveShield(o, amount * curSkillMul, until), addPet, removePet,
   isSolidAt: (x, y) => world.isSolidAt(x, y),
   monsterDef: (m) => C.MONSTERS[m.type] || {},
   pushFx: (f) => fx.push(f),
@@ -2992,7 +3013,8 @@ io.on('connection', (socket) => {
     curSkillMul = I.skillMul(((getProfile(p.uid).skillLv || {})[p.heroId] || [])[si] || 1); // уровень умения (server/meta.js → skillUp)
     let err;
     curCaster = p; arenaBones = 2; // арена: без трупов — до 2 «костей из земли» за одно умение
-    try { err = SKILLS[sk.id](skillCtx, p, target, now); } finally { curSkillMul = 1; curCaster = null; }
+    const dur = curSkillMul > 1 ? skillDurSnap(p, target) : null; // улучшение умения: эффекты длятся дольше
+    try { err = SKILLS[sk.id](skillCtx, p, target, now); } finally { if (dur && !err) skillDurApply(dur, Math.min(1.3, 1 + (curSkillMul - 1) / 2), now); curSkillMul = 1; curCaster = null; }
     p.castPower = 1;
     p.castFree = false;
     if (err) return fail(err);
