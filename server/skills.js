@@ -380,12 +380,14 @@ const SKILLS = {
   shadowStrike(ctx, p, t, now) {
     if (!t) return 'Нет цели рядом';
     const hidden = p.stealthUntil > now;
-    const unaware = !t.pvpOf && t.target !== p.id; // на арене герой-соперник всегда «видит» Кассиана
+    // Герой-соперник (арена, PvP) не видит Кассиана в невидимости — удар из тени по нему ×6, как по монстру, который его не заметил.
+    // Раньше герой всегда «видел» Кассиана; а «смертельный» удар по двойнику героя бил на здоровье двойника — почти без урона
+    const unaware = t.pvpOf ? hidden : t.target !== p.id;
     const reap = 1 + 0.2 * (p.reapStacks || 0);
     p.reapStacks = 0;
     const lethal = hidden && unaware;
     ctx.pushFx({ t: 'skill', s: 'shadowStrike', from: p.id, x: t.x, y: t.y, lethal });
-    if (lethal && !isBig(ctx, t)) ctx.damageMonster(p, t, t.hp + 1, { fixed: true, crit: true });
+    if (lethal && !t.pvpOf && !isBig(ctx, t)) ctx.damageMonster(p, t, t.hp + 1, { fixed: true, crit: true });
     else ctx.damageMonster(p, t, p.dmg * (lethal ? 6 : hidden || unaware ? 4 : 2) * reap, { crit: hidden || unaware });
     return null;
   },

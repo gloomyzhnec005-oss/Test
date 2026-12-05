@@ -1215,7 +1215,7 @@ module.exports = function createDungeons(d) {
     const top = Object.entries(m.contrib).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([uid]) => uid);
     const core = `core${m.tier}`;
     const TOP_MATS = (place) => (place === 1 ? { [core]: 4, scrollM: 1, luckStone: 2, dust: 12, skillCrystal: 2 } : place <= 3 ? { [core]: 3, scrollL: 1, luckStone: 1, dust: 8, skillCrystal: 1 } : { [core]: 2, scrollL: place <= 5 ? 1 : 0, luckStone: 1, dust: 4 });
-    for (const uid of Object.keys(m.contrib)) if (d.quest) d.quest(uid, 'worldPart', 1, { town }); // участие — для заданий у NPC
+    for (const uid of Object.keys(m.contrib)) if (d.quest) { d.quest(uid, 'world', 1, { town }); d.quest(uid, 'worldPart', 1, { town }); } // победа засчитывается всем участникам: задания, сюжет, кланы, ивенты; worldPart — задания у NPC
     // Рейтинг недели «Мировые боссы»: урон всех участников (server/index.js → рейтинги)
     if (d.wbWeek) for (const [uid, dmg] of Object.entries(m.contrib)) d.wbWeek(uid, dmg);
     // Награды — письмом на почту (меню → Почта → «Забрать»): видно, что и за что получено, ничего не теряется в чате,

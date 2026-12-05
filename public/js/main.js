@@ -437,7 +437,7 @@
     // Другие игроки — белые точки, герой — жёлтая стрелка по направлению движения
     for (const p of state.p) {
       const [x, y] = P(p);
-      if (p.id !== myId) { if (!map.pk) dot(x, y, 1.7 * k, '#ffffff', '#1a3050'); continue; } // в опасном данже других игроков на карте не видно
+      if (p.id !== myId) { if (!map.pk && !p.stealth) dot(x, y, 1.7 * k, '#ffffff', '#1a3050'); continue; } // в опасном данже других игроков на карте не видно
       if (mmLast && Math.hypot(p.x - mmLast.x, p.y - mmLast.y) > 2) mmDir = Math.atan2(p.y - mmLast.y, p.x - mmLast.x);
       mmLast = { x: p.x, y: p.y };
       ctx.save(); ctx.translate(x, y); ctx.rotate(mmDir + Math.PI / 2);

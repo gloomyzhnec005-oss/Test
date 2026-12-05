@@ -20,6 +20,9 @@ const TIER_MULT = { 1: 1, 2: 2.2, 3: 4.5 }; // базовые статы и це
 const TIER_ATTR = { 1: 1, 2: 1.5, 3: 2.2 }; // сила случайных атрибутов
 const TIER_NAME = { 1: '', 2: ' Бездны', 3: ' Небес' };
 const DUPE_STEP = 0.05, DUPE_MAX = 10;
+// Предел звёзд по редкости (05.12): легендарка с 5 ★ (×3,75) слабее мифика без звёзд (×4) — мифик остаётся лучшей вещью
+const STAR_CAP = { common: 2, rare: 3, epic: 4, legendary: 5, mythic: 10 };
+const starCap = (it) => STAR_CAP[it.rar] ?? DUPE_MAX;
 // Заточка в кузнице: +1…+10, каждый уровень +4% ко всем статам вещи. До +3 — всегда успешно, дальше шанс падает;
 // неудача с +7 и выше опускает заточку на 1 (вещь не ломается). Камень удачи: +10% к шансу.
 const ENCH = { max: 10, step: 0.04, chance: [1, 1, 1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3], dropFrom: 7, luck: 0.1 };
@@ -604,7 +607,7 @@ function findItem(pr, id) {
 // Добавить предмет: дубликат усиливает оригинал, иначе — в сумку (если сумка полна — на склад)
 function addItem(pr, item, bagSize, allowDupe = true) {
   pr.items ??= [];
-  const orig = allowDupe && item.cat !== 'bag' && pr.items.find((i) => !!i.bound === !!item.bound && i.cat === item.cat && i.tpl === item.tpl && i.rar === item.rar && i.tier === item.tier && (i.dupes || 0) < DUPE_MAX);
+  const orig = allowDupe && item.cat !== 'bag' && pr.items.find((i) => !!i.bound === !!item.bound && i.cat === item.cat && i.tpl === item.tpl && i.rar === item.rar && i.tier === item.tier && (i.dupes || 0) < starCap(i));
   if (orig) { orig.dupes = (orig.dupes || 0) + 1; return { dupe: true, item: orig }; }
   // Всегда в сумку — на склад вещи переносит только сам игрок. Полная сумка проверяется до вызова (добыча продаётся,
   // покупка в лавке не проходит); награды и покупки за Stars кладутся сверх лимита, чтобы не пропасть
@@ -652,6 +655,19 @@ function mergeItems(pr, ids) {
   return { item: result, lost: pool.length - attrs.length };
 }
 
+// Поглощение (кузница, 05.12): легендарная или мифическая вещь «съедает» другую вещь того же слота и редкости — +1 звезда с шансом.
+// Каждая следующая звезда дороже (+30%) и труднее; камни удачи — +10% (до 3). При неудаче вещь-корм и ресурсы пропадают, звёзды остаются
+const ABSORB = {
+  legendary: { ore: 60, ess: 20, dust: 2, gold: 8000, chance: [1, 0.8, 0.6, 0.45, 0.3] },
+  mythic: { ore: 150, ess: 50, core: 2, dust: 4, gold: 25000, chance: [1, 0.9, 0.75, 0.6, 0.5, 0.4, 0.3, 0.25, 0.2, 0.15] },
+};
+function absorbCost(it) {
+  const a = ABSORB[it.rar];
+  if (!a || it.cat === 'rune' || it.cat === 'bag') return null;
+  const s = it.dupes || 0, k = 1 + 0.3 * s, t = it.tier, need = { [`ore${t}`]: Math.round(a.ore * k), [`ess${t}`]: Math.round(a.ess * k), dust: Math.round(a.dust * k) };
+  if (a.core) need[`core${t}`] = Math.round(a.core * k);
+  return { need, gold: Math.round(a.gold * k * TIER_MULT[t]), chance: a.chance[s] ?? 0, cap: starCap(it) };
+}
 // ---------- Ковка ----------
 // Стоимость улучшения предмета до следующей редкости: свиток + материалы мира предмета + золото
 // Материалы ковки ×2 (28.11): свитков и ресурсов нужно вдвое больше, золото прежнее. Свиток подмастерья (вход для новичков),
@@ -794,8 +810,8 @@ module.exports = {
   ENCH, enchCost, repairCost,
   LUCK_STONE, WORLD_CRAFT, worldRecipes, findRecipe, CRAFT_SLOTS, refineItem,
   RARITY_ORDER, ITEM_RARITIES, TEMPLATES, ATTRS, CATEGORIES, SLOTS, SLOT_ORDER, SLOT_NAMES, SET_SLOTS, WEAR_CATS, slotCat, TIER_MULT, DUPE_MAX, DUPE_STEP,
-  SKILL_UP, skillUpCost, skillMul, buffLuck, ELIXIR_OF, COMPANIONS, TREE, TREE_MAX, treeReq, treeCost, treeCostOld, TREE_RESET, PAS_MAX, PAS_STEP, pasReq, pasCost, CAPS, BUFF_LUCK,
+  SKILL_UP, skillUpCost, absorbCost, STAR_CAP, starCap, skillMul, buffLuck, ELIXIR_OF, COMPANIONS, TREE, TREE_MAX, treeReq, treeCost, treeCostOld, TREE_RESET, PAS_MAX, PAS_STEP, pasReq, pasCost, CAPS, BUFF_LUCK,
   CLASSES, CLASS_ORDER, classOf, SETS, setIdOf, MATS, BUFF_STATS, UPGRADE, SET_CRAFT,
-  createItem, createSetItem, rollItem, rollRarity, rollAttrs, itemStats, gearStats, setState, findItem, addItem, detach, mergeItems,
+  createItem, createSetItem, rollItem, rollRarity, rollAttrs, rollAttr, itemStats, gearStats, setState, findItem, addItem, detach, mergeItems,
   SACK_MSG, inSack, sackMat, boundRune, SHARD_CRAFT, shardOf, shardCraftCost, bindLoot, upgradeCost, setCraftCost, salvage, addMat, takeMats, matView, matPrice, migrate, cleanItem, itemView, plainTpls, classesFor, canWear, CLASS_GEAR, reqLevel, heroLevel, usable, BAG_SLOTS, createBag,
 };

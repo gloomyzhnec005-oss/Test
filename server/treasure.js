@@ -1,6 +1,7 @@
 // Ивент «Охота за сокровищами» (03.12): пока ивент идёт, в обычных данжах каждого мира появляются сундуки — в случайном
 // месте, далеко от входа, с охраной из двух монстров. Открывает первый, кто дойдёт и продержит открытие 3 с (сервер проверяет
-// время и расстояние). Каждый ищет в своём мире: сундук 1-го мира — героям до 15 ур., 2-го — 15–29, 3-го — с 30. С 5 уровня.
+// время и расстояние). Каждый ищет в 6 данжах своего уровня (05.12): самый сильный данж, до чьего начального уровня герой дорос, и 5 перед ним
+// (новичкам — первые 6). Так герой, только пришедший во 2-й мир, ищет и в последних данжах 1-го, а не в непосильных. С 5 уровня.
 // Автобой сундуки не открывает. Очки и награды — в server/events.js (treasureFound), рейтинг недели — как у других ивентов
 module.exports = function createTreasure({ world, players, monsters, D, Events, io, chat }) {
   const PER_WORLD = 2;                    // сундуков одновременно в каждом мире
@@ -13,6 +14,18 @@ module.exports = function createTreasure({ world, players, monsters, D, Events, 
   const homeTier = (lvl) => (lvl >= 30 ? 3 : lvl >= 15 ? 2 : 1);
   const listFor = (zid) => [...chests.values()].filter((c) => c.zone === zid).map((c) => ({ id: c.id, x: c.x, y: c.y, gold: c.gold, tier: c.tier }));
   const push = (zid) => io.to('z:' + zid).emit('treasures', { zone: zid, list: listFor(zid) });
+  // Все обычные данжи по порядку уровней; окно героя — 6 подряд, последний — самый сильный, до чьего начального уровня герой дорос
+  const order = () => [...world.byId.values()].filter((z) => z.kind === 'dungeon' && !z.pk && !z.inst && z.dg).sort((a, b) => a.dg.lv[0] - b.dg.lv[0]);
+  const WIN = 6;
+  function window_(lvl) {
+    const all = order();
+    let top = 0;
+    all.forEach((z, i) => { if (z.dg.lv[0] <= lvl) top = i; });
+    const from = Math.max(0, Math.min(top - WIN + 1, all.length - WIN));
+    return all.slice(from, from + WIN);
+  }
+  const canLoot = (lvl, zid) => window_(lvl).some((z) => z.id === zid);
+  const range = (lvl) => { const w = window_(lvl); return w.length ? `${w[0].dg.lv[0]}–${w[w.length - 1].dg.lv[1]}` : ''; };
   const dungeons = (tier) => [...world.byId.values()].filter((z) => z.kind === 'dungeon' && !z.pk && !z.inst && z.dg && (z.tier || 1) === tier);
 
   // Случайная проходимая клетка подальше от входа (не у портала, не в стене)
@@ -53,7 +66,7 @@ module.exports = function createTreasure({ world, players, monsters, D, Events, 
     for (const o of players.values()) {
       if (o.offline || !o.char) continue;
       if (o.zone === z.id) chat(o, c.gold ? '🗝️ В этом данже появился золотой сундук! Найдите его первым' : '🗝️ В этом данже появился сундук! Найдите его первым');
-      else if (o.char.level >= MIN_LVL && homeTier(o.char.level) === tier) chat(o, c.gold ? `🗝️ В одном из данжей мира ${W} появился золотой сундук!` : `🗝️ В одном из данжей мира ${W} появился сундук!`);
+      else if (o.char.level >= MIN_LVL && canLoot(o.char.level, z.id)) chat(o, c.gold ? `🗝️ В одном из данжей мира ${W} появился золотой сундук!` : `🗝️ В одном из данжей мира ${W} появился сундук!`);
     }
   }
   setInterval(() => {
@@ -76,7 +89,7 @@ module.exports = function createTreasure({ world, players, monsters, D, Events, 
     if (p.dead) return { error: 'Вы погибли' };
     if (p.autofarm || p.afBot) return { error: 'Выключите автобой — сундук открывают только сами' };
     if (p.char.level < MIN_LVL) return { error: `Сундуки — с ${MIN_LVL} уровня` };
-    if (homeTier(p.char.level) !== c.tier) return { error: `Этот сундук для героев ${['', 'до 15', '15–29', '30 и выше'][c.tier]} уровня — ищите сундуки своего мира` };
+    if (!canLoot(p.char.level, c.zone)) return { error: `Этот сундук не для вашего уровня — ищите в данжах ${range(p.char.level)} уровня` };
     if (Math.hypot(p.x - c.x, p.y - c.y) > NEAR) return { error: 'Подойдите к сундуку ближе' };
     const now = Date.now();
     if (d.step === 'start') { p.trOpen = { id: c.id, at: now }; return { ok: true, hold: HOLD }; }
@@ -87,5 +100,5 @@ module.exports = function createTreasure({ world, players, monsters, D, Events, 
     for (const o of players.values()) if (o.zone === c.zone && o !== p && !o.offline) chat(o, c.gold ? `🗝️ ${p.name} нашёл золотой сундук` : `🗝️ ${p.name} нашёл сундук`);
     return { toast: `🗝️ ${c.gold ? 'Золотой сундук' : 'Сундук'}: ${text}`, gone: c.id };
   }
-  return { act, listFor, homeTier, _spawn: spawn, _chests: chests };
+  return { act, listFor, homeTier, canLoot, range, _spawn: spawn, _chests: chests };
 };

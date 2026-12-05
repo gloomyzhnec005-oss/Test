@@ -204,7 +204,7 @@ module.exports = function createArena(d) {
         const counted = foes.every((u) => (a.pairs[u] || 0) < PAIR_MAX);
         for (const u of foes) a.pairs[u] = (a.pairs[u] || 0) + 1;
         const dlt = counted ? delta : 0;
-        a.rating = Math.max(0, a.rating + dlt); if (!draw) { if (win) a.wins++; else a.losses++; }
+        a.rating = Math.max(0, a.rating + dlt); if (!draw) { if (win) a.wins++; else a.losses++; if (d.heroResult) d.heroResult(p.heroId, win); }
         if (counted) addPoints(pr, win ? TOUR_PTS.win : TOUR_PTS.loss);
         a.hero = p.heroId; a.name = p.name;
         const gold = !counted ? 0 : win ? 40 * (world.byId.get(m.town).tier || 1) : draw ? 15 : 10;

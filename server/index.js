@@ -39,6 +39,17 @@ function saveProfiles() {
 }
 setInterval(saveProfiles, 15000);
 setInterval(() => Econ.online([...players.values()].filter((p) => !p.offline).length), 30000).unref();
+// Статистика героев для баланса (админка → «Экономика» → «Герои»): раз в минуту — кто каким героем играет и где; урон в данжах копится в p.stDmg
+setInterval(() => {
+  try {
+    for (const p of players.values()) {
+      if (!p.heroId || !p.char || !p.uid || (p.offline && !p.afBot)) continue;
+      const z = world.byId.get(p.zone), dg = !!(z && z.kind === 'dungeon'), dmg = p.stDmg || 0;
+      p.stDmg = 0;
+      Econ.hero(p.heroId, (h) => { h.u[p.uid] = p.char.level; h.min += 1; if (p.autofarm || p.afBot) h.af += 1; if (dg) { h.dg += 1; h.dmg += Math.round(dmg); } });
+    }
+  } catch (e) { console.error('hero stats', e.message); }
+}, 60000).unref();
 // Сводка экономики по дням (админка → «Экономика»)
 const Econ = require('./econ')({ store, profiles: () => profiles });
 // Бэкап раз в час (последние 48): игроки, рынок, турнир, настройки админки
@@ -942,6 +953,7 @@ const Arena = require('./arena')({
   revive: (p) => revivePlayer(p), addPassXp: (pr, n) => meta.addPassXp(pr, n), quest: (...a) => Q.track(...a),
   statsFor: (...a) => statsFor(...a), profiles: () => profiles, markDirty: (p) => markDirty(p),
   store, notifyUid: (uid, t) => notifyUid(uid, t), broadcast: (t) => evCast(typeof t === 'string' ? { text: t } : t), save: () => saveProfiles(),
+  heroResult: (heroId, win) => { try { Econ.hero(heroId, (h) => { if (win) h.aw += 1; else h.al += 1; }); } catch { /* статистика */ } },
   get gram() { return Trade; }, // GRAM-лига турнира: взносы и призы
 });
 // ---------- Кланы (data/clans.json): название, тег, глава, участники, история кланового чата ----------
@@ -1733,6 +1745,7 @@ function pvpKill(victim) {
   killer.pvpRecent.push({ uid: victim.uid, t: Date.now() });
   const exp = 1 / (1 + 10 ** ((va.rating - ka.rating) / 400)), delta = farm ? 0 : Math.max(1, Math.round(24 * (1 - exp)));
   ka.rating += delta; va.rating = Math.max(0, va.rating - delta); ka.wins++; va.losses++;
+  try { Econ.hero(killer.heroId, (h) => { h.pk += 1; }); Econ.hero(victim.heroId, (h) => { h.pd += 1; }); } catch { /* статистика — не главное */ }
   ka.hero = killer.heroId; ka.name = killer.name; va.hero = victim.heroId; va.name = victim.name;
   const gold = farm ? 0 : 15 * (world.byId.get(zid).tier || 1);
   kp.gold += gold;
@@ -1786,10 +1799,12 @@ function damageMonster(p, m, raw, opt = {}) {
   if (p.feralLeechUntil > now0 && p.hp < p.maxHp) { p.hp = Math.min(p.maxHp, p.hp + Math.min(dmg, m.hp) * 0.4); markDirty(p); } // жажда зверя
   // Щит монстра поглощает урон первым
   let left = dmg;
+  const realDmg = Math.min(dmg, Math.max(0, m.hp) + Math.max(0, m.shieldHp || 0)); // сколько удар реально снял: отражение — не больше этого (05.12)
   if (m.shieldHp > 0) { const a = Math.min(m.shieldHp, left); m.shieldHp -= a; left -= a; }
   if (HERO_DBG) { const d = Math.max(0, Math.min(left, m.hp)); p.dbg ??= { dmg: 0, casts: {}, fails: {}, pet: 0 }; p.dbg.dmg += d; if (opt.pet) p.dbg.pet += d; (p.dbg.byT ??= {})[m.id] = (p.dbg.byT[m.id] || 0) + d; }
   m.hp -= left;
-  D.onHurt(m, p, dmg, opt, now0);
+  if (!m.pvpOf && p.socket) p.stDmg = (p.stDmg || 0) + Math.min(realDmg, Math.max(0, m.hp + left)); // статистика героев: урон по монстрам
+  D.onHurt(m, p, realDmg, opt, now0); // отражение и вклад — от снятого здоровья, а не от удара сверх него
   D.onMonsterHp(m, now0);
   if (m.hp <= 0 && D.preventDeath(m)) { fx.push({ t: 'hit', kind: 'm', target: m.id, dmg, crit, from: p.id, fx: p.x, fy: p.y, tx: m.x, ty: m.y }); return dmg; }
   if (!opt.confused) m.target = opt.pet || p.id; // монстр отвечает тому, кто ударил (кроме драки под мороком)
@@ -1831,7 +1846,7 @@ function damageMonster(p, m, raw, opt = {}) {
     Q.track(p.uid, 'kill', 1, { tier: zt, zone: m.zone, type: m.type });
     if (['magic', 'rare', 'mini'].includes(m.rank)) Q.track(p.uid, 'elite', 1, { zone: m.zone, rank: m.rank });
     if (m.rank === 'boss' && !m.hall) Q.track(p.uid, 'boss'); // боссы данжей засчитываются всем участникам (server/dungeon.js)
-    if (m.rank === 'world') Q.track(p.uid, 'world');
+    // мировой босс засчитывается всем участникам в server/dungeon.js (rewardWorldBoss)
   }
   return dmg;
 }
@@ -1885,6 +1900,8 @@ let corpses = [];
 // PvP-обстановка: арена, опасный данж, осада замка — здесь лечение слабее и не действует на врагов
 const inPvp = (o) => !!(o && (o.match || /^pvp/.test(String(o.zone)) || isPkZone(o.zone) || Castle.isCastle(o.zone)));
 // Свои для баффов, щитов и лечения: та же зона и не враг (на арене — своя команда, в PvP — группа или клан)
+// Невидимый герой (Кассиан) — врагам не выбрать его целью: ни атакой, ни умением на цель (по области — попасть можно)
+function hiddenFrom(p, m) { if (!m.pvpOf) return false; const v = players.get(m.pvpOf); return !!(v && v !== p && v.stealthUntil > Date.now()); }
 function allies(p) { const out = []; for (const o of players.values()) if (o.zone === p.zone && !hostile(p, o)) out.push(o); return out; }
 function hostile(a, b) {
   if (!a || !b || a === b) return false;
@@ -2062,6 +2079,27 @@ function syncCooldowns(p, now) {
   for (const sk of p.hero.skills) left[sk.id] = { left: Math.max(0, (p.skillReadyAt[sk.id] || 0) - now), total: sk.cooldown };
   p.socket.emit('skillCds', left);
 }
+// Улучшение умения (+3% за уровень) — не только урон и лечение: щиты умения крепче, а усиления, ослабления и контроль,
+// которые оно наложило, длятся дольше: +1,5% за уровень, не больше +30% (иначе на высоких уровнях оглушение вдвое длиннее).
+// 05.12: раньше умения без урона от улучшения ничего не получали
+const SKILL_DUR = ['stunUntil', 'slowUntil', 'weakUntil', 'rootUntil', 'fearUntil', 'poisonUntil', 'frozenUntil', 'confusedUntil', 'regenUntil', 'hasteUntil',
+  'stoneUntil', 'stealthUntil', 'reflectShieldUntil', 'flyUntil', 'empoweredUntil', 'dodgeUntil', 'cryUntil', 'boostUntil', 'blindUntil', 'weaponRuneUntil',
+  'weakSpotUntil', 'vowUntil', 'tauntUntil', 'stoneArmorUntil', 'starUntil', 'songPowerUntil', 'sicUntil', 'shiftBuffUntil', 'sealUntil', 'runeBuffUntil',
+  'roarUntil', 'pactUntil', 'packUntil', 'mockUntil', 'mightUntil', 'markUntil', 'linkUntil', 'frenzyUntil', 'feralLeechUntil', 'elemBuffUntil', 'dualUntil',
+  'darkSealUntil', 'curseUntil', 'charmUntil', 'brokenUntil', 'bondUntil', 'bloodCurseUntil', 'blessUntil', 'bleedUntil', 'avengeUntil', 'ashArmorUntil', 'abyssUntil', 'shieldUntil'];
+function skillDurSnap(p, t) {
+  const out = [], near = (o) => o.zone === p.zone && (Math.hypot(o.x - p.x, o.y - p.y) < 600 || (t && Math.hypot(o.x - t.x, o.y - t.y) < 300));
+  const take = (o) => { const v = {}; for (const k of SKILL_DUR) v[k] = o[k]; out.push([o, v]); };
+  for (const o of players.values()) if (near(o)) take(o);
+  for (const m of monsters.values()) if (near(m)) take(m);
+  return out;
+}
+function skillDurApply(snap, mul, now) {
+  for (const [o, v] of snap) for (const k of SKILL_DUR) {
+    const x = o[k];
+    if (typeof x === 'number' && x !== v[k] && x > now) { o[k] = now + (x - now) * mul; if (o.socket) markDirty(o); }
+  }
+}
 let curSkillMul = 1, curCaster = null, arenaBones = 0; // curCaster — кто сейчас применяет умение (лечение от его Силы умений)
 const skillCtx = {
   zoneMonsters: (z) => zoneMons.get(z) || [],
@@ -2075,7 +2113,7 @@ const skillCtx = {
   damageMonster: (p, m, dmg, o) => damageMonster(p, m, dmg * curSkillMul, o), // + уровень умения, которое сейчас применяется
   // Лечение умением: + половина Силы умений заклинателя, не больше +50% (щиты и снижение урона в % — без усиления)
   healPlayer: (p, amount, ...a) => { if (curCaster && hostile(curCaster, p)) return; healPlayer(p, amount * curSkillMul * (curCaster && curCaster.gear && curCaster.gear.skill > 0 ? 1 + Math.min(0.5, curCaster.gear.skill / 200) : 1) * (inPvp(p) ? PVP_HEAL_K : 1), ...a); }, // врагов не лечим; в PvP — вдвое слабее
-  allies, knockback, addTotem, addGround, takeCorpse: (x, y, r, now) => takeCorpse(x, y, r, now) || arenaCorpse(), giveShield, addPet, removePet,
+  allies, knockback, addTotem, addGround, takeCorpse: (x, y, r, now) => takeCorpse(x, y, r, now) || arenaCorpse(), giveShield: (o, amount, until) => giveShield(o, amount * curSkillMul, until), addPet, removePet,
   isSolidAt: (x, y) => world.isSolidAt(x, y),
   monsterDef: (m) => C.MONSTERS[m.type] || {},
   pushFx: (f) => fx.push(f),
@@ -2646,7 +2684,7 @@ function giveLoot(o, pr, item, at, keep = false) {
   if (isPkZone(o.zone) && item.cat !== 'bag') { item.sack = 1; pr.sackOn = 1; setTimeout(() => sackSend(o), 0); } // опасный данж — в мешок добычи
   // Сумка полна и это не дубликат (дубликат усиливает вещь, места не занимает) — вещь продаётся торговцу сама
   const full = pr.items.filter((i) => i.loc !== 'wh').length >= meta.bagSize(pr);
-  const dupe = pr.items.some((i) => !!i.bound === !!item.bound && i.cat === item.cat && i.tpl === item.tpl && i.rar === item.rar && i.tier === item.tier && (i.dupes || 0) < I.DUPE_MAX); // как в I.addItem: личная и свободная не складываются
+  const dupe = pr.items.some((i) => !!i.bound === !!item.bound && i.cat === item.cat && i.tpl === item.tpl && i.rar === item.rar && i.tier === item.tier && (i.dupes || 0) < I.starCap(i)); // как в I.addItem: личная и свободная не складываются
   // Сумка полна: продаётся самая слабая простая вещь из сумки (ниже по редкости, чем новая; не надетая, без заточки,
   // рун, комплекта, тиража и привязки) — а новая ложится на её место. Если новая сама слабее всех — продаётся она
   if (full && !dupe && item.cat !== 'bag') {
@@ -2930,7 +2968,7 @@ io.on('connection', (socket) => {
     const ccA = D.ccActive(p, now);
     if (ccA === 'stun' || ccA === 'freeze') return;
     const m = monsters.get(d.targetId);
-    if (!m || m.hp <= 0) return;
+    if (!m || m.hp <= 0 || hiddenFrom(p, m)) return;
     if (Math.hypot(m.x - p.x, m.y - p.y) > formOf(p).range + 20) return;
     if (!world.lineOfSight(p.x, p.y, m.x, m.y)) return socket.emit('skillFail', 'Цель за стеной');
     p.lastAttack = now;
@@ -2972,7 +3010,7 @@ io.on('connection', (socket) => {
     if (hpCost && p.hp - hpCost < 1) return fail('Слишком мало здоровья');
     const range = skillRange(sk.id, p.hero);
     // Цель умения — только в прямой видимости (не через стены)
-    const seen = (m) => world.lineOfSight(p.x, p.y, m.x, m.y);
+    const seen = (m) => world.lineOfSight(p.x, p.y, m.x, m.y) && !hiddenFrom(p, m);
     let target = monsters.get(d.targetId);
     // Игрок выбрал живую цель, но она дальше дальности (или за стеной) — умению с целью отказ, а не удар по другому монстру
     if (target && target.hp > 0 && NEEDS_TARGET.has(sk.id) && (Math.hypot(target.x - p.x, target.y - p.y) > range + 30 || !seen(target))) return fail('Цель слишком далеко');
@@ -2992,7 +3030,8 @@ io.on('connection', (socket) => {
     curSkillMul = I.skillMul(((getProfile(p.uid).skillLv || {})[p.heroId] || [])[si] || 1); // уровень умения (server/meta.js → skillUp)
     let err;
     curCaster = p; arenaBones = 2; // арена: без трупов — до 2 «костей из земли» за одно умение
-    try { err = SKILLS[sk.id](skillCtx, p, target, now); } finally { curSkillMul = 1; curCaster = null; }
+    const dur = curSkillMul > 1 ? skillDurSnap(p, target) : null; // улучшение умения: эффекты длятся дольше
+    try { err = SKILLS[sk.id](skillCtx, p, target, now); } finally { if (dur && !err) skillDurApply(dur, Math.min(1.3, 1 + (curSkillMul - 1) / 2), now); curSkillMul = 1; curCaster = null; }
     p.castPower = 1;
     p.castFree = false;
     if (err) return fail(err);
