@@ -1786,10 +1786,11 @@ function damageMonster(p, m, raw, opt = {}) {
   if (p.feralLeechUntil > now0 && p.hp < p.maxHp) { p.hp = Math.min(p.maxHp, p.hp + Math.min(dmg, m.hp) * 0.4); markDirty(p); } // жажда зверя
   // Щит монстра поглощает урон первым
   let left = dmg;
+  const realDmg = Math.min(dmg, Math.max(0, m.hp) + Math.max(0, m.shieldHp || 0)); // сколько удар реально снял: отражение — не больше этого (05.12)
   if (m.shieldHp > 0) { const a = Math.min(m.shieldHp, left); m.shieldHp -= a; left -= a; }
   if (HERO_DBG) { const d = Math.max(0, Math.min(left, m.hp)); p.dbg ??= { dmg: 0, casts: {}, fails: {}, pet: 0 }; p.dbg.dmg += d; if (opt.pet) p.dbg.pet += d; (p.dbg.byT ??= {})[m.id] = (p.dbg.byT[m.id] || 0) + d; }
   m.hp -= left;
-  D.onHurt(m, p, dmg, opt, now0);
+  D.onHurt(m, p, realDmg, opt, now0); // отражение и вклад — от снятого здоровья, а не от удара сверх него
   D.onMonsterHp(m, now0);
   if (m.hp <= 0 && D.preventDeath(m)) { fx.push({ t: 'hit', kind: 'm', target: m.id, dmg, crit, from: p.id, fx: p.x, fy: p.y, tx: m.x, ty: m.y }); return dmg; }
   if (!opt.confused) m.target = opt.pet || p.id; // монстр отвечает тому, кто ударил (кроме драки под мороком)
@@ -1885,6 +1886,8 @@ let corpses = [];
 // PvP-обстановка: арена, опасный данж, осада замка — здесь лечение слабее и не действует на врагов
 const inPvp = (o) => !!(o && (o.match || /^pvp/.test(String(o.zone)) || isPkZone(o.zone) || Castle.isCastle(o.zone)));
 // Свои для баффов, щитов и лечения: та же зона и не враг (на арене — своя команда, в PvP — группа или клан)
+// Невидимый герой (Кассиан) — врагам не выбрать его целью: ни атакой, ни умением на цель (по области — попасть можно)
+function hiddenFrom(p, m) { if (!m.pvpOf) return false; const v = players.get(m.pvpOf); return !!(v && v !== p && v.stealthUntil > Date.now()); }
 function allies(p) { const out = []; for (const o of players.values()) if (o.zone === p.zone && !hostile(p, o)) out.push(o); return out; }
 function hostile(a, b) {
   if (!a || !b || a === b) return false;
@@ -2951,7 +2954,7 @@ io.on('connection', (socket) => {
     const ccA = D.ccActive(p, now);
     if (ccA === 'stun' || ccA === 'freeze') return;
     const m = monsters.get(d.targetId);
-    if (!m || m.hp <= 0) return;
+    if (!m || m.hp <= 0 || hiddenFrom(p, m)) return;
     if (Math.hypot(m.x - p.x, m.y - p.y) > formOf(p).range + 20) return;
     if (!world.lineOfSight(p.x, p.y, m.x, m.y)) return socket.emit('skillFail', 'Цель за стеной');
     p.lastAttack = now;
@@ -2993,7 +2996,7 @@ io.on('connection', (socket) => {
     if (hpCost && p.hp - hpCost < 1) return fail('Слишком мало здоровья');
     const range = skillRange(sk.id, p.hero);
     // Цель умения — только в прямой видимости (не через стены)
-    const seen = (m) => world.lineOfSight(p.x, p.y, m.x, m.y);
+    const seen = (m) => world.lineOfSight(p.x, p.y, m.x, m.y) && !hiddenFrom(p, m);
     let target = monsters.get(d.targetId);
     // Игрок выбрал живую цель, но она дальше дальности (или за стеной) — умению с целью отказ, а не удар по другому монстру
     if (target && target.hp > 0 && NEEDS_TARGET.has(sk.id) && (Math.hypot(target.x - p.x, target.y - p.y) > range + 30 || !seen(target))) return fail('Цель слишком далеко');

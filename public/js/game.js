@@ -1172,9 +1172,10 @@ window.GameScene = class GameScene extends Phaser.Scene {
         e.c.add(e.bubble);
         this.tweens.add({ targets: e.bubble, alpha: 0.6, duration: 500, yoyo: true, repeat: -1 });
       } else if (!p.sh && e.bubble) { e.bubble.destroy(); e.bubble = null; }
-      // Дымовая завеса — полупрозрачность; невидимость (Кассиан) — почти не видно чужим
-      e.sprite.setAlpha(p.stealth ? (p.id === this.myId ? 0.35 : 0.1) : p.smoke ? 0.45 : 1);
-      e.label.setAlpha(p.stealth && p.id !== this.myId ? 0.1 : 1);
+      // Дымовая завеса — полупрозрачность; невидимость (Кассиан): себя видно бледно, другим — не видно совсем (ни героя, ни имени, ни полосок)
+      e.sprite.setAlpha(p.stealth ? 0.35 : p.smoke ? 0.45 : 1);
+      e.label.setAlpha(1);
+      if (p.id !== this.myId && e.c.visible === !!p.stealth) { e.c.setVisible(!p.stealth); if (p.stealth && this.targetId && (this.monsters.get(this.targetId) || {}).data && this.monsters.get(this.targetId).data.pv === p.id) this.targetId = null; }
       // Щит «Зова стаи»
       if (p.guard && !e.guard) {
         e.guard = this.add.circle(0, 2, 19).setStrokeStyle(2, 0x8ad3ff, 0.9).setFillStyle(0x8ad3ff, 0.12);
@@ -2790,17 +2791,19 @@ window.GameScene = class GameScene extends Phaser.Scene {
   findTarget() {
     const me = this.me;
     const range = this.prof().range;
-    const cur = this.targetId && this.monsters.get(this.targetId);
+    let cur = this.targetId && this.monsters.get(this.targetId);
     const seen = (e) => this.lineOfSight(me.x, me.y, e.c.x, e.c.y); // за стеной цель не выбирается
     const gone = (e) => e.killAt && performance.now() - e.killAt < 1200; // уже добит своим ударом, ждём подтверждения сервера
     // Цель, выбранная кнопкой смены цели, держится дальше: к ней подходим, а не переключаемся на ближайшую
     const keep = cur && cur.data && cur.data.id === this.pickedId ? Math.max(range + 120, 480) : range + 120;
+    if (cur && cur.pvp && ((this.players.get(cur.data.pv) || {}).data || {}).stealth) cur = null;
     if (cur && !gone(cur) && Phaser.Math.Distance.Between(me.x, me.y, cur.c.x, cur.c.y) <= keep && seen(cur)) return cur;
     let best = null, bestD = range + 60;
     for (const [id, e] of this.monsters) {
       if (gone(e)) continue;
       // Опасный данж: мирных (белых) игроков сам прицел не выбирает — только тапом по герою; розовых и красных — можно
       if (e.pvp && this.zone && this.zone.pk) { const pl = this.players.get(e.data.pv); if (!pl || !pl.data || !pl.data.pk) continue; }
+      if (e.pvp) { const pl = this.players.get(e.data.pv); if (pl && pl.data && pl.data.stealth) continue; } // невидимый герой — не цель
       const d = Phaser.Math.Distance.Between(me.x, me.y, e.c.x, e.c.y);
       if (d < bestD && seen(e)) { best = e; bestD = d; }
     }
