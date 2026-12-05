@@ -39,6 +39,17 @@ function saveProfiles() {
 }
 setInterval(saveProfiles, 15000);
 setInterval(() => Econ.online([...players.values()].filter((p) => !p.offline).length), 30000).unref();
+// Статистика героев для баланса (админка → «Экономика» → «Герои»): раз в минуту — кто каким героем играет и где; урон в данжах копится в p.stDmg
+setInterval(() => {
+  try {
+    for (const p of players.values()) {
+      if (!p.heroId || !p.char || !p.uid || (p.offline && !p.afBot)) continue;
+      const z = world.byId.get(p.zone), dg = !!(z && z.kind === 'dungeon'), dmg = p.stDmg || 0;
+      p.stDmg = 0;
+      Econ.hero(p.heroId, (h) => { h.u[p.uid] = p.char.level; h.min += 1; if (p.autofarm || p.afBot) h.af += 1; if (dg) { h.dg += 1; h.dmg += Math.round(dmg); } });
+    }
+  } catch (e) { console.error('hero stats', e.message); }
+}, 60000).unref();
 // Сводка экономики по дням (админка → «Экономика»)
 const Econ = require('./econ')({ store, profiles: () => profiles });
 // Бэкап раз в час (последние 48): игроки, рынок, турнир, настройки админки
@@ -942,6 +953,7 @@ const Arena = require('./arena')({
   revive: (p) => revivePlayer(p), addPassXp: (pr, n) => meta.addPassXp(pr, n), quest: (...a) => Q.track(...a),
   statsFor: (...a) => statsFor(...a), profiles: () => profiles, markDirty: (p) => markDirty(p),
   store, notifyUid: (uid, t) => notifyUid(uid, t), broadcast: (t) => evCast(typeof t === 'string' ? { text: t } : t), save: () => saveProfiles(),
+  heroResult: (heroId, win) => { try { Econ.hero(heroId, (h) => { if (win) h.aw += 1; else h.al += 1; }); } catch { /* статистика */ } },
   get gram() { return Trade; }, // GRAM-лига турнира: взносы и призы
 });
 // ---------- Кланы (data/clans.json): название, тег, глава, участники, история кланового чата ----------
@@ -1733,6 +1745,7 @@ function pvpKill(victim) {
   killer.pvpRecent.push({ uid: victim.uid, t: Date.now() });
   const exp = 1 / (1 + 10 ** ((va.rating - ka.rating) / 400)), delta = farm ? 0 : Math.max(1, Math.round(24 * (1 - exp)));
   ka.rating += delta; va.rating = Math.max(0, va.rating - delta); ka.wins++; va.losses++;
+  try { Econ.hero(killer.heroId, (h) => { h.pk += 1; }); Econ.hero(victim.heroId, (h) => { h.pd += 1; }); } catch { /* статистика — не главное */ }
   ka.hero = killer.heroId; ka.name = killer.name; va.hero = victim.heroId; va.name = victim.name;
   const gold = farm ? 0 : 15 * (world.byId.get(zid).tier || 1);
   kp.gold += gold;
@@ -1790,6 +1803,7 @@ function damageMonster(p, m, raw, opt = {}) {
   if (m.shieldHp > 0) { const a = Math.min(m.shieldHp, left); m.shieldHp -= a; left -= a; }
   if (HERO_DBG) { const d = Math.max(0, Math.min(left, m.hp)); p.dbg ??= { dmg: 0, casts: {}, fails: {}, pet: 0 }; p.dbg.dmg += d; if (opt.pet) p.dbg.pet += d; (p.dbg.byT ??= {})[m.id] = (p.dbg.byT[m.id] || 0) + d; }
   m.hp -= left;
+  if (!m.pvpOf && p.socket) p.stDmg = (p.stDmg || 0) + Math.min(realDmg, Math.max(0, m.hp + left)); // статистика героев: урон по монстрам
   D.onHurt(m, p, realDmg, opt, now0); // отражение и вклад — от снятого здоровья, а не от удара сверх него
   D.onMonsterHp(m, now0);
   if (m.hp <= 0 && D.preventDeath(m)) { fx.push({ t: 'hit', kind: 'm', target: m.id, dmg, crit, from: p.id, fx: p.x, fy: p.y, tx: m.x, ty: m.y }); return dmg; }

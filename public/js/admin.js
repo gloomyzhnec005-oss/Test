@@ -251,7 +251,16 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
     const box = $('tab-econ');
     if (o.error) { box.innerHTML = `<div class="card">${esc(o.error)}</div>`; return; }
     const it = (d, k) => d.items[k] || 0;
-    box.innerHTML = `<p class="muted tab-hint">Сводка экономики по дням: откуда приходит и куда уходит золото, добыча, покупки.</p><div class="card"><small class="muted">По дням (МСК). Золото и самоцветы: сколько пришло игрокам и сколько они потратили. «Прочее» — всё, что не отмечено отдельно (боссы, арена, рынок между игроками, админка). Сводка обновляется раз в 10 минут и при открытии вкладки.</small></div>`
+    const hs = await api('heroes');
+    const RAR = { common: 'обычн.', rare: 'редк.', epic: 'эпич.', legendary: 'лег.', mythic: 'миф.' };
+    const heroCard = hs.error || !hs.list ? '' : `<div class="card"><h3>🦸 Герои за 7 дней</h3>
+      <p class="muted">Для баланса. «Играют» — сколько игроков заходили этим героем; «есть у» — у скольких активных игроков он открыт.
+      «Урон/мин» — средний урон по монстрам за минуту в данже (вместе с автобоем; чем выше уровень игроков, тем он больше — сравнивайте героев с похожим уровнем).
+      Арена — победы/поражения, PvP — убийства/гибели в PvP-зонах. Сбор идёт с выкладки 05.12.</p>
+      <div style="overflow-x:auto"><table><tr><th>Герой</th><th>Играют</th><th>Есть у</th><th>Ур.</th><th>Часов</th><th>Автобой</th><th>Урон/мин</th><th>Арена</th><th>PvP</th></tr>
+      ${hs.list.map((x) => `<tr><td>${esc(x.name)} <small class="muted">${RAR[x.rar] || ''}</small></td><td>${x.players}</td><td>${x.owners}</td><td>${x.lvl || '—'}</td><td>${x.hours}</td><td>${x.afShare}%</td><td>${fmtNum(x.dpm)}</td>
+        <td>${x.aw + x.al ? `${x.aw}/${x.al} · ${Math.round(x.aw / (x.aw + x.al) * 100)}%` : '—'}</td><td>${x.pk + x.pd ? `${x.pk}/${x.pd}` : '—'}</td></tr>`).join('')}</table></div></div>`;
+    box.innerHTML = `<p class="muted tab-hint">Сводка экономики по дням: откуда приходит и куда уходит золото, добыча, покупки.</p>${heroCard}<div class="card"><small class="muted">По дням (МСК). Золото и самоцветы: сколько пришло игрокам и сколько они потратили. «Прочее» — всё, что не отмечено отдельно (боссы, арена, рынок между игроками, админка). Сводка обновляется раз в 10 минут и при открытии вкладки.</small></div>`
       + (o.days.length ? o.days.map((d) => {
         const p = Math.max(1, d.players), gi = sum(d.goldIn), go = sum(d.goldOut);
         return `<div class="card"><h3>${esc(d.day)} · игроков ${d.players} · пик онлайна ${d.peak}</h3>

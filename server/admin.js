@@ -448,6 +448,12 @@ module.exports = function createAdmin(ctx) {
   };
   // Экономика по дням: приход и расход золота и самоцветов, мифики, покупки (server/econ.js)
   r.post('/econ', act(() => { ctx.econ.reconcile(); return { days: ctx.econ.view(14) }; }));
+  // Герои за 7 дней: игроки, уровень, часы, доля автобоя, урон в минуту в данже, арена и PvP; owners — у скольких активных игроков есть герой
+  r.post('/heroes', act(() => {
+    const since = Date.now() - 7 * 864e5, owners = {};
+    for (const pr of Object.values(ctx.profiles)) if ((pr.lastSeen || 0) > since) for (const h of pr.heroes || []) owners[h] = (owners[h] || 0) + 1;
+    return { list: ctx.econ.heroView(7, owners).map((x) => ({ ...x, name: (C.HEROES[x.id] || {}).name || x.id, rar: (C.HEROES[x.id] || {}).rarity || '' })) };
+  }));
   // GRAM: балансы игроков, заявки на вывод (выплата вручную), журнал движений (server/trade.js)
   r.post('/gram', act(() => ctx.trade.adminView()));
   r.post('/gramPay', act((d) => ctx.trade.adminPay(d.id, d.tx), (d) => `выплата GRAM по заявке №${d.id}`));
