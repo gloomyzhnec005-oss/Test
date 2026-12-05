@@ -707,8 +707,13 @@ module.exports = function createMeta(deps) {
       if (miss.length) return { error: `Не хватает: ${miss.map(([k, n]) => matName(k, n - ((pr.mats || {})[k] || 0))).join(', ')}` };
       I.takeMats(pr, up.need);
       pr.gold -= up.gold;
+      // Свойства вещи сохраняются и растут под новую редкость; если новой редкости положено больше — добавляется случайное (05.12;
+      // раньше все свойства выпадали заново и удачные пропадали)
+      const r0 = I.RARITY_ORDER.indexOf(it.rar), r1 = I.RARITY_ORDER.indexOf(up.next), k = (1 + 0.35 * r1) / (1 + 0.35 * Math.max(0, r0));
       it.rar = up.next;
-      it.attrs = I.rollAttrs(up.next, it.tier); // атрибуты переговариваются под новую редкость
+      it.attrs = (it.attrs || []).map((a) => ({ ...a, v: Math.round(a.v * k * 10) / 10 }));
+      const [lo, hi] = I.ITEM_RARITIES[up.next].attrs, want = Math.round(lo + Math.random() * (hi - lo));
+      while (it.attrs.length < want) { const a = I.rollAttr(up.next, it.tier, it.attrs.map((x) => x.k)); if (!a) break; it.attrs.push(a); }
       forgePts(p, it.rar);
       refreshPlayer(p);
       return { result: I.itemView(it), toast: `⚒️ Улучшено: ${I.itemView(it).name} — ${I.ITEM_RARITIES[it.rar].name}` };

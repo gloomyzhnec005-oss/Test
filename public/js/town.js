@@ -1006,7 +1006,7 @@ window.Town = (() => {
     const items = inv.items.filter((i) => i.loc !== 'wh' && i.cat !== 'rune' && i.cat !== 'bag');
     if (itemId) upSel = itemId;
     const box = document.createElement('div');
-    box.innerHTML = '<p class="sheet-hint">Выберите вещь: поднимите её редкость (успех 100%, случайные свойства выпадут заново) или, если есть чертёж комплекта этого мира, сделайте её вещью комплекта. Личная вещь после улучшения остаётся личной.</p>';
+    box.innerHTML = '<p class="sheet-hint">Выберите вещь: поднимите её редкость (успех 100%, свойства сохраняются и усиливаются) или, если есть чертёж комплекта этого мира, сделайте её вещью комплекта. Личная вещь после улучшения остаётся личной.</p>';
     if (!items.length) { box.insertAdjacentHTML('beforeend', soon('Нет вещей для улучшения')); return box; }
     let it = items.find((i) => i.id === upSel);
     if (!it) { it = items.find((i) => Bag.isEquipped(i)) || items[0]; upSel = it.id; }
