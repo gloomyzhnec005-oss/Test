@@ -394,7 +394,9 @@ module.exports = function createAdmin(ctx) {
     });
     return {
       uptime: Math.round(process.uptime()), perf: ctx.perf ? ctx.perf() : null, memMb: Math.round(process.memoryUsage().rss / 1048576), memLimitMb: memLimitMb(),
-      online: ctx.players.size, profiles: Object.keys(ctx.profiles).length, monsters: ctx.monsters.size,
+      // в игре — только те, кто сейчас сам играет; afk — герой бьётся на автобое без игрока; wait — связь оборвалась, сервер ждёт возвращения
+      online: [...ctx.players.values()].filter((p) => !p.offline).length, afk: [...ctx.players.values()].filter((p) => p.offline && p.afBot).length,
+      wait: [...ctx.players.values()].filter((p) => p.offline && !p.afBot).length, profiles: Object.keys(ctx.profiles).length, monsters: ctx.monsters.size,
       dungeons: [...ctx.D.halls.values()].filter((h) => h.populated).length, survivals: ctx.D.survivals.size, worldBosses: wb, settings,
       storage: store.info(),
       zones: [...ctx.world.byId.values()].filter((z) => z.kind === 'town' || zones.has(z.id) || mz.has(z.id))
@@ -621,12 +623,13 @@ module.exports = function createAdmin(ctx) {
   })));
   r.post('/players', act((d) => {
     const q = String(d.q || '').toLowerCase();
-    const live = new Set([...ctx.players.values()].map((p) => p.uid));
+    const live = new Set([...ctx.players.values()].filter((p) => !p.offline).map((p) => p.uid));
+    const bots = new Set([...ctx.players.values()].filter((p) => p.offline && p.afBot).map((p) => p.uid));
     const list = Object.entries(ctx.profiles).map(([uid, pr]) => ({
-      uid, name: pr.name || (pr.tgInfo ? [pr.tgInfo.first, pr.tgInfo.last].filter(Boolean).join(' ') || null : null), tg: pr.tgInfo || null, online: live.has(uid), lastSeen: pr.lastSeen || 0, gold: pr.gold || 0, banned: !!pr.banned,
+      uid, name: pr.name || (pr.tgInfo ? [pr.tgInfo.first, pr.tgInfo.last].filter(Boolean).join(' ') || null : null), tg: pr.tgInfo || null, online: live.has(uid), bot: !live.has(uid) && bots.has(uid), lastSeen: pr.lastSeen || 0, gold: pr.gold || 0, banned: !!pr.banned,
       heroes: (pr.heroes || []).length, maxLevel: Math.max(0, ...Object.values(pr.chars || {}).map((c) => c.level || 0)),
     })).filter((p) => !q || p.uid.toLowerCase().includes(q) || (p.name || '').toLowerCase().includes(q) || ((p.tg && p.tg.user) || '').toLowerCase().includes(q));
-    list.sort((a, b) => b.online - a.online || b.lastSeen - a.lastSeen);
+    list.sort((a, b) => b.online - a.online || b.bot - a.bot || b.lastSeen - a.lastSeen);
     return { total: list.length, players: list.slice(0, 300) };
   }));
   r.post('/player', act((d) => (ctx.profiles[d.uid] ? playerView(d.uid) : { error: 'Игрок не найден' })));

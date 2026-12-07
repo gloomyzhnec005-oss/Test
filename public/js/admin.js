@@ -288,7 +288,8 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
     const box = $('tab-overview');
     box.innerHTML = `<p class="muted tab-hint">Что происходит сейчас: онлайн, нагрузка сервера, боссы, зоны, снимки базы.</p>
       <div class="tiles">
-        <div class="tile"><b>${o.online}</b><span>в игре сейчас</span></div>
+        <div class="tile"><b>${o.online}</b><span>в игре сейчас${o.wait ? ` · ещё ${o.wait} — связь оборвалась, ждём` : ''}</span></div>
+        <div class="tile"><b>🤖 ${o.afk || 0}</b><span>автобой без игрока</span></div>
         <div class="tile"><b>${fmtNum(o.profiles)}</b><span>аккаунтов</span></div>
         <div class="tile"><b>${fmtNum(o.monsters)}</b><span>монстров</span></div>
         <div class="tile"><b>${o.dungeons} / ${o.survivals}</b><span>данжей / выживаний</span></div>
@@ -336,8 +337,8 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
     const r = await api('players', { q: query });
     if (r.error) return;
     $('pTotal').textContent = `Найдено: ${r.total}${r.total > r.players.length ? ` (показаны ${r.players.length})` : ''}`;
-    $('pList').innerHTML = r.players.map((p) => `<div class="item" data-uid="${esc(p.uid)}"><span class="dot ${p.online ? 'on' : ''}"></span>
-      <div class="main"><b>${esc(p.name || 'без имени')}${p.tg && p.tg.user ? ` <small>@${esc(p.tg.user)}</small>` : ''}</b><small>${esc(p.uid)} · героев ${p.heroes} · макс. ${p.maxLevel} ур. · 💰 ${fmtNum(p.gold)} · ${p.online ? 'в игре' : ago(p.lastSeen)}</small>${p.tg ? `<small>${tgLine(p.tg)}</small>` : ''}</div>
+    $('pList').innerHTML = r.players.map((p) => `<div class="item" data-uid="${esc(p.uid)}">${p.bot ? '<span title="автобой без игрока">🤖</span>' : `<span class="dot ${p.online ? 'on' : ''}"></span>`}
+      <div class="main"><b>${esc(p.name || 'без имени')}${p.tg && p.tg.user ? ` <small>@${esc(p.tg.user)}</small>` : ''}</b><small>${esc(p.uid)} · героев ${p.heroes} · макс. ${p.maxLevel} ур. · 💰 ${fmtNum(p.gold)} · ${p.online ? 'в игре' : p.bot ? '🤖 автобой без игрока' : ago(p.lastSeen)}</small>${p.tg ? `<small>${tgLine(p.tg)}</small>` : ''}</div>
       ${p.banned ? '<span class="tag red">бан</span>' : ''}</div>`).join('') || '<p class="muted">Никого не найдено</p>';
   }
 
@@ -402,7 +403,7 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
           <div style="max-height:260px;overflow:auto">${p.refs.list.map((r) => `<div class="row"><small class="grow">${r.gone ? `${esc(r.uid)} — удалён` : `${esc(r.name || '—')}${r.user ? ` · <a href="https://t.me/${esc(r.user)}" target="_blank">@${esc(r.user)}</a>` : ''} · ${esc(r.uid)} · ур. ${r.lvl} · героев ${r.heroes} · ${r.played ? 'играл' : 'не входил в мир'}${r.newId ? ' · 🆕 новый аккаунт' : ''}${r.prem ? ' · ⭐' : ''}${r.plat ? ' · ' + esc(r.plat) : ''}`}</small></div>`).join('')}</div>
           <div class="row"><button class="btn danger" data-a="refRevoke">Снять все приглашения (накрутка)</button></div>` : ''}</div>` : ''}
         ${p.tgInfo ? `<div class="row"><small class="grow">👤 ${esc([p.tgInfo.first, p.tgInfo.last].filter(Boolean).join(' ') || '—')}${p.tgInfo.user ? ` · <a href="https://t.me/${esc(p.tgInfo.user)}" target="_blank">@${esc(p.tgInfo.user)}</a>` : ' · без @username'}<br>${tgLine(p.tgInfo)}</small></div>` : (p.uid.startsWith('tg') ? '<div class="row"><small class="muted grow">Данных Telegram пока нет — появятся, когда игрок снова откроет бота</small></div>' : '')}
-        <div class="row"><span class="dot ${s ? 'on' : ''}"></span><b class="grow">${s ? `В игре: ${esc(s.heroName)} ${s.level} ур. · ${esc(s.zoneName)} · ❤️ ${s.hp}/${s.maxHp}` : 'Не в игре · ' + ago(p.lastSeen)}</b>
+        <div class="row">${s && s.offline ? (s.afBot ? '🤖' : '⏳') : `<span class="dot ${s ? 'on' : ''}"></span>`}<b class="grow">${s ? `${s.offline ? (s.afBot ? 'Автобой без игрока' : 'Связь оборвалась, ждём') : 'В игре'}: ${esc(s.heroName)} ${s.level} ур. · ${esc(s.zoneName)} · ❤️ ${s.hp}/${s.maxHp}` : 'Не в игре · ' + ago(p.lastSeen)}</b>
           ${p.banned ? `<span class="tag red">бан: ${esc(p.banned.reason)}</span>` : ''}</div>
       </div>
 
