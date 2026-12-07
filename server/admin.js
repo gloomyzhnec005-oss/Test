@@ -458,6 +458,49 @@ module.exports = function createAdmin(ctx) {
   }));
   // GRAM: балансы игроков, заявки на вывод (выплата вручную), журнал движений (server/trade.js)
   r.post('/gram', act(() => ctx.trade.adminView()));
+  // Аналитика: кто платит реальными деньгами (Stars, TON, пополнения GRAM), что покупают, как живёт Торговый дом
+  r.post('/analytics', act((d) => {
+    const days = Math.max(1, Math.min(365, Math.floor(Number(d.days) || 30))), since = Date.now() - days * 864e5;
+    const real = (x) => !x.refunded && x.cur !== 'ZBT' && !/^(dev|zbt)/.test(x.charge || '');
+    const st = ctx.starsOf || ((x) => ((x.cur || 'XTR') === 'XTR' ? Number(x.amount) || 0 : 0));
+    const inv = (ctx.meta && ctx.meta.INVOICES) || {};
+    const title = (k) => (inv[k] && inv[k].title) || k;
+    const kinds = {}, payers = [];
+    let players = 0, active = 0, all = 0;
+    for (const [uid, pr] of Object.entries(ctx.profiles)) {
+      if (!(pr.heroes || []).length) continue;
+      players++;
+      if ((pr.lastSeen || 0) >= since) active++;
+      const pays = (pr.payments || []).filter(real);
+      const dep = ctx.trade && pr.gram && pr.gram.tot ? pr.gram.tot.dep / 1e9 : 0;
+      if (!pays.length && !dep) continue;
+      let stars = 0, ton = 0, inPeriod = 0;
+      const what = {};
+      for (const x of pays) {
+        const v = st(x);
+        stars += (x.cur || 'XTR') === 'XTR' ? Number(x.amount) || 0 : 0;
+        if (x.cur === 'TON' || x.cur === 'GRAM') ton += Number(x.amount) || 0;
+        if (x.t >= since) {
+          inPeriod += v;
+          const k = (kinds[x.kind] ??= { name: title(x.kind), n: 0, stars: 0, users: new Set() });
+          k.n++; k.stars += v; k.users.add(uid);
+        }
+        what[title(x.kind)] = (what[title(x.kind)] || 0) + 1;
+      }
+      const total = pays.reduce((a, x) => a + st(x), 0);
+      all += total;
+      payers.push({ uid, name: pr.name || uid, user: (pr.tgInfo && pr.tgInfo.username) || '', lvl: Math.max(1, ...Object.values(pr.chars || {}).map((c) => c.level || 1)),
+        stars: Math.round(total), xtr: Math.round(stars), ton: Math.round(ton * 100) / 100, dep: Math.round(dep * 100) / 100, n: pays.length,
+        period: Math.round(inPeriod), last: pays.length ? pays[pays.length - 1].t : 0, created: pr.created || 0,
+        what: Object.entries(what).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k}${v > 1 ? ' ×' + v : ''}`).join(', ') });
+    }
+    payers.sort((a, b) => b.stars - a.stars || b.dep - a.dep);
+    const paying = payers.filter((p) => p.n);
+    return { days, players, active, payers, paying: paying.length, sumStars: Math.round(all),
+      conv: players ? Math.round(paying.length / players * 1000) / 10 : 0, arppu: paying.length ? Math.round(all / paying.length) : 0,
+      kinds: Object.values(kinds).map((k) => ({ name: k.name, n: k.n, stars: Math.round(k.stars), users: k.users.size })).sort((a, b) => b.stars - a.stars),
+      gram: ctx.trade ? ctx.trade.analytics(days) : null };
+  }));
   r.post('/gramPay', act((d) => ctx.trade.adminPay(d.id, d.tx), (d) => `выплата GRAM по заявке №${d.id}`));
   r.post('/gramReject', act((d) => ctx.trade.adminReject(d.id, d.reason), (d) => `отказ в выводе №${d.id}`));
   r.post('/gramAdjust', act((d) => (ctx.profiles[d.uid] ? ctx.trade.adminAdjust(d.uid, d.gram, d.text) : { error: 'Игрок не найден' }), (d) => `баланс GRAM ${d.uid} ${d.gram}`));

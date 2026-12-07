@@ -74,7 +74,7 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
     document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
     document.querySelectorAll('main > section').forEach((s) => s.classList.toggle('hidden', s.id !== 'tab-' + t));
     clearInterval(timer);
-    ({ overview: drawOverview, players: drawPlayers, events: drawEvents, comm: drawComm, world: drawWorld, econ: drawEcon, gram: drawGram, settings: drawSettings, log: drawLog })[t]();
+    ({ overview: drawOverview, players: drawPlayers, events: drawEvents, comm: drawComm, world: drawWorld, econ: drawEcon, stats: drawStats, gram: drawGram, settings: drawSettings, log: drawLog })[t]();
     if (t === 'overview') timer = setInterval(drawOverview, 4000);
   }
 
@@ -235,6 +235,63 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
       $('zbtRefBox').innerHTML = r.list.length ? r.list.map((x) => `<div class="row"><b>${esc(x.name)}</b> <small>${esc(x.uid)} · ${x.stars} ⭐</small>
         ${x.pays.map((q) => q.refunded ? `<span class="tag">возвращено ${q.amount} ⭐</span>` : `<button class="btn" data-ref="${esc(x.uid)}|${esc(q.charge)}">↩️ ${q.amount} ⭐ ${esc(q.kind || '')}</button>`).join(' ')}</div>`).join('') : '<small>Никто не просит вернуть донат</small>';
       $('zbtRefBox').querySelectorAll('[data-ref]').forEach((b) => { b.onclick = async () => { if (!confirm('Вернуть звёзды за этот платёж?')) return; const [uid, charge] = b.dataset.ref.split('|'); await api('refund', { uid, charge }); $('zbtRef').click(); }; });
+    };
+  }
+
+  // ---------- Аналитика: донаты, покупки, Торговый дом ----------
+  let statDays = 30;
+  async function drawStats() {
+    const box = $('tab-stats');
+    box.innerHTML = '<div class="card muted">Считаю…</div>';
+    const o = await api('analytics', { days: statDays });
+    if (o.error) { box.innerHTML = `<div class="card">${esc(o.error)}</div>`; return; }
+    const d = (t) => (t ? new Date(t).toLocaleDateString('ru-RU') : '—');
+    const tile = (v, t) => `<div class="tile"><b>${v}</b><span>${t}</span></div>`;
+    const g = o.gram, L = g && g.lots;
+    const RAR = { epic: 'эпич.', legendary: 'лег.', mythic: 'миф.' };
+    box.innerHTML = `
+      <div class="card"><div class="row"><label>Период:</label>${[7, 30, 90, 365].map((n) => `<button class="btn small ${n === statDays ? '' : 'ghost'}" data-days="${n}">${n} дн.</button>`).join('')}
+        <button class="btn small ghost" id="statCsv">⬇️ Донатеры в CSV</button></div>
+        <p class="muted">Донат — реальные деньги: Stars и TON в магазине и пополнения GRAM. Тесты и возвраты не считаются. Суммы — в ⭐ (TON и GRAM пересчитаны по курсу). Журнал оплат хранит последние 50 покупок игрока.</p></div>
+      <div class="tiles">
+        ${tile(fmtNum(o.players), 'игроков с героем')}
+        ${tile(fmtNum(o.active), `заходили за ${o.days} дн.`)}
+        ${tile(fmtNum(o.paying), 'платили Stars/TON')}
+        ${tile(o.conv + '%', 'доля платящих')}
+        ${tile(fmtNum(o.sumStars) + ' ⭐', 'всего задонатили')}
+        ${tile(fmtNum(o.arppu) + ' ⭐', 'в среднем на платящего')}
+        ${g ? tile(fmtNum(g.everDep), 'пополняли GRAM') : ''}
+      </div>
+      <div class="card"><h3>Что покупают за ${o.days} дн.</h3>
+        ${o.kinds.length ? `<table><tr><th>Покупка</th><th>Раз</th><th>Игроков</th><th>⭐</th></tr>${o.kinds.map((k) => `<tr><td>${esc(k.name)}</td><td>${k.n}</td><td>${k.users}</td><td>${fmtNum(k.stars)}</td></tr>`).join('')}</table>` : '<p class="muted">Покупок за период нет</p>'}</div>
+      <div class="card"><h3>Донатеры (${o.payers.length})</h3>
+        ${o.payers.length ? `<table><tr><th>Игрок</th><th>Ур.</th><th>Всего ⭐</th><th>За период</th><th>GRAM попол.</th><th>Покупок</th><th>Последняя</th><th>Что брал</th></tr>
+        ${o.payers.map((p) => `<tr data-uid="${esc(p.uid)}" style="cursor:pointer"><td><b>${esc(p.name)}</b>${p.user ? `<br><small class="muted">@${esc(p.user)}</small>` : ''}</td><td>${p.lvl}</td><td>${fmtNum(p.stars)}</td><td>${fmtNum(p.period)}</td><td>${p.dep || '—'}</td><td>${p.n}</td><td>${d(p.last)}</td><td><small>${esc(p.what)}</small></td></tr>`).join('')}</table>` : '<p class="muted">Пока никто не платил</p>'}</div>
+      ${g ? `<div class="card"><h3>GRAM и Торговый дом за ${g.days} дн.</h3>
+        <div class="tiles">
+          ${tile(G(g.dep.sum), `пополнено GRAM (${g.dep.users} игр.)`)}
+          ${tile(G(g.shop.sum), `потрачено на Рынке (${g.shop.users} игр., ${g.shop.n} пок.)`)}
+          ${tile(g.house.n, `сделок в Торговом доме`)}
+          ${tile(G(g.house.sum), `оборот ТД, GRAM`)}
+          ${tile(`${g.house.sellers} / ${g.house.buyers}`, 'продавцов / покупателей')}
+          ${tile(G(g.house.fee), 'комиссия ТД, GRAM')}
+          ${tile(L.all, `лотов сейчас (${L.sellers} продавцов)`)}
+          ${tile(G(L.avg), 'средняя цена лота, GRAM')}
+          ${tile(g.bids, 'заявок на покупку')}
+          ${tile(g.withGram, 'игроков с GRAM на балансе')}
+          ${tile(g.canSell, 'игроков с вещами для ТД')}
+        </div>
+        <p class="muted">Лоты: вещи ${L.items}, руны ${L.runes}, материалы ${L.mats} · ${Object.entries(L.byRar).map(([r, n]) => `${RAR[r] || r} ${n}`).join(', ') || '—'}</p>
+        ${g.sold.length ? `<h3>Что продали</h3><table><tr><th>Товар</th><th>Продаж</th></tr>${g.sold.map(([k, n]) => `<tr><td>${esc(k)}</td><td>${n}</td></tr>`).join('')}</table>` : '<p class="muted">Продаж за период нет</p>'}</div>` : ''}`;
+    box.querySelectorAll('[data-days]').forEach((b) => { b.onclick = () => { statDays = +b.dataset.days; drawStats(); }; });
+    box.onclick = (e) => { const it = e.target.closest('tr[data-uid]'); if (it) openPlayer(it.dataset.uid); };
+    $('statCsv').onclick = () => {
+      const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const rows = [['Игрок', 'Telegram', 'ID', 'Уровень', 'Всего ⭐', `За ${o.days} дн. ⭐`, 'Stars', 'TON', 'GRAM пополнено', 'Покупок', 'Последняя', 'Регистрация', 'Что брал'],
+        ...o.payers.map((p) => [p.name, p.user ? '@' + p.user : '', p.uid, p.lvl, p.stars, p.period, p.xtr, p.ton, p.dep, p.n, d(p.last), d(p.created), p.what])];
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map((r) => r.map(q).join(';')).join('\n')], { type: 'text/csv' }));
+      a.download = `donaters_${new Date().toISOString().slice(0, 10)}.csv`; a.click();
     };
   }
 

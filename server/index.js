@@ -3747,6 +3747,7 @@ const zbtXtr = (pr) => Math.min(zbtStars(pr), Math.round((pr.payments || []).fil
 const zbtLvl = (pr) => Math.max((pr.zbt && pr.zbt.lvl) || 0, (pr.acct && pr.acct.level) || 0, ...Object.values(pr.chars || {}).map((c) => c.level || 0));
 const zbtVetGems = (lvl) => ZBT.vet.find(([l]) => lvl >= l)[1];
 // Для админки (карточка игрока): вложения и кредит ЗБТ
+admin.ctx.starsOf = starsOf; // оплата → ⭐ (для аналитики)
 admin.ctx.zbtOf = (pr) => ({ stars: zbtStars(pr), gramStars: zbtGramStars(pr), credit: Math.floor(pr.zbtCredit || 0), test: pr.zbtTest || 0,
   gifted: !!(pr.zbt && pr.zbt.gifted), choice: (pr.zbt && pr.zbt.choice) || 'keep' });
 // Исправление: оплаты кошельком ('GRAM') не попадали в счётчик вложений donStars — досчитываем один раз
