@@ -577,7 +577,7 @@ function treeStats(pr, heroId) {
   return out;
 }
 
-function gearStats(pr, heroId = null) {
+function gearStats(pr, heroId = null, raw = null) { // raw — объект: туда запишутся суммы процентов до мягкого предела
   const total = {};
   const add = (st) => { for (const [k, v] of Object.entries(st)) total[k] = (total[k] || 0) + v; };
   for (const slot of SLOT_ORDER) {
@@ -594,7 +594,7 @@ function gearStats(pr, heroId = null) {
   const cmp = companionOf(pr); if (cmp) add(cmp.bonus); // бонус спутника
   if (heroId) add(treeStats(pr, heroId)); // ветка характеристик и мастерство пассивки из Зала мастеров
   if (heroId) { const hp = require('./collection').perks(pr).hpP; if (hp) add({ hpP: hp }); } // «Память героев»: Воители — здоровье
-  for (const [k, cap] of Object.entries(CAPS)) if (total[k]) total[k] = softCap(total[k], cap);
+  for (const [k, cap] of Object.entries(CAPS)) if (total[k]) { if (raw) raw[k] = round1(total[k]); total[k] = softCap(total[k], cap); }
   for (const k of Object.keys(total)) total[k] = round1(total[k]);
   return total;
 }

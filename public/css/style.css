@@ -1714,3 +1714,7 @@ canvas.skin { object-fit: contain; }
 
 .ab-st { min-width: 38px; padding: 4px 10px; margin: 2px; }
 .ab-st.on { outline: 2px solid #ffd36b; }
+/* Прибавка вещи в единицах (карточка) и суммы процентов до убывания (окно характеристик) */
+.ic-gain .up { color: #7dff8a; } .ic-gain .down { color: #ff7a6a; }
+.st-full b { text-align: right; }
+.st-full small.st-sum { display: block; font-weight: 400; font-size: 10.5px; color: #a8987a; }

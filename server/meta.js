@@ -301,11 +301,11 @@ module.exports = function createMeta(deps) {
         pas: (() => { const L = p.char.pasLv || 1; return { lvl: L, max: I.PAS_MAX, req: I.pasReq(L), cost: I.pasCost(L), pct: Math.round(I.PAS_STEP * (L - 1) * 100), next: Math.round(I.PAS_STEP * L * 100) }; })() },
       // Все характеристики героя с учётом снаряжения, комплектов, эликсиров, спутника и Зала мастеров
       full: (() => {
-        const g = I.gearStats(pr, p.heroId), H = C.HEROES[p.heroId], st = deps.statsFor(p.heroId, p.char.level, pr);
+        const raw = {}, g = I.gearStats(pr, p.heroId, raw), H = C.HEROES[p.heroId], st = deps.statsFor(p.heroId, p.char.level, pr);
         return { hp: st.maxHp, dmg: st.dmg, res: st.resMax, resName: H.resource.name, regen: H.resource.regen, range: H.range,
           atkSec: Math.round(1000 / (H.cooldown / (1 + (g.aspd || 0) / 100)) * 100) / 100, aspd: g.aspd || 0, atkP: g.atkP || 0, hpP: g.hpP || 0,
           crit: Math.round((15 + (g.crit || 0)) * 10) / 10, critDmg: 200 + (g.critDmg || 0), def: g.def || 0, ls: g.ls || 0, skill: g.skill || 0, cdr: g.cdr || 0,
-          ms: Math.round(H.speed * (1 + (g.ms || 0) / 100)), msP: g.ms || 0, gold: g.gold || 0, xp: g.xp || 0, luck: Math.round((I.buffLuck(pr) - 1) * 100), caps: I.CAPS };
+          ms: Math.round(H.speed * (1 + (g.ms || 0) / 100)), msP: g.ms || 0, gold: g.gold || 0, xp: g.xp || 0, luck: Math.round((I.buffLuck(pr) - 1) * 100), caps: I.CAPS, raw };
       })(),
       classNames: Object.fromEntries(Object.entries(I.CLASSES).map(([k, c]) => [k, `${c.icon} ${c.name}`])),
       power: (({ hp, dmg, crit, power }) => ({ hp, dmg: Math.round(dmg), crit: Math.round(crit * 100), power }))(fighter(deps, pr, p.heroId, '')),
@@ -533,6 +533,28 @@ module.exports = function createMeta(deps) {
       if (bind) it.bound = 1;
       refreshPlayer(p);
       return { toast: `Надето: ${I.itemView(it).name}${bind ? ' · 🔒 привязана к вам' : ''}${it.dur !== undefined && it.dur <= 0 ? ' · 🔧 сломана — не даёт статов, почините' : ''}` };
+    },
+    // Карточка вещи: сколько урона и здоровья станет, если надеть её вместо текущей (или снять, если надета).
+    // Считаем по-настоящему — с заточкой, рунами, комплектами и убывающей отдачей процентов; профиль не меняется
+    gain(p, d, pr) {
+      const it = I.findItem(pr, d.id);
+      if (!it || !I.SLOTS[it.cat] || it.cat === 'bag' || !I.canWear(it, p.heroId)) return { gain: null };
+      const eq = pr.equip || {}, was = { ...eq };
+      const on = Object.keys(eq).find((s) => eq[s] === it.id);
+      const st = () => deps.statsFor(p.heroId, p.char.level, pr);
+      const now = st();
+      let slot = on;
+      try {
+        pr.equip = { ...eq };
+        if (on) pr.equip[on] = null;
+        else {
+          slot = it.cat === 'ring' ? (d.slot === 'ring2' || d.slot === 'ring' ? d.slot : !eq.ring ? 'ring' : !eq.ring2 ? 'ring2' : 'ring') : it.cat;
+          pr.equip[slot] = it.id;
+        }
+        const then = st();
+        const lvl = p.char.level < I.reqLevel(it);
+        return { gain: { on: !!on, slot, lvl, dmg: [now.dmg, then.dmg], hp: [now.maxHp, then.maxHp] } };
+      } finally { pr.equip = was; }
     },
     // Ремонт в кузнице: одна вещь (d.id) или всё надетое (d.all)
     repair(p, d, pr) {
@@ -1205,7 +1227,7 @@ module.exports = function createMeta(deps) {
     if (p.name && pr.arena) pr.arena.name = p.name;
     const res = fn(p, d, pr) || {};
     if (!res.error && ['equip', 'buy', 'socket'].includes(d.op)) deps.quest(p.uid, d.op); // шаги сюжета
-    if (!res.error && !['inv', 'inspect', 'buys', 'shop', 'pass', 'shopInfo', 'arena', 'craftInfo', 'recipes', 'login'].includes(d.op)) save();
+    if (!res.error && !['inv', 'inspect', 'buys', 'shop', 'pass', 'shopInfo', 'arena', 'craftInfo', 'recipes', 'login', 'gain'].includes(d.op)) save();
     res.gold = pr.gold;
     return res;
   }
