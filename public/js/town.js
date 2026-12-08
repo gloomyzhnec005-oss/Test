@@ -1104,6 +1104,36 @@ window.Town = (() => {
     open('🔨 Кузница', tabs([['⬆️ Улучшение', () => upgradeBody(itemId)], ['Реликвии', () => craftBody(ctx.zone.tier)], ['🔮 Из осколков', shardBody], ['Соединение 5 → 1', () => Bag.mergeTab()], ['Разбор', () => salvageBody()], ['🔧 Ремонт', repairBody], ['Лавка кузнеца', () => shopList('smith')]]));
   }
 
+  // ---------- Путь новичка: награды за уровни забираются кнопкой ----------
+  async function newbiePanel(r) {
+    if (!r || !r.newbie) r = await Bag.act('newbie');
+    const N = r && r.newbie;
+    if (!N) return toast((r && r.error) || 'Нет связи');
+    window.NEWBIE = N;
+    const hrs = (ms) => { const h = Math.ceil(ms / 36e5); return h >= 24 ? `${Math.floor(h / 24)} д ${h % 24} ч` : `${h} ч`; };
+    const box = el(`<p class="sheet-hint">Подарки новым героям. Награда открывается на своём уровне — заберите её здесь. Ваш уровень: <b>${N.level}</b></p>
+      <div class="nb-list">${N.steps.map((x) => `<div class="nb-step ${x.state}">
+        <span class="nb-ic">${x.icon}</span><div class="nb-txt"><b>${x.lvl} уровень · ${x.name}</b><small>${x.lvl === 5 && N.xpLeft ? `Идёт: ещё ${hrs(N.xpLeft)}` : x.desc}</small></div>
+        ${x.state === 'ready' ? `<button class="l2-btn nb-go" data-l="${x.lvl}">Забрать</button>` : x.state === 'got' ? '<i class="nb-ok">✔</i>' : `<em class="nb-lock">🔒 ${x.lvl} ур.</em>`}
+      </div>`).join('')}
+      <div class="nb-step ${N.half ? 'ready' : 'got'}"><span class="nb-ic">🔥</span><div class="nb-txt"><b>Призывы героя за полцены</b><small>${N.half ? `Ещё ${N.half} шт. по ${N.halfPrice} 💎` : 'Использованы'}</small></div>
+        ${N.half ? '<button class="l2-btn" data-a="gacha">Призыв</button>' : '<i class="nb-ok">✔</i>'}</div>
+      <div class="nb-step ${N.week === 'got' ? 'got' : ''}"><span class="nb-ic">🖼️</span><div class="nb-txt"><b>7 дней входа подряд</b><small>${N.week === 'got' ? 'Рамка первопроходца и мифическая вещь получены' : `Рамка первопроходца и мифическая вещь · серия ${N.streak} из 7`}</small></div>
+        ${N.week === 'got' ? '<i class="nb-ok">✔</i>' : '<button class="l2-btn" data-a="login">Награда за вход</button>'}</div>
+      </div>`);
+    box.querySelectorAll('.nb-go').forEach((b) => { b.onclick = async () => {
+      b.disabled = true;
+      const x = await Bag.act('newbieClaim', { lvl: +b.dataset.l });
+      toast(x.error || x.toast);
+      if (window.Sfx) Sfx.play(x.error ? 'error' : 'reward');
+      if (!x.error) Bag.refresh();
+      newbiePanel(x.newbie ? x : null);
+    }; });
+    const ga = box.querySelector('[data-a="gacha"]'); if (ga) ga.onclick = () => PANELS.gacha();
+    const lg = box.querySelector('[data-a="login"]'); if (lg) lg.onclick = () => loginPanel();
+    open('🌱 Путь новичка', box);
+  }
+
   // ---------- Награда за вход: 7 дней подряд ----------
   async function loginPanel(r) {
     if (!r || !r.login) r = await Bag.act('login');
@@ -1182,6 +1212,7 @@ window.Town = (() => {
   const PANELS = {
     looks: looksPanel,
     login: loginPanel,
+    newbie: newbiePanel,
     warehouse: warehousePanel,
     equip: () => shopPanel('equip', '⚔️ Оружие и доспехи'),
     alchemy: () => shopPanel('alchemy', '🧪 Эликсиры и свитки'),

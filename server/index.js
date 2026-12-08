@@ -852,7 +852,7 @@ const inPartyNear = (uid) => {
 // Мета-игра: предметы, рынок, аукцион, батл-пасс, подписка, арена (server/meta.js)
 const meta = createMeta({
   relAt: () => S.zbtReleased || S.releaseAt || 0, // сезон орденов — от релиза
-  newbie: (pr) => isNewbie(pr), newbieItem: (p, pr, rar) => newbieItem(p, pr, rar), // подарок новичку за первую неделю входов
+  newbie: (pr) => isNewbie(pr), newbieItem: (p, pr, rar) => newbieItem(p, pr, rar), newbieView: (p, pr) => newbieView(p, pr), newbieClaim: (p, pr, l) => newbieClaim(p, pr, l), // подарок новичку за первую неделю входов
   quest: (...a) => Q.track(...a),
   C, getProfile, saveProfiles, players, profiles,
   refreshPlayer: (p) => refreshPlayer(p), notifyUid: (uid, t) => notifyUid(uid, t),
@@ -1296,6 +1296,7 @@ const notifyUid = (uid, text) => {
 function newbieCall(pr, step) {
   const lvl = Math.max(1, ...Object.values(pr.chars || {}).map((c) => c.level || 1)), now = Date.now(), parts = [];
   parts.push(step === 1 ? '⚔️ Ваш герой ждёт вас в Mystic Horizon!' : '🎁 Подарки новичка ещё ждут вас в Mystic Horizon!');
+  if (newbieReady(pr)) parts.push('🌱 Награды ждут в «Пути новичка» — заберите');
   if (pr.xpNew > now) parts.push('📗 Разгон опыта ×1,5 ещё идёт — не упустите');
   else if (lvl < NEWBIE_XP.level) parts.push('📗 На 5 уровне — опыт ×1,5 на 3 дня');
   if (lvl < 10) parts.push('🔮 На 10 уровне — печать призыва героя');
@@ -2282,26 +2283,55 @@ function newbieItem(p, pr, rar) {
   }
   return null;
 }
-// Награды за уровни: 10 — печать призыва героя, 15 — легендарная вещь, 20 — легендарный герой (новый, если есть такие)
-function newbieLevel(p, pr) {
-  if (!isNewbie(pr)) return;
-  const L = p.char.level, say = (text) => p.socket.emit('chat', { sys: true, keep: true, text });
-  if (L >= NEWBIE_XP.level && !pr.xpNew) {
-    pr.xpNew = Date.now() + NEWBIE_XP.ms;
-    say(`📗 ${NEWBIE_XP.level} уровень! Разгон новичка: опыт ×1,5 на 3 дня`);
-  }
+// «Путь новичка» — окно с наградами за уровни: игрок забирает их сам кнопкой (как награду за вход).
+// 5 — разгон опыта ×1,5 на 3 дня (отсчёт — с момента, когда забрал), 10 — печать призыва героя,
+// 15 — легендарная вещь под класс, 20 — легендарный герой (новый, если есть такие)
+const NEWBIE_STEPS = [
+  { lvl: 5, icon: '📗', name: 'Разгон опыта', desc: 'Опыт ×1,5 на 3 дня — отсчёт начнётся, когда заберёте' },
+  { lvl: 10, icon: '🔮', name: 'Печать призыва героя', desc: 'Один призыв героя' },
+  { lvl: 15, icon: '⚔️', name: 'Легендарная вещь', desc: 'Под класс вашего героя, личная' },
+  { lvl: 20, icon: '🌟', name: 'Легендарный герой', desc: 'Новый герой в коллекцию (если все есть — дубликат)' },
+];
+const acctLevel = (pr) => Math.max(1, ...Object.values(pr.chars || {}).map((c) => c.level || 1));
+const newbieReady = (pr) => (isNewbie(pr) ? NEWBIE_STEPS.filter((x) => acctLevel(pr) >= x.lvl && !(pr.nbLv || {})[x.lvl]).length : 0);
+function newbieView(p, pr) {
+  const L = acctLevel(pr), got = pr.nbLv || {};
+  const steps = NEWBIE_STEPS.map((x) => ({ ...x, state: got[x.lvl] ? 'got' : L >= x.lvl ? 'ready' : 'locked' }));
+  const half = Wish.view(pr).half || 0;
+  const show = isNewbie(pr) && (steps.some((x) => x.state !== 'got') || half > 0 || !pr.week1 || pr.xpNew > Date.now());
+  return { show, level: L, steps, ready: steps.filter((x) => x.state === 'ready').length, xpLeft: pr.xpNew > Date.now() ? pr.xpNew - Date.now() : 0,
+    half, halfPrice: Wish.GEMS_PER_WISH / 2, week: pr.week1 ? 'got' : 'wait', streak: meta.loginStreak ? meta.loginStreak(pr) : 0 };
+}
+function newbieClaim(p, pr, lvl) {
+  if (!isNewbie(pr)) return { error: 'Награды новичка — только для новых игроков' };
+  const x = NEWBIE_STEPS.find((s) => s.lvl === Number(lvl));
+  if (!x) return { error: 'Нет такой награды' };
   const got = (pr.nbLv ??= {});
-  if (L >= 10 && !got[10]) { got[10] = Date.now(); pr.paidSpins = (pr.paidSpins || 0) + 1; say('🎁 Награда за 10 уровень: 🔮 печать призыва героя'); }
-  if (L >= 15 && !got[15]) { got[15] = Date.now(); const v = newbieItem(p, pr, 'legendary'); say(`🎁 Награда за 15 уровень: ${v ? I.itemView(v).name : 'легендарная вещь'}`); }
-  if (L >= 20 && !got[20]) {
-    got[20] = Date.now();
+  if (got[x.lvl]) return { error: 'Уже получено' };
+  if (acctLevel(pr) < x.lvl) return { error: `Откроется на ${x.lvl} уровне` };
+  got[x.lvl] = Date.now();
+  let toast;
+  if (x.lvl === 5) { pr.xpNew = Date.now() + NEWBIE_XP.ms; toast = '📗 Разгон новичка: опыт ×1,5 на 3 дня'; }
+  else if (x.lvl === 10) { pr.paidSpins = (pr.paidSpins || 0) + 1; toast = '🔮 Получена печать призыва героя'; }
+  else if (x.lvl === 15) { const v = newbieItem(p, pr, 'legendary'); toast = `⚔️ Получено: ${v ? I.itemView(v).name : 'легендарная вещь'}`; }
+  else {
     const leg = Object.keys(C.HEROES).filter((id) => C.HEROES[id].rarity === 'legendary'), fresh = leg.filter((id) => !pr.heroes.includes(id));
     const hero = (fresh.length ? fresh : leg)[Math.floor(Math.random() * (fresh.length || leg.length))];
     if (pr.heroes.includes(hero)) pr.heroDupes[hero] = Math.min(C.GACHA.heroDupeMax, (pr.heroDupes[hero] || 0) + 1);
     else pr.heroes.push(hero);
     getChar(p.uid, hero);
-    say(`🎁 Награда за 20 уровень: легендарный герой ${C.HEROES[hero].name}${fresh.length ? '' : ' (дубликат)'}`);
+    toast = `🌟 Легендарный герой: ${C.HEROES[hero].name}${fresh.length ? '' : ' (дубликат)'}`;
   }
+  refreshPlayer(p);
+  return { toast, reward: true, newbie: newbieView(p, pr) };
+}
+// Новый уровень с наградой — подсказка в чат и окно «Путь новичка» (клиент откроет, когда окна свободны)
+function newbieLevel(p, pr) {
+  if (!isNewbie(pr)) return;
+  const x = NEWBIE_STEPS.find((s) => s.lvl === p.char.level && !(pr.nbLv || {})[s.lvl]);
+  if (!x) return;
+  p.socket.emit('chat', { sys: true, keep: true, text: `🌱 ${x.lvl} уровень! Награда «${x.name}» ждёт в «Пути новичка»` });
+  p.socket.emit('newbieReady');
 }
 
 function grantXp(p, amount, gold, shared = false) {
@@ -2335,7 +2365,7 @@ function grantXp(p, amount, gold, shared = false) {
     fx.push({ t: 'levelup', id: p.id, x: p.x, y: p.y, lvl: p.char.level });
     if (p.char.level >= 30 && p.char.level % 10 === 0) evCast({ ev: 'level', title: `⬆️ ${p.name} — ${p.char.level} уровень`, text: `${p.hero.name} · новая веха` }); // только вехи
     academyLevel(p, pr); // Академия: выпуск на 20 ур., награда наставникам
-    newbieLevel(p, pr); // новичкам: разгон опыта и награды за 10 / 15 / 20 уровень
+    newbieLevel(p, pr); // новичкам: награда уровня ждёт в окне «Путь новичка»
     // Новичку на 10 уровне — гарантированная эпическая вещь под класс (один раз на аккаунт)
     if (p.char.level >= 10 && !pr.gift10) {
       pr.gift10 = Date.now();

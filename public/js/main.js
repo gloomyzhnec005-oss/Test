@@ -1587,6 +1587,7 @@
               ['smith', 'Соединение 5 → 1', 'Повысить редкость вещей', () => Bag.open('merge')],
             ]],
             ['🎁 Награды', [
+              ...(window.NEWBIE && window.NEWBIE.show ? [['events', (window.NEWBIE.ready ? '🌱 Путь новичка 🎁' : '🌱 Путь новичка'), 'Награды за 5, 10, 15 и 20 уровень', () => Town.openPlace('newbie')]] : []),
               ['events', 'Награда за вход', 'Каждый день, 7 дней подряд', () => Town.openPlace('login')],
               ['pass', 'Сезонные ордена', 'Награды сезона и бонусы', () => Town.openPlace('pass')],
               ['party', 'Пригласить друга', 'Подарки и вам, и другу', () => openInvite()],
@@ -1812,9 +1813,20 @@
         if (++loginTries > 60) return;
         if (!$('sheet').classList.contains('hidden') || document.querySelector('.tut')) { setTimeout(loginCheck, 3000); return; } // ждём, пока закончится обучение и закроются окна
         const r = await Bag.act('login');
-        if (r.login && (!r.login.done || r.login.card)) Town.openPlace('login');
+        if (r.login && (!r.login.done || r.login.card)) { Town.openPlace('login'); setTimeout(nbCheck, 3000); return; }
+        nbCheck();
       };
       setTimeout(loginCheck, 4000);
+      // Путь новичка: есть награда за уровень — окно откроется само (после награды за вход, когда окна свободны)
+      let nbTries = 0, nbWant = true;
+      const nbCheck = async () => {
+        if (++nbTries > 60) return;
+        if (!$('sheet').classList.contains('hidden') || document.querySelector('.tut')) { setTimeout(nbCheck, 3000); return; }
+        const r = await Bag.act('newbie');
+        if (r.newbie) window.NEWBIE = r.newbie;
+        if (nbWant && r.newbie && r.newbie.ready) { nbWant = false; Town.openPlace('newbie'); }
+      };
+      socket.on('newbieReady', () => { nbTries = 0; nbWant = true; nbCheck(); });
       let rt = 0;
       const applyDpr = (d) => { window.GAME_DPR = d; game.scale.resize(Math.round(window.innerWidth * d), Math.round(window.innerHeight * d)); game.scale.setZoom(1 / d); };
       window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => applyDpr(window.GAME_DPR), 100); });
