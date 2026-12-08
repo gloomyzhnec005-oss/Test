@@ -178,7 +178,7 @@ module.exports = function createEvents({ store, getProfile, I, X, notifyUid, pus
     if (E.kind === 'score' || E.kind === 'max') {
       const t = Object.entries(r.scores || {}).sort((a, b) => b[1] - a[1]);
       out.my = Math.round((r.scores || {})[p.uid] || 0); out.rank = t.findIndex(([u]) => u === p.uid) + 1 || null;
-      out.top = t.slice(0, 10).map(([u, v]) => ({ name: nameOf(u), score: Math.round(v) }));
+      out.top = t.slice(0, Math.max(10, (r.gram || []).length, E.gems.length)).map(([u, v]) => ({ name: nameOf(u), score: Math.round(v), me: u === p.uid || undefined })); // все призовые места — игрок видит своё
       out.prizes = E.gems.map((g, i) => `${r.gram && r.gram[i] ? `${r.gram[i]} GRAM + ` : ''}${g} 💎${i < 3 && E.top3 ? ' + ' + rewardText({ mats: E.top3 }) : ''}`);
       out.min = E.min;
       if (r.gram && r.gram.length > 10) { // длинная сетка (сундуки): места группами с одинаковым призом

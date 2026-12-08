@@ -1163,7 +1163,8 @@
           html += `<div class="pd-power"><span class="pw">Вы: <b>${r.my.toLocaleString('ru-RU')}</b> ${r.unit}</span><span>Место: ${r.rank || '—'}</span></div>
             <div class="ic-sec">Призы</div>${r.prizeRows ? r.prizeRows.map((x) => `<div class="top-row"><span>${x.p}</span><b></b><em>${x.t}</em></div>`).join('') : r.prizes.slice(0, 4).map((x, i) => `<div class="top-row"><span>${i < 3 ? i + 1 : '4–10'}</span><b></b><em>${x}</em></div>`).join('')}
             <small>Приз — от ${r.min} ${r.unit}, аккаунтам старше 3 дней.</small>
-            <div class="ic-sec">Топ</div>${r.top.length ? r.top.map((x, i) => `<div class="top-row"><span>${i + 1}</span><b class="nm"></b><em>${x.score.toLocaleString('ru-RU')}</em></div>`).join('') : '<small>Пока никого</small>'}`;
+            <div class="ic-sec">Топ</div>${r.top.length ? r.top.map((x, i) => `<div class="top-row${x.me ? ' me' : ''}"><span>${i + 1}</span><b class="nm"></b><em>${x.score.toLocaleString('ru-RU')}</em></div>`).join('') : '<small>Пока никого</small>'}
+            ${r.rank > r.top.length ? `<small>Ваше место: ${r.rank} · до призового места не хватает: ${(r.top[r.top.length - 1].score - r.my + 1).toLocaleString("ru-RU")}</small>` : ''}`;
         } else if (r.kind === 'milestone') {
           html += `<div class="pd-power"><span class="pw">Призывов: <b>${r.my}</b></span></div>${r.steps.map((x) => `<div class="tw-ev"><div><b>${x.done ? '✔' : '🎁'} ${x.need} призывов</b><small>${x.txt}</small></div></div>`).join('')}`;
         } else if (r.kind === 'clan') {

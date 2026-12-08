@@ -1732,3 +1732,5 @@ canvas.skin { object-fit: contain; }
 .nb-ok { color: #7be39a; font-size: 18px; flex: none; }
 .nb-lock { opacity: .7; font-size: 13px; flex: none; white-space: nowrap; }
 .nb-go { flex: none; }
+.top-row.me { background: rgba(255, 200, 80, .16); border-radius: 6px; outline: 1px solid rgba(255, 200, 80, .5); }
+.top-row.me b { color: #ffd27a; }
