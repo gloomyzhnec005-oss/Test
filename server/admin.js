@@ -702,6 +702,38 @@ module.exports = function createAdmin(ctx) {
     return out.error || out.deleted ? out : { ...out, player: playerView(d.uid) };
   }, (d) => `${d.uid} · ${d.action}${d.hero ? ' ' + d.hero : ''}${d.value !== undefined ? ' = ' + d.value : ''}`));
   r.post('/raw', act((d) => (ctx.profiles[d.uid] ? { json: ctx.profiles[d.uid] } : { error: 'Игрок не найден' })));
+  // Один игрок из снимка: сравнить «в снимке / сейчас» и вернуть только его профиль (остальных не трогаем)
+  const snapProfile = async (id, uid) => {
+    const buf = await store.getSnapshot(Number(id));
+    if (!buf) return { error: 'Снимок не найден' };
+    const j = JSON.parse(require('zlib').gunzipSync(buf).toString('utf8'));
+    const pr = ((j.docs || {})['players.json'] || {})[uid];
+    return pr ? { pr, at: j.at } : { error: 'В этом снимке такого игрока нет' };
+  };
+  const profSum = (pr) => {
+    const items = pr.items || [], byId = new Map(items.map((i) => [i.id, i])), eq = Object.values(pr.equip || {}).filter(Boolean);
+    return { level: (pr.acct && pr.acct.level) || Math.max(1, ...Object.values(pr.chars || {}).map((c) => c.level || 1)), heroes: (pr.heroes || []).length,
+      items: items.length, equipped: eq.length, gear: eq.map((id) => byId.get(id)).filter(Boolean).map((i) => { try { const w = I.itemView(i); return `${w.name} (${w.rarName || i.rar})`; } catch { return i.tpl; } }),
+      gold: Math.round(pr.gold || 0), gems: Math.round(pr.gems || 0), lastSeen: pr.lastSeen || 0 };
+  };
+  r.post('/snapPlayer', aact(async (d) => {
+    if (!ctx.profiles[d.uid]) return { error: 'Игрок не найден' };
+    const x = await snapProfile(d.id, String(d.uid));
+    if (x.error) return x;
+    return { at: x.at, snap: profSum(x.pr), now: profSum(ctx.profiles[d.uid]) };
+  }));
+  r.post('/restorePlayer', aact(async (d, req) => {
+    if (d.confirm !== 'ВЕРНУТЬ') return { error: 'Нужно подтверждение' };
+    const uid = String(d.uid || '');
+    if (!ctx.profiles[uid]) return { error: 'Игрок не найден' };
+    const x = await snapProfile(d.id, uid);
+    if (x.error) return x;
+    kick(uid, 'Ваш прогресс восстановлен администратором, войдите заново');
+    ctx.profiles[uid] = x.pr;
+    ctx.getProfile(uid);
+    log('admin', `${req.admin}: ${uid} — профиль возвращён из снимка №${d.id}`);
+    return { text: `Профиль возвращён из снимка №${d.id}`, player: playerView(uid) };
+  }));
   r.post('/rawSave', act((d) => {
     if (!ctx.profiles[d.uid]) return { error: 'Игрок не найден' };
     if (!d.json || typeof d.json !== 'object' || Array.isArray(d.json)) return { error: 'Нужен JSON-объект' };

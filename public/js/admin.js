@@ -522,6 +522,12 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
         <div class="row"><button class="btn danger" data-a="clearItems">Удалить все предметы</button></div>
       </div>
 
+      <div class="card"><h3>↩️ Вернуть из снимка</h3>
+        <p class="muted">Если у игрока пропал прогресс: выберите снимок, сравните «в снимке / сейчас» и верните только этого игрока. Остальных не трогает. Всё, что игрок получил после снимка, пропадёт.</p>
+        <div class="row"><select id="psSnap" class="wide"><option value="">загрузить список снимков…</option></select><button class="btn" data-a="psCmp">Сравнить</button></div>
+        <div id="psOut"></div>
+      </div>
+
       <div class="card"><h3>⭐ Подписка и пропуск</h3>
         <div class="row"><label>Подписка: ${p.subUntil > Date.now() ? 'до ' + new Date(p.subUntil).toLocaleDateString('ru-RU') : 'нет'}</label><input id="subDays" type="number" value="30"><label>дн.</label><button class="btn" data-a="sub">Выдать</button><button class="btn" data-a="subOff">Снять</button></div>
         <div class="row"><label>Орден сезона (уровень пропуска ${p.pass.level})</label><select id="passTier">${['🎖️ Странника (бесплатный)', '🥉 Бронзовый', '🥈 Серебряный', '🥇 Золотой (автобой)', '👑 Чемпиона', '🟢 Купца (торговый)', '🏦 Магната (торговый)', '🛡️ Хранителя', '⚜️ Архонта', '🐉 Дракона', '💠 Вечности'].map((n, i) => `<option value="${i}" ${p.pass.tier === i ? 'selected' : ''}>${n}</option>`).join('')}</select><button class="btn" data-a="passTier">Выдать</button></div>
@@ -546,6 +552,8 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
 
     const body = $('sheetBody');
     const v = (id) => $(id).value;
+    api('snapshots').then((r) => { const sel = $('psSnap'); if (!sel || !r.list) return; // снимки для «Вернуть из снимка»
+      sel.innerHTML = '<option value="">— снимок —</option>' + r.list.map((x) => `<option value="${x.id}">№${x.id} · ${new Date(x.at).toLocaleString('ru-RU', { timeZone: 'Europe/Moscow', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</option>`).join(''); });
     body.onchange = (e) => {
       const t = e.target;
       if (t.dataset.flag) edit(t.dataset.flag, { value: t.checked });
@@ -579,6 +587,23 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
         fullSet: () => edit('fullSet', { set: v('itSet'), rar: v('itRar'), tier: v('itTier') }),
         giveMat: () => edit('giveMat', { mat: v('matId'), count: v('matN') }),
         clearItems: () => confirm('Удалить все предметы игрока?') && edit('clearItems'),
+        psCmp: async () => {
+          const id = v('psSnap'); if (!id) return toast('Выберите снимок', true);
+          const r = await api('snapPlayer', { uid: cur.uid, id: Number(id) }); if (r.error) return;
+          const D = (t) => (t ? new Date(t).toLocaleString('ru-RU', { timeZone: 'Europe/Moscow', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—');
+          const row = (n, a, b) => `<tr><td>${n}</td><td>${a}</td><td>${b}</td></tr>`;
+          $('psOut').innerHTML = `<table><tr><th></th><th>В снимке (${D(r.at)})</th><th>Сейчас</th></tr>
+            ${row('Уровень', r.snap.level, r.now.level)}${row('Героев', r.snap.heroes, r.now.heroes)}${row('Вещей / надето', `${r.snap.items} / ${r.snap.equipped}`, `${r.now.items} / ${r.now.equipped}`)}
+            ${row('Золото', r.snap.gold, r.now.gold)}${row('Самоцветы', r.snap.gems, r.now.gems)}${row('Был в игре', D(r.snap.lastSeen), D(r.now.lastSeen))}
+            ${row('Надето', `<small>${r.snap.gear.map(esc).join('<br>')}</small>`, `<small>${r.now.gear.map(esc).join('<br>')}</small>`)}</table>
+            <div class="row"><button class="btn danger" data-a="psBack">Вернуть игрока к снимку</button></div>`;
+        },
+        psBack: async () => {
+          const id = Number(v('psSnap'));
+          if ((prompt(`Вернуть игрока к снимку №${id}? Всё, что он получил после снимка, пропадёт.\nНапишите ВЕРНУТЬ для подтверждения:`) || '').trim().toUpperCase() !== 'ВЕРНУТЬ') return;
+          const r = await api('restorePlayer', { uid: cur.uid, id, confirm: 'ВЕРНУТЬ' });
+          if (r.player) { toast(r.text); cur = r.player; drawPlayer(); }
+        },
         sub: () => edit('sub', { value: v('subDays') }), subOff: () => edit('sub', { value: 0 }), passXp: () => edit('passXp', { value: v('passXp') }), passTier: () => edit('passTier', { value: v('passTier') }), passDeal: () => edit('passDeal', { tier: v('dealTier'), stars: v('dealStars') }),
         ban: () => confirm('Забанить игрока?') && edit('ban', { reason: v('banReason') }), unban: () => edit('unban'), kick: () => edit('kick'),
         refund: async () => {
