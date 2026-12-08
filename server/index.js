@@ -289,7 +289,8 @@ function noteVisitor(uid, initData, plat) {
     const pr = getProfile(uid), now = Date.now(), o = pr.tgInfo || { firstAt: now, visits: 0 };
     if (!pr.tgInfo) refJoin(uid, pr, q.get('start_param')); // первый визит по чужой ссылке — новичок получает бонус
     else if (!pr.refBy && pr.tgInfo.src) refJoin(uid, pr, pr.tgInfo.src); // пришёл по ссылке раньше, но тогда не засчиталось
-    pr.tgInfo = { ...o, first: String(u.first_name || '').slice(0, 64), last: String(u.last_name || '').slice(0, 64), user: String(u.username || '').slice(0, 64),
+    const cut = (v) => String(v || '').slice(0, 64).replace(/[\ud800-\udbff]$/, ''); // не резать эмодзи пополам — такую строку не примет база
+    pr.tgInfo = { ...o, first: cut(u.first_name), last: cut(u.last_name), user: cut(u.username),
       lang: String(u.language_code || '').slice(0, 8), prem: !!u.is_premium, plat: String(plat || '').slice(0, 16), src: o.src || String(q.get('start_param') || '').slice(0, 64),
       chat: o.chat || String(q.get('chat_type') || '').slice(0, 16), lastAt: now, visits: (o.visits || 0) + 1 };
   } catch { /* необязательно */ }
