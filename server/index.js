@@ -848,7 +848,7 @@ const inPartyNear = (uid) => {
 { const track = Q.track; Q.track = (uid, type, n = 1, info) => { track(uid, type, n, info);
   try { Events.track(uid, type, n, info || {}); if (type === 'kill' && Events.active('mentor') && mentorNear(uid)) Events.track(uid, 'mentor', n); } catch (e) { console.error('events track', e); }
   if ((type === 'kill' || type === 'dungeon') && inPartyNear(uid)) track(uid, type === 'kill' ? 'partyKill' : 'partyDungeon', n, info);
-  if (type === 'level') try { refLevel(uid, n); } catch (e) { console.error('ref', e); } clanTrack(uid, type, n); clanWar(uid, type); try { npcTrack(uid, type, n, info); } catch (e) { console.error('npcq', e); } }; } // + клановые задания, война кланов, NPC
+  if (type === 'level') try { refLevel(uid, n); } catch (e) { console.error('ref', e); } clanTrack(uid, type, n); clanWar(uid, type, info); try { npcTrack(uid, type, n, info); } catch (e) { console.error('npcq', e); } }; } // + клановые задания, война кланов, NPC
 // Мета-игра: предметы, рынок, аукцион, батл-пасс, подписка, арена (server/meta.js)
 const meta = createMeta({
   relAt: () => S.zbtReleased || S.releaseAt || 0, // сезон орденов — от релиза
@@ -989,7 +989,8 @@ function clanTrack(uid, type, n = 1) {
 // ---------- Война кланов: очки недели за боссов и арену; лучший клан недели — «Владыки» на следующую неделю ----------
 const WAR_PTS = { dungeon: 3, boss: 10, world: 8, arena: 1 }; // dungeon — полубосс или босс данжа, boss — ещё +10 за босса
 const warWeek = () => Math.floor((Date.now() + 3 * 36e5 - Date.UTC(2024, 0, 1)) / (7 * 864e5));
-function clanWar(uid, type) {
+function clanWar(uid, type, info) {
+  if (info && info.over) return; // перерос данж — полубоссы и боссы слабых данжей очков войны не дают
   const c = WAR_PTS[type] && clanOf(uid);
   if (!c || c.system) return; // Академия в войне кланов не участвует
   if (!c.war || c.war.w !== warWeek()) c.war = { w: warWeek(), pts: 0 };

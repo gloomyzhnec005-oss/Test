@@ -863,9 +863,9 @@ module.exports = function createDungeons(d) {
       if ((part < 0.01 && stayed < 20) || p.zone !== m.zone) continue;
       const pr = d.getProfile(p.uid);
       // Задания (NPC, ежедневные, недельные) засчитываются всегда — даже если герой перерос данж
-      d.quest(p.uid, 'dungeon', 1, { zone: m.zone, rank: m.rank });
-      if (boss) d.quest(p.uid, 'boss', 1, { zone: m.zone });
-      const over = overLevel(p, h); // герой намного сильнее данжа — только малая доля золота, без добычи
+      const over = overLevel(p, h); // герой намного сильнее данжа — только малая доля золота, без добычи и без очков войны кланов
+      d.quest(p.uid, 'dungeon', 1, { zone: m.zone, rank: m.rank, over });
+      if (boss) d.quest(p.uid, 'boss', 1, { zone: m.zone, over });
       if (over) { const g = Math.round((boss ? 60 : 20) * h.dg.lv[1] * 0.2); pr.gold += g; p.socket.emit('chat', { sys: true, text: `${boss ? '🏆 Босс' : '⭐ Полубосс'} повержен. Вы слишком сильны для этого данжа (ур. ${p.char.level} > ${h.dg.lv[1] + OVER_LV}) — только +${g} 💰, без добычи. Ищите данжи своего уровня.` }); d.markDirty(p); continue; }
       const gold = Math.round((boss ? 60 : 20) * h.dg.lv[1] * (0.6 + Math.min(1, Math.max(part, 0.1) * 3) * 0.4));
       pr.gold += gold;
