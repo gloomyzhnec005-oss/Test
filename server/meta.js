@@ -23,6 +23,7 @@ const COSMETICS = {
   frame: {
     diamond: { name: 'Алмазная рамка', price: 1800 }, legend: { name: 'Легендарная рамка', price: 2700 },
     obsidian: { name: 'Обсидиановая рамка', stars: 720 }, celestial: { name: 'Небесная рамка', stars: 960 }, dragon: { name: 'Драконья рамка', stars: 1200 },
+    pathfinder: { name: 'Рамка первопроходца', grant: true }, // новичкам за первую полную неделю входов — не продаётся
     founder: { name: 'Рамка основателя', grant: true }, // только в подарок основателям (первые 3 дня после открытия) — не продаётся
     veteran: { name: 'Рамка ветерана ЗБТ', grant: true }, // подарок участникам ЗБТ при релизе
   },
@@ -301,11 +302,11 @@ module.exports = function createMeta(deps) {
         pas: (() => { const L = p.char.pasLv || 1; return { lvl: L, max: I.PAS_MAX, req: I.pasReq(L), cost: I.pasCost(L), pct: Math.round(I.PAS_STEP * (L - 1) * 100), next: Math.round(I.PAS_STEP * L * 100) }; })() },
       // Все характеристики героя с учётом снаряжения, комплектов, эликсиров, спутника и Зала мастеров
       full: (() => {
-        const g = I.gearStats(pr, p.heroId), H = C.HEROES[p.heroId], st = deps.statsFor(p.heroId, p.char.level, pr);
+        const raw = {}, g = I.gearStats(pr, p.heroId, raw), H = C.HEROES[p.heroId], st = deps.statsFor(p.heroId, p.char.level, pr);
         return { hp: st.maxHp, dmg: st.dmg, res: st.resMax, resName: H.resource.name, regen: H.resource.regen, range: H.range,
           atkSec: Math.round(1000 / (H.cooldown / (1 + (g.aspd || 0) / 100)) * 100) / 100, aspd: g.aspd || 0, atkP: g.atkP || 0, hpP: g.hpP || 0,
           crit: Math.round((15 + (g.crit || 0)) * 10) / 10, critDmg: 200 + (g.critDmg || 0), def: g.def || 0, ls: g.ls || 0, skill: g.skill || 0, cdr: g.cdr || 0,
-          ms: Math.round(H.speed * (1 + (g.ms || 0) / 100)), msP: g.ms || 0, gold: g.gold || 0, xp: g.xp || 0, luck: Math.round((I.buffLuck(pr) - 1) * 100), caps: I.CAPS };
+          ms: Math.round(H.speed * (1 + (g.ms || 0) / 100)), msP: g.ms || 0, gold: g.gold || 0, xp: g.xp || 0, luck: Math.round((I.buffLuck(pr) - 1) * 100), caps: I.CAPS, raw };
       })(),
       classNames: Object.fromEntries(Object.entries(I.CLASSES).map(([k, c]) => [k, `${c.icon} ${c.name}`])),
       power: (({ hp, dmg, crit, power }) => ({ hp, dmg: Math.round(dmg), crit: Math.round(crit * 100), power }))(fighter(deps, pr, p.heroId, '')),
@@ -325,9 +326,12 @@ module.exports = function createMeta(deps) {
     const L = loginState(pr), t = tierOf(p);
     const label = (r) => [r.gold && `💰 ${r.gold}`, r.gems && `💎 ${r.gems}`, r.itemSpins && `🎁 ×${r.itemSpins}`, r.heroSpins && `🔮 ×${r.heroSpins}`,
       ...Object.entries(r.mats || {}).map(([k, n]) => `${I.MATS[matKey(k, t)].name}${n > 1 ? ' ×' + n : ''}`)].filter(Boolean);
-    return { card: cardReady(pr), day: L.next, done: L.done, streak: L.streak, days: LOGIN_REWARDS.map((r, i) => ({ i, items: label(r),
-      art: Object.keys(r.mats || {}).map((k) => matKey(k, t))[0] || null, big: i === 6 })) };
+    const nb = weekGift(pr); // новичку на 7-й день первой недели — ещё рамка и мифическая вещь
+    return { card: cardReady(pr), day: L.next, done: L.done, streak: L.streak, days: LOGIN_REWARDS.map((r, i) => ({ i, items: [...label(r), ...(i === 6 && nb ? ['🖼️ Рамка первопроходца', '✨ Мифическая вещь (личная)'] : [])],
+      art: Object.keys(r.mats || {}).map((k) => matKey(k, t))[0] || null, big: i === 6, nb: i === 6 && nb })) };
   }
+  // Подарок первой недели: только новичкам и только один раз (за первую полную серию из 7 дней)
+  const weekGift = (pr) => !pr.week1 && !!(deps.newbie && deps.newbie(pr));
   const STARTER_MS = 72 * 3600e3;
   // Набор новичка — 72 ч от регистрации, но не раньше релиза (02.12): у ветеранов ЗБТ дата регистрации ноябрьская, а начали они заново
   const starterFrom = (pr) => Math.max(pr.created || 0, relAt());
@@ -439,11 +443,22 @@ module.exports = function createMeta(deps) {
     notify(p, d, pr) { if (typeof d.on === 'boolean') { pr.notifyOff = !d.on; if (d.on) pr.pushBlocked = false; } return { notify: !pr.notifyOff, tg: String(p.uid).startsWith('tg') }; },
     // ---------- Награда за вход ----------
     login(p, d, pr) { return { login: loginView(p, pr) }; },
+    // «Путь новичка»: награды за 5 / 10 / 15 / 20 уровень забираются кнопкой (index.js — newbieView, newbieClaim)
+    newbie(p, d, pr) { return { newbie: deps.newbieView(p, pr) }; },
+    newbieClaim(p, d, pr) { return deps.newbieClaim(p, pr, d.lvl, d.id ? String(d.id) : null); },
     loginClaim(p, d, pr) {
       const L = loginState(pr), today = mskDay();
       if (L.last === today) return { error: 'Сегодня награда уже получена — приходите завтра', login: loginView(p, pr) };
       const r = LOGIN_REWARDS[L.next];
-      const msg = reward(pr, r, tierOf(p));
+      let msg = reward(pr, r, tierOf(p));
+      if (L.next === 6 && weekGift(pr)) {
+        pr.week1 = Date.now();
+        const C2 = (pr.cosm ??= { owned: [] });
+        if (!C2.owned.includes('frame:pathfinder')) C2.owned.push('frame:pathfinder');
+        const it = deps.newbieItem(p, pr, 'mythic');
+        msg += ` · 🖼️ Рамка первопроходца · ${it ? I.itemView(it).name : 'мифическая вещь'}`;
+        refreshPlayer(p);
+      }
       pr.login = { last: today, day: L.next, streak: L.streak + 1 };
       return { toast: `🎁 День ${L.next + 1}: ${msg}`, login: loginView(p, pr) };
     },
@@ -533,6 +548,28 @@ module.exports = function createMeta(deps) {
       if (bind) it.bound = 1;
       refreshPlayer(p);
       return { toast: `Надето: ${I.itemView(it).name}${bind ? ' · 🔒 привязана к вам' : ''}${it.dur !== undefined && it.dur <= 0 ? ' · 🔧 сломана — не даёт статов, почините' : ''}` };
+    },
+    // Карточка вещи: сколько урона и здоровья станет, если надеть её вместо текущей (или снять, если надета).
+    // Считаем по-настоящему — с заточкой, рунами, комплектами и убывающей отдачей процентов; профиль не меняется
+    gain(p, d, pr) {
+      const it = I.findItem(pr, d.id);
+      if (!it || !I.SLOTS[it.cat] || it.cat === 'bag' || !I.canWear(it, p.heroId)) return { gain: null };
+      const eq = pr.equip || {}, was = { ...eq };
+      const on = Object.keys(eq).find((s) => eq[s] === it.id);
+      const st = () => deps.statsFor(p.heroId, p.char.level, pr);
+      const now = st();
+      let slot = on;
+      try {
+        pr.equip = { ...eq };
+        if (on) pr.equip[on] = null;
+        else {
+          slot = it.cat === 'ring' ? (d.slot === 'ring2' || d.slot === 'ring' ? d.slot : !eq.ring ? 'ring' : !eq.ring2 ? 'ring2' : 'ring') : it.cat;
+          pr.equip[slot] = it.id;
+        }
+        const then = st();
+        const lvl = p.char.level < I.reqLevel(it);
+        return { gain: { on: !!on, slot, lvl, dmg: [now.dmg, then.dmg], hp: [now.maxHp, then.maxHp] } };
+      } finally { pr.equip = was; }
     },
     // Ремонт в кузнице: одна вещь (d.id) или всё надетое (d.all)
     repair(p, d, pr) {
@@ -1205,7 +1242,7 @@ module.exports = function createMeta(deps) {
     if (p.name && pr.arena) pr.arena.name = p.name;
     const res = fn(p, d, pr) || {};
     if (!res.error && ['equip', 'buy', 'socket'].includes(d.op)) deps.quest(p.uid, d.op); // шаги сюжета
-    if (!res.error && !['inv', 'inspect', 'buys', 'shop', 'pass', 'shopInfo', 'arena', 'craftInfo', 'recipes', 'login'].includes(d.op)) save();
+    if (!res.error && !['inv', 'inspect', 'buys', 'shop', 'pass', 'shopInfo', 'arena', 'craftInfo', 'recipes', 'login', 'gain', 'newbie'].includes(d.op)) save();
     res.gold = pr.gold;
     return res;
   }
@@ -1276,7 +1313,7 @@ module.exports = function createMeta(deps) {
 
   // Сила лучшего героя игрока (рейтинг «Сила»)
   const powerOf = (pr) => Math.max(0, ...(pr.heroes || []).map((h) => { try { return fighter(deps, pr, h, '').power; } catch { return 0; } }));
-  return { passEnds, cosmLook, powerOf, canBuy, handle, addPassXp, passOf, passTier, passReady, passInvoice, isSub, bagSize, whSize, onPaid, INVOICES, SHOP, reward, grant: (pr, item) => I.addItem(pr, item, bagSize(pr)) };
+  return { loginStreak: (pr) => { const L = loginState(pr); return L.done ? L.streak : L.next === 0 ? 0 : L.streak; }, passEnds, cosmLook, powerOf, canBuy, handle, addPassXp, passOf, passTier, passReady, passInvoice, isSub, bagSize, whSize, onPaid, INVOICES, SHOP, reward, grant: (pr, item) => I.addItem(pr, item, bagSize(pr)) };
 };
 module.exports.simulate = simulate;
 module.exports.STAR_K = STAR_K;

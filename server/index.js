@@ -373,7 +373,7 @@ app.post('/api/nick', (req, res) => {
 // Призыв героев (server/wish.js): Избранный недели и Зал героев, ×1/×10, гарант
 const Wish = require('./wish')({
   C, getChar: (...a) => getChar(...a), refreshUid: (uid) => refreshUid(uid),
-  addPassXp: (pr, n) => meta.addPassXp(pr, n), quest: (...a) => Q.track(...a),
+  addPassXp: (pr, n) => meta.addPassXp(pr, n), quest: (...a) => Q.track(...a), newbie: (pr) => isNewbie(pr),
 });
 app.post('/api/gacha/spin', (req, res) => {
   const { initData, guestId, banner, n } = req.body || {};
@@ -852,6 +852,7 @@ const inPartyNear = (uid) => {
 // Мета-игра: предметы, рынок, аукцион, батл-пасс, подписка, арена (server/meta.js)
 const meta = createMeta({
   relAt: () => S.zbtReleased || S.releaseAt || 0, // сезон орденов — от релиза
+  newbie: (pr) => isNewbie(pr), newbieItem: (p, pr, rar) => newbieItem(p, pr, rar), newbieView: (p, pr) => newbieView(p, pr), newbieClaim: (p, pr, l, id) => (id ? lvPendClaim(p, pr, id) : newbieClaim(p, pr, l)), // подарок новичку за первую неделю входов
   quest: (...a) => Q.track(...a),
   C, getProfile, saveProfiles, players, profiles,
   refreshPlayer: (p) => refreshPlayer(p), notifyUid: (uid, t) => notifyUid(uid, t),
@@ -1291,13 +1292,38 @@ const notifyUid = (uid, text) => {
   for (const p of players.values()) if (p.uid === uid) { p.socket.emit('chat', { sys: true, text }); if (!p.offline) on = true; }
   if (!on) Push.send(uid, 'notify', text);
 };
+// Письмо новичку: что его ждёт (фразы целиком — бот переводит каждую часть «а · б» на язык игрока)
+function newbieCall(pr, step) {
+  const lvl = Math.max(1, ...Object.values(pr.chars || {}).map((c) => c.level || 1)), now = Date.now(), parts = [];
+  parts.push(step === 1 ? '⚔️ Ваш герой ждёт вас в Mystic Horizon!' : '🎁 Подарки новичка ещё ждут вас в Mystic Horizon!');
+  if (newbieReady(pr)) parts.push('🌱 Награды ждут в «Пути новичка» — заберите');
+  if (pr.xpNew > now) parts.push('📗 Разгон опыта ×1,5 ещё идёт — не упустите');
+  else if (lvl < NEWBIE_XP.level) parts.push('📗 На 5 уровне — опыт ×1,5 на 3 дня');
+  if (lvl < 10) parts.push('🔮 На 10 уровне — печать призыва героя');
+  else if (lvl < 15) parts.push('⚔️ На 15 уровне — легендарная вещь');
+  else if (lvl < 20) parts.push('🌟 На 20 уровне — легендарный герой');
+  if ((pr.halfWish ?? 5) > 0) parts.push('🔥 Призывы героя за полцены');
+  if (!pr.week1) parts.push('🖼️ За 7 дней входа подряд — рамка и мифическая вещь');
+  parts.push('Зайдите сегодня — +50 💎 за возвращение');
+  return parts.join(' · ');
+}
 // Не заходил сутки (но играл за последние 2 недели) — бот зовёт обратно: «+50 💎 за возвращение» (раз в неделю, Push.KINDS.comeback)
 setInterval(() => {
   const now = Date.now();
   for (const [uid, pr] of Object.entries(profiles)) {
     if (!uid.startsWith('tg') || !(pr.heroes || []).length) continue;
     const away = now - (pr.lastSeen || now);
-    if (away < 864e5 || away > 14 * 864e5 || (pr.comeback && pr.comeback.for === pr.lastSeen)) continue;
+    if (away < 864e5 || away > 14 * 864e5) continue;
+    // Новичок (аккаунту меньше 7 дней): через сутки и через 3 дня — с тем, что именно его ждёт
+    if (isNewbie(pr) && now - (pr.created || now) < 7 * 864e5) {
+      const N = (pr.nbPush && pr.nbPush.for === pr.lastSeen) ? pr.nbPush : (pr.nbPush = { for: pr.lastSeen, sent: [] });
+      const step = away >= 3 * 864e5 ? 3 : 1;
+      if (!N.sent.includes(step)) {
+        if (Push.send(uid, 'nb' + step, newbieCall(pr, step))) { N.sent.push(step); pr.comeback = { for: pr.lastSeen, gift: true }; }
+        continue;
+      }
+    }
+    if (pr.comeback && pr.comeback.for === pr.lastSeen) continue;
     if (Push.send(uid, 'comeback', '⚔️ Ваш герой ждёт вас в Mystic Horizon! Зайдите сегодня — +50 💎 за возвращение')) pr.comeback = { for: pr.lastSeen, gift: true };
   }
 }, 30 * 60e3).unref();
@@ -1439,6 +1465,7 @@ function playerEffects(p, now = Date.now()) {
   }
   if (p.tox > 0) { const tx = Math.round(p.tox); out.push({ k: 'tox', b: 0, i: 'poison', n: `Токсичность ${tx}%`, d: tx >= 70 ? 'От 70% — герой теряет здоровье. Больше 100% — отравление: −15% здоровья, токсичность сбрасывается' : 'От 40% — урон выше. От 70% — герой теряет здоровье. Больше 100% — отравление', l: 0, tox: tx }); }
   const pr = getProfile(p.uid);
+  if (pr.xpNew > now) out.push({ k: 'xpNew', b: 1, art: 'mat_elxXp2', ic: '📗', n: 'Разгон новичка', d: 'Опыт ×1,5', l: left(pr.xpNew) });
   for (const [buff, until] of Object.entries(pr.buffs || {})) if (until > now && FX_ELX[buff]) { const m = I.MATS[FX_ELX[buff]]; out.push({ k: 'elx_' + buff, b: 1, art: 'mat_' + FX_ELX[buff], ic: m.icon, n: m.name, d: m.desc, l: left(until) }); }
   return out;
 }
@@ -2240,10 +2267,100 @@ setInterval(() => {
   }
 }, 140);
 
+// ---------- Новичкам (акции удержания) ----------
+// Новый игрок — аккаунт после релиза (ветераны ЗБТ и тестеры — нет). Его ждут: разгон опыта ×1,5 на 3 дня после 5 уровня,
+// награды за 10 / 15 / 20 уровень, 5 призывов героя за полцены и подарок за первую полную неделю входов (meta.js)
+const isNewbie = (pr) => (pr.created || 0) >= (S.zbtReleased || S.releaseAt || 0);
+const NEWBIE_XP = { level: 5, ms: 3 * 864e5, k: 0.5 };
+// Вещь в подарок: под класс героя, личная (не продать), самого высокого мира, который ему уже по уровню
+function newbieItem(p, pr, rar) {
+  const cats = Object.keys(I.TEMPLATES).filter((c) => I.SLOTS[c] && c !== 'bag' && c !== 'rune');
+  let tier = 1;
+  for (const t of [3, 2]) if (p.char.level >= I.reqLevel({ cat: 'armor', tier: t, rar })) { tier = t; break; }
+  for (let i = 0; i < 8; i++) {
+    const it = I.createItem(cats[Math.floor(Math.random() * cats.length)], rar, tier, null, I.classOf(p.heroId));
+    if (it && I.canWear(it, p.heroId)) { I.bindLoot(it); it.bound = 1; return meta.grant(pr, it).item; }
+  }
+  return null;
+}
+// «Путь новичка» — окно с наградами за уровни: игрок забирает их сам кнопкой (как награду за вход).
+// 5 — разгон опыта ×1,5 на 3 дня (отсчёт — с момента, когда забрал), 10 — печать призыва героя,
+// 15 — легендарная вещь под класс, 20 — легендарный герой (новый, если есть такие)
+const NEWBIE_STEPS = [
+  { lvl: 5, icon: '📗', name: 'Разгон опыта', desc: 'Опыт ×1,5 на 3 дня — отсчёт начнётся, когда заберёте' },
+  { lvl: 10, icon: '🔮', name: 'Печать призыва героя', desc: 'Один призыв героя' },
+  { lvl: 15, icon: '⚔️', name: 'Легендарная вещь', desc: 'Под класс вашего героя, личная' },
+  { lvl: 20, icon: '🌟', name: 'Легендарный герой', desc: 'Новый герой в коллекцию (если все есть — дубликат)' },
+];
+const acctLevel = (pr) => Math.max(1, ...Object.values(pr.chars || {}).map((c) => c.level || 1));
+const newbieReady = (pr) => (isNewbie(pr) ? NEWBIE_STEPS.filter((x) => acctLevel(pr) >= x.lvl && !(pr.nbLv || {})[x.lvl]).length : 0);
+function newbieView(p, pr) {
+  const L = acctLevel(pr), got = pr.nbLv || {};
+  const steps = NEWBIE_STEPS.map((x) => ({ ...x, state: got[x.lvl] ? 'got' : L >= x.lvl ? 'ready' : 'locked' }));
+  const half = Wish.view(pr).half || 0;
+  const nb = isNewbie(pr), pend = lvPendView(pr);
+  const show = pend.length > 0 || (nb && (steps.some((x) => x.state !== 'got') || half > 0 || !pr.week1 || pr.xpNew > Date.now()));
+  return { show, nb, pend, level: L, steps: nb ? steps : [], ready: (nb ? steps.filter((x) => x.state === 'ready').length : 0) + pend.length, xpLeft: pr.xpNew > Date.now() ? pr.xpNew - Date.now() : 0,
+    half, halfPrice: Wish.GEMS_PER_WISH / 2, week: pr.week1 ? 'got' : 'wait', streak: meta.loginStreak ? meta.loginStreak(pr) : 0 };
+}
+function newbieClaim(p, pr, lvl) {
+  if (!isNewbie(pr)) return { error: 'Награды новичка — только для новых игроков' };
+  const x = NEWBIE_STEPS.find((s) => s.lvl === Number(lvl));
+  if (!x) return { error: 'Нет такой награды' };
+  const got = (pr.nbLv ??= {});
+  if (got[x.lvl]) return { error: 'Уже получено' };
+  if (acctLevel(pr) < x.lvl) return { error: `Откроется на ${x.lvl} уровне` };
+  got[x.lvl] = Date.now();
+  let toast;
+  if (x.lvl === 5) { pr.xpNew = Date.now() + NEWBIE_XP.ms; toast = '📗 Разгон новичка: опыт ×1,5 на 3 дня'; }
+  else if (x.lvl === 10) { pr.paidSpins = (pr.paidSpins || 0) + 1; toast = '🔮 Получена печать призыва героя'; }
+  else if (x.lvl === 15) { const v = newbieItem(p, pr, 'legendary'); toast = `⚔️ Получено: ${v ? I.itemView(v).name : 'легендарная вещь'}`; }
+  else {
+    const leg = Object.keys(C.HEROES).filter((id) => C.HEROES[id].rarity === 'legendary'), fresh = leg.filter((id) => !pr.heroes.includes(id));
+    const hero = (fresh.length ? fresh : leg)[Math.floor(Math.random() * (fresh.length || leg.length))];
+    if (pr.heroes.includes(hero)) pr.heroDupes[hero] = Math.min(C.GACHA.heroDupeMax, (pr.heroDupes[hero] || 0) + 1);
+    else pr.heroes.push(hero);
+    getChar(p.uid, hero);
+    toast = `🌟 Легендарный герой: ${C.HEROES[hero].name}${fresh.length ? '' : ' (дубликат)'}`;
+  }
+  refreshPlayer(p);
+  return { toast, reward: true, newbie: newbieView(p, pr) };
+}
+// Новый уровень с наградой — подсказка в чат и окно «Путь новичка» (клиент откроет, когда окна свободны)
+function newbieLevel(p, pr, added) {
+  const x = isNewbie(pr) && NEWBIE_STEPS.find((s) => s.lvl === p.char.level && !(pr.nbLv || {})[s.lvl]);
+  if (!x && !added) return;
+  p.socket.emit('chat', { sys: true, keep: true, text: x ? `🌱 ${x.lvl} уровень! Награда «${x.name}» ждёт в «Пути новичка»` : `🎁 ${p.char.level} уровень! Награда ждёт — заберите в окне наград` });
+  p.socket.emit('newbieReady');
+}
+// Ожидающие награды за уровень (эпическая вещь на 10-м, самоцветы каждые 10 уровней)
+const LVPEND = { epic: { icon: '⚔️', name: 'Эпическая вещь', desc: 'Под класс героя, личная' }, gems: { icon: '💎', name: 'Самоцветы', desc: 'Хватит на призыв героя' } };
+function lvPendView(pr) {
+  return (pr.lvPend || []).map((x) => ({ id: x.id, lvl: x.lvl, icon: LVPEND[x.k].icon, name: x.k === 'gems' ? `${x.gems} 💎` : LVPEND[x.k].name,
+    desc: `${C.HEROES[x.hero] ? C.HEROES[x.hero].name + ' · ' : ''}${LVPEND[x.k].desc}` }));
+}
+function lvPendClaim(p, pr, id) {
+  const list = pr.lvPend || [], picks = id === 'all' ? list.slice() : list.filter((x) => x.id === id);
+  if (!picks.length) return { error: 'Нет такой награды' };
+  const got = [];
+  for (const x of picks) {
+    if (x.k === 'epic') {
+      if (pr.items.filter((i) => i.loc !== 'wh').length >= meta.bagSize(pr)) { if (!got.length) return { error: 'Сумка полна — освободите место' }; break; }
+      const it = I.bindLoot(I.rollItem(x.tier || 1, { epic: 1 }, null, x.hero)); // личная: твинки не продают её в ТД
+      const v = meta.grant(pr, it).item;
+      got.push(v ? I.itemView(v).name : 'эпическая вещь');
+    } else { pr.gems = (pr.gems || 0) + x.gems; got.push(`${x.gems} 💎`); }
+    pr.lvPend = pr.lvPend.filter((y) => y !== x);
+  }
+  refreshPlayer(p);
+  return { toast: `🎁 Получено: ${got.join(', ')}`, reward: true, newbie: newbieView(p, pr) };
+}
+
 function grantXp(p, amount, gold, shared = false) {
   const pr = getProfile(p.uid), now = Date.now();
   const sub = (meta.isSub(pr) ? meta.SHOP.sub.xpBonus : 0) + (meta.SHOP.passXpGold[meta.passTier(pr)] || 0) + reignBonus(p.uid); // подписка + орден (бесплатный Странника — тоже) + клан-владыка
-  amount = Math.round(amount * (1 + ((p.gear && p.gear.xp) || 0) / 100 + sub) * S.xpMult * (p.deathUntil > now ? 1 - DEATH.xp : 1));
+  const nb = pr.xpNew > now ? NEWBIE_XP.k : 0; // разгон новичка
+  amount = Math.round(amount * (1 + ((p.gear && p.gear.xp) || 0) / 100 + sub + nb) * S.xpMult * (p.deathUntil > now ? 1 - DEATH.xp : 1));
   gold = Math.round(gold * (1 + ((p.gear && p.gear.gold) || 0) / 100 + sub + Coll.k(pr, 'gold')) * S.goldMult); // + «Память героев» (Тени)
   p.char.xp += amount;
   p.char.gold += gold;
@@ -2251,6 +2368,7 @@ function grantXp(p, amount, gold, shared = false) {
   Econ.gold('kills', gold);
   if (!shared) p.char.kills += 1;
   let leveled = false;
+  const lv0 = p.char.level;
   if (p.char.level >= MOBX.MAX_LEVEL) p.char.xp = Math.min(p.char.xp, xpForLevel(p.char.level) - 1);
   while (p.char.level < MOBX.MAX_LEVEL && p.char.xp >= xpForLevel(p.char.level)) {
     p.char.xp -= xpForLevel(p.char.level);
@@ -2270,14 +2388,15 @@ function grantXp(p, amount, gold, shared = false) {
     fx.push({ t: 'levelup', id: p.id, x: p.x, y: p.y, lvl: p.char.level });
     if (p.char.level >= 30 && p.char.level % 10 === 0) evCast({ ev: 'level', title: `⬆️ ${p.name} — ${p.char.level} уровень`, text: `${p.hero.name} · новая веха` }); // только вехи
     academyLevel(p, pr); // Академия: выпуск на 20 ур., награда наставникам
-    // Новичку на 10 уровне — гарантированная эпическая вещь под класс (один раз на аккаунт)
-    if (p.char.level >= 10 && !pr.gift10) {
+    // Награды за уровень не выдаются сами — ждут в окне, игрок забирает кнопкой
+    const pend = (pr.lvPend ??= []), was = pend.length;
+    if (p.char.level >= 10 && !pr.gift10) { // эпическая вещь под класс, один раз на аккаунт
       pr.gift10 = Date.now();
-      const v = giveLoot(p, pr, I.bindLoot(I.rollItem(Math.min(2, p.zoneTier || 1), { epic: 1 }, null, p.heroId)) /* личная: твинки не продают её в ТД */, p);
-      p.socket.emit('chat', { sys: true, text: `🎁 10 уровень! Подарок новичку: ${v ? v.name : 'эпическая вещь'}` });
+      pend.push({ id: 'e' + Date.now().toString(36), k: 'epic', lvl: 10, hero: p.heroId, tier: Math.min(2, p.zoneTier || 1) });
     }
-    // Каждые 10 уровней героя — самоцветы (на один призыв)
-    if (p.char.level % 10 === 0 && (!MOBX.bal2() || p.char.level <= 30)) { const lg = MOBX.bal2() ? 200 : 160; pr.gems = (pr.gems || 0) + lg; p.socket.emit('chat', { sys: true, text: `💎 ${p.hero.name} — ${p.char.level} уровень: +${lg} самоцветов` }); } // уровни вдвое длиннее — награда вдвое больше
+    for (let l = (Math.floor(lv0 / 10) + 1) * 10; l <= p.char.level; l += 10) // каждые 10 уровней героя — самоцветы (на один призыв)
+      if ((!MOBX.bal2() || l <= 30) && !pend.some((x) => x.id === 'g' + p.heroId + l)) pend.push({ id: 'g' + p.heroId + l, k: 'gems', lvl: l, hero: p.heroId, gems: MOBX.bal2() ? 200 : 160 });
+    newbieLevel(p, pr, pend.length > was); // чат-подсказка и окно наград
   }
   markDirty(p);
 }
@@ -3747,6 +3866,7 @@ const zbtXtr = (pr) => Math.min(zbtStars(pr), Math.round((pr.payments || []).fil
 const zbtLvl = (pr) => Math.max((pr.zbt && pr.zbt.lvl) || 0, (pr.acct && pr.acct.level) || 0, ...Object.values(pr.chars || {}).map((c) => c.level || 0));
 const zbtVetGems = (lvl) => ZBT.vet.find(([l]) => lvl >= l)[1];
 // Для админки (карточка игрока): вложения и кредит ЗБТ
+admin.ctx.starsOf = starsOf; // оплата → ⭐ (для аналитики)
 admin.ctx.zbtOf = (pr) => ({ stars: zbtStars(pr), gramStars: zbtGramStars(pr), credit: Math.floor(pr.zbtCredit || 0), test: pr.zbtTest || 0,
   gifted: !!(pr.zbt && pr.zbt.gifted), choice: (pr.zbt && pr.zbt.choice) || 'keep' });
 // Исправление: оплаты кошельком ('GRAM') не попадали в счётчик вложений donStars — досчитываем один раз

@@ -614,6 +614,37 @@ module.exports = function createTrade(deps) {
       cash: { in: st.cash.in, out: st.cash.out, should, owe, bids: bidsFrozen, extra, profit: should - owe, house: st.house || 0 } },
       wait, done: st.wd.filter((w) => w.status !== 'wait').slice(0, 50), log: st.log.slice(0, 200) };
   }
+  // Аналитика для админки (вкладка «Аналитика»): кто пополнял GRAM и покупал у игры, как живёт Торговый дом
+  function analytics(days = 30) {
+    const since = now() - days * 864e5, ev = st.log.filter((e) => e.t >= since);
+    const sum = (k) => ev.filter((e) => e.kind === k).reduce((x, e) => x + Math.abs(e.a), 0);
+    const uniq = (k) => new Set(ev.filter((e) => e.kind === k).map((e) => e.uid)).size;
+    const cnt = (k) => ev.filter((e) => e.kind === k).length;
+    // Продажи по видам: из текста записи «Продано: <название> за …»
+    const sold = {};
+    for (const e of ev) if (e.kind === 'sale') { const m = /^Продано(?: по заявке)?: (.+?) за /.exec(e.text || ''); const k = m ? m[1].replace(/\s*[+#★].*$/, '') : '?'; sold[k] = (sold[k] || 0) + 1; }
+    const lots = { all: st.lots.length, items: 0, runes: 0, mats: 0, byRar: {}, sellers: new Set(st.lots.map((l) => l.seller)).size, avg: 0 };
+    for (const l of st.lots) {
+      if (l.mat) lots.mats++; else if (l.item && l.item.cat === 'rune') lots.runes++; else lots.items++;
+      if (l.item) lots.byRar[l.item.rar] = (lots.byRar[l.item.rar] || 0) + 1;
+      lots.avg += l.price;
+    }
+    lots.avg = st.lots.length ? lots.avg / st.lots.length : 0;
+    // Кто вообще может торговать: GRAM на балансе и вещи эпик+, которые разрешено продать
+    let withGram = 0, everDep = 0, canSell = 0, players = 0;
+    for (const pr of Object.values(profiles())) {
+      if (!(pr.heroes || []).length) continue;
+      players++;
+      if (pr.gram) { if (bal(pr).total > 0) withGram++; if ((G(pr).tot || {}).dep > 0) everDep++; }
+      if ((pr.items || []).some((it) => !tradable(it))) canSell++;
+    }
+    return { days, players, withGram, everDep, canSell,
+      dep: { sum: sum('deposit'), n: cnt('deposit'), users: uniq('deposit') },
+      shop: { sum: sum('shop'), n: cnt('shop'), users: uniq('shop') },
+      house: { sum: sum('buy'), n: cnt('sale'), buyers: uniq('buy'), sellers: uniq('sale'), fee: sum('fee') },
+      wd: { sum: sum('withdraw'), n: cnt('withdraw') },
+      sold: Object.entries(sold).sort((a, b) => b[1] - a[1]).slice(0, 15), lots, bids: (st.bids || []).length };
+  }
   function adminPay(id, tx) {
     const w = st.wd.find((x) => x.id === Number(id));
     if (!w || w.status !== 'wait') return { error: 'Заявка не найдена или уже обработана' };
@@ -688,6 +719,6 @@ module.exports = function createTrade(deps) {
     save();
     return n - st.lots.length;
   }
-  return { publicStats, wipe, spendGram, grant, take, giveBack: refundTo, houseAdd, nanoOf: (stars) => toNano(gramOf(stars)), act, isOp: (op) => Object.hasOwn(OPS, op), onDeposit, grantOrder, invoices, isOrder: (k) => Object.hasOwn(CFG.orders, k) && !CFG.orders[k].pass, adminView, adminPay, adminReject, adminAdjust, adminRefundDep, bal, migrateGoldMarket, CFG, fmt, gramOf, shopPrice, itemBounds, save };
+  return { analytics, publicStats, wipe, spendGram, grant, take, giveBack: refundTo, houseAdd, nanoOf: (stars) => toNano(gramOf(stars)), act, isOp: (op) => Object.hasOwn(OPS, op), onDeposit, grantOrder, invoices, isOrder: (k) => Object.hasOwn(CFG.orders, k) && !CFG.orders[k].pass, adminView, adminPay, adminReject, adminAdjust, adminRefundDep, bal, migrateGoldMarket, CFG, fmt, gramOf, shopPrice, itemBounds, save };
 };
 module.exports.CFG = CFG;

@@ -128,6 +128,7 @@ window.Bag = (() => {
       ${setBlock(it)}
       ${it.cat === 'bag' ? `<div class="ic-sec">Сумка</div><div class="ic-stat">🎒 Вместимость инвентаря +${it.bagSlots} ячеек</div>` : ''}
       ${cmp ? cmpBlock(cmp) : ''}
+      <div class="ic-gain"></div>
       <div class="ic-sec">Итоговые статы${cmp ? ' · ▲▼ — разница с надетым' : ''}</div>
       ${statKeys(it, cmp).map((k) => { const v = (it.stats || {})[k] || 0; return `<div class="ic-stat ${v ? '' : 'lost'}">${v ? statLine(k, v) : `${statLine(k, 0)} <small>(есть у надетого)</small>`}${cmp ? diff(v - ((cmp.stats || {})[k] || 0)) : ''}</div>`; }).join('')}
       <div class="ic-sec">Случайные атрибуты (${it.attrs.length})${cmp ? ' · ▲▼ — с надетым' : ''}</div>
@@ -136,6 +137,20 @@ window.Bag = (() => {
       <div class="ic-btns"></div>`;
     addBtns(c, wrap, actions);
     wrap.classList.remove('hidden');
+    showGain(c, it);
+  }
+  // Что даст вещь в единицах: урон и здоровье героя до и после (сервер считает с заточкой, рунами, комплектами и
+  // убывающей отдачей процентов) — «+30% атаки» превращается в понятные «+40 урона»
+  async function showGain(c, it) {
+    const box = c.querySelector('.ic-gain');
+    if (!box || it.cat === 'rune' || it.cat === 'bag' || !inv.items.some((x) => x.id === it.id) || !fitsClass(it)) return;
+    c.dataset.gainFor = it.id;
+    const r = await act('gain', { id: it.id });
+    const g = r && r.gain;
+    if (!g || c.dataset.gainFor !== String(it.id) || !c.contains(box)) return;
+    const part = (name, [a, b]) => { const d = b - a; return `${name} ${a.toLocaleString('ru-RU')} → <b>${b.toLocaleString('ru-RU')}</b>${d ? ` <span class="${d > 0 ? 'up' : 'down'}">(${d > 0 ? '+' : '−'}${Math.abs(d).toLocaleString('ru-RU')})</span>` : ''}`; };
+    box.innerHTML = g.lvl && !g.on ? '<div class="ic-sec">Если надеть</div><div class="ic-stat">Пока не даст статов — нужен уровень выше</div>'
+      : `<div class="ic-sec">${g.on ? 'Если снять' : 'Если надеть'}</div><div class="ic-stat">⚔️ ${part('Урон', g.dmg)}</div><div class="ic-stat">❤️ ${part('Здоровье', g.hp)}</div>`;
   }
   $('itemCard').onclick = (e) => { if (e.target === $('itemCard')) $('itemCard').classList.add('hidden'); };
 
@@ -286,17 +301,20 @@ window.Bag = (() => {
     const row = (name, val, cls = '') => `<div class="${cls}"><span>${name}</span><b>${val}</b></div>`;
     const capCls = (k, v) => (F.caps[k] && v >= F.caps[k] * 0.85 ? 'cap' : v ? '' : 'zero'); // мягкий предел: близко к нему — оранжевым
     const capTxt = (k) => (F.caps[k] ? ` / ${F.caps[k]}%` : '');
+    // Сумма процентов со всех вещей до убывающей отдачи — видно, сколько «съел» предел
+    const sum = (k, v) => (F.raw && F.raw[k] && F.raw[k] - v >= 0.5 ? ` <small class="st-sum">(сумма ${c(F.raw[k])}%)</small>` : '');
+    const units = (v, total, what) => (v ? ` <small class="st-sum">≈ +${Math.round(total - total / (1 + v / 100)).toLocaleString('ru-RU')} ${what}</small>` : '');
     return `<div class="ic-sec">Все характеристики</div><div class="st-full">
       ${row('❤️ Здоровье', F.hp.toLocaleString('ru-RU'))}${row('⚔️ Урон за удар', F.dmg.toLocaleString('ru-RU'))}
-      ${row('🔥 Бонус урона', '+' + c(F.atkP) + '%', F.atkP ? '' : 'zero')}${row('💗 Бонус здоровья', '+' + c(F.hpP) + '%', F.hpP ? '' : 'zero')}
-      ${row('⏱ Ударов в секунду', c(F.atkSec))}${row('💨 Скорость атаки', '+' + c(F.aspd) + '%' + capTxt('aspd'), capCls('aspd', F.aspd))}
-      ${row('🎯 Шанс крита', c(F.crit) + '%', capCls('crit', F.crit - 15))}${row('💥 Крит. урон', c(F.critDmg) + '%')}
-      ${row('🛡 Защита', c(F.def) + '%' + capTxt('def'), capCls('def', F.def))}${row('🩸 Вампиризм', c(F.ls) + '%' + capTxt('ls'), capCls('ls', F.ls))}
-      ${row('✨ Сила умений', '+' + c(F.skill) + '%', F.skill ? '' : 'zero')}${row('⌛ Перезарядка', '−' + c(F.cdr) + '%' + capTxt('cdr'), capCls('cdr', F.cdr))}
-      ${row('👟 Скорость бега', F.ms + (F.msP ? ` (+${c(F.msP)}%)` : ''), capCls('ms', F.msP))}${row('📏 Дальность атаки', F.range)}
+      ${row('🔥 Бонус урона', '+' + c(F.atkP) + '%' + units(F.atkP, F.dmg, 'урона') + sum('atkP', F.atkP), F.atkP ? '' : 'zero')}${row('💗 Бонус здоровья', '+' + c(F.hpP) + '%' + units(F.hpP, F.hp, 'здоровья') + sum('hpP', F.hpP), F.hpP ? '' : 'zero')}
+      ${row('⏱ Ударов в секунду', c(F.atkSec))}${row('💨 Скорость атаки', '+' + c(F.aspd) + '%' + capTxt('aspd') + sum('aspd', F.aspd), capCls('aspd', F.aspd))}
+      ${row('🎯 Шанс крита', c(F.crit) + '%' + sum('crit', F.crit - 15), capCls('crit', F.crit - 15))}${row('💥 Крит. урон', c(F.critDmg) + '%' + sum('critDmg', F.critDmg - 200))}
+      ${row('🛡 Защита', c(F.def) + '%' + capTxt('def') + sum('def', F.def), capCls('def', F.def))}${row('🩸 Вампиризм', c(F.ls) + '%' + capTxt('ls') + sum('ls', F.ls), capCls('ls', F.ls))}
+      ${row('✨ Сила умений', '+' + c(F.skill) + '%' + sum('skill', F.skill), F.skill ? '' : 'zero')}${row('⌛ Перезарядка', '−' + c(F.cdr) + '%' + capTxt('cdr') + sum('cdr', F.cdr), capCls('cdr', F.cdr))}
+      ${row('👟 Скорость бега', F.ms + (F.msP ? ` (+${c(F.msP)}%)` : '') + sum('ms', F.msP), capCls('ms', F.msP))}${row('📏 Дальность атаки', F.range)}
       ${row('💧 ' + F.resName, F.res + ` (+${F.regen}/с)`)}${row('🍀 Удача добычи', '+' + F.luck + '%', F.luck ? '' : 'zero')}
       ${row('💰 Золото', '+' + c(F.gold) + '%', F.gold ? '' : 'zero')}${row('📘 Опыт', '+' + c(F.xp) + '%', F.xp ? '' : 'zero')}
-    </div><p class="sheet-hint">Оранжевым — близко к пределу: у процентных характеристик отдача убывает (каждая вещь добавляет, но всё меньше), предел не достигается. Растут от снаряжения, рун, комплектов, эликсиров, спутника и Зала мастеров (ветка характеристик и пассивка).</p>`;
+    </div><p class="sheet-hint">Оранжевым — близко к пределу: у процентных характеристик отдача убывает (каждая вещь добавляет, но всё меньше), предел не достигается. «Сумма» — сколько процентов набрано со всех вещей, рядом — сколько действует. «≈ +N» — прибавка в единицах прямо сейчас. Растут от снаряжения, рун, комплектов, эликсиров, спутника и Зала мастеров (ветка характеристик и пассивка).</p>`;
   }
   // «Память героев»: бонусы аккаунту за каждого героя в коллекции (по классам, сколько набрано и предел)
   function memoryBlock() {

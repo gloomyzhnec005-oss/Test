@@ -6,7 +6,8 @@ window.Gfx = (() => {
   function canvas(w, h) {
     const c = document.createElement('canvas');
     c.width = w; c.height = h;
-    const ctx = c.getContext('2d');
+    // В обычной памяти, а не в видеокарте: Android при сворачивании игры стирает такие холсты, и текстуры пропадали
+    const ctx = c.getContext('2d', { willReadFrequently: true });
     ctx.imageSmoothingEnabled = false;
     return [c, ctx];
   }

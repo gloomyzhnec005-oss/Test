@@ -443,7 +443,9 @@ window.GameScene = class GameScene extends Phaser.Scene {
     const pal = GameScene.FOG[z.theme] || GameScene.FOG.green;
     if (this.textures.exists('fogmask')) this.textures.remove('fogmask');
     const R = 4; // пикселей маски на тайл: маска размывается, край тумана мягкий (~1.5 тайла)
-    const tex = this.textures.createCanvas('fogmask', W * R, H * R), ctx = tex.getContext();
+    // Свой холст в обычной памяти (createCanvas Phaser'а держит его в видеокарте — Android стирал туман при сворачивании)
+    const fc = document.createElement('canvas'); fc.width = W * R; fc.height = H * R;
+    const ctx = fc.getContext('2d', { willReadFrequently: true }), tex = this.textures.addCanvas('fogmask', fc);
     const img = ctx.createImageData(W * R, H * R), d = img.data;
     for (let o = 0; o < d.length; o += 4) { d[o] = pal.base[0]; d[o + 1] = pal.base[1]; d[o + 2] = pal.base[2]; }
     const grid = new Uint8Array(W * H), ex = z.fog ? this.explored.get(z.id) : null;
@@ -553,7 +555,7 @@ window.GameScene = class GameScene extends Phaser.Scene {
     if (this.textures.exists(key)) return key;
     const S = 256, c = document.createElement('canvas');
     c.width = c.height = S;
-    const ctx = c.getContext('2d'), img = ctx.createImageData(S, S), d = img.data;
+    const ctx = c.getContext('2d', { willReadFrequently: true }), img = ctx.createImageData(S, S), d = img.data;
     let st = 1234567 + seed * 7919;
     const rnd = () => ((st = (st * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
     const octs = [[4, 0.5], [8, 0.27], [16, 0.15], [32, 0.08]].map(([n, amp]) => ({ n, amp, g: Array.from({ length: n * n }, rnd) }));
@@ -756,7 +758,7 @@ window.GameScene = class GameScene extends Phaser.Scene {
     if (!this.textures.exists(key)) return null;
     const src = this.textures.get(key).getSourceImage(), W = src.width, H = src.height;
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-    const cx = cv.getContext('2d'); cx.drawImage(src, 0, 0);
+    const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(src, 0, 0);
     let px; try { px = cx.getImageData(0, 0, W, H).data; } catch { return null; }
     const A = (x, y) => px[(y * W + x) * 4 + 3];
     const c = W >> 1;
@@ -801,7 +803,7 @@ window.GameScene = class GameScene extends Phaser.Scene {
     const cxp = (x0 + x1) / 2, cyp = y0 + (y1 - y0) * 0.45, R = Math.max(x1 - x0, y1 - y0) / 2 || 1;
     const r0 = (col >> 16) & 255, g0 = (col >> 8) & 255, b0 = col & 255;
     const cv = document.createElement('canvas'); cv.width = W * N; cv.height = H;
-    const cx = cv.getContext('2d'), img = cx.createImageData(W * N, H), d = img.data;
+    const cx = cv.getContext('2d', { willReadFrequently: true }), img = cx.createImageData(W * N, H), d = img.data;
     // Низ воронки — полукругом (по краям выше, в середине ниже), а под ним стекают капли, как дождь
     const halfW = Math.max(1, (x1 - x0) / 2), arcR = Math.min(halfW, (y1 - y0) * 0.3);
     const arcBot = (x) => { const u = Math.min(1, Math.abs(x - cxp) / halfW); return y1 - 3 - arcR * (1 - Math.sqrt(1 - u * u)); };

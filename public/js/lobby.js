@@ -339,12 +339,13 @@ window.Lobby = (() => {
   // ---------- Призыв героев (баннеры) ----------
   let banner = 'event';
   const W = () => profile.wish || {};
-  const wishes = () => (profile.paidSpins || 0) + Math.floor((W().gems || 0) / (W().gemsPerWish || 200));
-  const canPay = (n) => (n === 1 && profile.freeSpin) || wishes() >= n;
+  // Самоцветов на n призывов: сначала печати, затем призывы новичка за полцены (W().half), остальные — по полной цене
+  const gemsFor = (n) => { const gp = W().gemsPerWish || 200, t = Math.min(profile.paidSpins || 0, n), h = Math.min(W().half || 0, n - t); return (n - t) * gp - h * gp / 2; };
+  const canPay = (n) => (n === 1 && profile.freeSpin) || (W().gems || 0) >= gemsFor(n);
   function costLabel(n) {
     if (n === 1 && profile.freeSpin) return 'бесплатно';
-    const t = Math.min(profile.paidSpins || 0, n), g = (n - t) * (W().gemsPerWish || 200);
-    return [t ? `🌟${t}` : '', g ? `💎${g}` : ''].filter(Boolean).join(' + ');
+    const t = Math.min(profile.paidSpins || 0, n), g = gemsFor(n), h = Math.min(W().half || 0, n - t);
+    return [t ? `🌟${t}` : '', g ? `💎${g}` : '', h ? '−50%' : ''].filter(Boolean).join(' + ').replace(' + −50%', ' · −50%');
   }
   const plural = (n, a, b, c) => (n % 10 === 1 && n % 100 !== 11 ? a : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? b : c);
   const left = (t) => { const ms = Math.max(0, t - Date.now()), d = Math.floor(ms / 864e5), h = Math.floor((ms % 864e5) / 36e5); return d ? `${d} д ${h} ч` : `${h} ч`; };
@@ -367,6 +368,7 @@ window.Lobby = (() => {
       ${head}
       <div class="reel-wrap"><div class="reel-marker"></div><div id="reel" class="reel"></div></div>
       <div class="spin-wallet"><div><b>${profile.paidSpins || 0}</b><span>🔮 печати призыва</span></div><div><b>${w.gems || 0}</b><span>💎 самоцветы · ${W().gemsPerWish || 160} = призыв</span></div><div><b>${w.glitter || 0}</b><span><img class="ui-ic" src="assets/ui/ic_shards.webp" alt=""><span>осколки душ</span></span></div></div>
+      ${W().half ? `<p class="wb-half">🔥 Скидка новичка: ещё ${W().half} ${plural(W().half, 'призыв', 'призыва', 'призывов')} за ${(W().gemsPerWish || 200) / 2} 💎 вместо ${W().gemsPerWish || 200} 💎</p>` : ''}
       <div class="btn-row wb-btns"><button id="spinBtn" class="l2-btn spin-btn" data-n="1">Призыв ×1<small>${costLabel(1)}</small></button><button class="l2-btn spin-btn" data-n="10">Призыв ×10<small>${costLabel(10)}</small></button></div>
       <p class="chances">Мифический герой — не позже чем через ${st.mythicIn} · легендарный или выше — через ${st.legIn}${banner === 'event' && ev.guarM ? ' · <b class="ok">следующий мифический — избранный недели</b>' : ''}${banner === 'event' && ev.guarL ? ' · <b class="ok">следующий легендарный — спутник недели</b>' : ''}</p>
       <div class="btn-row wb-links"><button class="l2-btn" data-a="hist">📜 История</button><button class="l2-btn" data-a="glitter"><img class="ui-ic" src="assets/ui/ic_shards.webp" alt=""><span>Обмен осколков</span></button><button class="l2-btn" data-a="buy">🔮 Печати</button></div>

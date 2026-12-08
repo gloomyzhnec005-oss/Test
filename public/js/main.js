@@ -91,7 +91,7 @@
   // Пока окно закрыто, свежие сообщения коротко всплывают над картой, на кнопке — счётчик непрочитанных.
   const chatLog = $('chatLog'), chatList = $('chatList'), chatWin = $('chatWin'), chatInput = $('chatInput');
   // Стикеры (assets/ui/stickers/<имя>.webp): сообщение вида [st:имя] рисуется картинкой
-  const STICKERS = ['gg', 'lol', 'cry', 'angry', 'greedy', 'help', 'sleep', 'love'];
+  const STICKERS = ['gg', 'lol', 'chips', 'cry', 'angry', 'greedy', 'help', 'sleep', 'love'];
   let chatTab = 'talk', unread = 0, pmTo = null; // pmTo — кому пишем в «Личные»: { id, name }
   const CH_PH = { talk: 'Сообщение всем игрокам...', party: 'Сообщение группе...', clan: 'Сообщение клану...', pm: 'Личное сообщение...' };
   const chOf = (msg) => (msg.ch && msg.ch !== 'talk' ? msg.ch : msg.sys ? 'sys' : 'talk');
@@ -273,8 +273,9 @@
   // ---------- Баффы и дебаффы под полоской здоровья: значок + секунды, тап — описание ----------
   let fxList = [];
   const fxIcon = (e) => `<img src="assets/${e.art ? 'items/' + e.art : 'ui/status/' + e.i}.webp" alt="${e.ic || ''}" onerror="this.replaceWith(document.createTextNode(this.alt))">`; // нет картинки — значок-эмодзи
-  const fxLeft = (sec) => (sec >= 60 ? `${Math.floor(sec / 60)} мин ${sec % 60} с` : `${sec} с`);
-  const fxTime = (sec) => (sec >= 60 ? `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}` : `${sec}`);
+  // Долгие эффекты (разгон новичка — 3 дня) — в днях и часах
+  const fxLeft = (sec) => (sec >= 86400 ? `${Math.floor(sec / 86400)} д ${Math.floor((sec % 86400) / 3600)} ч` : sec >= 3600 ? `${Math.floor(sec / 3600)} ч ${Math.floor((sec % 3600) / 60)} мин` : sec >= 60 ? `${Math.floor(sec / 60)} мин ${sec % 60} с` : `${sec} с`);
+  const fxTime = (sec) => (sec >= 86400 ? `${Math.floor(sec / 86400)}д` : sec >= 3600 ? `${Math.floor(sec / 3600)}ч` : sec >= 60 ? `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}` : `${sec}`);
   function drawFx() {
     const now = Date.now();
     fxList = fxList.filter((e) => !e.end || e.end > now);
@@ -1162,7 +1163,8 @@
           html += `<div class="pd-power"><span class="pw">Вы: <b>${r.my.toLocaleString('ru-RU')}</b> ${r.unit}</span><span>Место: ${r.rank || '—'}</span></div>
             <div class="ic-sec">Призы</div>${r.prizeRows ? r.prizeRows.map((x) => `<div class="top-row"><span>${x.p}</span><b></b><em>${x.t}</em></div>`).join('') : r.prizes.slice(0, 4).map((x, i) => `<div class="top-row"><span>${i < 3 ? i + 1 : '4–10'}</span><b></b><em>${x}</em></div>`).join('')}
             <small>Приз — от ${r.min} ${r.unit}, аккаунтам старше 3 дней.</small>
-            <div class="ic-sec">Топ</div>${r.top.length ? r.top.map((x, i) => `<div class="top-row"><span>${i + 1}</span><b class="nm"></b><em>${x.score.toLocaleString('ru-RU')}</em></div>`).join('') : '<small>Пока никого</small>'}`;
+            <div class="ic-sec">Топ</div>${r.top.length ? r.top.map((x, i) => `<div class="top-row${x.me ? ' me' : ''}"><span>${i + 1}</span><b class="nm"></b><em>${x.score.toLocaleString('ru-RU')}</em></div>`).join('') : '<small>Пока никого</small>'}
+            ${r.rank > r.top.length ? `<small>Ваше место: ${r.rank} · до призового места не хватает: ${(r.top[r.top.length - 1].score - r.my + 1).toLocaleString("ru-RU")}</small>` : ''}`;
         } else if (r.kind === 'milestone') {
           html += `<div class="pd-power"><span class="pw">Призывов: <b>${r.my}</b></span></div>${r.steps.map((x) => `<div class="tw-ev"><div><b>${x.done ? '✔' : '🎁'} ${x.need} призывов</b><small>${x.txt}</small></div></div>`).join('')}`;
         } else if (r.kind === 'clan') {
@@ -1586,6 +1588,7 @@
               ['smith', 'Соединение 5 → 1', 'Повысить редкость вещей', () => Bag.open('merge')],
             ]],
             ['🎁 Награды', [
+              ...(window.NEWBIE && window.NEWBIE.show ? [['events', (window.NEWBIE.nb ? (window.NEWBIE.ready ? '🌱 Путь новичка 🎁' : '🌱 Путь новичка') : '🎁 Награды за уровень'), window.NEWBIE.nb ? 'Награды за 5, 10, 15 и 20 уровень' : 'Заберите награды за новые уровни', () => Town.openPlace('newbie')]] : []),
               ['events', 'Награда за вход', 'Каждый день, 7 дней подряд', () => Town.openPlace('login')],
               ['pass', 'Сезонные ордена', 'Награды сезона и бонусы', () => Town.openPlace('pass')],
               ['party', 'Пригласить друга', 'Подарки и вам, и другу', () => openInvite()],
@@ -1811,9 +1814,20 @@
         if (++loginTries > 60) return;
         if (!$('sheet').classList.contains('hidden') || document.querySelector('.tut')) { setTimeout(loginCheck, 3000); return; } // ждём, пока закончится обучение и закроются окна
         const r = await Bag.act('login');
-        if (r.login && (!r.login.done || r.login.card)) Town.openPlace('login');
+        if (r.login && (!r.login.done || r.login.card)) { Town.openPlace('login'); setTimeout(nbCheck, 3000); return; }
+        nbCheck();
       };
       setTimeout(loginCheck, 4000);
+      // Путь новичка: есть награда за уровень — окно откроется само (после награды за вход, когда окна свободны)
+      let nbTries = 0, nbWant = true;
+      const nbCheck = async () => {
+        if (++nbTries > 60) return;
+        if (!$('sheet').classList.contains('hidden') || document.querySelector('.tut')) { setTimeout(nbCheck, 3000); return; }
+        const r = await Bag.act('newbie');
+        if (r.newbie) window.NEWBIE = r.newbie;
+        if (nbWant && r.newbie && r.newbie.ready) { nbWant = false; Town.openPlace('newbie'); }
+      };
+      socket.on('newbieReady', () => { nbTries = 0; nbWant = true; nbCheck(); });
       let rt = 0;
       const applyDpr = (d) => { window.GAME_DPR = d; game.scale.resize(Math.round(window.innerWidth * d), Math.round(window.innerHeight * d)); game.scale.setZoom(1 / d); };
       window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => applyDpr(window.GAME_DPR), 100); });

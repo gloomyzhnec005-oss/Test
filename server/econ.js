@@ -75,5 +75,7 @@ module.exports = function createEcon({ store, profiles }) {
     const keys = Object.keys(st.days).sort().slice(-days).reverse();
     return keys.map((k) => { const d = st.days[k]; const { heroes, ...rest } = d; return { day: k, ...rest, players: Object.keys(d.players).length }; });
   }
-  return { gold, gems, measure, item, paid, active, online, reconcile, view, gram, hero, heroView };
+  // Кто заходил по дням (МСК): день → { uid: 1 } — для удержания новичков в аналитике
+  const activity = () => Object.fromEntries(Object.entries(st.days).map(([k, d]) => [k, d.players || {}]));
+  return { gold, gems, measure, item, paid, active, online, reconcile, view, gram, hero, heroView, activity };
 };

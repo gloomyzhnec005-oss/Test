@@ -117,7 +117,7 @@ window.WorldArt = (() => {
     const key = `gnd_${th}_${name}`;
     if (scene && have.includes(name) && scene.textures.exists(key)) return ctx.createPattern(scene.textures.get(key).getSourceImage(), 'repeat');
     const c = document.createElement('canvas'); c.width = c.height = 128;
-    const g = c.getContext('2d');
+    const g = c.getContext('2d', { willReadFrequently: true });
     for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
       const fx = FLIP.has(id) && rnd() < 0.5, fy = FLIP.has(id) && rnd() < 0.5;
       g.save(); g.translate(x * 32 + (fx ? 32 : 0), y * 32 + (fy ? 32 : 0)); g.scale(fx ? -1 : 1, fy ? -1 : 1);
@@ -186,7 +186,7 @@ window.WorldArt = (() => {
       paintLayer(pattern(o, src, t, rnd, scene, z.theme), makeMask((v) => v === t));
     }
     // Маска воды (в Морграте — разломы Бездны) для живого слоя поверх: вода течёт, разломы пульсируют
-    if (count[1]) { const wm = makeMask((v) => v === 1, 0.12, -0.04), c = document.createElement('canvas'); c.width = mw; c.height = mh; c.getContext('2d').drawImage(wm, 0, 0); out.waterMask = c; out.maskScale = T / K; }
+    if (count[1]) { const wm = makeMask((v) => v === 1, 0.12, -0.04), c = document.createElement('canvas'); c.width = mw; c.height = mh; c.getContext('2d', { willReadFrequently: true }).drawImage(wm, 0, 0); out.waterMask = c; out.maskScale = T / K; }
     if (high.length) {
       // Тень стен и скал: та же маска, сдвинутая вниз
       const m = makeMask((v) => HIGH.has(v), 0.2, 0.05);
@@ -199,7 +199,13 @@ window.WorldArt = (() => {
       // Стены темнее пола — сразу видно, где можно пройти
       paintLayer('#000', makeMask((v) => HIGH.has(v), 0.1, -0.08), 0.42);
     }
-    return out;
+    // Рисуем быстро (холст в видеокарте), а готовую землю копируем в холст в обычной памяти: Android при сворачивании
+    // игры стирает холсты видеокарты — земля данжа пропадала, оставался ровный цвет тумана
+    const keep = document.createElement('canvas'); keep.width = out.width; keep.height = out.height;
+    keep.getContext('2d', { willReadFrequently: true }).drawImage(out, 0, 0);
+    keep.waterMask = out.waterMask; keep.maskScale = out.maskScale;
+    out.width = out.height = layer.width = layer.height = 0; // освободить память видеокарты сразу
+    return keep;
   }
 
   return { has, preload, preloadTheme, preloadArena, preloadTower, preloadCastle, remap, treeAt, decalAt, hash, lobbyBgs, terrain };

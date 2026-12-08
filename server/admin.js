@@ -394,7 +394,9 @@ module.exports = function createAdmin(ctx) {
     });
     return {
       uptime: Math.round(process.uptime()), perf: ctx.perf ? ctx.perf() : null, memMb: Math.round(process.memoryUsage().rss / 1048576), memLimitMb: memLimitMb(),
-      online: ctx.players.size, profiles: Object.keys(ctx.profiles).length, monsters: ctx.monsters.size,
+      // в игре — только те, кто сейчас сам играет; afk — герой бьётся на автобое без игрока; wait — связь оборвалась, сервер ждёт возвращения
+      online: [...ctx.players.values()].filter((p) => !p.offline).length, afk: [...ctx.players.values()].filter((p) => p.offline && p.afBot).length,
+      wait: [...ctx.players.values()].filter((p) => p.offline && !p.afBot).length, profiles: Object.keys(ctx.profiles).length, monsters: ctx.monsters.size,
       dungeons: [...ctx.D.halls.values()].filter((h) => h.populated).length, survivals: ctx.D.survivals.size, worldBosses: wb, settings,
       storage: store.info(),
       zones: [...ctx.world.byId.values()].filter((z) => z.kind === 'town' || zones.has(z.id) || mz.has(z.id))
@@ -456,6 +458,69 @@ module.exports = function createAdmin(ctx) {
   }));
   // GRAM: балансы игроков, заявки на вывод (выплата вручную), журнал движений (server/trade.js)
   r.post('/gram', act(() => ctx.trade.adminView()));
+  // Аналитика: кто платит реальными деньгами (Stars, TON, пополнения GRAM), что покупают, как живёт Торговый дом
+  r.post('/analytics', act((d) => {
+    const days = Math.max(1, Math.min(365, Math.floor(Number(d.days) || 30))), since = Date.now() - days * 864e5;
+    const real = (x) => !x.refunded && x.cur !== 'ZBT' && !/^(dev|zbt)/.test(x.charge || '');
+    const st = ctx.starsOf || ((x) => ((x.cur || 'XTR') === 'XTR' ? Number(x.amount) || 0 : 0));
+    const inv = (ctx.meta && ctx.meta.INVOICES) || {};
+    const title = (k) => (inv[k] && inv[k].title) || k;
+    const kinds = {}, payers = [];
+    let players = 0, active = 0, all = 0;
+    for (const [uid, pr] of Object.entries(ctx.profiles)) {
+      if (!(pr.heroes || []).length) continue;
+      players++;
+      if ((pr.lastSeen || 0) >= since) active++;
+      const pays = (pr.payments || []).filter(real);
+      const dep = ctx.trade && pr.gram && pr.gram.tot ? pr.gram.tot.dep / 1e9 : 0;
+      if (!pays.length && !dep) continue;
+      let stars = 0, ton = 0, inPeriod = 0;
+      const what = {};
+      for (const x of pays) {
+        const v = st(x);
+        stars += (x.cur || 'XTR') === 'XTR' ? Number(x.amount) || 0 : 0;
+        if (x.cur === 'TON' || x.cur === 'GRAM') ton += Number(x.amount) || 0;
+        if (x.t >= since) {
+          inPeriod += v;
+          const k = (kinds[x.kind] ??= { name: title(x.kind), n: 0, stars: 0, users: new Set() });
+          k.n++; k.stars += v; k.users.add(uid);
+        }
+        what[title(x.kind)] = (what[title(x.kind)] || 0) + 1;
+      }
+      const total = pays.reduce((a, x) => a + st(x), 0);
+      all += total;
+      payers.push({ uid, name: pr.name || uid, user: (pr.tgInfo && pr.tgInfo.username) || '', lvl: Math.max(1, ...Object.values(pr.chars || {}).map((c) => c.level || 1)),
+        stars: Math.round(total), xtr: Math.round(stars), ton: Math.round(ton * 100) / 100, dep: Math.round(dep * 100) / 100, n: pays.length,
+        period: Math.round(inPeriod), last: pays.length ? pays[pays.length - 1].t : 0, created: pr.created || 0,
+        what: Object.entries(what).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k}${v > 1 ? ' ×' + v : ''}`).join(', ') });
+    }
+    payers.sort((a, b) => b.stars - a.stars || b.dep - a.dep);
+    // Удержание новичков: вернулись ли на 1-й, 3-й и 7-й день после регистрации — по источнику (партнёр, приглашение, сами)
+    const act = ctx.econ && ctx.econ.activity ? ctx.econ.activity() : {}, actDays = Object.keys(act).sort();
+    const mskDay = (t) => new Date(t + 3 * 36e5).toISOString().slice(0, 10), today = mskDay(Date.now());
+    const plus = (k, n) => mskDay(Date.parse(k + 'T12:00:00Z') + n * 864e5);
+    const pNames = Object.fromEntries((settings.partnerApi || []).map((x) => [x.code, x.name]));
+    const srcOf = (pr) => { const c = (pr.tgInfo && pr.tgInfo.src) || ''; return /^p_/.test(c) ? `🤝 ${pNames[c] || c}` : /^r/.test(c) ? '👥 Приглашения друзей' : c ? `🔗 ${c}` : '🌱 Сами'; };
+    const coh = {};
+    for (const [uid, pr] of Object.entries(ctx.profiles)) {
+      if (!(pr.heroes || []).length || !pr.created || (pr.created || 0) < since) continue;
+      const d0 = mskDay(pr.created);
+      if (!actDays.length || d0 < actDays[0]) continue; // день регистрации старше журнала активности — не посчитать
+      const c = (coh[srcOf(pr)] ??= { src: srcOf(pr), n: 0, lv5: 0, lv10: 0, pay: 0, d: { 1: [0, 0], 3: [0, 0], 7: [0, 0] } });
+      const lvl = Math.max(1, ...Object.values(pr.chars || {}).map((x) => x.level || 1));
+      c.n++; if (lvl >= 5) c.lv5++; if (lvl >= 10) c.lv10++;
+      if ((pr.payments || []).some(real) || (pr.gram && pr.gram.tot && pr.gram.tot.dep > 0)) c.pay++;
+      for (const n of [1, 3, 7]) { const k = plus(d0, n); if (k >= today) continue; c.d[n][1]++; if (act[k] && act[k][uid]) c.d[n][0]++; }
+    }
+    const pc = (a, b) => (b ? Math.round(a / b * 100) : null);
+    const retention = Object.values(coh).map((c) => ({ src: c.src, n: c.n, lv5: pc(c.lv5, c.n), lv10: pc(c.lv10, c.n), pay: c.pay,
+      d1: pc(...c.d[1]), d3: pc(...c.d[3]), d7: pc(...c.d[7]), base: [c.d[1][1], c.d[3][1], c.d[7][1]] })).sort((a, b) => b.n - a.n);
+    const paying = payers.filter((p) => p.n);
+    return { days, players, active, payers, retention, paying: paying.length, sumStars: Math.round(all),
+      conv: players ? Math.round(paying.length / players * 1000) / 10 : 0, arppu: paying.length ? Math.round(all / paying.length) : 0,
+      kinds: Object.values(kinds).map((k) => ({ name: k.name, n: k.n, stars: Math.round(k.stars), users: k.users.size })).sort((a, b) => b.stars - a.stars),
+      gram: ctx.trade ? ctx.trade.analytics(days) : null };
+  }));
   r.post('/gramPay', act((d) => ctx.trade.adminPay(d.id, d.tx), (d) => `выплата GRAM по заявке №${d.id}`));
   r.post('/gramReject', act((d) => ctx.trade.adminReject(d.id, d.reason), (d) => `отказ в выводе №${d.id}`));
   r.post('/gramAdjust', act((d) => (ctx.profiles[d.uid] ? ctx.trade.adminAdjust(d.uid, d.gram, d.text) : { error: 'Игрок не найден' }), (d) => `баланс GRAM ${d.uid} ${d.gram}`));
@@ -621,12 +686,13 @@ module.exports = function createAdmin(ctx) {
   })));
   r.post('/players', act((d) => {
     const q = String(d.q || '').toLowerCase();
-    const live = new Set([...ctx.players.values()].map((p) => p.uid));
+    const live = new Set([...ctx.players.values()].filter((p) => !p.offline).map((p) => p.uid));
+    const bots = new Set([...ctx.players.values()].filter((p) => p.offline && p.afBot).map((p) => p.uid));
     const list = Object.entries(ctx.profiles).map(([uid, pr]) => ({
-      uid, name: pr.name || (pr.tgInfo ? [pr.tgInfo.first, pr.tgInfo.last].filter(Boolean).join(' ') || null : null), tg: pr.tgInfo || null, online: live.has(uid), lastSeen: pr.lastSeen || 0, gold: pr.gold || 0, banned: !!pr.banned,
+      uid, name: pr.name || (pr.tgInfo ? [pr.tgInfo.first, pr.tgInfo.last].filter(Boolean).join(' ') || null : null), tg: pr.tgInfo || null, online: live.has(uid), bot: !live.has(uid) && bots.has(uid), lastSeen: pr.lastSeen || 0, gold: pr.gold || 0, banned: !!pr.banned,
       heroes: (pr.heroes || []).length, maxLevel: Math.max(0, ...Object.values(pr.chars || {}).map((c) => c.level || 0)),
     })).filter((p) => !q || p.uid.toLowerCase().includes(q) || (p.name || '').toLowerCase().includes(q) || ((p.tg && p.tg.user) || '').toLowerCase().includes(q));
-    list.sort((a, b) => b.online - a.online || b.lastSeen - a.lastSeen);
+    list.sort((a, b) => b.online - a.online || b.bot - a.bot || b.lastSeen - a.lastSeen);
     return { total: list.length, players: list.slice(0, 300) };
   }));
   r.post('/player', act((d) => (ctx.profiles[d.uid] ? playerView(d.uid) : { error: 'Игрок не найден' })));
