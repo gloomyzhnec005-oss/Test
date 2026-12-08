@@ -1024,7 +1024,7 @@ module.exports = function createDungeons(d) {
   function spawnWorldBoss(town, now) {
     const st = wbState[town], z = world.byId.get(`wb_${town}`);
     const type = st.cfg.list[st.idx++ % st.cfg.list.length];
-    const n = Math.max(1, inZone(z.id).length);
+    const n = wbHeads(z.id, st.cfg.lv);
     const m = create(z, type, z.abs(20, 17), st.cfg.lv, { rank: 'world', hpMult: wbHpMult(n), aggro: 900 });
     m.wbPhase = 0; m.markAt = Date.now() + 20000;
     m.scaledFor = n;
@@ -1035,7 +1035,10 @@ module.exports = function createDungeons(d) {
   // Здоровье мирового босса: рассчитано на 10 героев своего уровня; больше 10 — ещё +8% за каждого
   // Здоровье мирового босса по числу героев в логове: на 10 — полное, меньше — пропорционально (не меньше 20%),
   // больше 10 — +8% за каждого. Растёт, когда приходят новые, и не падает, когда уходят (иначе можно схитрить)
-  const wbHpMult = (n) => (n <= 10 ? Math.max(0.2, n / 10) : 1 + 0.08 * (n - 10));
+// Меньше 10 — не ниже половины: вдвоём-втроём мирового босса за секунды не убить.
+  // Герой выше уровня босса считается за нескольких: +15% за каждый уровень сверху (не больше чем за троих)
+  const wbHpMult = (n) => (n <= 10 ? Math.max(0.5, n / 10) : 1 + 0.08 * (n - 10));
+  const wbHeads = (zid, lv) => Math.max(1, inZone(zid).reduce((s2, o) => s2 + Math.min(3, 1 + 0.15 * Math.max(0, ((o.char && o.char.level) || lv) - lv)), 0));
   // Босс данжа рассчитан на 4–5 героев: один — 25%, двое — 44%, трое — 67%, четверо — 89%, пятеро — 100%, дальше +10% за каждого
   const bossHpMult = (n) => (n <= 5 ? Math.min(1, Math.max(0.25, n / 4.5)) : 1 + 0.1 * (n - 5));
   const WB_PHASES = [0.75, 0.5, 0.25];
@@ -1316,8 +1319,8 @@ module.exports = function createDungeons(d) {
       }
       // Здоровье мирового босса растёт, когда в логово приходят новые герои
       if (b) {
-        const n = Math.max(1, inZone(b.zone).length);
-        if (n > b.scaledFor) { const k = wbHpMult(n) / wbHpMult(b.scaledFor); b.maxHp = Math.round(b.maxHp * k); b.hp = Math.round(b.hp * k); b.scaledFor = n; }
+        const n = wbHeads(b.zone, b.level || wbState[town].cfg.lv);
+        if (n > b.scaledFor + 0.05) { const k = wbHpMult(n) / wbHpMult(b.scaledFor); b.maxHp = Math.round(b.maxHp * k); b.hp = Math.round(b.hp * k); b.scaledFor = n; }
         wbMechanics(b, now);
       }
     }
