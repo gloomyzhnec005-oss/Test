@@ -220,7 +220,12 @@ module.exports = function createTrade(deps) {
   const itemKey = (it) => `i:${it.cat}:${it.rar}:${it.tier || 1}:${isSetItem(it) ? 1 : 0}`;
   const matKey = (id) => `m:${id}`;
   // Сделка — в публичную ленту (без имён: товар и цена)
-  function dealAdd(name, price) { (st.deals ??= []).push([now(), name, price]); if (st.deals.length > 500) st.deals.splice(0, st.deals.length - 500); }
+  // Сделки (500 последних): кто кому продал — для поиска твинков (с 09.12; старые записи — без продавца и покупателя)
+  function dealAdd(name, price, seller, buyer, key, unit) {
+    const h = key ? histView(key) : null; // средняя цена за 7 дней до этой сделки — чтобы увидеть «перекачку» по завышенной или копеечной цене
+    (st.deals ??= []).push([now(), name, price, seller || null, buyer || null, h && h.avg7 && unit ? Math.round(unit / h.avg7 * 100) / 100 : null]);
+    if (st.deals.length > 500) st.deals.splice(0, st.deals.length - 500);
+  }
   // Публично — только тираж (общий оборот игры игрокам не показываем)
   function publicStats() {
     return { ltd: { name: CFG.ltd.name, left: CFG.ltd.of - ((st.ltd || {})[CFG.ltd.id] || 0), of: CFG.ltd.of } };
@@ -443,8 +448,8 @@ module.exports = function createTrade(deps) {
       const name = l.mat ? `${I.MATS[l.mat].name} ×${l.n}` : I.itemView(l.item).name;
       if (!spend(p.uid, l.price, 'buy', `Торговый дом: ${name} у ${l.sellerName}`)) return { error: `Нужно ${fmt(l.price)} GRAM — пополните баланс`, needGram: true };
       st.lots = st.lots.filter((x) => x !== l);
+      dealAdd(l.mat ? `${I.MATS[l.mat].name} ×${l.n}` : I.itemView(l.item).name, l.price, l.seller, p.uid, l.mat ? matKey(l.mat) : itemKey(l.item), l.mat ? Math.round(l.price / l.n) : l.price);
       histAdd(l.mat ? matKey(l.mat) : itemKey(l.item), l.mat ? Math.round(l.price / l.n) : l.price);
-      dealAdd(l.mat ? `${I.MATS[l.mat].name} ×${l.n}` : I.itemView(l.item).name, l.price);
       const spr = getProfile(l.seller), o = order(spr), fee = Math.round(l.price * (feeNow() - ((o && o.fee) || 0))), income = l.price - fee;
       credit(l.seller, 'sale', income, `Продано: ${name} за ${fmt(l.price)} GRAM (комиссия ${fmt(fee)})`, true);
       if (deps.quest) try { deps.quest(l.seller, 'sale', income / NANO); } catch { /* ивент — не главное */ }
@@ -516,8 +521,9 @@ module.exports = function createTrade(deps) {
       give();
       b.n -= q;
       if (b.n <= 0) { st.bids = st.bids.filter((x) => x !== b); refundParts(b.buyer, b.parts, `Заявка исполнена: остаток возвращён`); }
-      histAdd(b.mat ? matKey(b.mat) : `i:${b.cat}:${b.rar}:${b.tier}:${b.set ? 1 : 0}`, b.price);
-      dealAdd(name, pay);
+      const bk = b.mat ? matKey(b.mat) : `i:${b.cat}:${b.rar}:${b.tier}:${b.set ? 1 : 0}`;
+      dealAdd(name, pay, p.uid, b.buyer, bk, b.price);
+      histAdd(bk, b.price);
       const o = order(pr), fee = Math.round(pay * (feeNow() - ((o && o.fee) || 0))), income = pay - fee;
       credit(p.uid, 'sale', income, `Продано по заявке: ${name} за ${fmt(pay)} GRAM (комиссия ${fmt(fee)})`, true);
       if (deps.quest) try { deps.quest(p.uid, 'sale', income / NANO); } catch { /* ивент — не главное */ }
@@ -719,6 +725,14 @@ module.exports = function createTrade(deps) {
     save();
     return n - st.lots.length;
   }
-  return { analytics, publicStats, wipe, spendGram, grant, take, giveBack: refundTo, houseAdd, nanoOf: (stars) => toNano(gramOf(stars)), act, isOp: (op) => Object.hasOwn(OPS, op), onDeposit, grantOrder, invoices, isOrder: (k) => Object.hasOwn(CFG.orders, k) && !CFG.orders[k].pass, adminView, adminPay, adminReject, adminAdjust, adminRefundDep, bal, migrateGoldMarket, CFG, fmt, gramOf, shopPrice, itemBounds, save };
+  // Для отчёта «Подозрения на твинков»: сделки с продавцом и покупателем, кошельки вывода, ожидающие заявки
+  function twinData() {
+    const wallets = {};
+    for (const w of st.wd) if (w.address) (wallets[w.address] ??= new Set()).add(w.uid);
+    return { deals: (st.deals || []).filter((x) => x[3] && x[4]).map(([t, name, price, s, b, k]) => ({ t, name, gram: Math.round(price / NANO * 100) / 100, s, b, k })),
+      wallets: Object.fromEntries(Object.entries(wallets).map(([a, u]) => [a, [...u]])),
+      wait: st.wd.filter((w) => w.status === 'wait').map((w) => ({ id: w.id, uid: w.uid, name: w.name, gram: Math.round(w.net / NANO * 100) / 100, address: w.address, at: w.at })) };
+  }
+  return { twinData, analytics, publicStats, wipe, spendGram, grant, take, giveBack: refundTo, houseAdd, nanoOf: (stars) => toNano(gramOf(stars)), act, isOp: (op) => Object.hasOwn(OPS, op), onDeposit, grantOrder, invoices, isOrder: (k) => Object.hasOwn(CFG.orders, k) && !CFG.orders[k].pass, adminView, adminPay, adminReject, adminAdjust, adminRefundDep, bal, migrateGoldMarket, CFG, fmt, gramOf, shopPrice, itemBounds, save };
 };
 module.exports.CFG = CFG;

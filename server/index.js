@@ -885,6 +885,38 @@ const Mail = require('./mail')({ I, Trade, getProfile: (uid) => getProfile(uid),
   nickUid: (v) => { const u = nickOwner.get(nickKey(v)); if (u) return u; const low = String(v).toLowerCase(); return [...players.values()].filter((o) => !o.bot && o.name.toLowerCase() === low).map((o) => o.uid)[0] || null; },
   nameOf: (uid) => (profiles[uid] && (profiles[uid].nick || profiles[uid].name)) || 'игрок' }); // старые отдельные торговые ордена — только чтобы зачесть уже начатые оплаты (теперь это ступени сезонных орденов)
 admin.ctx.trade = Trade;
+// Админка → Аналитика: «Подозрения на твинков» (вторые аккаунты одного человека ради наград и вывода GRAM)
+admin.ctx.twins = () => {
+  const now = Date.now(), D = 864e5, P = (u) => profiles[u] || {}, name = (u) => P(u).name || u;
+  const lvl = (pr) => Math.max(1, ...Object.values(pr.chars || {}).map((c) => c.level || 1));
+  const age = (u) => (P(u).created ? Math.floor((now - P(u).created) / D) : null);
+  const tw = Trade.twinData ? Trade.twinData() : { deals: [], wallets: {}, wait: [] };
+  // 1. Один кошелёк вывода — несколько аккаунтов
+  const wallets = Object.entries(tw.wallets).filter(([, u]) => u.length > 1).map(([a, u]) => ({ address: a, players: u.map((x) => ({ uid: x, name: name(x), lvl: lvl(P(x)), age: age(x) })) }));
+  const walletOf = {}; for (const w of wallets) for (const x of w.players) walletOf[x.uid] = w.players.length;
+  // 2. Пригласившие: много приглашённых, которые бросили игру до 10 уровня, или пришли пачкой за час
+  const refs = Object.entries(profiles).filter(([, pr]) => (pr.refs || []).length >= 3).map(([u, pr]) => {
+    const list = pr.refs.map((r) => profiles[r]).filter(Boolean), at = list.map((r) => r.refAt || r.created || 0).sort((a, b) => a - b);
+    let burst = 0; for (let i = 0, j = 0; i < at.length; i++) { while (at[i] - at[j] > 36e5) j++; burst = Math.max(burst, i - j + 1); }
+    const dropped = list.filter((r) => lvl(r) < 10 && now - (r.lastSeen || 0) > 3 * D).length;
+    return { uid: u, name: name(u), n: list.length, l10: list.filter((r) => r.refL10).length, dropped, burst, gems: pr.refEarned || 0, gram: Math.round((pr.refGram || 0) / 1e7) / 100 };
+  }).map((x) => ({ ...x, score: x.dropped / Math.max(1, x.n) + (x.burst >= 3 ? 0.5 : 0) })).filter((x) => x.dropped >= 3 || x.burst >= 3).sort((a, b) => b.score - a.score || b.n - a.n).slice(0, 30);
+  // 3. Свежие аккаунты (до 7 дней) в призовых местах идущих ивентов
+  const fresh = [];
+  for (const [id, E] of Object.entries(Events.CAT)) {
+    const r = Events.active(id); if (!r) continue;
+    if (r.scores) Object.entries(r.scores).sort((a, b) => b[1] - a[1]).slice(0, Math.max(10, (r.gram || []).length)).forEach(([u, v], i) => { if (age(u) !== null && age(u) < 7) fresh.push({ uid: u, name: name(u), ev: E.name, place: i + 1, score: Math.round(v), age: age(u), lvl: lvl(P(u)), refBy: P(u).refBy ? name(P(u).refBy) : '' }); });
+    if (r.clans) for (const c of Object.values(r.clans)) for (const [u, v] of Object.entries(c.by || {})) if (age(u) !== null && age(u) < 3 && v > 0) fresh.push({ uid: u, name: name(u), ev: `${E.name} · ${c.name}`, place: null, score: Math.round(v), age: age(u), lvl: lvl(P(u)), refBy: P(u).refBy ? name(P(u).refBy) : '' });
+  }
+  // 4. Торговый дом: повторные сделки одной пары, цены сильно выше или ниже обычной, свежие аккаунты
+  const pairs = {};
+  for (const x of tw.deals) { const k = `${x.s}>${x.b}`; (pairs[k] ??= { s: x.s, b: x.b, n: 0, gram: 0, odd: 0, names: [] }); const pp = pairs[k]; pp.n++; pp.gram += x.gram; if (x.k && (x.k >= 3 || x.k <= 0.33)) pp.odd++; if (pp.names.length < 4) pp.names.push(x.name); }
+  const deals = Object.values(pairs).filter((x) => x.n >= 2 || x.odd || (age(x.s) ?? 99) < 3).map((x) => ({ seller: { uid: x.s, name: name(x.s), age: age(x.s) }, buyer: { uid: x.b, name: name(x.b), age: age(x.b) }, n: x.n, gram: Math.round(x.gram * 100) / 100, odd: x.odd, names: x.names }))
+    .sort((a, b) => b.gram - a.gram).slice(0, 30);
+  // 5. Ожидающие выводы — с пометками
+  const wait = tw.wait.map((w) => ({ ...w, age: age(w.uid), lvl: lvl(P(w.uid)), shared: walletOf[w.uid] || 0, refBy: P(w.uid).refBy ? name(P(w.uid).refBy) : '', refs: (P(w.uid).refs || []).length }));
+  return { wallets, refs, fresh, deals, wait };
+};
 
 // Бой монстров, данжи-лабиринты, выживание и мировые боссы (server/dungeon.js)
 const D = createDungeons({

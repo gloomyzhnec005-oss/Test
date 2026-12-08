@@ -240,6 +240,25 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
 
   // ---------- Аналитика: донаты, покупки, Торговый дом ----------
   let statDays = 30;
+  // «Подозрения на твинков»: вторые аккаунты одного человека ради наград, рефералок и вывода GRAM.
+  // Это только подсказки для ручной проверки — ничего не блокируется автоматически.
+  async function twinCard() {
+    const holder = $('twinCard'); if (!holder) return;
+    const t = await api('twins');
+    if (t.error) { holder.innerHTML = `<h3>🕵️ Подозрения на твинков</h3><p class="muted">${esc(t.error)}</p>`; return; }
+    const who = (u, n, a) => `<span data-uid="${esc(u)}" style="cursor:pointer"><b>${esc(n)}</b>${a !== null && a !== undefined ? ` <small class="muted">${a} дн.</small>` : ''}</span>`;
+    const young = (a) => (a !== null && a !== undefined && a < 7 ? ' 🆕' : '');
+    const sec = (title, rows, empty, hint) => `<h3>${title}</h3>${rows.length ? rows : `<p class="muted">${empty}</p>`}${hint ? `<p class="muted">${hint}</p>` : ''}`;
+    holder.innerHTML = `<h3>🕵️ Подозрения на твинков</h3>
+      <p class="muted">Подсказки для ручной проверки, а не приговор: откройте игрока и посмотрите журнал. Возраст аккаунта — в днях, 🆕 — моложе 7 дней. Ничего не блокируется само.</p>
+      ${sec('💸 Ожидают вывода', t.wait.length ? `<table><tr><th>Игрок</th><th>Ур.</th><th>GRAM</th><th>Пригласил</th><th>Друзей</th><th>Пометки</th></tr>${t.wait.map((w) => `<tr data-uid="${esc(w.uid)}" style="cursor:pointer"><td>${who(w.uid, w.name, w.age)}${young(w.age)}</td><td>${w.lvl}</td><td>${w.gram}</td><td>${esc(w.refBy) || '—'}</td><td>${w.refs}</td><td>${[w.shared ? `⚠️ кошелёк общий с ${w.shared - 1} акк.` : '', w.age !== null && w.age < 7 ? '⚠️ свежий аккаунт' : ''].filter(Boolean).join('<br>') || '—'}</td></tr>`).join('')}</table>` : '', 'Заявок на вывод нет')}
+      ${sec('👛 Один кошелёк — несколько аккаунтов', t.wallets.map((w) => `<p><small class="muted">${esc(w.address)}</small><br>${w.players.map((x) => `${who(x.uid, x.name, x.age)} ур. ${x.lvl}`).join(' · ')}</p>`).join(''), 'Совпадений нет', 'По адресам из заявок на вывод. Общий кошелёк — почти всегда один владелец.')}
+      ${sec('👥 Подозрительные приглашения', t.refs.length ? `<table><tr><th>Пригласивший</th><th>Друзей</th><th>Дошли до 10</th><th>Бросили до 10</th><th>Пачка за час</th><th>Заработал</th></tr>${t.refs.map((r) => `<tr data-uid="${esc(r.uid)}" style="cursor:pointer"><td><b>${esc(r.name)}</b></td><td>${r.n}</td><td>${r.l10}</td><td>${r.dropped}</td><td>${r.burst >= 3 ? '⚠️ ' : ''}${r.burst}</td><td>${fmtNum(r.gems)} 💎${r.gram ? ` · ${r.gram} GRAM` : ''}</td></tr>`).join('')}</table>` : '', 'Ничего подозрительного', '«Бросили» — ниже 10 уровня и не заходят больше 3 дней. «Пачка» — сколько друзей пришло в пределах одного часа.')}
+      ${sec('🏆 Свежие аккаунты в топе ивентов', t.fresh.length ? `<table><tr><th>Игрок</th><th>Ивент</th><th>Место</th><th>Очки</th><th>Ур.</th><th>Пригласил</th></tr>${t.fresh.map((f) => `<tr data-uid="${esc(f.uid)}" style="cursor:pointer"><td>${who(f.uid, f.name, f.age)}</td><td>${esc(f.ev)}</td><td>${f.place || '—'}</td><td>${fmtNum(f.score)}</td><td>${f.lvl}</td><td>${esc(f.refBy) || '—'}</td></tr>`).join('')}</table>` : '', 'Нет', 'Личные ивенты — призовые места игроков моложе 7 дней; клановые — вклад игроков моложе 3 дней.')}
+      ${sec('🤝 Сделки Торгового дома', t.deals.length ? `<table><tr><th>Продавец</th><th>Покупатель</th><th>Сделок</th><th>GRAM</th><th>Странная цена</th><th>Что</th></tr>${t.deals.map((x) => `<tr><td>${who(x.seller.uid, x.seller.name, x.seller.age)}</td><td>${who(x.buyer.uid, x.buyer.name, x.buyer.age)}</td><td>${x.n}</td><td>${x.gram}</td><td>${x.odd ? '⚠️ ' + x.odd : '—'}</td><td><small>${esc(x.names.join(', '))}</small></td></tr>`).join('')}</table>` : '', 'Подозрительных сделок нет', 'Одна и та же пара несколько раз, цена втрое выше или ниже обычной, или продавец моложе 3 дней. Учитываются сделки с момента этого обновления.')}`;
+    holder.onclick = (e) => { const it = e.target.closest('[data-uid]'); if (it) { e.stopPropagation(); openPlayer(it.dataset.uid); } };
+  }
+
   async function drawStats() {
     const box = $('tab-stats');
     box.innerHTML = '<div class="card muted">Считаю…</div>';
@@ -286,7 +305,9 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
           ${tile(g.canSell, 'игроков с вещами для ТД')}
         </div>
         <p class="muted">Лоты: вещи ${L.items}, руны ${L.runes}, материалы ${L.mats} · ${Object.entries(L.byRar).map(([r, n]) => `${RAR[r] || r} ${n}`).join(', ') || '—'}</p>
-        ${g.sold.length ? `<h3>Что продали</h3><table><tr><th>Товар</th><th>Продаж</th></tr>${g.sold.map(([k, n]) => `<tr><td>${esc(k)}</td><td>${n}</td></tr>`).join('')}</table>` : '<p class="muted">Продаж за период нет</p>'}</div>` : ''}`;
+        ${g.sold.length ? `<h3>Что продали</h3><table><tr><th>Товар</th><th>Продаж</th></tr>${g.sold.map(([k, n]) => `<tr><td>${esc(k)}</td><td>${n}</td></tr>`).join('')}</table>` : '<p class="muted">Продаж за период нет</p>'}</div>` : ''}
+      <div class="card" id="twinCard"><h3>🕵️ Подозрения на твинков</h3><p class="muted">Считаю…</p></div>`;
+    twinCard();
     box.querySelectorAll('[data-days]').forEach((b) => { b.onclick = () => { statDays = +b.dataset.days; drawStats(); }; });
     box.onclick = (e) => { const it = e.target.closest('tr[data-uid]'); if (it) openPlayer(it.dataset.uid); };
     $('statCsv').onclick = () => {

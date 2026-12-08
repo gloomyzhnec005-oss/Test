@@ -566,6 +566,7 @@ module.exports = function createAdmin(ctx) {
     return { text: d.show ? 'Пост показан игрокам' : 'Пост скрыт' };
   }, (d) => `пост ${d.id}: ${d.show ? 'показать' : 'скрыть'}`));
   // Ивенты: каталог, запуск (сразу или по расписанию), остановка, итоги и выплата GRAM (server/events.js)
+  r.post('/twins', act(() => (ctx.twins ? ctx.twins() : { error: 'Недоступно' })));
   r.post('/clanCheck', act(() => (ctx.clanCheck ? ctx.clanCheck() : { error: 'Недоступно' })));
   r.post('/events', act(() => (ctx.events ? ctx.events.adminView() : { error: 'Недоступно' })));
   r.post('/eventStart', act((d) => ctx.events.start(String(d.id || ''), d), (d) => `ивент ${d.id}: запуск`));
