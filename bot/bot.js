@@ -10,14 +10,20 @@ module.exports = function startBot({ onPaid, isValidPayload, onNotify, profiles,
     return null;
   }
   const bot = new Telegraf(BOT_TOKEN);
-  const playButton = () => Markup.inlineKeyboard([Markup.button.webApp('⚔️ Играть', WEBAPP_URL)]);
+  // Кнопку Mini App (web_app) Telegram разрешает только в личке с ботом — в группе сообщение отклоняется
+  // (BUTTON_TYPE_INVALID). В группах даём обычную ссылку на Mini App: t.me/<бот>/<короткое имя приложения>
+  const APP = (process.env.APP_SHORT_NAME || 'play').trim();
+  const playBtn = (ctx) => (ctx && ctx.chat && ctx.chat.type !== 'private' && ctx.botInfo
+    ? Markup.button.url('⚔️ Играть', `https://t.me/${ctx.botInfo.username}/${APP}`)
+    : Markup.button.webApp('⚔️ Играть', WEBAPP_URL));
+  const playButton = (ctx) => Markup.inlineKeyboard([playBtn(ctx)]);
   // На /start — ещё канал и чат игры, если заданы в админке (Настройки → Канал и чат)
-  const startButtons = () => {
+  const startButtons = (ctx) => {
     const L = (links && links()) || {}, row = [];
     if (L.channel) row.push(Markup.button.url('📢 Канал', L.channel));
     if (L.chat) row.push(Markup.button.url('💬 Чат игроков', L.chat));
     if (L.bug) row.push(Markup.button.url('🐞 Ошибки', L.bug));
-    return Markup.inlineKeyboard([[Markup.button.webApp('⚔️ Играть', WEBAPP_URL)], ...(row.length ? [row] : [])]);
+    return Markup.inlineKeyboard([[playBtn(ctx)], ...(row.length ? [row] : [])]);
   };
 
   bot.start((ctx) => {
@@ -26,13 +32,14 @@ module.exports = function startBot({ onPaid, isValidPayload, onNotify, profiles,
       `Добро пожаловать в мир «Mystic Horizon»!\n\n` +
       `Призывай героев, проходи данжи, побеждай боссов и сражайся на арене вместе с другими игроками.\n` +
       `Нажми «⚔️ Играть», чтобы начать.`,
-      startButtons(),
+      startButtons(ctx),
     );
   });
-  bot.command('play', (ctx) => ctx.reply('Открыть игру:', playButton()));
+  bot.command('play', (ctx) => ctx.reply('Открыть игру:', playButton(ctx)));
   // Админ-панель: только для Telegram ID из ADMIN_TG_IDS, вход без пароля
   const admins = String(process.env.ADMIN_TG_IDS || '').split(/[\s,]+/).filter(Boolean);
   bot.command('admin', (ctx) => {
+    if (ctx.chat && ctx.chat.type !== 'private') return ctx.reply('Админка открывается только в личке с ботом.');
     if (!admins.includes(String(ctx.from.id))) return ctx.reply(`Нет доступа. Ваш Telegram ID: ${ctx.from.id}`);
     return ctx.reply('Админ-панель:', Markup.inlineKeyboard([Markup.button.webApp('⚙️ Открыть админку', WEBAPP_URL.replace(/\/$/, '') + '/admin.html')]));
   });
@@ -101,7 +108,7 @@ module.exports = function startBot({ onPaid, isValidPayload, onNotify, profiles,
   // Уведомления игры: включить/выключить
   bot.command('notify', (ctx) => {
     const on = onNotify ? onNotify(String(ctx.from.id)) : null;
-    if (on === null) return ctx.reply('Сначала зайдите в игру — уведомления настраиваются для вашего героя.', playButton());
+    if (on === null) return ctx.reply('Сначала зайдите в игру — уведомления настраиваются для вашего героя.', playButton(ctx));
     return ctx.reply(on ? '🔔 Уведомления включены: боссы, продажи на рынке, клан, серия входов. Выключить — снова /notify.' : '🔕 Уведомления выключены. Включить — снова /notify.');
   });
 
@@ -112,7 +119,7 @@ module.exports = function startBot({ onPaid, isValidPayload, onNotify, profiles,
   });
   bot.on('successful_payment', (ctx) => {
     const sp = ctx.message.successful_payment, payload = sp.invoice_payload;
-    if (onPaid && onPaid(payload, { charge: sp.telegram_payment_charge_id, amount: sp.total_amount, currency: sp.currency })) return ctx.reply('Покупка получена! Она уже доступна в игре.', playButton());
+    if (onPaid && onPaid(payload, { charge: sp.telegram_payment_charge_id, amount: sp.total_amount, currency: sp.currency })) return ctx.reply('Покупка получена! Она уже доступна в игре.', playButton(ctx));
     console.error('Неизвестная оплата:', payload);
   });
 
