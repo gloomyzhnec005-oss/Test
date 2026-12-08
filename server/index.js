@@ -1789,7 +1789,7 @@ function pvpKill(victim) {
 const HERO_DBG = process.env.HERO_DBG === '1';
 // Поправка силы героев по монстрам (02.12): усиления — полностью, ослабления — на треть и не ниже ×0,85 (в PvP — полная таблица)
 const PVE_NERF = { share: 1 / 3, floor: 0.85 };
-const pveTune = (id) => { const t = C.HERO_TUNE[id] || 1; return t >= 1 ? t : Math.max(PVE_NERF.floor, 1 - (1 - t) * PVE_NERF.share); };
+const pveTune = (id) => { const t = C.HERO_TUNE[id] || 1; return (t >= 1 ? t : Math.max(PVE_NERF.floor, 1 - (1 - t) * PVE_NERF.share)) * ((C.HERO_PVE || {})[id] || 1); };
 function damageMonster(p, m, raw, opt = {}) {
   if (!monsters.has(m.id) || m.hp <= 0) return 0;
   p.lastFight = Date.now(); // «в бою» — для телепорта к другу
