@@ -1111,7 +1111,7 @@ window.Town = (() => {
     const L = r.login;
     const box = el(`<p class="sheet-hint">Заходите каждый день: награда растёт. Пропустите день — серия начнётся с первого дня. ${L.streak ? `Серия: <b>${L.streak}</b> дн. подряд` : ''}</p>
       <div class="login-grid">${L.days.map((d) => `<div class="login-day ${d.i < L.day || (L.done && d.i === L.day) ? 'got' : d.i === L.day ? 'today' : ''} ${d.big ? 'big' : ''}">
-        <b>День ${d.i + 1}</b>${d.art ? `<img src="assets/items/mat_${d.art}.webp" alt="" onerror="this.remove()">` : `<img src="assets/ui/ic_gift.webp" alt="">`}
+        <b>День ${d.i + 1}</b>${d.nb ? '<img src="assets/ui/ava/pathfinder.webp?v=1" alt="">' : d.art ? `<img src="assets/items/mat_${d.art}.webp" alt="" onerror="this.remove()">` : `<img src="assets/ui/ic_gift.webp" alt="">`}
         <small>${d.items.join('<br>')}</small>${d.i < L.day || (L.done && d.i === L.day) ? '<i>✔</i>' : ''}</div>`).join('')}</div>
       ${L.card ? '<button class="l2-btn wide" id="loginCard">📅 Карта месяца: забрать 💎 100</button>' : ''}
       <button class="l2-btn wide" id="loginGo" ${L.done ? 'disabled' : ''}>${L.done ? 'Получено — приходите завтра' : `🎁 Забрать награду дня ${L.day + 1}`}</button>`);

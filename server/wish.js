@@ -19,7 +19,10 @@ const GLITTER = { common: 1, rare: 1, epic: 2, legendary: 5, mythic: 10 };
 const GLITTER_PRICE = { hero: 20, gear: 15 }; // блеска за молитву героя / снаряжения
 const HIST = 60;
 
-module.exports = function createWish({ C, getChar, refreshUid, addPassXp, quest }) {
+module.exports = function createWish({ C, getChar, refreshUid, addPassXp, quest, newbie = () => false }) {
+  // Новичкам — первые 5 призывов героя за самоцветы вдвое дешевле (печати и бесплатный призыв — как обычно)
+  const HALF = 5;
+  const halfLeft = (pr) => { if (pr.halfWish === undefined) pr.halfWish = newbie(pr) ? HALF : 0; return pr.halfWish; };
   const byRar = (r) => Object.keys(C.HEROES).filter((id) => C.HEROES[id].rarity === r);
   const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
@@ -84,9 +87,10 @@ module.exports = function createWish({ C, getChar, refreshUid, addPassXp, quest 
   function pay(pr, n, freeAll) {
     if (freeAll) return true;
     if (n === 1 && !pr.freeSpinUsed) { pr.freeSpinUsed = true; return true; }
-    const tickets = Math.min(pr.paidSpins || 0, n), gems = (n - tickets) * GEMS_PER_WISH;
+    const tickets = Math.min(pr.paidSpins || 0, n), half = Math.min(halfLeft(pr), n - tickets);
+    const gems = (n - tickets) * GEMS_PER_WISH - half * GEMS_PER_WISH / 2;
     if (pr.gems < gems) return false;
-    pr.paidSpins -= tickets; pr.gems -= gems;
+    pr.paidSpins -= tickets; pr.gems -= gems; pr.halfWish -= half;
     return true;
   }
 
@@ -121,7 +125,7 @@ module.exports = function createWish({ C, getChar, refreshUid, addPassXp, quest 
   function view(pr) {
     const s = state(pr), ev = eventBanner();
     return {
-      gems: pr.gems, glitter: pr.glitter, gemsPerWish: GEMS_PER_WISH, glitterPrice: GLITTER_PRICE,
+      gems: pr.gems, glitter: pr.glitter, gemsPerWish: GEMS_PER_WISH, glitterPrice: GLITTER_PRICE, half: halfLeft(pr),
       rates: RATES, soft: SOFT, hard: HARD, legEvery: LEG_EVERY,
       event: { ...ev, mythicIn: HARD - s.event.m, legIn: LEG_EVERY - s.event.l, guarM: s.event.gm, guarL: s.event.gl },
       standard: { mythicIn: HARD - s.standard.m, legIn: LEG_EVERY - s.standard.l },

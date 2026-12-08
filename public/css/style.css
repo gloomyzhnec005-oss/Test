@@ -1718,3 +1718,4 @@ canvas.skin { object-fit: contain; }
 .ic-gain .up { color: #7dff8a; } .ic-gain .down { color: #ff7a6a; }
 .st-full b { text-align: right; }
 .st-full small.st-sum { display: block; font-weight: 400; font-size: 10.5px; color: #a8987a; }
+.wb-half { margin: 6px 0 2px; padding: 6px 10px; border-radius: 8px; background: rgba(255, 120, 40, .16); border: 1px solid rgba(255, 150, 60, .45); color: #ffcf8a; font-size: 13px; text-align: center; }

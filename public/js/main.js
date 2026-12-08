@@ -273,8 +273,9 @@
   // ---------- Баффы и дебаффы под полоской здоровья: значок + секунды, тап — описание ----------
   let fxList = [];
   const fxIcon = (e) => `<img src="assets/${e.art ? 'items/' + e.art : 'ui/status/' + e.i}.webp" alt="${e.ic || ''}" onerror="this.replaceWith(document.createTextNode(this.alt))">`; // нет картинки — значок-эмодзи
-  const fxLeft = (sec) => (sec >= 60 ? `${Math.floor(sec / 60)} мин ${sec % 60} с` : `${sec} с`);
-  const fxTime = (sec) => (sec >= 60 ? `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}` : `${sec}`);
+  // Долгие эффекты (разгон новичка — 3 дня) — в днях и часах
+  const fxLeft = (sec) => (sec >= 86400 ? `${Math.floor(sec / 86400)} д ${Math.floor((sec % 86400) / 3600)} ч` : sec >= 3600 ? `${Math.floor(sec / 3600)} ч ${Math.floor((sec % 3600) / 60)} мин` : sec >= 60 ? `${Math.floor(sec / 60)} мин ${sec % 60} с` : `${sec} с`);
+  const fxTime = (sec) => (sec >= 86400 ? `${Math.floor(sec / 86400)}д` : sec >= 3600 ? `${Math.floor(sec / 3600)}ч` : sec >= 60 ? `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}` : `${sec}`);
   function drawFx() {
     const now = Date.now();
     fxList = fxList.filter((e) => !e.end || e.end > now);

@@ -23,6 +23,7 @@ const COSMETICS = {
   frame: {
     diamond: { name: 'Алмазная рамка', price: 1800 }, legend: { name: 'Легендарная рамка', price: 2700 },
     obsidian: { name: 'Обсидиановая рамка', stars: 720 }, celestial: { name: 'Небесная рамка', stars: 960 }, dragon: { name: 'Драконья рамка', stars: 1200 },
+    pathfinder: { name: 'Рамка первопроходца', grant: true }, // новичкам за первую полную неделю входов — не продаётся
     founder: { name: 'Рамка основателя', grant: true }, // только в подарок основателям (первые 3 дня после открытия) — не продаётся
     veteran: { name: 'Рамка ветерана ЗБТ', grant: true }, // подарок участникам ЗБТ при релизе
   },
@@ -325,9 +326,12 @@ module.exports = function createMeta(deps) {
     const L = loginState(pr), t = tierOf(p);
     const label = (r) => [r.gold && `💰 ${r.gold}`, r.gems && `💎 ${r.gems}`, r.itemSpins && `🎁 ×${r.itemSpins}`, r.heroSpins && `🔮 ×${r.heroSpins}`,
       ...Object.entries(r.mats || {}).map(([k, n]) => `${I.MATS[matKey(k, t)].name}${n > 1 ? ' ×' + n : ''}`)].filter(Boolean);
-    return { card: cardReady(pr), day: L.next, done: L.done, streak: L.streak, days: LOGIN_REWARDS.map((r, i) => ({ i, items: label(r),
-      art: Object.keys(r.mats || {}).map((k) => matKey(k, t))[0] || null, big: i === 6 })) };
+    const nb = weekGift(pr); // новичку на 7-й день первой недели — ещё рамка и мифическая вещь
+    return { card: cardReady(pr), day: L.next, done: L.done, streak: L.streak, days: LOGIN_REWARDS.map((r, i) => ({ i, items: [...label(r), ...(i === 6 && nb ? ['🖼️ Рамка первопроходца', '✨ Мифическая вещь (личная)'] : [])],
+      art: Object.keys(r.mats || {}).map((k) => matKey(k, t))[0] || null, big: i === 6, nb: i === 6 && nb })) };
   }
+  // Подарок первой недели: только новичкам и только один раз (за первую полную серию из 7 дней)
+  const weekGift = (pr) => !pr.week1 && !!(deps.newbie && deps.newbie(pr));
   const STARTER_MS = 72 * 3600e3;
   // Набор новичка — 72 ч от регистрации, но не раньше релиза (02.12): у ветеранов ЗБТ дата регистрации ноябрьская, а начали они заново
   const starterFrom = (pr) => Math.max(pr.created || 0, relAt());
@@ -443,7 +447,15 @@ module.exports = function createMeta(deps) {
       const L = loginState(pr), today = mskDay();
       if (L.last === today) return { error: 'Сегодня награда уже получена — приходите завтра', login: loginView(p, pr) };
       const r = LOGIN_REWARDS[L.next];
-      const msg = reward(pr, r, tierOf(p));
+      let msg = reward(pr, r, tierOf(p));
+      if (L.next === 6 && weekGift(pr)) {
+        pr.week1 = Date.now();
+        const C2 = (pr.cosm ??= { owned: [] });
+        if (!C2.owned.includes('frame:pathfinder')) C2.owned.push('frame:pathfinder');
+        const it = deps.newbieItem(p, pr, 'mythic');
+        msg += ` · 🖼️ Рамка первопроходца · ${it ? I.itemView(it).name : 'мифическая вещь'}`;
+        refreshPlayer(p);
+      }
       pr.login = { last: today, day: L.next, streak: L.streak + 1 };
       return { toast: `🎁 День ${L.next + 1}: ${msg}`, login: loginView(p, pr) };
     },

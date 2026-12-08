@@ -495,8 +495,28 @@ module.exports = function createAdmin(ctx) {
         what: Object.entries(what).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k}${v > 1 ? ' ×' + v : ''}`).join(', ') });
     }
     payers.sort((a, b) => b.stars - a.stars || b.dep - a.dep);
+    // Удержание новичков: вернулись ли на 1-й, 3-й и 7-й день после регистрации — по источнику (партнёр, приглашение, сами)
+    const act = ctx.econ && ctx.econ.activity ? ctx.econ.activity() : {}, actDays = Object.keys(act).sort();
+    const mskDay = (t) => new Date(t + 3 * 36e5).toISOString().slice(0, 10), today = mskDay(Date.now());
+    const plus = (k, n) => mskDay(Date.parse(k + 'T12:00:00Z') + n * 864e5);
+    const pNames = Object.fromEntries((settings.partnerApi || []).map((x) => [x.code, x.name]));
+    const srcOf = (pr) => { const c = (pr.tgInfo && pr.tgInfo.src) || ''; return /^p_/.test(c) ? `🤝 ${pNames[c] || c}` : /^r/.test(c) ? '👥 Приглашения друзей' : c ? `🔗 ${c}` : '🌱 Сами'; };
+    const coh = {};
+    for (const [uid, pr] of Object.entries(ctx.profiles)) {
+      if (!(pr.heroes || []).length || !pr.created || (pr.created || 0) < since) continue;
+      const d0 = mskDay(pr.created);
+      if (!actDays.length || d0 < actDays[0]) continue; // день регистрации старше журнала активности — не посчитать
+      const c = (coh[srcOf(pr)] ??= { src: srcOf(pr), n: 0, lv5: 0, lv10: 0, pay: 0, d: { 1: [0, 0], 3: [0, 0], 7: [0, 0] } });
+      const lvl = Math.max(1, ...Object.values(pr.chars || {}).map((x) => x.level || 1));
+      c.n++; if (lvl >= 5) c.lv5++; if (lvl >= 10) c.lv10++;
+      if ((pr.payments || []).some(real) || (pr.gram && pr.gram.tot && pr.gram.tot.dep > 0)) c.pay++;
+      for (const n of [1, 3, 7]) { const k = plus(d0, n); if (k >= today) continue; c.d[n][1]++; if (act[k] && act[k][uid]) c.d[n][0]++; }
+    }
+    const pc = (a, b) => (b ? Math.round(a / b * 100) : null);
+    const retention = Object.values(coh).map((c) => ({ src: c.src, n: c.n, lv5: pc(c.lv5, c.n), lv10: pc(c.lv10, c.n), pay: c.pay,
+      d1: pc(...c.d[1]), d3: pc(...c.d[3]), d7: pc(...c.d[7]), base: [c.d[1][1], c.d[3][1], c.d[7][1]] })).sort((a, b) => b.n - a.n);
     const paying = payers.filter((p) => p.n);
-    return { days, players, active, payers, paying: paying.length, sumStars: Math.round(all),
+    return { days, players, active, payers, retention, paying: paying.length, sumStars: Math.round(all),
       conv: players ? Math.round(paying.length / players * 1000) / 10 : 0, arppu: paying.length ? Math.round(all / paying.length) : 0,
       kinds: Object.values(kinds).map((k) => ({ name: k.name, n: k.n, stars: Math.round(k.stars), users: k.users.size })).sort((a, b) => b.stars - a.stars),
       gram: ctx.trade ? ctx.trade.analytics(days) : null };

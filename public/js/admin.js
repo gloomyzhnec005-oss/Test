@@ -262,6 +262,10 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
         ${tile(fmtNum(o.arppu) + ' ⭐', 'в среднем на платящего')}
         ${g ? tile(fmtNum(g.everDep), 'пополняли GRAM') : ''}
       </div>
+      <div class="card"><h3>Удержание новичков (зарегистрировались за ${o.days} дн.)</h3>
+        ${(o.retention || []).length ? `<table><tr><th>Откуда</th><th>Игроков</th><th>Вернулись на 1-й день</th><th>на 3-й</th><th>на 7-й</th><th>5+ ур.</th><th>10+ ур.</th><th>Платили</th></tr>
+        ${o.retention.map((r) => `<tr><td>${esc(r.src)}</td><td>${r.n}</td>${[r.d1, r.d3, r.d7].map((v, i) => `<td>${v === null ? '—' : v + '%'} <small class="muted">${r.base[i] ? 'из ' + r.base[i] : ''}</small></td>`).join('')}<td>${r.lv5}%</td><td>${r.lv10}%</td><td>${r.pay}</td></tr>`).join('')}</table>
+        <p class="muted">«Вернулись на N-й день» — зашли в игру ровно через N дней после регистрации (по Москве). Считаются только те, для кого этот день уже прошёл («из …»). Журнал входов хранится 45 дней. Источник — ссылка, по которой игрок впервые пришёл: метка партнёра (🤝, имя из «API для партнёров»), приглашение друга (👥) или без ссылки (🌱).</p>` : '<p class="muted">Новых игроков за период нет</p>'}</div>
       <div class="card"><h3>Что покупают за ${o.days} дн.</h3>
         ${o.kinds.length ? `<table><tr><th>Покупка</th><th>Раз</th><th>Игроков</th><th>⭐</th></tr>${o.kinds.map((k) => `<tr><td>${esc(k.name)}</td><td>${k.n}</td><td>${k.users}</td><td>${fmtNum(k.stars)}</td></tr>`).join('')}</table>` : '<p class="muted">Покупок за период нет</p>'}</div>
       <div class="card"><h3>Донатеры (${o.payers.length})</h3>
