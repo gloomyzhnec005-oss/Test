@@ -1021,14 +1021,16 @@ module.exports = function createDungeons(d) {
   let wbWarnedFor = 0;
   const wbState = {};
   for (const [town, cfg] of Object.entries(X.WORLD_BOSSES)) wbState[town] = { cfg, idx: 0, bossId: null, nextAt: process.env.WB_FIRST_MS ? Date.now() + Number(process.env.WB_FIRST_MS) : nextWbAt(Date.now()) };
-  function spawnWorldBoss(town, now) {
+  function spawnWorldBoss(town, now, again) {
     const st = wbState[town], z = world.byId.get(`wb_${town}`);
-    const type = st.cfg.list[st.idx++ % st.cfg.list.length];
+    const type = again || st.cfg.list[st.idx++ % st.cfg.list.length];
     const n = wbHeads(z.id, st.cfg.lv);
     const m = create(z, type, z.abs(20, 17), st.cfg.lv, { rank: 'world', hpMult: wbHpMult(n), aggro: 900 });
     m.wbPhase = 0; m.markAt = Date.now() + 20000;
     m.scaledFor = n;
-    st.bossId = m.id; st.spawnAt = Date.now(); st.warned = false;
+    st.bossId = m.id;
+    if (again) return; // сброс после пустого логова: тот же босс с полным здоровьем, таймер и оповещения прежние
+    st.spawnAt = Date.now(); st.warned = false;
     d.broadcast({ ev: 'boss', title: `👹 Мировой босс: ${MOBS[type].name}`, text: `${world.byId.get(town).name} · портал на юге города · ${Math.round(WB_STAY / 3600e3)} ч на победу, награда — всем на почту` });
     if (d.push) d.push('wb', `👹 Мировой босс «${MOBS[type].name}» появился в мире ${world.byId.get(town).name}! Нужна команда — заходите.`, (pr) => d.maxHeroLevel(pr) >= st.cfg.lv - 5);
   }
@@ -1319,6 +1321,16 @@ module.exports = function createDungeons(d) {
       }
       // Здоровье мирового босса растёт, когда в логово приходят новые герои
       if (b) {
+        // Логово пустует минуту, а босс ранен — он восстанавливается полностью: следующие герои видят полную полосу
+        if (!inZone(b.zone).length) {
+          st.emptyAt ??= now;
+          if (now - st.emptyAt > 60e3 && b.hp < b.maxHp) {
+            for (const o of monsters.values()) if (o.wbOf === b.id) monsters.delete(o.id);
+            monsters.delete(b.id); st.emptyAt = null;
+            spawnWorldBoss(town, now, b.type);
+            continue;
+          }
+        } else st.emptyAt = null;
         const n = wbHeads(b.zone, b.level || wbState[town].cfg.lv);
         if (n > b.scaledFor + 0.05) { const k = wbHpMult(n) / wbHpMult(b.scaledFor); b.maxHp = Math.round(b.maxHp * k); b.hp = Math.round(b.hp * k); b.scaledFor = n; }
         wbMechanics(b, now);
