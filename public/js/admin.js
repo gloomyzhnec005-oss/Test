@@ -725,6 +725,7 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
           ${e.run.top.length ? `<br><small>${e.run.top.slice(0, 5).map((t, i) => `${i + 1}. ${esc(t.name)} — ${t.score}`).join(' · ')}</small>` : ''}</span>
           <button class="btn small" data-stop="${e.id}" data-pay="1">Завершить с наградами</button><button class="btn small danger" data-stop="${e.id}">Отменить</button></div>`).join('') : '<p class="muted">Сейчас ничего не идёт</p>'}</div>
       <div id="bloodCard"></div>
+      <div id="clanCheckCard"></div>
       <div class="card"><h3>🗂 Каталог ивентов</h3>${idle.map((e) => `<div class="row ev-cat" data-id="${e.id}"><span class="grow"><b>${e.icon} ${esc(e.name)}</b>${e.soon ? ' <span class="tag">в разработке</span>' : ''}<br><small class="muted">${esc(e.short)}</small></span>
         ${e.soon ? '' : `<label>дней <input type="number" class="evDays" min="1" max="31" value="${e.days}" style="width:56px"></label>
           <input type="datetime-local" class="evAt" title="Пусто — сразу. Время МСК">
@@ -748,6 +749,24 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
         <table><tr><th></th><th>Игрок</th><th>Очки</th><th>Убийств / жертв</th></tr>${bl.live.map(row).join('') || '<tr><td colspan="4">Пока никого</td></tr>'}</table>
         `;
       $('bloodCard').replaceWith(c);
+    });
+    // Проверка кланов: состав, очки «Клановой лихорадки» по участникам и за что они получены
+    api('clanCheck').then((cc) => {
+      const holder = $('clanCheckCard'); if (!holder || cc.error) return;
+      const K = { dungeon: 'данж', boss: 'босс', world: 'мир. босс', arena: 'арена' };
+      const age = (t) => (t ? Math.max(0, Math.floor((Date.now() - t) / 864e5)) + ' дн.' : '—');
+      const kind = (k) => (k ? Object.entries(k).map(([t, v]) => `${K[t] || t} ${Math.round(v)}`).join(' · ') : '<span class="muted">нет данных (до 08.12)</span>');
+      const c = document.createElement('div'); c.className = 'card';
+      c.innerHTML = `<h3>🛡️ Проверка кланов ${cc.live ? '<span class="tag">лихорадка идёт</span>' : ''}</h3>
+        <small class="muted">Очки войны: полубосс или босс данжа ${cc.pts.dungeon}, ещё +${cc.pts.boss} за босса, мировой босс ${cc.pts.world}, бой на арене ${cc.pts.arena}${cc.mult > 1 ? `, сейчас ×${cc.mult}` : ''}.
+        Подозрительно: много очков у героя низкого уровня, свежий аккаунт (меньше 3 дней), почти всё за арену (бои своих же друг с другом), очки у тех, кто уже вышел из клана.</small>
+        ${cc.list.filter((k) => k.pts || k.war).slice(0, 10).map((k) => `<details><summary><b>[${esc(k.tag)}] ${esc(k.name)}</b> — ${cc.live ? `лихорадка ${k.pts.toLocaleString('ru-RU')} · ` : ''}война ${k.war.toLocaleString('ru-RU')} · ${k.members.length} чел.</summary>
+          <table><tr><th>Игрок</th><th>Ур.</th><th>Очки</th><th>За что</th><th>Аккаунт</th><th>Был</th></tr>
+          ${k.members.map((m) => `<tr data-uid="${esc(m.uid)}" style="cursor:pointer"><td>${m.leader ? '👑 ' : ''}${esc(m.name)}${m.user ? `<br><small class="muted">@${esc(m.user)}</small>` : ''}</td><td>${m.lvl}</td><td><b>${m.pts.toLocaleString('ru-RU')}</b></td><td><small>${kind(m.kind)}</small></td><td>${age(m.created)}</td><td>${m.seen ? age(m.seen) + ' назад' : '—'}</td></tr>`).join('')}
+          ${k.gone.map((m) => `<tr data-uid="${esc(m.uid)}" style="cursor:pointer"><td>🚪 ${esc(m.name)} <small class="muted">вышел</small></td><td></td><td><b>${m.pts.toLocaleString('ru-RU')}</b></td><td colspan="3"></td></tr>`).join('')}
+          </table></details>`).join('') || '<p class="muted">Очков пока ни у кого нет</p>'}`;
+      c.onclick = (e) => { const it = e.target.closest('tr[data-uid]'); if (it) openPlayer(it.dataset.uid); };
+      holder.replaceWith(c);
     });
     box.onclick = async (e) => {
       const b = e.target.closest('button'); if (!b) return;

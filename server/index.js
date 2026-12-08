@@ -995,7 +995,7 @@ function clanWar(uid, type) {
   if (!c.war || c.war.w !== warWeek()) c.war = { w: warWeek(), pts: 0 };
   const wp = WAR_PTS[type] * Events.clanMult(); // «Клановая лихорадка» — ×2
   c.war.pts += wp;
-  try { Events.track(uid, 'clanWar', wp); } catch (e) { console.error('events clan', e); }
+  try { Events.track(uid, 'clanWar', wp, { t: type }); } catch (e) { console.error('events clan', e); }
   saveClans();
 }
 // Клан-владыка: +10% опыта и золота участникам до конца недели
@@ -1020,6 +1020,20 @@ setInterval(() => {
 // Тег клана над именем героя
 const setClanTag = (uid) => { const c = clanOf(uid); for (const o of players.values()) if (o.uid === uid) { o.clanTag = c ? c.tag : null; markDirty(o); } };
 const clans = store.readJSON('clans.json', {});
+// Админка → Ивенты: проверка честности «Клановой лихорадки» — кто в клане, сколько очков и за что (разбивка — с 08.12)
+admin.ctx.clanCheck = () => {
+  const r = Events.active('clan');
+  const list = Object.values(clans).filter((c) => !c.system).map((c) => {
+    const ev = r && r.clans ? r.clans[c.id || c.tag] : null;
+    const members = c.members.map((uid) => { const q = getProfile(uid), t = q.tgInfo || {};
+      return { uid, name: q.name || 'Герой', lvl: Math.max(1, ...Object.values(q.chars || {}).map((h) => h.level || 1)), pts: ev ? Math.round(ev.by[uid] || 0) : 0,
+        kind: ev && ev.kind ? ev.kind[uid] || null : null, created: q.created || 0, seen: q.lastSeen || 0, user: t.user || '', ref: t.src || '', leader: uid === c.leader }; })
+      .sort((a, b) => b.pts - a.pts || b.lvl - a.lvl);
+    const gone = ev ? Object.entries(ev.by).filter(([u]) => !c.members.includes(u)).map(([uid, v]) => ({ uid, name: getProfile(uid).name || 'Герой', pts: Math.round(v) })) : []; // вышли из клана, а очки остались
+    return { id: c.id, name: c.name, tag: c.tag, pts: ev ? Math.round(ev.pts) : 0, war: c.war && c.war.w === warWeek() ? c.war.pts : 0, members, gone };
+  }).sort((a, b) => b.pts - a.pts || b.war - a.war);
+  return { live: !!r, pts: WAR_PTS, mult: Events.clanMult(), list };
+};
 for (const c of Object.values(clans)) for (const it of c.vault || []) I.cleanItem(it); // старые «Золото»/«Опыт» в хранилищах кланов
 let clanSaveTm = null;
 const saveClans = () => { if (clanSaveTm) return; clanSaveTm = setTimeout(() => { clanSaveTm = null; try { store.writeJSON('clans.json', clans); } catch (e) { console.error('clans save', e.message); } }, 500); };
@@ -1092,6 +1106,17 @@ function clanAct(p, d) {
   // Из Академии — сами: создать свой клан, подать заявку, принять приглашение
   if (mine && mine.system && ['create', 'accept'].includes(d.op)) { leaveAcademy(p.uid); mine = null; } // заявку из Академии можно подать, не выходя: выйдет, когда примут
   if (d.op === 'info') return { clan: mine ? clanView(mine) : null, quests: mine && !mine.system ? clanQuestView(mine, p.uid) : null, price: CLAN.price };
+  // Посмотреть чужой клан: состав, уровни, очки войны за неделю и вклад в «Клановую лихорадку» (если идёт)
+  if (d.op === 'peek') {
+    const c = clans[String(d.id || '')];
+    if (!c) return { error: 'Клан не найден' };
+    const online = new Set([...players.values()].map((o) => o.uid)), ev = Events.clanEv(c.id || c.tag);
+    const members = c.members.map((uid) => { const q = getProfile(uid); return { name: q.name || 'Герой', lvl: Math.max(1, ...Object.values(q.chars || {}).map((h) => h.level || 1)),
+      online: online.has(uid), leader: uid === c.leader, ev: ev ? Math.round(ev.by[uid] || 0) : null }; })
+      .sort((a, b) => (b.ev || 0) - (a.ev || 0) || b.lvl - a.lvl);
+    return { peek: { name: c.name, tag: c.tag, system: !!c.system, n: c.members.length, max: c.system ? 999 : CLAN.max, rating: clanRating(c),
+      war: c.war && c.war.w === warWeek() ? c.war.pts : 0, reigns: c.reigns || 0, evPts: ev ? Math.round(ev.pts) : null, members } };
+  }
   // Список кланов по рейтингу и заявка на вступление (глава принимает или отклоняет во вкладке «Заявки»)
   if (d.op === 'list') {
     const list = Object.values(clans).map((c) => ({ id: c.id, name: c.name, tag: c.tag, n: c.members.length, max: c.system ? 999 : CLAN.max, rating: clanRating(c),
