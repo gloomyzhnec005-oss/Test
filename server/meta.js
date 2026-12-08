@@ -445,7 +445,7 @@ module.exports = function createMeta(deps) {
     login(p, d, pr) { return { login: loginView(p, pr) }; },
     // «Путь новичка»: награды за 5 / 10 / 15 / 20 уровень забираются кнопкой (index.js — newbieView, newbieClaim)
     newbie(p, d, pr) { return { newbie: deps.newbieView(p, pr) }; },
-    newbieClaim(p, d, pr) { return deps.newbieClaim(p, pr, d.lvl); },
+    newbieClaim(p, d, pr) { return deps.newbieClaim(p, pr, d.lvl, d.id ? String(d.id) : null); },
     loginClaim(p, d, pr) {
       const L = loginState(pr), today = mskDay();
       if (L.last === today) return { error: 'Сегодня награда уже получена — приходите завтра', login: loginView(p, pr) };

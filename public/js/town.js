@@ -1111,8 +1111,12 @@ window.Town = (() => {
     if (!N) return toast((r && r.error) || 'Нет связи');
     window.NEWBIE = N;
     const hrs = (ms) => { const h = Math.ceil(ms / 36e5); return h >= 24 ? `${Math.floor(h / 24)} д ${h % 24} ч` : `${h} ч`; };
-    const box = el(`<p class="sheet-hint">Подарки новым героям. Награда открывается на своём уровне — заберите её здесь. Ваш уровень: <b>${N.level}</b></p>
-      <div class="nb-list">${N.steps.map((x) => `<div class="nb-step ${x.state}">
+    const pend = N.pend || [];
+    const box = el(`<p class="sheet-hint">${N.nb ? `Подарки новым героям. Награда открывается на своём уровне — заберите её здесь. Ваш уровень: <b>${N.level}</b>` : 'Награды за новые уровни — заберите их здесь.'}</p>
+      ${pend.length ? `<div class="nb-list">${pend.map((x) => `<div class="nb-step ready"><span class="nb-ic">${x.icon}</span><div class="nb-txt"><b>${x.lvl} уровень · ${x.name}</b><small>${x.desc}</small></div>
+        <button class="l2-btn nb-go" data-id="${x.id}">Забрать</button></div>`).join('')}</div>
+        ${pend.length > 1 ? '<button class="l2-btn wide nb-go" data-id="all">🎁 Забрать всё</button>' : ''}` : ''}
+      ${!N.nb ? '' : `<div class="nb-list">${N.steps.map((x) => `<div class="nb-step ${x.state}">
         <span class="nb-ic">${x.icon}</span><div class="nb-txt"><b>${x.lvl} уровень · ${x.name}</b><small>${x.lvl === 5 && N.xpLeft ? `Идёт: ещё ${hrs(N.xpLeft)}` : x.desc}</small></div>
         ${x.state === 'ready' ? `<button class="l2-btn nb-go" data-l="${x.lvl}">Забрать</button>` : x.state === 'got' ? '<i class="nb-ok">✔</i>' : `<em class="nb-lock">🔒 ${x.lvl} ур.</em>`}
       </div>`).join('')}
@@ -1120,10 +1124,10 @@ window.Town = (() => {
         ${N.half ? '<button class="l2-btn" data-a="gacha">Призыв</button>' : '<i class="nb-ok">✔</i>'}</div>
       <div class="nb-step ${N.week === 'got' ? 'got' : ''}"><span class="nb-ic">🖼️</span><div class="nb-txt"><b>7 дней входа подряд</b><small>${N.week === 'got' ? 'Рамка первопроходца и мифическая вещь получены' : `Рамка первопроходца и мифическая вещь · серия ${N.streak} из 7`}</small></div>
         ${N.week === 'got' ? '<i class="nb-ok">✔</i>' : '<button class="l2-btn" data-a="login">Награда за вход</button>'}</div>
-      </div>`);
+      </div>`}`);
     box.querySelectorAll('.nb-go').forEach((b) => { b.onclick = async () => {
       b.disabled = true;
-      const x = await Bag.act('newbieClaim', { lvl: +b.dataset.l });
+      const x = await Bag.act('newbieClaim', b.dataset.id ? { id: b.dataset.id } : { lvl: +b.dataset.l });
       toast(x.error || x.toast);
       if (window.Sfx) Sfx.play(x.error ? 'error' : 'reward');
       if (!x.error) Bag.refresh();
@@ -1131,7 +1135,8 @@ window.Town = (() => {
     }; });
     const ga = box.querySelector('[data-a="gacha"]'); if (ga) ga.onclick = () => PANELS.gacha();
     const lg = box.querySelector('[data-a="login"]'); if (lg) lg.onclick = () => loginPanel();
-    open('🌱 Путь новичка', box);
+    if (!N.show) return close();
+    open(N.nb ? '🌱 Путь новичка' : '🎁 Награды за уровень', box);
   }
 
   // ---------- Награда за вход: 7 дней подряд ----------

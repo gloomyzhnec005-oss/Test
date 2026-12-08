@@ -1587,7 +1587,7 @@
               ['smith', 'Соединение 5 → 1', 'Повысить редкость вещей', () => Bag.open('merge')],
             ]],
             ['🎁 Награды', [
-              ...(window.NEWBIE && window.NEWBIE.show ? [['events', (window.NEWBIE.ready ? '🌱 Путь новичка 🎁' : '🌱 Путь новичка'), 'Награды за 5, 10, 15 и 20 уровень', () => Town.openPlace('newbie')]] : []),
+              ...(window.NEWBIE && window.NEWBIE.show ? [['events', (window.NEWBIE.nb ? (window.NEWBIE.ready ? '🌱 Путь новичка 🎁' : '🌱 Путь новичка') : '🎁 Награды за уровень'), window.NEWBIE.nb ? 'Награды за 5, 10, 15 и 20 уровень' : 'Заберите награды за новые уровни', () => Town.openPlace('newbie')]] : []),
               ['events', 'Награда за вход', 'Каждый день, 7 дней подряд', () => Town.openPlace('login')],
               ['pass', 'Сезонные ордена', 'Награды сезона и бонусы', () => Town.openPlace('pass')],
               ['party', 'Пригласить друга', 'Подарки и вам, и другу', () => openInvite()],
