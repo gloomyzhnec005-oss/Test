@@ -522,6 +522,12 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
         <div class="row"><button class="btn danger" data-a="clearItems">Удалить все предметы</button></div>
       </div>
 
+      <div class="card"><h3>↩️ Вернуть из снимка</h3>
+        <p class="muted">Если у игрока пропал прогресс: выберите снимок, сравните «в снимке / сейчас» и верните только этого игрока. Остальных не трогает. Всё, что игрок получил после снимка, пропадёт.</p>
+        <div class="row"><select id="psSnap" class="wide"><option value="">загрузить список снимков…</option></select><button class="btn" data-a="psCmp">Сравнить</button></div>
+        <div id="psOut"></div>
+      </div>
+
       <div class="card"><h3>⭐ Подписка и пропуск</h3>
         <div class="row"><label>Подписка: ${p.subUntil > Date.now() ? 'до ' + new Date(p.subUntil).toLocaleDateString('ru-RU') : 'нет'}</label><input id="subDays" type="number" value="30"><label>дн.</label><button class="btn" data-a="sub">Выдать</button><button class="btn" data-a="subOff">Снять</button></div>
         <div class="row"><label>Орден сезона (уровень пропуска ${p.pass.level})</label><select id="passTier">${['🎖️ Странника (бесплатный)', '🥉 Бронзовый', '🥈 Серебряный', '🥇 Золотой (автобой)', '👑 Чемпиона', '🟢 Купца (торговый)', '🏦 Магната (торговый)', '🛡️ Хранителя', '⚜️ Архонта', '🐉 Дракона', '💠 Вечности'].map((n, i) => `<option value="${i}" ${p.pass.tier === i ? 'selected' : ''}>${n}</option>`).join('')}</select><button class="btn" data-a="passTier">Выдать</button></div>
@@ -546,6 +552,8 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
 
     const body = $('sheetBody');
     const v = (id) => $(id).value;
+    api('snapshots').then((r) => { const sel = $('psSnap'); if (!sel || !r.list) return; // снимки для «Вернуть из снимка»
+      sel.innerHTML = '<option value="">— снимок —</option>' + r.list.map((x) => `<option value="${x.id}">№${x.id} · ${new Date(x.at).toLocaleString('ru-RU', { timeZone: 'Europe/Moscow', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</option>`).join(''); });
     body.onchange = (e) => {
       const t = e.target;
       if (t.dataset.flag) edit(t.dataset.flag, { value: t.checked });
@@ -579,6 +587,23 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
         fullSet: () => edit('fullSet', { set: v('itSet'), rar: v('itRar'), tier: v('itTier') }),
         giveMat: () => edit('giveMat', { mat: v('matId'), count: v('matN') }),
         clearItems: () => confirm('Удалить все предметы игрока?') && edit('clearItems'),
+        psCmp: async () => {
+          const id = v('psSnap'); if (!id) return toast('Выберите снимок', true);
+          const r = await api('snapPlayer', { uid: cur.uid, id: Number(id) }); if (r.error) return;
+          const D = (t) => (t ? new Date(t).toLocaleString('ru-RU', { timeZone: 'Europe/Moscow', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—');
+          const row = (n, a, b) => `<tr><td>${n}</td><td>${a}</td><td>${b}</td></tr>`;
+          $('psOut').innerHTML = `<table><tr><th></th><th>В снимке (${D(r.at)})</th><th>Сейчас</th></tr>
+            ${row('Уровень', r.snap.level, r.now.level)}${row('Героев', r.snap.heroes, r.now.heroes)}${row('Вещей / надето', `${r.snap.items} / ${r.snap.equipped}`, `${r.now.items} / ${r.now.equipped}`)}
+            ${row('Золото', r.snap.gold, r.now.gold)}${row('Самоцветы', r.snap.gems, r.now.gems)}${row('Был в игре', D(r.snap.lastSeen), D(r.now.lastSeen))}
+            ${row('Надето', `<small>${r.snap.gear.map(esc).join('<br>')}</small>`, `<small>${r.now.gear.map(esc).join('<br>')}</small>`)}</table>
+            <div class="row"><button class="btn danger" data-a="psBack">Вернуть игрока к снимку</button></div>`;
+        },
+        psBack: async () => {
+          const id = Number(v('psSnap'));
+          if ((prompt(`Вернуть игрока к снимку №${id}? Всё, что он получил после снимка, пропадёт.\nНапишите ВЕРНУТЬ для подтверждения:`) || '').trim().toUpperCase() !== 'ВЕРНУТЬ') return;
+          const r = await api('restorePlayer', { uid: cur.uid, id, confirm: 'ВЕРНУТЬ' });
+          if (r.player) { toast(r.text); cur = r.player; drawPlayer(); }
+        },
         sub: () => edit('sub', { value: v('subDays') }), subOff: () => edit('sub', { value: 0 }), passXp: () => edit('passXp', { value: v('passXp') }), passTier: () => edit('passTier', { value: v('passTier') }), passDeal: () => edit('passDeal', { tier: v('dealTier'), stars: v('dealStars') }),
         ban: () => confirm('Забанить игрока?') && edit('ban', { reason: v('banReason') }), unban: () => edit('unban'), kick: () => edit('kick'),
         refund: async () => {
@@ -725,6 +750,7 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
           ${e.run.top.length ? `<br><small>${e.run.top.slice(0, 5).map((t, i) => `${i + 1}. ${esc(t.name)} — ${t.score}`).join(' · ')}</small>` : ''}</span>
           <button class="btn small" data-stop="${e.id}" data-pay="1">Завершить с наградами</button><button class="btn small danger" data-stop="${e.id}">Отменить</button></div>`).join('') : '<p class="muted">Сейчас ничего не идёт</p>'}</div>
       <div id="bloodCard"></div>
+      <div id="clanCheckCard"></div>
       <div class="card"><h3>🗂 Каталог ивентов</h3>${idle.map((e) => `<div class="row ev-cat" data-id="${e.id}"><span class="grow"><b>${e.icon} ${esc(e.name)}</b>${e.soon ? ' <span class="tag">в разработке</span>' : ''}<br><small class="muted">${esc(e.short)}</small></span>
         ${e.soon ? '' : `<label>дней <input type="number" class="evDays" min="1" max="31" value="${e.days}" style="width:56px"></label>
           <input type="datetime-local" class="evAt" title="Пусто — сразу. Время МСК">
@@ -748,6 +774,24 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
         <table><tr><th></th><th>Игрок</th><th>Очки</th><th>Убийств / жертв</th></tr>${bl.live.map(row).join('') || '<tr><td colspan="4">Пока никого</td></tr>'}</table>
         `;
       $('bloodCard').replaceWith(c);
+    });
+    // Проверка кланов: состав, очки «Клановой лихорадки» по участникам и за что они получены
+    api('clanCheck').then((cc) => {
+      const holder = $('clanCheckCard'); if (!holder || cc.error) return;
+      const K = { dungeon: 'данж', boss: 'босс', world: 'мир. босс', arena: 'арена' };
+      const age = (t) => (t ? Math.max(0, Math.floor((Date.now() - t) / 864e5)) + ' дн.' : '—');
+      const kind = (k) => (k ? Object.entries(k).map(([t, v]) => `${K[t] || t} ${Math.round(v)}`).join(' · ') : '<span class="muted">нет данных (до 08.12)</span>');
+      const c = document.createElement('div'); c.className = 'card';
+      c.innerHTML = `<h3>🛡️ Проверка кланов ${cc.live ? '<span class="tag">лихорадка идёт</span>' : ''}</h3>
+        <small class="muted">Очки войны: полубосс или босс данжа ${cc.pts.dungeon}, ещё +${cc.pts.boss} за босса, мировой босс ${cc.pts.world}, бой на арене ${cc.pts.arena}${cc.mult > 1 ? `, сейчас ×${cc.mult}` : ''}.
+        Подозрительно: много очков у героя низкого уровня, свежий аккаунт (меньше 3 дней), почти всё за арену (бои своих же друг с другом), очки у тех, кто уже вышел из клана.</small>
+        ${cc.list.filter((k) => k.pts || k.war).slice(0, 10).map((k) => `<details><summary><b>[${esc(k.tag)}] ${esc(k.name)}</b> — ${cc.live ? `лихорадка ${k.pts.toLocaleString('ru-RU')} · ` : ''}война ${k.war.toLocaleString('ru-RU')} · ${k.members.length} чел.</summary>
+          <table><tr><th>Игрок</th><th>Ур.</th><th>Очки</th><th>За что</th><th>Аккаунт</th><th>Был</th></tr>
+          ${k.members.map((m) => `<tr data-uid="${esc(m.uid)}" style="cursor:pointer"><td>${m.leader ? '👑 ' : ''}${esc(m.name)}${m.user ? `<br><small class="muted">@${esc(m.user)}</small>` : ''}</td><td>${m.lvl}</td><td><b>${m.pts.toLocaleString('ru-RU')}</b></td><td><small>${kind(m.kind)}</small></td><td>${age(m.created)}</td><td>${m.seen ? age(m.seen) + ' назад' : '—'}</td></tr>`).join('')}
+          ${k.gone.map((m) => `<tr data-uid="${esc(m.uid)}" style="cursor:pointer"><td>🚪 ${esc(m.name)} <small class="muted">вышел</small></td><td></td><td><b>${m.pts.toLocaleString('ru-RU')}</b></td><td colspan="3"></td></tr>`).join('')}
+          </table></details>`).join('') || '<p class="muted">Очков пока ни у кого нет</p>'}`;
+      c.onclick = (e) => { const it = e.target.closest('tr[data-uid]'); if (it) openPlayer(it.dataset.uid); };
+      holder.replaceWith(c);
     });
     box.onclick = async (e) => {
       const b = e.target.closest('button'); if (!b) return;

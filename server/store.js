@@ -102,7 +102,7 @@ async function flushNow(all = false) {
         else {
           const v = mem.get(name);
           await pool.query('INSERT INTO docs (name, data, updated_at) VALUES ($1, $2, now()) ON CONFLICT (name) DO UPDATE SET data = EXCLUDED.data, updated_at = now()',
-            [name, JSON.stringify(DOCS_TEXT.has(name) ? { text: v } : v)]);
+            [name, safeJSON(DOCS_TEXT.has(name) ? { text: v } : v)]);
         }
       } catch (e) { dirty.add(name); dbStat.lastError = `${new Date().toISOString()} ${e.message}`; console.error('[db] запись', name, e.message); }
     }
@@ -111,6 +111,10 @@ async function flushNow(all = false) {
   dbStat.lastFlush = Date.now(); dbStat.flushMs = Date.now() - t0;
   if (dirty.size) schedule(5000); // ошибка — повторим позже
 }
+// Postgres (jsonb) не принимает «половинку» эмодзи (одиночный суррогат UTF-16) — такая строка появляется, когда имя из Telegram
+// обрезают посередине эмодзи. Одна такая строка раньше срывала запись всей пачки игроков. Заменяем половинки на «�»
+const LONE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
+const safeJSON = (v) => JSON.stringify(v, (k, x) => (typeof x === 'string' ? x.replace(LONE, '\ufffd') : x));
 // Игроки: только изменившиеся строки (сравниваем с тем, что уже лежит в базе), удалённые — удаляем
 // Кого проверять при записи: только профили, к которым обращались (touch), — не все тысячи аккаунтов каждые 1,5 с.
 // Раз в 5 минут и при остановке — полная проверка всех (страховка от изменений мимо touch)
@@ -124,14 +128,23 @@ async function flushPlayers(players, full = false) {
   if (full) lastFull = Date.now();
   const uids = [], datas = [];
   for (const uid of keys) {
-    const j = JSON.stringify(players[uid]);
+    const j = safeJSON(players[uid]);
     if (saved.get(uid) !== j) { uids.push(uid); datas.push(j); }
   }
+  const SQL = `INSERT INTO players (uid, data, updated_at) SELECT t.uid, t.data, now() FROM unnest($1::text[], $2::jsonb[]) AS t(uid, data)
+      ON CONFLICT (uid) DO UPDATE SET data = EXCLUDED.data, updated_at = now()`;
   for (let i = 0; i < uids.length; i += 500) {
     const u = uids.slice(i, i + 500), d = datas.slice(i, i + 500);
-    await pool.query(`INSERT INTO players (uid, data, updated_at) SELECT t.uid, t.data, now() FROM unnest($1::text[], $2::jsonb[]) AS t(uid, data)
-      ON CONFLICT (uid) DO UPDATE SET data = EXCLUDED.data, updated_at = now()`, [u, d]);
-    u.forEach((uid, k) => saved.set(uid, d[k]));
+    try {
+      await pool.query(SQL, [u, d]);
+      u.forEach((uid, k) => saved.set(uid, d[k]));
+    } catch (e) {
+      // Одна «битая» запись не должна мешать остальным: пишем по одному, плохие — в журнал (раньше вся пачка не сохранялась)
+      for (let k = 0; k < u.length; k++) {
+        try { await pool.query(SQL, [[u[k]], [d[k]]]); saved.set(u[k], d[k]); }
+        catch (e2) { dbStat.lastError = `${new Date().toISOString()} игрок ${u[k]}: ${e2.message}`; console.error('[db] запись игрока', u[k], e2.message); }
+      }
+    }
   }
   const gone = full ? [...saved.keys()].filter((uid) => !(uid in players)) : [];
   if (gone.length) { await pool.query('DELETE FROM players WHERE uid = ANY($1::text[])', [gone]); gone.forEach((u) => saved.delete(u)); }

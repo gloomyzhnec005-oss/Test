@@ -805,6 +805,17 @@
       };
       // ---------- Клан ----------
       const clanAct = (d) => new Promise((res) => socket.emit('clan', d, res));
+      // Чужой клан: состав, уровни и вклад в «Клановую лихорадку» (нажатие на клан в рейтинге или в списке кланов)
+      window.peekClan = async (id) => {
+        const r = await clanAct({ op: 'peek', id });
+        if (!r.peek) return Town.toast(r.error || 'Клан не найден');
+        const k = r.peek, box = document.createElement('div');
+        box.innerHTML = `<div class="pd-power"><span class="pw">⭐ <b>${k.rating}</b></span><span>${k.n}/${k.max}${k.reigns ? ` · 👑 ×${k.reigns}` : ''}</span></div>
+          <p class="sheet-hint">Война кланов за неделю: <b>${k.war}</b>${k.evPts !== null ? ` · «Клановая лихорадка»: <b>${k.evPts}</b>` : ''}</p>
+          <div class="ic-sec">Участники</div>${k.members.map((m) => `<div class="top-row"><span>${m.online ? '🟢' : '⚪'}</span><b class="nm"></b><em>${m.lvl} ур.${m.ev !== null ? ` · ${m.ev}` : ''}</em></div>`).join('')}`;
+        box.querySelectorAll('.top-row b.nm').forEach((b, i) => { b.textContent = (k.members[i].leader ? '👑 ' : '') + k.members[i].name; });
+        Town.open(`🛡️ ${k.name} [${k.tag}]`, box);
+      };
       const openClan = async () => {
         const r = await clanAct({ op: 'info' });
         const box = document.createElement('div');
@@ -818,6 +829,7 @@
             row.innerHTML = `<span class="tw-ev-i clan-place">${k.place <= 3 ? ['🥇', '🥈', '🥉'][k.place - 1] : k.place}</span><div><b></b><small>⭐ ${k.rating} · ${k.n}/${k.max} · глава ${''}${k.reign ? ' · 👑 владыки' : ''}</small></div>${canApply && k.id !== canApply ? `<button class="l2-btn ${k.applied ? 'ghost' : ''}" ${k.n >= k.max && !k.applied ? 'disabled' : ''}>${k.applied ? 'Отозвать' : k.n >= k.max ? 'Мест нет' : 'Заявка'}</button>` : ''}`;
             row.querySelector('b').textContent = `${k.name} [${k.tag}]`;
             row.querySelector('small').childNodes[0].textContent = `⭐ ${k.rating} · ${k.n}/${k.max} · глава ${k.leader}${k.reign ? ' · 👑 владыки' : ''}`;
+            row.style.cursor = 'pointer'; row.onclick = (e) => { if (!e.target.closest('button')) window.peekClan(k.id); };
             const btn = row.querySelector('button');
             if (btn) btn.onclick = async () => { const x = await clanAct({ op: k.applied ? 'unapply' : 'apply', id: k.id }); Town.toast(x.error || x.toast); if (!x.error) { openClan.tab = 0; openClan(); } };
             box.append(row);
@@ -1168,7 +1180,7 @@
         } else if (r.kind === 'milestone') {
           html += `<div class="pd-power"><span class="pw">Призывов: <b>${r.my}</b></span></div>${r.steps.map((x) => `<div class="tw-ev"><div><b>${x.done ? '✔' : '🎁'} ${x.need} призывов</b><small>${x.txt}</small></div></div>`).join('')}`;
         } else if (r.kind === 'clan') {
-          html += `<div class="pd-power"><span class="pw">Ваш вклад: <b>${r.my}</b></span></div><div class="ic-sec">Кланы</div>${r.top.length ? r.top.map((x, i) => `<div class="top-row"><span>${i + 1}</span><b class="nm"></b><em>${x.score}</em></div>`).join('') : '<small>Пока никого</small>'}`;
+          html += `<div class="pd-power"><span class="pw">Ваш вклад: <b>${r.my}</b></span></div><div class="ic-sec">Кланы</div>${r.top.length ? r.top.map((x, i) => `<div class="top-row" data-cid="${x.cid || ''}" style="cursor:pointer"><span>${i + 1}</span><b class="nm"></b><em>${x.score} ›</em></div>`).join('') + '<small>Нажмите на клан — увидите участников и их вклад</small>' : '<small>Пока никого</small>'}`;
         } else if (r.kind === 'advent') {
           html += `<div class="pd-power"><span class="pw">Получено: <b>${r.claimed}</b> из ${r.gifts.length}</span><span>День ${r.day}</span></div>
             <div class="adv-grid">${r.gifts.map((g, i) => `<div class="adv-day ${i < r.claimed ? 'got' : i === r.claimed ? 'now' : ''}"><b>${i + 1}</b>${g}</div>`).join('')}</div>
@@ -1176,6 +1188,7 @@
         }
         box.innerHTML = html;
         const nm = box.querySelectorAll('.top-row b.nm'); (r.top || []).forEach((x, i) => { if (nm[i]) nm[i].textContent = x.name; });
+        box.querySelectorAll('.top-row[data-cid]').forEach((row) => { if (row.dataset.cid) row.onclick = () => window.peekClan(row.dataset.cid); });
         const ag = box.querySelector('#advGo'); if (ag) ag.onclick = async () => { const x = await Bag.act('evAdvent'); Town.toast(x.error || x.toast); if (!x.error) { Town.close(); openEvent('advent'); } };
         Town.open(`${r.icon} ${r.name}`, box);
       };

@@ -155,10 +155,13 @@ module.exports = function createEvents({ store, getProfile, I, X, notifyUid, pus
       r.dirty = 1;
     } else if (type === 'clanWar') {
       const r = active('clan'), c = clanOf(uid); if (!r || !c || c.system) return; // Академия героев (клан новичков) в «Клановой лихорадке» не участвует
-      const e = ((r.clans ??= {})[c.id || c.tag] ??= { name: c.name, pts: 0, by: {} }); e.pts += n; e.by[uid] = (e.by[uid] || 0) + n; r.dirty = 1;
+      const e = ((r.clans ??= {})[c.id || c.tag] ??= { name: c.name, pts: 0, by: {} }); e.pts += n; e.by[uid] = (e.by[uid] || 0) + n;
+      if (info.t) { const k = ((e.kind ??= {})[uid] ??= {}); k[info.t] = (k[info.t] || 0) + n; } // за что очки: dungeon / boss / world / arena — для проверки честности
+      r.dirty = 1;
     }
   }
   setInterval(() => { if (Object.values(st.run).some((r) => r.dirty)) { for (const r of Object.values(st.run)) delete r.dirty; save(); } }, 20e3);
+  const clanEv = (cid) => { const r = active('clan'); return r && r.clans ? r.clans[cid] || null : null; };
   const clanMult = () => (active('clan') ? CAT.clan.clanMult : 1);
   const feeCut = () => (active('trade') ? CAT.trade.feeCut : 0);
 
@@ -188,7 +191,7 @@ module.exports = function createEvents({ store, getProfile, I, X, notifyUid, pus
     } else if (E.kind === 'milestone') {
       out.my = ((r.cnt || {})[p.uid]) || 0; out.steps = E.steps.map(([need, , txt]) => ({ need, txt, done: out.my >= need }));
     } else if (E.kind === 'clan') {
-      out.top = Object.entries(r.clans || {}).filter(([k]) => k !== 'academy').map(([, c]) => c).sort((a, b) => b.pts - a.pts).slice(0, 10).map((c) => ({ name: c.name, score: c.pts }));
+      out.top = Object.entries(r.clans || {}).filter(([k]) => k !== 'academy').sort((a, b) => b[1].pts - a[1].pts).slice(0, 10).map(([k, c]) => ({ name: c.name, score: c.pts, cid: k }));
       const c = clanOf(p.uid); out.my = c && !c.system && r.clans && r.clans[c.id || c.tag] ? r.clans[c.id || c.tag].by[p.uid] || 0 : 0;
     } else if (E.kind === 'advent') {
       const a = ((r.adv || {})[p.uid]) || { c: 0, last: '' }, day = Math.floor((now() - r.start) / 864e5) + 1;
@@ -283,5 +286,5 @@ module.exports = function createEvents({ store, getProfile, I, X, notifyUid, pus
   function noPay(idx) { const x = st.res[idx]; if (!x || x.paid) return { error: 'Нечего отменять' }; x.paid = -now(); save(); log(`ивент «${x.name}»: выплата GRAM отменена`); return { text: 'Выплата GRAM отменена' }; }
   function wipe() { for (const r of Object.values(st.run)) { r.scores = {}; delete r.cnt; delete r.adv; delete r.clans; delete r.day; } save(); }
 
-  return { CAT, track, list, info, claimAdvent, treasureFound, adminView, start, stop, payRes, noPay, wipe, clanMult, feeCut, active };
+  return { CAT, track, list, info, clanEv, claimAdvent, treasureFound, adminView, start, stop, payRes, noPay, wipe, clanMult, feeCut, active };
 };
