@@ -798,6 +798,10 @@ const io = new Server(server, {
   pingInterval: 8000, pingTimeout: 7000,
 });
 const GRACE_MS = 2 * 60000; // столько герой ждёт в мире после обрыва связи
+const GRACE_DNG_MS = 15 * 60000; // в обычном данже — дольше: свернул игру на 15 мин — вернётся туда же (09.12)
+// Ждёт после обрыва или сворачивания (не автобой без игрока) вне опасного данжа: монстры его не трогают.
+// В опасном данже тело уязвимо как раньше — уход из игры не спасает от охотника
+const idleAway = (p) => p.offline && !p.afBot && !isPkZone(p.zone);
 
 // ---------- Мир ----------
 const world = buildWorld(); // города и охотничьи земли за порталами (server/world.js)
@@ -2095,6 +2099,7 @@ function removePet(pet) {
 // Урон по игроку от монстра: уклонение, защитные эффекты, обет защиты, барьер, пассивки, смерть
 function hurtPlayer(target, raw, m, now, viaVow = false) {
   if (target.god) return; // тест из админки: бессмертие
+  if (idleAway(target)) return; // свернул игру в обычном данже — герой ждёт, его не бьют (09.12: гибли, сгорали эликсиры)
   // Подмена двойником (Ле Блан): удар достаётся иллюзии
   const ps0 = passiveOf(target);
   if (!viaVow && ps0 && ps0.avoidHit && ps0.avoidHit(skillCtx, target, m, now)) return;
@@ -3514,7 +3519,8 @@ io.on('connection', (socket) => {
       p.afWas = !!p.autofarm; p.offline = true; p.autofarm = false;
       p.socket = offlineSocket(socket); // сообщения (добыча, награды) копятся и придут, когда связь вернётся
       clearTimeout(p.graceTimer);
-      p.graceTimer = setTimeout(() => { if (players.get(socket.id) === p && p.offline) removePlayer(socket, p); }, GRACE_MS);
+      const dz = world.byId.get(p.zone);
+      p.graceTimer = setTimeout(() => { if (players.get(socket.id) === p && p.offline) removePlayer(socket, p); }, dz && dz.kind === 'dungeon' && !dz.pk ? GRACE_DNG_MS : GRACE_MS);
       return;
     }
     removePlayer(socket, p);
@@ -3632,7 +3638,7 @@ setInterval(() => {
     if (!target) {
       let best = null, bestD = m.aggro || def.aggro;
       for (const p of zp) {
-        if (p.dead) continue;
+        if (p.dead || idleAway(p)) continue;
         if (m.ignoreUntil > now && m.ignoreId === p.id) continue; // потерял из виду (дымовая завеса)
         if (p.stealthUntil > now || p.flyUntil > now) continue; // невидимость (Кассиан), полёт (Талмира)
         const dx = p.x - m.x, dy = p.y - m.y;
