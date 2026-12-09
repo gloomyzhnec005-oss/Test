@@ -140,7 +140,7 @@ module.exports = function createAdmin(ctx) {
           gems: pr.refEarned || 0, gram: pr.refGram || 0, by: pr.refBy || null, list: list.slice(-100).reverse() };
       })(),
       uid, name: pr.name || null, tgInfo: pr.tgInfo || null, lastSeen: pr.lastSeen || 0, gold: pr.gold, gems: pr.gems || 0, gram: ctx.trade ? ctx.trade.bal(pr) : null, tOrder: pr.tOrder && pr.tOrder.until > Date.now() ? pr.tOrder : null, paidSpins: pr.paidSpins, itemSpins: pr.itemSpins || 0, passDeal: pr.passDeal || null,
-      freeSpinUsed: !!pr.freeSpinUsed, heroes, items: pr.items.length, itemsByRar: byRar, subUntil: pr.subUntil || 0,
+      freeSpinUsed: !!pr.freeSpinUsed, heroes, items: pr.items.length, itemsByRar: byRar, subUntil: pr.subUntil || 0, mastery: pr.mastery || null,
       pass: { tier: ctx.meta.passTier(pr), xp: pass.xp, level: Math.floor(pass.xp / ctx.meta.SHOP.pass.xpPerLevel) },
       arena: pr.arena ? pr.arena.rating : 1000, banned: pr.banned || null, test: pr.test || {},
       sessions: online(uid).map(sessionView),

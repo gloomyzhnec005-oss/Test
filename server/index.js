@@ -904,7 +904,7 @@ function mailXp(uid, n) {
   if (!a || !(n > 0)) return;
   a.xp = (a.xp || 0) + Math.round(n);
   while (a.level < MOBX.MAX_LEVEL && a.xp >= xpForLevel(a.level)) { a.xp -= xpForLevel(a.level); a.level += 1; }
-  if (a.level >= MOBX.MAX_LEVEL) a.xp = Math.min(a.xp, xpForLevel(a.level) - 1);
+  capOverflow(pr, null);
   for (const p of players.values()) if (p.uid === uid && p.char) { refreshPlayer(p); p.hp = p.maxHp; markDirty(p); }
   try { Q.track(uid, 'level', a.level); } catch { /* задания — не главное */ }
 }
@@ -1338,14 +1338,39 @@ function resolveUid(initData, guestId) {
 
 const xpForLevel = (lvl) => MOBX.XP_NEED(lvl); // server/mobs.js: с 15-го уровня прокачка медленнее
 // Статы героя: уровень + экипировка (pr.equip) + дубликаты героя (+5% за копию)
+// ---------- Мастерство: развитие после потолка уровня ----------
+// На потолке (MOBX.MAX_LEVEL) опыт не сгорает, а копится в уровни Мастерства — без потолка. Когда откроется новый мир и потолок
+// поднимется, Мастерство замораживается (уровни и бонусы остаются) и снова растёт на новом потолке. В обычные уровни не переводится.
+// Длина уровня — по реальному темпу самого быстрого игрока (снимок 08.12: ~4,5 млн опыта в сутки при фарме 24 ч): 1-й уровень —
+// меньше суток, 30-й (предел бонуса) — около двух месяцев. Бонус маленький и с потолком, главное — статус: титулы и награды.
+const MASTERY = { base: 3e6, grow: 1.06, statPer: 0.002, statLv: 30, gems: 30,
+  titles: { 5: 'Мастер Горизонта', 15: 'Великий мастер', 30: 'Легенда Горизонта', 50: 'Вечный странник' } };
+const MS_TITLES = new Set(Object.values(MASTERY.titles));
+const msNeed = (lv) => Math.round(MASTERY.base * MASTERY.grow ** lv);
+const masteryK = (pr) => 1 + MASTERY.statPer * Math.min(MASTERY.statLv, (pr && pr.mastery && pr.mastery.lv) || 0); // до +6% здоровья и урона
+function capOverflow(pr, p) {
+  const a = pr.acct || (p && p.char);
+  if (!a || a.level < MOBX.MAX_LEVEL) return;
+  const over = Math.floor((a.xp || 0) - (xpForLevel(a.level) - 1));
+  if (over <= 0) return;
+  a.xp -= over;
+  const m = (pr.mastery ??= { lv: 0, xp: 0 }), lv0 = m.lv;
+  m.xp += over;
+  while (m.xp >= msNeed(m.lv)) { m.xp -= msNeed(m.lv); m.lv += 1; pr.gems = (pr.gems || 0) + MASTERY.gems; if (MASTERY.titles[m.lv] && (!pr.title || MS_TITLES.has(pr.title))) pr.title = MASTERY.titles[m.lv]; }
+  if (m.lv === lv0) return;
+  const text = `⭐ Мастерство ${m.lv}! +${MASTERY.gems * (m.lv - lv0)} 💎${MASTERY.titles[m.lv] ? ` · титул «${MASTERY.titles[m.lv]}»` : ''}${m.lv <= MASTERY.statLv ? ` · здоровье и урон +${(MASTERY.statPer * 100 * Math.min(m.lv, MASTERY.statLv)).toFixed(1)}%` : ''}`;
+  for (const o of players.values()) if (o.uid && profiles[o.uid] === pr) { refreshPlayer(o); markDirty(o); if (o.socket) o.socket.emit('chat', { sys: true, text }); }
+  if (m.lv >= 10 && m.lv % 10 === 0) try { evCast({ ev: 'level', title: `⭐ ${pr.nick || pr.name || 'Герой'} — Мастерство ${m.lv}`, text: 'новая веха после потолка уровня' }); } catch { /* оповещение — не главное */ }
+}
 const statsFor = (heroId, lvl, pr = null) => {
   const b = C.HEROES[heroId];
   const g = pr ? I.gearStats(pr, heroId) : {};
   const dk = 1 + I.DUPE_STEP * ((pr && pr.heroDupes && pr.heroDupes[heroId]) || 0);
   const R = C.RARITIES[b.rarity] || { base: 1, grow: 1 }; // редкость: сильнее старт и быстрее рост
+  const mk = masteryK(pr);
   return {
-    maxHp: Math.round((b.hp * R.base * (1 + 0.12 * R.grow * (lvl - 1)) + (g.hp || 0)) * (1 + (g.hpP || 0) / 100) * dk),
-    dmg: Math.round((b.dmg * R.base * (1 + 0.1 * R.grow * (lvl - 1)) + (g.atk || 0)) * (1 + (g.atkP || 0) / 100) * dk),
+    maxHp: Math.round((b.hp * R.base * (1 + 0.12 * R.grow * (lvl - 1)) + (g.hp || 0)) * (1 + (g.hpP || 0) / 100) * dk * mk),
+    dmg: Math.round((b.dmg * R.base * (1 + 0.1 * R.grow * (lvl - 1)) + (g.atk || 0)) * (1 + (g.atkP || 0) / 100) * dk * mk),
     resMax: Math.round(b.resource.max * (1 + 0.02 * (lvl - 1))), // запас растёт медленно: к 50 ур. ×2 (умения не дешевеют — зелья маны нужны)
   };
 };
@@ -1766,7 +1791,7 @@ function publicPlayer(p) {
 }
 function privateStats(p) {
   const kpr0 = getProfile(p.uid), km = kpr0.karma || 0;
-  return { karma: km, karmaTop: km ? Math.max(km, kpr0.karmaTop || 0) : 0, zc: Math.floor(kpr0.zbtCredit || 0), fx: playerEffects(p), passReady: meta.passReady(getProfile(p.uid)), level: p.char.level, xp: p.char.xp, xpNext: xpForLevel(p.char.level), kills: p.char.kills, deathLeft: Math.max(0, Math.ceil(((p.deathUntil || 0) - Date.now()) / 1000)), passTier: meta.passTier(getProfile(p.uid)), autofarm: !!p.autofarm, afLeft: ((a) => (a < 0 ? -1 : Math.ceil(a / 10000) * 10000))(afLeftMs(p)), // с точностью до 10 с — статы не шлются каждую секунду; −1 — без лимита
+  return { karma: km, karmaTop: km ? Math.max(km, kpr0.karmaTop || 0) : 0, zc: Math.floor(kpr0.zbtCredit || 0), fx: playerEffects(p), passReady: meta.passReady(getProfile(p.uid)), level: p.char.level, xp: p.char.xp, xpNext: xpForLevel(p.char.level), ms: p.char.level >= MOBX.MAX_LEVEL ? ((m) => ({ lv: m.lv, xp: Math.floor(m.xp), need: msNeed(m.lv) }))(kpr0.mastery || { lv: 0, xp: 0 }) : null, kills: p.char.kills, deathLeft: Math.max(0, Math.ceil(((p.deathUntil || 0) - Date.now()) / 1000)), passTier: meta.passTier(getProfile(p.uid)), autofarm: !!p.autofarm, afLeft: ((a) => (a < 0 ? -1 : Math.ceil(a / 10000) * 10000))(afLeftMs(p)), // с точностью до 10 с — статы не шлются каждую секунду; −1 — без лимита
     gold: getProfile(p.uid).gold, gems: getProfile(p.uid).gems || 0, frame: (p.look && p.look.fr) || null, unlocked: p.unlocked, hp: Math.ceil(p.hp), maxHp: p.maxHp, dmg: Math.round(p.dmg * dmgMult(p)),
     res: Math.floor(p.res), resMax: p.resMax, cd: attackCd(p),
     bonusDmg: Math.round((dmgMult(p) - 1) * 100), bonusSpd: Math.round((formOf(p).cooldown / attackCd(p) - 1) * 100), form: p.form || null,
@@ -2451,12 +2476,12 @@ function grantXp(p, amount, gold, shared = false) {
   if (!shared) p.char.kills += 1;
   let leveled = false;
   const lv0 = p.char.level;
-  if (p.char.level >= MOBX.MAX_LEVEL) p.char.xp = Math.min(p.char.xp, xpForLevel(p.char.level) - 1);
   while (p.char.level < MOBX.MAX_LEVEL && p.char.xp >= xpForLevel(p.char.level)) {
     p.char.xp -= xpForLevel(p.char.level);
     p.char.level += 1;
     leveled = true;
   }
+  capOverflow(pr, p); // на потолке уровня опыт идёт в Мастерство
   if (leveled) Q.track(p.uid, 'level', p.char.level);
   if (leveled) {
     p.gear = I.gearStats(pr, p.heroId); // надетая вещь могла «открыться» новым уровнем

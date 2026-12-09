@@ -1085,7 +1085,7 @@ module.exports = function createMeta(deps) {
         id: t.id, name: t.name, hero: t.heroId, level: t.char.level, dupes: (pr.heroDupes || {})[t.heroId] || 0,
         power: { hp: f.hp, dmg: Math.round(f.dmg), crit: Math.round(f.crit * 100), power: f.power },
         worn, slots: I.SLOT_ORDER, slotNames: I.SLOT_NAMES, rating: a.hero ? a.rating : null,
-        heroes: (pr.heroes || []).length, title: pr.title || null, me: t.id === p.id, party: t.party || null, myParty: p.party || null,
+        heroes: (pr.heroes || []).length, title: pr.title || null, ms: (pr.mastery && pr.mastery.lv) || 0, me: t.id === p.id, party: t.party || null, myParty: p.party || null,
       } };
     },
 
