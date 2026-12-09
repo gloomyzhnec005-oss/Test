@@ -1735,6 +1735,7 @@ function moveToZone(p, zoneId, pos) {
   if (p.zone) p.socket.leave('z:' + p.zone);
   p.zone = z.id;
   p.zoneTier = z.tier;
+  if (z.town) getProfile(p.uid).lastTown = z.town; // следующий вход — в город этого мира
   p.socket.join('z:' + z.id);
   const at = pos || { x: z.spawn.x + (Math.random() - 0.5) * 48, y: z.spawn.y + (Math.random() - 0.5) * 24 };
   p.x = at.x; p.y = at.y; p.lastMove = Date.now();
@@ -3113,8 +3114,8 @@ io.on('connection', (socket) => {
     if (heroId === 'blaze') p.heat = 0;
     if (heroId === 'tibor') { p.potion = 'thunder'; p.sign = 'igni'; p.tox = 0; }
     p.joinedAt = Date.now();
-    // Вход в мир — в стартовом городе
-    const start = world.byId.get('town1');
+    // Вход в мир — в городе, где герой был последним (из данжа — в город этого данжа); уровня не хватает — в стартовом
+    const start = ((t) => (t && t.kind === 'town' && char.level >= ((world.towns.find((w) => w.id === t.id) || {}).minLevel || 1) ? t : null))(world.byId.get(prj.lastTown)) || world.byId.get('town1');
     p.zone = start.id; p.zoneTier = 1; socket.join('z:' + start.id);
     p.x = start.spawn.x + (Math.random() - 0.5) * 64; p.y = start.spawn.y + (Math.random() - 0.5) * 32;
     // Красный (карма) или розовое тело в опасном данже — вход обратно туда же, а не в город
