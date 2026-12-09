@@ -242,7 +242,11 @@ function refPaid(pr, info) {
 // 15% — только блогерам и каналам (флаг «блогер» в админке у пригласившего). Платится из дохода игры (на Торговом доме — не больше половины комиссии,
 // чтобы торговля «сам с собой» через второй аккаунт не становилась выгодной). К выводу — через 3 дня, как деньги с продаж
 const REF_GRAM = { rate: 0.1, early: 0.15 }; // всем — 10%, блогерам и каналам (флаг в админке) — 15% (03.12; было 5% / 10%); не больше половины дохода игры с покупки (refHouse)
-const refRate = (pr) => (((profiles[pr.refBy] || {}).test || {}).blogger ? REF_GRAM.early : REF_GRAM.rate);
+// Ставка пригласившего: личный % особого партнёра из админки (10–20%), иначе блогер 15%, иначе 10%.
+// Потолок прежний: не больше половины дохода игры с покупки — в Торговом доме это половина комиссии сделки
+const REF_MAX = 0.2;
+const inviterRate = (ip) => { const t = (ip && ip.test) || {}; return t.refPct ? Math.min(REF_MAX, Math.max(REF_GRAM.rate, t.refPct / 100)) : t.blogger ? REF_GRAM.early : REF_GRAM.rate; };
+const refRate = (pr) => inviterRate(profiles[pr.refBy]);
 // Владыки недели (клан-победитель войны кланов): 10% дохода игры с Рынка и Торгового дома — в казну, в понедельник
 // делится поровну между участниками, заходившими за неделю. Деньги — только из дохода игры, новых не появляется
 const REIGN_SHARE = 0.1;
@@ -261,24 +265,30 @@ function reignPayout(c) {
 }
 function refHouse(uid, amount, house, city) {
   // Сделка между игроками (комиссия меньше цены): игре — 15% цены, всё сверх — казне замков. Покупка у игры — 10% владыкам
-  if (house < amount) { try { Castle.onDeal(amount, house, city); } catch (e) { console.error('castle', e); } }
-  else { try { reignHouse(house); } catch (e) { console.error('reign', e); } }
+  // net — что игре реально остаётся с покупки после казны замка или доли владык: больше этого пригласившему не платим никогда
+  let net = house;
+  if (house < amount) { try { net -= Castle.onDeal(amount, house, city) || 0; } catch (e) { console.error('castle', e); } }
+  else { try { if (Object.values(clans).some((x) => x.reignUntil > Date.now())) net -= house * REIGN_SHARE; reignHouse(house); } catch (e) { console.error('reign', e); } }
   const pr = profiles[uid];
   if (!pr || !pr.refBy || !profiles[pr.refBy]) return;
-  let share = Math.min(amount * refRate(pr), house * 0.5);
+  const ip = profiles[pr.refBy], special = !!(ip.test && ip.test.refPct);
+  // Обычно — не больше половины дохода игры. Особый партнёр (личная ставка в админке) — до всего дохода игры с покупки:
+  // в Торговом доме ставка 20% упирается в комиссию (~15% цены), игра в ноль, но не в убыток
+  let share = Math.min(amount * refRate(pr), special ? net : house * 0.5);
   // У пригласившего торговый орден (Купец и выше): на Торговом доме его 10% не урезаются до половины комиссии — разницу
-  // доплачивает игра. Но не больше всей комиссии сделки: торговать «сам с собой» через второй аккаунт всё равно не выгодно
-  if (meta.passTier(profiles[pr.refBy]) >= 5) share = Math.max(share, Math.min(amount * REF_GRAM.rate, house));
+  // доплачивает игра. Но не больше всего дохода игры со сделки: торговать «сам с собой» через второй аккаунт всё равно не выгодно
+  if (meta.passTier(ip) >= 5) share = Math.max(share, Math.min(amount * REF_GRAM.rate, net));
+  share = Math.min(share, net);
   if (!(share >= 1e6)) return; // меньше 0,001 GRAM — не начисляем
   Trade.grant(pr.refBy, share, 'ref', `Доля за покупку друга ${pr.name || ''} (${Math.round(refRate(pr) * 100)}%)`);
-  const ip = profiles[pr.refBy]; ip.refGram = (ip.refGram || 0) + Math.round(share);
+  ip.refGram = (ip.refGram || 0) + Math.round(share);
 }
 function refInfo(p) { return refInfoUid(p.uid); }
 function refInfoUid(uid) {
   const pr = getProfile(uid), code = refCode(uid);
   const refs = (pr.refs || []).map((u) => profiles[u]).filter(Boolean);
   return { ref: { code, app: (process.env.APP_SHORT_NAME || 'play').trim(), bot: (bot && bot.botInfo && bot.botInfo.username) || process.env.BOT_USERNAME || null,
-    gram: S.openAt && S.openAt > Date.now() ? null : { rate: REF_GRAM.rate, early: REF_GRAM.early, mine: refs.some((o) => refRate(o) === REF_GRAM.early), got: pr.refGram || 0 }, // до открытия не показываем (анонс после старта)
+    gram: S.openAt && S.openAt > Date.now() ? null : { rate: REF_GRAM.rate, early: inviterRate(pr), mine: inviterRate(pr) > REF_GRAM.rate, got: pr.refGram || 0 }, // до открытия не показываем (анонс после старта)
     n: pr.refN || 0, l10: refs.filter((o) => o.refL10).length, l20: refs.filter((o) => o.refL20).length, earned: pr.refEarned || 0, cfg: REF,
     list: refs.slice(-20).reverse().map((o) => ({ name: o.name || (o.tgInfo && (o.tgInfo.user ? '@' + o.tgInfo.user : o.tgInfo.first)) || 'Новичок', lvl: Math.max(1, ...Object.values(o.chars || {}).map((c) => c.level || 1)) })) } };
 }
@@ -885,6 +895,38 @@ const Mail = require('./mail')({ I, Trade, getProfile: (uid) => getProfile(uid),
   nickUid: (v) => { const u = nickOwner.get(nickKey(v)); if (u) return u; const low = String(v).toLowerCase(); return [...players.values()].filter((o) => !o.bot && o.name.toLowerCase() === low).map((o) => o.uid)[0] || null; },
   nameOf: (uid) => (profiles[uid] && (profiles[uid].nick || profiles[uid].name)) || 'игрок' }); // старые отдельные торговые ордена — только чтобы зачесть уже начатые оплаты (теперь это ступени сезонных орденов)
 admin.ctx.trade = Trade;
+// Админка → Аналитика: «Подозрения на твинков» (вторые аккаунты одного человека ради наград и вывода GRAM)
+admin.ctx.twins = () => {
+  const now = Date.now(), D = 864e5, P = (u) => profiles[u] || {}, name = (u) => P(u).name || u;
+  const lvl = (pr) => Math.max(1, ...Object.values(pr.chars || {}).map((c) => c.level || 1));
+  const age = (u) => (P(u).created ? Math.floor((now - P(u).created) / D) : null);
+  const tw = Trade.twinData ? Trade.twinData() : { deals: [], wallets: {}, wait: [] };
+  // 1. Один кошелёк вывода — несколько аккаунтов
+  const wallets = Object.entries(tw.wallets).filter(([, u]) => u.length > 1).map(([a, u]) => ({ address: a, players: u.map((x) => ({ uid: x, name: name(x), lvl: lvl(P(x)), age: age(x) })) }));
+  const walletOf = {}; for (const w of wallets) for (const x of w.players) walletOf[x.uid] = w.players.length;
+  // 2. Пригласившие: много приглашённых, которые бросили игру до 10 уровня, или пришли пачкой за час
+  const refs = Object.entries(profiles).filter(([, pr]) => (pr.refs || []).length >= 3).map(([u, pr]) => {
+    const list = pr.refs.map((r) => profiles[r]).filter(Boolean), at = list.map((r) => r.refAt || r.created || 0).sort((a, b) => a - b);
+    let burst = 0; for (let i = 0, j = 0; i < at.length; i++) { while (at[i] - at[j] > 36e5) j++; burst = Math.max(burst, i - j + 1); }
+    const dropped = list.filter((r) => lvl(r) < 10 && now - (r.lastSeen || 0) > 3 * D).length;
+    return { uid: u, name: name(u), n: list.length, l10: list.filter((r) => r.refL10).length, dropped, burst, gems: pr.refEarned || 0, gram: Math.round((pr.refGram || 0) / 1e7) / 100 };
+  }).map((x) => ({ ...x, score: x.dropped / Math.max(1, x.n) + (x.burst >= 3 ? 0.5 : 0) })).filter((x) => x.dropped >= 3 || x.burst >= 3).sort((a, b) => b.score - a.score || b.n - a.n).slice(0, 30);
+  // 3. Свежие аккаунты (до 7 дней) в призовых местах идущих ивентов
+  const fresh = [];
+  for (const [id, E] of Object.entries(Events.CAT)) {
+    const r = Events.active(id); if (!r) continue;
+    if (r.scores) Object.entries(r.scores).sort((a, b) => b[1] - a[1]).slice(0, Math.max(10, (r.gram || []).length)).forEach(([u, v], i) => { if (age(u) !== null && age(u) < 7) fresh.push({ uid: u, name: name(u), ev: E.name, place: i + 1, score: Math.round(v), age: age(u), lvl: lvl(P(u)), refBy: P(u).refBy ? name(P(u).refBy) : '' }); });
+    if (r.clans) for (const c of Object.values(r.clans)) for (const [u, v] of Object.entries(c.by || {})) if (age(u) !== null && age(u) < 3 && v > 0) fresh.push({ uid: u, name: name(u), ev: `${E.name} · ${c.name}`, place: null, score: Math.round(v), age: age(u), lvl: lvl(P(u)), refBy: P(u).refBy ? name(P(u).refBy) : '' });
+  }
+  // 4. Торговый дом: повторные сделки одной пары, цены сильно выше или ниже обычной, свежие аккаунты
+  const pairs = {};
+  for (const x of tw.deals) { const k = `${x.s}>${x.b}`; (pairs[k] ??= { s: x.s, b: x.b, n: 0, gram: 0, odd: 0, names: [] }); const pp = pairs[k]; pp.n++; pp.gram += x.gram; if (x.k && (x.k >= 3 || x.k <= 0.33)) pp.odd++; if (pp.names.length < 4) pp.names.push(x.name); }
+  const deals = Object.values(pairs).filter((x) => x.n >= 2 || x.odd || (age(x.s) ?? 99) < 3).map((x) => ({ seller: { uid: x.s, name: name(x.s), age: age(x.s) }, buyer: { uid: x.b, name: name(x.b), age: age(x.b) }, n: x.n, gram: Math.round(x.gram * 100) / 100, odd: x.odd, names: x.names }))
+    .sort((a, b) => b.gram - a.gram).slice(0, 30);
+  // 5. Ожидающие выводы — с пометками
+  const wait = tw.wait.map((w) => ({ ...w, age: age(w.uid), lvl: lvl(P(w.uid)), shared: walletOf[w.uid] || 0, refBy: P(w.uid).refBy ? name(P(w.uid).refBy) : '', refs: (P(w.uid).refs || []).length }));
+  return { wallets, refs, fresh, deals, wait };
+};
 
 // Бой монстров, данжи-лабиринты, выживание и мировые боссы (server/dungeon.js)
 const D = createDungeons({
