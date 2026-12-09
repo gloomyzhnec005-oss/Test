@@ -492,6 +492,8 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
       <div class="card"><h3>🤝 Блогер / партнёр</h3>
         <label class="switch"><input type="checkbox" data-flag="blogger" ${p.test.blogger ? 'checked' : ''}> Блогер / канал: 15% GRAM с покупок приглашённых (вместо 10%)</label>
         <label class="switch"><input type="checkbox" data-flag="partner" ${p.test.partner ? 'checked' : ''}> Особый партнёр: комиссия вывода GRAM на 5% меньше</label>
+        <div class="row"><label>Личная реферальная ставка:</label><select id="refPct">${[0, 12, 15, 18, 20].map((v) => `<option value="${v}" ${(p.test.refPct || 0) === v ? 'selected' : ''}>${v ? v + '%' : 'обычная'}</option>`).join('')}</select></div>
+        <small class="muted">Доля GRAM с покупок приглашённых для особых партнёров (перекрывает «Блогер 15%»). Потолок — половина дохода игры с покупки: в Торговом доме это половина комиссии сделки, так что там больше ~7% цены не выйдет.</small>
         <small class="muted">Канал блогера — в «Особые задания» (настройки → ссылки)</small>
       </div>
 
@@ -578,6 +580,7 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
     body.onchange = (e) => {
       const t = e.target;
       if (t.dataset.flag) edit(t.dataset.flag, { value: t.checked });
+      else if (t.id === 'refPct') edit('refPct', { value: +t.value });
       else if (t.dataset.own) edit(t.checked ? 'giveHero' : 'removeHero', { hero: t.dataset.own });
       else if (t.dataset.lvl) edit('level', { hero: t.dataset.lvl, value: t.value });
       else if (t.dataset.dup) edit('dupes', { hero: t.dataset.dup, value: t.value });

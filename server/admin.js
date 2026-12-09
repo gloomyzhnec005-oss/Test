@@ -293,6 +293,14 @@ module.exports = function createAdmin(ctx) {
         pr.test ??= {};
         pr.test[d.action] = !!d.value;
         return { text: d.action === 'blogger' ? `Блогер: ${d.value ? 'вкл — 15% GRAM с покупок приглашённых' : 'выкл — 10%'}` : `Партнёр: ${d.value ? 'вкл — комиссия вывода на 5% меньше' : 'выкл'}` };
+      // Личный реферальный % особого партнёра: 10–20% GRAM с покупок приглашённых (0 — снять, действует обычная ставка)
+      case 'refPct': {
+        const v = Math.round(Number(d.value) || 0);
+        if (v && (v < 10 || v > 20)) return { error: 'Ставка — от 10 до 20%' };
+        pr.test ??= {};
+        if (v) pr.test.refPct = v; else delete pr.test.refPct;
+        return { text: v ? `Реферальная ставка: ${v}% GRAM с покупок приглашённых` : `Реферальная ставка: обычная (${pr.test.blogger ? 15 : 10}%)` };
+      }
       case 'wdTest':
         pr.test ??= {};
         pr.test.wdTest = !!d.value;

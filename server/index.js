@@ -242,7 +242,11 @@ function refPaid(pr, info) {
 // 15% — только блогерам и каналам (флаг «блогер» в админке у пригласившего). Платится из дохода игры (на Торговом доме — не больше половины комиссии,
 // чтобы торговля «сам с собой» через второй аккаунт не становилась выгодной). К выводу — через 3 дня, как деньги с продаж
 const REF_GRAM = { rate: 0.1, early: 0.15 }; // всем — 10%, блогерам и каналам (флаг в админке) — 15% (03.12; было 5% / 10%); не больше половины дохода игры с покупки (refHouse)
-const refRate = (pr) => (((profiles[pr.refBy] || {}).test || {}).blogger ? REF_GRAM.early : REF_GRAM.rate);
+// Ставка пригласившего: личный % особого партнёра из админки (10–20%), иначе блогер 15%, иначе 10%.
+// Потолок прежний: не больше половины дохода игры с покупки — в Торговом доме это половина комиссии сделки
+const REF_MAX = 0.2;
+const inviterRate = (ip) => { const t = (ip && ip.test) || {}; return t.refPct ? Math.min(REF_MAX, Math.max(REF_GRAM.rate, t.refPct / 100)) : t.blogger ? REF_GRAM.early : REF_GRAM.rate; };
+const refRate = (pr) => inviterRate(profiles[pr.refBy]);
 // Владыки недели (клан-победитель войны кланов): 10% дохода игры с Рынка и Торгового дома — в казну, в понедельник
 // делится поровну между участниками, заходившими за неделю. Деньги — только из дохода игры, новых не появляется
 const REIGN_SHARE = 0.1;
@@ -278,7 +282,7 @@ function refInfoUid(uid) {
   const pr = getProfile(uid), code = refCode(uid);
   const refs = (pr.refs || []).map((u) => profiles[u]).filter(Boolean);
   return { ref: { code, app: (process.env.APP_SHORT_NAME || 'play').trim(), bot: (bot && bot.botInfo && bot.botInfo.username) || process.env.BOT_USERNAME || null,
-    gram: S.openAt && S.openAt > Date.now() ? null : { rate: REF_GRAM.rate, early: REF_GRAM.early, mine: refs.some((o) => refRate(o) === REF_GRAM.early), got: pr.refGram || 0 }, // до открытия не показываем (анонс после старта)
+    gram: S.openAt && S.openAt > Date.now() ? null : { rate: REF_GRAM.rate, early: inviterRate(pr), mine: inviterRate(pr) > REF_GRAM.rate, got: pr.refGram || 0 }, // до открытия не показываем (анонс после старта)
     n: pr.refN || 0, l10: refs.filter((o) => o.refL10).length, l20: refs.filter((o) => o.refL20).length, earned: pr.refEarned || 0, cfg: REF,
     list: refs.slice(-20).reverse().map((o) => ({ name: o.name || (o.tgInfo && (o.tgInfo.user ? '@' + o.tgInfo.user : o.tgInfo.first)) || 'Новичок', lvl: Math.max(1, ...Object.values(o.chars || {}).map((c) => c.level || 1)) })) } };
 }
