@@ -493,7 +493,7 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
         <label class="switch"><input type="checkbox" data-flag="blogger" ${p.test.blogger ? 'checked' : ''}> Блогер / канал: 15% GRAM с покупок приглашённых (вместо 10%)</label>
         <label class="switch"><input type="checkbox" data-flag="partner" ${p.test.partner ? 'checked' : ''}> Особый партнёр: комиссия вывода GRAM на 5% меньше</label>
         <div class="row"><label>Личная реферальная ставка:</label><select id="refPct">${[0, 12, 15, 18, 20].map((v) => `<option value="${v}" ${(p.test.refPct || 0) === v ? 'selected' : ''}>${v ? v + '%' : 'обычная'}</option>`).join('')}</select></div>
-        <small class="muted">Доля GRAM с покупок приглашённых для особых партнёров (перекрывает «Блогер 15%»). Потолок — половина дохода игры с покупки: в Торговом доме это половина комиссии сделки, так что там больше ~7% цены не выйдет.</small>
+        <small class="muted">Доля GRAM с покупок приглашённых для особых партнёров (перекрывает «Блогер 15%»). Покупки у игры — ставка целиком. Торговый дом — сколько позволяет доход игры со сделки: при 20% выйдет до ~15% цены (вся комиссия игры, без убытка).</small>
         <small class="muted">Канал блогера — в «Особые задания» (настройки → ссылки)</small>
       </div>
 

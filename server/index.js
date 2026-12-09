@@ -265,17 +265,23 @@ function reignPayout(c) {
 }
 function refHouse(uid, amount, house, city) {
   // Сделка между игроками (комиссия меньше цены): игре — 15% цены, всё сверх — казне замков. Покупка у игры — 10% владыкам
-  if (house < amount) { try { Castle.onDeal(amount, house, city); } catch (e) { console.error('castle', e); } }
-  else { try { reignHouse(house); } catch (e) { console.error('reign', e); } }
+  // net — что игре реально остаётся с покупки после казны замка или доли владык: больше этого пригласившему не платим никогда
+  let net = house;
+  if (house < amount) { try { net -= Castle.onDeal(amount, house, city) || 0; } catch (e) { console.error('castle', e); } }
+  else { try { if (Object.values(clans).some((x) => x.reignUntil > Date.now())) net -= house * REIGN_SHARE; reignHouse(house); } catch (e) { console.error('reign', e); } }
   const pr = profiles[uid];
   if (!pr || !pr.refBy || !profiles[pr.refBy]) return;
-  let share = Math.min(amount * refRate(pr), house * 0.5);
+  const ip = profiles[pr.refBy], special = !!(ip.test && ip.test.refPct);
+  // Обычно — не больше половины дохода игры. Особый партнёр (личная ставка в админке) — до всего дохода игры с покупки:
+  // в Торговом доме ставка 20% упирается в комиссию (~15% цены), игра в ноль, но не в убыток
+  let share = Math.min(amount * refRate(pr), special ? net : house * 0.5);
   // У пригласившего торговый орден (Купец и выше): на Торговом доме его 10% не урезаются до половины комиссии — разницу
-  // доплачивает игра. Но не больше всей комиссии сделки: торговать «сам с собой» через второй аккаунт всё равно не выгодно
-  if (meta.passTier(profiles[pr.refBy]) >= 5) share = Math.max(share, Math.min(amount * REF_GRAM.rate, house));
+  // доплачивает игра. Но не больше всего дохода игры со сделки: торговать «сам с собой» через второй аккаунт всё равно не выгодно
+  if (meta.passTier(ip) >= 5) share = Math.max(share, Math.min(amount * REF_GRAM.rate, net));
+  share = Math.min(share, net);
   if (!(share >= 1e6)) return; // меньше 0,001 GRAM — не начисляем
   Trade.grant(pr.refBy, share, 'ref', `Доля за покупку друга ${pr.name || ''} (${Math.round(refRate(pr) * 100)}%)`);
-  const ip = profiles[pr.refBy]; ip.refGram = (ip.refGram || 0) + Math.round(share);
+  ip.refGram = (ip.refGram || 0) + Math.round(share);
 }
 function refInfo(p) { return refInfoUid(p.uid); }
 function refInfoUid(uid) {
