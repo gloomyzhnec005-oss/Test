@@ -725,6 +725,101 @@ module.exports = function createAdmin(ctx) {
       items: items.length, equipped: eq.length, gear: eq.map((id) => byId.get(id)).filter(Boolean).map((i) => { try { const w = I.itemView(i); return `${w.name} (${w.rarName || i.rar})`; } catch { return i.tpl; } }),
       gold: Math.round(pr.gold || 0), gems: Math.round(pr.gems || 0), lastSeen: pr.lastSeen || 0 };
   };
+  // ---------- Компенсация отката ----------
+  // Сбой сохранения: часть профилей не записывалась в базу, после перезапуска игра загрузила старые данные.
+  // Снимки пишутся из памяти, поэтому снимок ДО перезапуска (A) хранит верный прогресс, а первый ПОСЛЕ (B) — то, что загрузилось.
+  // Потеря = A − B. Она добавляется к ТЕКУЩЕМУ профилю письмом (вложения), прогресс после отката не трогается.
+  const snapPlayers = async (id) => {
+    const buf = await store.getSnapshot(Number(id));
+    if (!buf) return null;
+    const j = JSON.parse(require('zlib').gunzipSync(buf).toString('utf8'));
+    return { at: j.at, pl: (j.docs || {})['players.json'] || {} };
+  };
+  const lsCache = new Map(); // id снимка → { at, ls: { uid: lastSeen } } — для поиска отката без повторного разбора
+  const snapLs = async (id) => {
+    if (lsCache.has(id)) return lsCache.get(id);
+    const x = await snapPlayers(id); if (!x) return null;
+    const v = { at: x.at, ls: Object.fromEntries(Object.entries(x.pl).map(([u, pr]) => [u, (pr && pr.lastSeen) || 0])) };
+    lsCache.set(id, v); return v;
+  };
+  // Игрок «откатился»: в позднем снимке он был в игре раньше, чем в раннем (или пропал совсем)
+  const rolled = (a, b) => (b === undefined ? a > 0 : b < a - 60000);
+  r.post('/rbScan', aact(async () => {
+    const list = (await store.listSnapshots()).sort((x, y) => x.id - y.id);
+    const out = [];
+    let prev = null;
+    for (const s of list) {
+      const cur = await snapLs(s.id);
+      await new Promise((ok) => setImmediate(ok)); // не держим игровой цикл подряд
+      if (prev && cur) {
+        let n = 0; for (const [u, t] of Object.entries(prev.v.ls)) if (rolled(t, cur.ls[u])) n++;
+        if (n) out.push({ a: prev.id, aAt: prev.v.at, b: s.id, bAt: cur.at, n });
+      }
+      if (cur) prev = { id: s.id, v: cur };
+    }
+    return { pairs: out.sort((x, y) => y.n - x.n), total: list.length };
+  }));
+  const acctOf = (pr) => {
+    if (pr && pr.acct) return { level: pr.acct.level || 1, xp: pr.acct.xp || 0 };
+    let best = { level: 1, xp: 0 };
+    for (const c of Object.values((pr && pr.chars) || {})) if ((c.level || 1) > best.level || ((c.level || 1) === best.level && (c.xp || 0) > best.xp)) best = { level: c.level || 1, xp: c.xp || 0 };
+    return best;
+  };
+  const totXp = (a) => { let t = a.xp || 0; for (let l = 1; l < a.level; l++) t += ctx.xpForLevel(l); return t; };
+  const addLv = (a, n) => { let { level, xp } = a; xp += n; while (level < ctx.MOBX.MAX_LEVEL && xp >= ctx.xpForLevel(level)) { xp -= ctx.xpForLevel(level); level++; } return level; };
+  async function rbCompute(a, b) {
+    a = Number(a); b = Number(b);
+    if (!(a > 0 && b > a)) return { error: 'Снимок «до» должен быть раньше снимка «после»' };
+    const A = await snapPlayers(a), B = await snapPlayers(b);
+    if (!A || !B) return { error: 'Снимок не найден (старые снимки удаляются по сроку)' };
+    const key = `${a}-${b}`, list = [];
+    for (const [uid, pa] of Object.entries(A.pl)) {
+      const pb = B.pl[uid], cur = ctx.profiles[uid];
+      if (!pa || !cur || !rolled(pa.lastSeen || 0, pb ? pb.lastSeen || 0 : undefined)) continue;
+      const done = !!((cur.rbDone || {})[key]);
+      const accA = acctOf(pa), accB = pb ? acctOf(pb) : { level: 1, xp: 0 }, accNow = acctOf(cur);
+      const xp = Math.max(0, totXp(accA) - totXp(accB));
+      const num = (k) => Math.max(0, Math.round(((pa[k] || 0) - ((pb && pb[k]) || 0))));
+      const mats = {};
+      for (const [id, n] of Object.entries(pa.mats || {})) { const d = (n || 0) - (((pb && pb.mats) || {})[id] || 0); if (d > 0 && I.MATS[id]) mats[id] = d; }
+      const had = new Set([...((pb && pb.items) || []), ...(cur.items || [])].map((i) => i.id));
+      const items = (pa.items || []).filter((i) => i && i.id && !had.has(i.id)).map((i) => JSON.parse(JSON.stringify(i)));
+      const heroes = (pa.heroes || []).filter((h) => C.HEROES[h] && !((pb && pb.heroes) || []).includes(h) && !(cur.heroes || []).includes(h));
+      const c = { uid, name: cur.name || pa.name || uid, done, lvA: accA.level, lvB: accB.level, lvNow: accNow.level, lvAfter: addLv(accNow, xp), xp,
+        gold: num('gold'), gems: num('gems'), spins: num('paidSpins'), itemSpins: num('itemSpins'), mats, items, heroes };
+      if (c.xp || c.gold || c.gems || c.spins || c.itemSpins || Object.keys(mats).length || items.length || heroes.length) list.push(c);
+    }
+    list.sort((x, y) => y.xp - x.xp);
+    return { key, aAt: A.at, bAt: B.at, list };
+  }
+  const rbView = (c) => ({ ...c, mats: Object.entries(c.mats).map(([id, n]) => `${I.MATS[id].icon || ''} ${I.MATS[id].name} ×${n}`), items: c.items.map((i) => { try { const w = I.itemView(i); return `${w.name} (${w.rarName || i.rar})`; } catch { return i.tpl || i.id; } }), heroes: c.heroes.map((h) => C.HEROES[h].name) });
+  r.post('/rbPreview', aact(async (d) => {
+    const x = await rbCompute(d.a, d.b); if (x.error) return x;
+    const t = x.list.filter((c) => !c.done);
+    return { aAt: x.aAt, bAt: x.bAt, n: t.length, done: x.list.length - t.length, sum: { xp: t.reduce((s, c) => s + c.xp, 0), gold: t.reduce((s, c) => s + c.gold, 0), gems: t.reduce((s, c) => s + c.gems, 0), items: t.reduce((s, c) => s + c.items.length, 0) }, list: x.list.slice(0, 300).map(rbView) };
+  }));
+  r.post('/rbApply', aact(async (d, req) => {
+    if (d.confirm !== 'КОМПЕНСАЦИЯ') return { error: 'Нужно подтверждение' };
+    const x = await rbCompute(d.a, d.b); if (x.error) return x;
+    const date = new Date(x.bAt).toLocaleDateString('ru-RU', { timeZone: 'Europe/Moscow', day: '2-digit', month: '2-digit' });
+    let n = 0;
+    for (const c of x.list) {
+      if (c.done) continue;
+      const pr = ctx.profiles[c.uid]; if (!pr) continue;
+      (pr.rbDone ??= {})[x.key] = Date.now(); // второй раз по той же паре снимков не выдаём
+      const parts = []; for (let i = 0; i < c.items.length; i += 5) parts.push(c.items.slice(i, i + 5));
+      if (!parts.length) parts.push([]);
+      parts.forEach((items, i) => ctx.mail.system(c.uid, { fromName: '🎖️ Команда Mystic Horizon', keep: 1,
+        title: `🩹 Компенсация за сбой сохранения${parts.length > 1 ? ` (${i + 1}/${parts.length})` : ''}`,
+        text: i ? 'Продолжение: потерянные вещи.' : `При сбое сохранения ${date} часть вашего прогресса не записалась. Возвращаем потерянное — заберите вложения. Ваш прогресс после сбоя остаётся. Спасибо за терпение!`,
+        items, ...(i ? {} : { xp: c.xp, gold: c.gold, gems: c.gems, spins: c.spins, itemSpins: c.itemSpins, mats: c.mats, heroes: c.heroes }) }));
+      try { ctx.notifyUid(c.uid, '🩹 Вам пришла компенсация за сбой сохранения — загляните на почту'); } catch { /* уведомление — не главное */ }
+      n++;
+    }
+    ctx.saveProfiles();
+    log('admin', `${req.admin}: компенсация отката (снимки №${d.a} → №${d.b}) — ${n} игрокам`);
+    return { text: `Компенсация отправлена ${n} игрокам письмами` };
+  }));
   r.post('/snapPlayer', aact(async (d) => {
     if (!ctx.profiles[d.uid]) return { error: 'Игрок не найден' };
     const x = await snapProfile(d.id, String(d.uid));

@@ -892,9 +892,22 @@ const Trade = require('./trade')({
 });
 Object.assign(meta.INVOICES, Trade.invoices());
 const Mail = require('./mail')({ I, Trade, getProfile: (uid) => getProfile(uid), profilesFn: () => profiles, notifyUid: (uid, t) => notifyUid(uid, t), save: () => saveProfiles(),
+  addXp: (uid, n) => mailXp(uid, n), heroName: (h) => (C.HEROES[h] ? C.HEROES[h].name : h),
+  addHero: (uid, h) => { const pr = getProfile(uid); if (C.HEROES[h] && !pr.heroes.includes(h)) { pr.heroes.push(h); getChar(uid, h); } },
   nickUid: (v) => { const u = nickOwner.get(nickKey(v)); if (u) return u; const low = String(v).toLowerCase(); return [...players.values()].filter((o) => !o.bot && o.name.toLowerCase() === low).map((o) => o.uid)[0] || null; },
   nameOf: (uid) => (profiles[uid] && (profiles[uid].nick || profiles[uid].name)) || 'игрок' }); // старые отдельные торговые ордена — только чтобы зачесть уже начатые оплаты (теперь это ступени сезонных орденов)
 admin.ctx.trade = Trade;
+admin.ctx.mail = Mail; admin.ctx.notifyUid = (uid, t) => notifyUid(uid, t);
+// Опыт из письма (компенсация отката): на общий уровень аккаунта, с повышением уровней; без множителей и наград за уровень
+function mailXp(uid, n) {
+  const pr = getProfile(uid), a = pr.acct;
+  if (!a || !(n > 0)) return;
+  a.xp = (a.xp || 0) + Math.round(n);
+  while (a.level < MOBX.MAX_LEVEL && a.xp >= xpForLevel(a.level)) { a.xp -= xpForLevel(a.level); a.level += 1; }
+  if (a.level >= MOBX.MAX_LEVEL) a.xp = Math.min(a.xp, xpForLevel(a.level) - 1);
+  for (const p of players.values()) if (p.uid === uid && p.char) { refreshPlayer(p); p.hp = p.maxHp; markDirty(p); }
+  try { Q.track(uid, 'level', a.level); } catch { /* задания — не главное */ }
+}
 // Админка → Аналитика: «Подозрения на твинков» (вторые аккаунты одного человека ради наград и вывода GRAM)
 admin.ctx.twins = () => {
   const now = Date.now(), D = 864e5, P = (u) => profiles[u] || {}, name = (u) => P(u).name || u;

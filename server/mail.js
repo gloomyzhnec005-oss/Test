@@ -5,7 +5,8 @@
 //  • с вещами или материалом — в GRAM: 0,05 GRAM-эквивалента (3 ⭐) за письмо + 15% от минимальной цены вложений в Торговом доме;
 //  • золото — 10% сверху сгорает. Вложения — с 10 уровня; привязанные и надетые вещи не отправляются.
 // Не забранные за 30 дней вложения возвращаются отправителю.
-module.exports = function createMail({ I, Trade, getProfile, profilesFn, notifyUid, nickUid, nameOf, save }) {
+module.exports = function createMail(deps) {
+  const { I, Trade, getProfile, profilesFn, notifyUid, nickUid, nameOf, save, addXp, addHero } = deps;
   const P = () => profilesFn();
   const DAY = 864e5, KEEP = 30 * DAY, MAX_BOX = 50, DAILY = 20, MIN_LVL = 10;
   const FEE = 0.15, GOLD_FEE = 0.1, BASE_STARS = 3;
@@ -84,7 +85,7 @@ module.exports = function createMail({ I, Trade, getProfile, profilesFn, notifyU
   function expire(pr) {
     const t = Date.now();
     pr.mail = box(pr).filter((m) => {
-      if (t - m.at < KEEP) return true;
+      if (t - m.at < KEEP || (m.keep && !m.got)) return true; // компенсация не сгорает, пока не забрана
       const has = (m.items || []).length || m.mat || m.gold;
       if (has && m.from && P()[m.from] && !m.back) {
         box(getProfile(m.from)).unshift({ id: 'm' + (seq++).toString(36), from: null, fromName: 'Почта', at: t, back: true, text: 'Письмо не забрали за 30 дней — вложения вернулись.', items: m.items, mat: m.mat, gold: m.gold });
@@ -98,7 +99,7 @@ module.exports = function createMail({ I, Trade, getProfile, profilesFn, notifyU
     const pr = getProfile(p.uid);
     expire(pr);
     const matList = (m) => [...(m.mat ? [[m.mat.id, m.mat.n]] : []), ...Object.entries(m.mats || {})].map(([id, n]) => ({ id, n, name: (I.MATS[id] || {}).name || id, icon: (I.MATS[id] || {}).icon || '📦' }));
-    return { mail: box(pr).map((m) => ({ id: m.id, from: m.fromName, sys: !!m.sys, title: m.title || null, at: m.at, text: m.text, read: !!m.read, items: (m.items || []).map(view), mats: matList(m), gold: m.gold || 0, gems: m.gems || 0, got: !!m.got })), unread: box(pr).filter((m) => !m.read).length };
+    return { mail: box(pr).map((m) => ({ id: m.id, from: m.fromName, sys: !!m.sys, title: m.title || null, at: m.at, text: m.text, read: !!m.read, items: (m.items || []).map(view), mats: matList(m), gold: m.gold || 0, gems: m.gems || 0, xp: m.xp || 0, spins: m.spins || 0, itemSpins: m.itemSpins || 0, heroes: (m.heroes || []).map((h) => (deps.heroName ? deps.heroName(h) : h)), got: !!m.got })), unread: box(pr).filter((m) => !m.read).length };
   }
 
   function act(p, d, bagSize) {
@@ -118,12 +119,17 @@ module.exports = function createMail({ I, Trade, getProfile, profilesFn, notifyU
       for (const [id, n] of Object.entries(m.mats || {})) I.addMat(pr, id, n);
       if (m.gold) pr.gold = (pr.gold || 0) + m.gold;
       if (m.gems) pr.gems = (pr.gems || 0) + m.gems;
-      m.got = true; m.read = true; m.items = []; m.mat = null; m.mats = null; m.gold = 0; m.gems = 0;
+      // Системные письма (компенсация отката): опыт аккаунта, призывы, герои
+      if (m.spins) pr.paidSpins = (pr.paidSpins || 0) + m.spins;
+      if (m.itemSpins) pr.itemSpins = (pr.itemSpins || 0) + m.itemSpins;
+      for (const h of m.heroes || []) if (addHero) addHero(p.uid, h);
+      if (m.xp && addXp) addXp(p.uid, m.xp);
+      m.got = true; m.read = true; m.items = []; m.mat = null; m.mats = null; m.gold = 0; m.gems = 0; m.xp = 0; m.spins = 0; m.itemSpins = 0; m.heroes = [];
       save();
       return { toast: '📦 Вложения забраны', refresh: true, ...list(p) };
     }
     if (d.op === 'mailDel') {
-      if (!m.got && ((m.items || []).length || m.mat || Object.keys(m.mats || {}).length || m.gold || m.gems)) return { error: 'Сначала заберите вложения' };
+      if (!m.got && ((m.items || []).length || m.mat || Object.keys(m.mats || {}).length || m.gold || m.gems || m.xp || m.spins || m.itemSpins || (m.heroes || []).length)) return { error: 'Сначала заберите вложения' };
       pr.mail = box(pr).filter((x) => x !== m); save();
       return list(p);
     }
@@ -131,10 +137,10 @@ module.exports = function createMail({ I, Trade, getProfile, profilesFn, notifyU
   }
   const unread = (pr) => box(pr).filter((m) => !m.read).length;
   // Письмо от игры (награды мирового босса и т.п.): вложения — вещи, материалы, золото, самоцветы; ящик не ограничен
-  function system(uid, { fromName, title, text, items = [], mats = {}, gold = 0, gems = 0 }) {
+  function system(uid, { fromName, title, text, items = [], mats = {}, gold = 0, gems = 0, xp = 0, spins = 0, itemSpins = 0, heroes = [], keep = 0 }) {
     const pr = getProfile(uid);
     for (const it of items) delete it.loc;
-    box(pr).unshift({ id: 'm' + (seq++).toString(36), from: null, sys: true, fromName: fromName || 'Игра', title, at: Date.now(), text: String(text || '').slice(0, 600), items, mats, gold, gems });
+    box(pr).unshift({ id: 'm' + (seq++).toString(36), from: null, sys: true, fromName: fromName || 'Игра', title, at: Date.now(), text: String(text || '').slice(0, 600), items, mats, gold, gems, xp, spins, itemSpins, heroes, ...(keep ? { keep: 1 } : {}) });
     save();
   }
   return { act, unread, system };
