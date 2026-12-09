@@ -827,7 +827,8 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
           ${e.gramDefault ? `<label><input type="checkbox" class="evGram"> фонд ${e.gramFund} GRAM</label>` : ''}
           <button class="btn small primary" data-start="${e.id}">Запустить</button>`}</div>`).join('')}
         <p class="muted">Время начала — московское; пусто — начнётся сразу. Фонд GRAM: топ-10 получает GRAM после вашего подтверждения здесь же.</p></div>
-      ${r.results.length ? `<div class="card"><h3>📜 Прошедшие</h3>${r.results.slice(0, 10).map((x) => `<div class="row"><small class="grow">${x.icon} ${esc(x.name)} · ${D(x.at)} · призёров ${x.list.length}${x.gram ? ` · ${x.gram} GRAM ${x.paid > 0 ? '✅ выплачено' : x.paid < 0 ? '❌ не платили' : '⏳ ждут'}` : ''}${x.list[0] ? ` · 1 место: ${esc(x.list[0].clan || x.list[0].name)}` : ''}</small></div>`).join('')}</div>` : ''}`;
+      ${r.results.length ? `<div class="card"><h3>📜 Прошедшие</h3>${r.results.slice(0, 10).map((x) => `<div class="row"><small class="grow">${x.icon} ${esc(x.name)} · ${D(x.at)} · призёров ${x.list.length}${x.gram ? ` · ${x.gram} GRAM ${x.paid > 0 ? '✅ выплачено' : x.paid < 0 ? '❌ не платили' : '⏳ ждут'}` : ''}${x.list[0] ? ` · 1 место: ${esc(x.list[0].clan || x.list[0].name)}` : ''}</small></div>
+        ${x.list.length ? `<details><summary class="muted">Все призёры (${x.list.length})</summary><table><tr><th>#</th><th>Игрок</th><th>Очки</th><th>Награда</th></tr>${x.list.map((w) => `<tr data-uid="${esc(w.uid)}" style="cursor:pointer"><td>${w.place}</td><td>${esc(w.name)}${w.clan ? ` <small class="muted">[${esc(w.clan)}]</small>` : ''}</td><td>${fmtNum(w.score)}</td><td><small>${esc(w.reward)}${w.gram ? ` · ${w.gram} GRAM` : ''}</small></td></tr>`).join('')}</table></details>` : ''}`).join('')}</div>` : ''}`;
     // «Кровавый сад» — свой недельный рейтинг и выплата (включается из каталога)
     // «Кровавый сад»: живой рейтинг недели и итоги прошлой — выплата GRAM призёрам после проверки
     api('blood', {}).then((bl) => {
@@ -863,6 +864,7 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
       holder.replaceWith(c);
     });
     box.onclick = async (e) => {
+      const tr = e.target.closest('tr[data-uid]'); if (tr && !e.target.closest('#bloodCard, #clanCheckCard')) return openPlayer(tr.dataset.uid);
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.blood) {
         const k = b.dataset.blood;
