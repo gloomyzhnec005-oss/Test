@@ -727,7 +727,7 @@ module.exports = function createMeta(deps) {
       if (!it) return { error: 'Предмет не найден' };
       const up = I.upgradeCost(it);
       const bps = Object.keys(pr.mats || {}).filter((m) => I.MATS[m] && I.MATS[m].kind === 'blueprint' && I.MATS[m].tier === it.tier);
-      const canSet = it.cat !== 'rune' && I.RARITY_ORDER.indexOf(it.rar) >= 2 && !I.setIdOf(it);
+      const canSet = I.SET_SLOTS.includes(it.cat) && I.RARITY_ORDER.indexOf(it.rar) >= 2 && !I.setIdOf(it);
       const cells = (need) => Object.entries(need).map(([k, n]) => ({ ...I.matView(k, n), need: n, have: (pr.mats || {})[k] || 0 }));
       const why = !up ? (it.rar === 'mythic' ? 'Выше мифической редкости нет' : it.rar === 'legendary' && it.tier < 2 ? 'Мифические вещи куются только из вещей второго и третьего мира' : 'Эту вещь улучшить нельзя') : '';
       return { why, up: up && { ...up, cells: cells(up.need), nextName: I.ITEM_RARITIES[up.next].name, nextColor: I.ITEM_RARITIES[up.next].color, have: Object.fromEntries(Object.keys(up.need).map((k) => [k, (pr.mats || {})[k] || 0])), names: Object.fromEntries(Object.keys(up.need).map((k) => [k, matName(k, 1)])) },
@@ -789,6 +789,7 @@ module.exports = function createMeta(deps) {
     setCraft(p, d, pr) {
       const it = I.findItem(pr, d.id), bp = I.MATS[d.bp];
       if (!it || !bp || bp.kind !== 'blueprint') return { error: 'Выберите предмет и чертёж' };
+      if (!I.SET_SLOTS.includes(it.cat)) return { error: 'В комплекты входят оружие, шлем, броня, перчатки, сапоги, кольцо и амулет' }; // пояс и сумка — нет (09.12: чертёж списывался впустую)
       if (it.cat === 'rune' || I.RARITY_ORDER.indexOf(it.rar) < 2) return { error: 'Нужен эпический или лучший предмет' };
       if (it.tier !== bp.tier) return { error: 'Предмет и чертёж должны быть одного мира' };
       if (I.setIdOf(it)) return { error: 'Это уже вещь комплекта' };
