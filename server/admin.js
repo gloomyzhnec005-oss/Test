@@ -767,7 +767,9 @@ module.exports = function createAdmin(ctx) {
   };
   const totXp = (a) => { let t = a.xp || 0; for (let l = 1; l < a.level; l++) t += ctx.xpForLevel(l); return t; };
   const addLv = (a, n) => { let { level, xp } = a; xp += n; while (level < ctx.MOBX.MAX_LEVEL && xp >= ctx.xpForLevel(level)) { xp -= ctx.xpForLevel(level); level++; } return level; };
-  async function rbCompute(a, b) {
+  // itemsMode: 'wiped' — вещи только тем, чей профиль не сохранился вовсе (после отката 1 уровень или пропал), 'none' — без вещей, 'all' — всем.
+  // Вещи остальным не возвращаем: между снимком «до» и перезапуском игрок мог их разобрать, слить или продать в ТД (GRAM откат не трогал)
+  async function rbCompute(a, b, itemsMode = 'wiped') {
     a = Number(a); b = Number(b);
     if (!(a > 0 && b > a)) return { error: 'Снимок «до» должен быть раньше снимка «после»' };
     const A = await snapPlayers(a), B = await snapPlayers(b);
@@ -783,7 +785,8 @@ module.exports = function createAdmin(ctx) {
       const mats = {};
       for (const [id, n] of Object.entries(pa.mats || {})) { const d = (n || 0) - (((pb && pb.mats) || {})[id] || 0); if (d > 0 && I.MATS[id]) mats[id] = d; }
       const had = new Set([...((pb && pb.items) || []), ...(cur.items || [])].map((i) => i.id));
-      const items = (pa.items || []).filter((i) => i && i.id && !had.has(i.id)).map((i) => JSON.parse(JSON.stringify(i)));
+      const wiped = !pb || accB.level <= 1, giveItems = itemsMode === 'all' || (itemsMode === 'wiped' && wiped);
+      const items = giveItems ? (pa.items || []).filter((i) => i && i.id && !had.has(i.id)).map((i) => JSON.parse(JSON.stringify(i))) : [];
       const heroes = (pa.heroes || []).filter((h) => C.HEROES[h] && !((pb && pb.heroes) || []).includes(h) && !(cur.heroes || []).includes(h));
       const c = { uid, name: cur.name || pa.name || uid, done, lvA: accA.level, lvB: accB.level, lvNow: accNow.level, lvAfter: addLv(accNow, xp), xp,
         gold: num('gold'), gems: num('gems'), spins: num('paidSpins'), itemSpins: num('itemSpins'), mats, items, heroes };
@@ -794,13 +797,13 @@ module.exports = function createAdmin(ctx) {
   }
   const rbView = (c) => ({ ...c, mats: Object.entries(c.mats).map(([id, n]) => `${I.MATS[id].icon || ''} ${I.MATS[id].name} ×${n}`), items: c.items.map((i) => { try { const w = I.itemView(i); return `${w.name} (${w.rarName || i.rar})`; } catch { return i.tpl || i.id; } }), heroes: c.heroes.map((h) => C.HEROES[h].name) });
   r.post('/rbPreview', aact(async (d) => {
-    const x = await rbCompute(d.a, d.b); if (x.error) return x;
+    const x = await rbCompute(d.a, d.b, d.items); if (x.error) return x;
     const t = x.list.filter((c) => !c.done);
     return { aAt: x.aAt, bAt: x.bAt, n: t.length, done: x.list.length - t.length, sum: { xp: t.reduce((s, c) => s + c.xp, 0), gold: t.reduce((s, c) => s + c.gold, 0), gems: t.reduce((s, c) => s + c.gems, 0), items: t.reduce((s, c) => s + c.items.length, 0) }, list: x.list.slice(0, 300).map(rbView) };
   }));
   r.post('/rbApply', aact(async (d, req) => {
     if (d.confirm !== 'КОМПЕНСАЦИЯ') return { error: 'Нужно подтверждение' };
-    const x = await rbCompute(d.a, d.b); if (x.error) return x;
+    const x = await rbCompute(d.a, d.b, d.items); if (x.error) return x;
     const date = new Date(x.bAt).toLocaleDateString('ru-RU', { timeZone: 'Europe/Moscow', day: '2-digit', month: '2-digit' });
     let n = 0;
     for (const c of x.list) {

@@ -169,20 +169,21 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
     if (!ov) { ov = document.createElement('div'); ov.id = 'rbOv'; ov.style.cssText = 'position:fixed;inset:0;z-index:51;background:rgba(0,0,0,.8);overflow:auto;padding:16px'; document.body.append(ov); }
     const dt = (t) => new Date(t).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
     const opts = (sel) => snaps.map((x) => `<option value="${x.id}" ${x.id === sel ? 'selected' : ''}>№${x.id} · ${dt(x.at)} · ${esc(x.kind)}</option>`).join('');
-    let a = 0, b = 0;
+    let a = 0, b = 0, im = 'wiped';
     const draw = (body = '') => {
       ov.innerHTML = `<div class="card" style="max-width:820px;margin:0 auto">
         <div class="row"><h3 class="grow" style="margin:0">🩹 Компенсация отката</h3><button class="btn small" data-close="1">Закрыть</button></div>
         <p class="muted"><small>«До» — последний снимок перед перезапуском (верный прогресс), «После» — первый снимок после него. Кто потерял прогресс, получит письмо с разницей: опыт, золото, самоцветы, призывы, материалы, вещи и героев. Текущий прогресс не трогается, повторно по той же паре не выдаётся. Поиск разбирает все снимки — лучше запускать на тех. перерыве.</small></p>
         <div class="row" style="flex-wrap:wrap;gap:6px"><button class="btn" data-scan="1">🔎 Найти откат по снимкам</button></div>
-        <div class="row" style="flex-wrap:wrap;gap:6px"><label>До: <select id="rbA">${opts(a)}</select></label><label>После: <select id="rbB">${opts(b)}</select></label><button class="btn" data-prev="1">Проверить</button></div>
+        <div class="row" style="flex-wrap:wrap;gap:6px"><label>До: <select id="rbA">${opts(a)}</select></label><label>После: <select id="rbB">${opts(b)}</select></label></div>
+        <div class="row"><label>Вещи: <select id="rbI">${[['wiped', 'только тем, у кого профиль обнулился (1 ур.)'], ['none', 'не выдавать'], ['all', 'всем (риск дублей)']].map(([v, t]) => `<option value="${v}" ${v === im ? 'selected' : ''}>${t}</option>`).join('')}</select></label><button class="btn" data-prev="1">Проверить</button></div>
         <div id="rbBody">${body}</div></div>`;
     };
     draw();
     ov.onclick = async (e) => {
       const t = e.target;
       if (t === ov || t.closest('[data-close]')) return ov.remove();
-      a = +($('rbA') || {}).value || a; b = +($('rbB') || {}).value || b;
+      a = +($('rbA') || {}).value || a; b = +($('rbB') || {}).value || b; im = ($('rbI') || {}).value || im;
       if (t.closest('[data-scan]')) {
         $('rbBody').innerHTML = '<p class="muted">Разбираю снимки… это может занять минуту</p>';
         const s = await api('rbScan'); if (s.error) return draw(`<p>${esc(s.error)}</p>`);
@@ -192,7 +193,7 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
       if (pk) { [a, b] = pk.dataset.pick.split('-').map(Number); draw(); }
       if (pk || t.closest('[data-prev]')) {
         $('rbBody').innerHTML = '<p class="muted">Считаю…</p>';
-        const x = await api('rbPreview', { a, b }); if (x.error) return draw(`<p>${esc(x.error)}</p>`);
+        const x = await api('rbPreview', { a, b, items: im }); if (x.error) return draw(`<p>${esc(x.error)}</p>`);
         return draw(`<h3>Получат компенсацию: ${x.n} игр.${x.done ? ` <small class="muted">(уже выдано: ${x.done})</small>` : ''}</h3>
           <p>Всего: ✨ ${fmtNum(x.sum.xp)} опыта · 💰 ${fmtNum(x.sum.gold)} · 💎 ${fmtNum(x.sum.gems)} · вещей ${x.sum.items}</p>
           ${x.list.length ? `<table><tr><th>Игрок</th><th>Уровень: было → после отката → сейчас → станет</th><th>Вернётся</th></tr>${x.list.map((c) => `<tr${c.done ? ' style="opacity:.45"' : ''}><td><b>${esc(c.name)}</b>${c.done ? ' ✓' : ''}</td><td>${c.lvA} → ${c.lvB} → ${c.lvNow} → <b>${c.lvAfter}</b></td><td><small>${[c.xp ? `✨ ${fmtNum(c.xp)}` : '', c.gold ? `💰 ${fmtNum(c.gold)}` : '', c.gems ? `💎 ${c.gems}` : '', c.spins ? `🔮 ${c.spins}` : '', c.itemSpins ? `🎰 ${c.itemSpins}` : '', ...c.heroes.map((h) => `🦸 ${esc(h)}`), ...c.mats.map(esc), ...c.items.map(esc)].filter(Boolean).join(' · ')}</small></td></tr>`).join('')}</table>` : ''}
@@ -200,7 +201,7 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
       }
       if (t.closest('[data-apply]')) {
         if ((prompt('Отправить письма с компенсацией? Напишите КОМПЕНСАЦИЯ:') || '').trim().toUpperCase() !== 'КОМПЕНСАЦИЯ') return;
-        const x = await api('rbApply', { a, b, confirm: 'КОМПЕНСАЦИЯ' });
+        const x = await api('rbApply', { a, b, items: im, confirm: 'КОМПЕНСАЦИЯ' });
         return x.error ? toast(x.error, true) : (toast(x.text), draw(`<p>✅ ${esc(x.text)}</p>`));
       }
     };
