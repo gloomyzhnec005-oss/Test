@@ -1023,6 +1023,7 @@ window.Town = (() => {
           <button type="button" class="l2-btn wide" data-up="1" ${up.cells.every((m) => m.have >= m.need) && inv.gold >= up.gold ? '' : 'disabled'}>⬆️ Улучшить до «${up.nextName}»</button>` : `<p class="sheet-hint">${r.why}</p>`}</div>
         ${(r.sets || []).map((s, i) => `<div class="sh-row"><div class="ic-sec">🗺️ ${s.name} · слот, редкость и свойства сохранятся</div><div class="cr-need">${need(s.cells, s.gold)}</div>
           <button type="button" class="l2-btn wide" data-set="${i}" ${s.cells.every((m) => m.have >= m.need) && inv.gold >= s.gold ? '' : 'disabled'}>🗺️ Сделать вещью комплекта</button></div>`).join('')}
+        ${(r.sets || []).length ? '' : `<p class="sheet-hint">🗺️ Вещью комплекта по чертежу становятся оружие, шлем, броня, перчатки, сапоги, кольцо и амулет — эпические и лучше, чертёж того же мира. Подробнее — энциклопедия → «Снаряжение»</p>`}
         ${r.absorb ? `<div class="sh-row"><div class="ic-sec">✨ Поглощение: +1 ★ (сейчас ${it.dupes || 0} из ${r.absorb.cap}) · успех <b class="ab-ch">${Math.round(r.absorb.chance * 100)}%</b></div>
           <p class="sheet-hint">Вещь поглощает другую вещь того же слота и той же редкости — любого вида. Отданная вещь исчезает (вместе с заточкой). При неудаче вещь и ресурсы пропадают, звёзды остаются. Каждая следующая звезда дороже.</p>
           ${r.absorb.foods.length ? `<div class="ab-foods"></div><div class="cr-need">${need(r.absorb.cells, r.absorb.gold)}</div>
