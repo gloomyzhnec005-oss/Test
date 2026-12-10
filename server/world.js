@@ -246,8 +246,15 @@ function townMap(seed, theme) {
 // · вдоль всех дорог и площади — клумбы; · по углам перекрёстков — фонари;
 // · внутри зелёных кварталов — деревья ровной сеткой через клетку; · в середине квартала — одно крупное украшение, мелкие — на краях;
 // · по краю карты — ряд деревьев. Дороги, здания, двери и площадь не трогаются; вокруг украшений остаётся проход.
+// Своя раскладка у каждого города: где большой пруд/разлом (на оси, его переходит аллея-мост), где пара малых,
+// как растут деревья и как часто фонари
+const TOWN_LAYOUT = {
+  green: { big: [23.5, 27.5, 7.5, 1.9], small: [13.5, 17, 2.3, 1.6], trees: 'grid', lamp: 3 }, // озеро к югу от площади, пруды у площади
+  abyss: { big: [23.5, 11, 5.8, 2.6], small: [4.5, 32.5, 3.2, 1.8], trees: 'sparse', lamp: 4 }, // разлом к северу, малые — в нижних углах
+  sky: { big: [23.5, 11.5, 5.8, 2.2], small: [13.5, 25, 2.2, 2.2], trees: 'ring', lamp: 3 }, // пруд к северу от площади, круглые — в южных кварталах
+};
 function townDeco(tiles, reserved, W, H, cx, cy, rand, theme) {
-  const D = DECO[theme];
+  const D = DECO[theme], LY = TOWN_LAYOUT[theme] || TOWN_LAYOUT.green;
   if (!D) return [];
   const out = [], half = W / 2, mir = (x) => W - 1 - x, idx = (x, y) => y * W + x;
   const inMap = (x, y) => x > 0 && y > 0 && x < W - 1 && y < H - 1;
@@ -262,18 +269,27 @@ function townDeco(tiles, reserved, W, H, cx, cy, rand, theme) {
       out.push({ k, tx: xx, ty: y, s });
     }
   };
-  const L = [], free = (x, y) => inMap(x, y) && !reserved[idx(x, y)];
+  const L = [], free = (x, y) => inMap(x, y) && !reserved[idx(x, y)] && tiles[idx(x, y)] === T.GRASS;
+  // 0) Вода: один большой пруд/разлом на оси и пара малых, зеркально
+  // берег: вода не касается дорог, площади и края карты — только центральной аллеи, она идёт по воде мостом
+  const shore = (x, y) => { for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const a = x + dx, b = y + dy; if (a < 2 || b < 2 || a > W - 3 || b > H - 3) return false; if (reserved[idx(a, b)] && !((a === cx - 1 || a === cx) && tiles[idx(a, b)] === T.PATH)) return false; } return true; };
+  for (const [ex, ey, rx, ry] of [LY.big, LY.small]) for (let y = 1; y < H - 1; y++) for (let x = 1; x < half; x++) {
+    if (!shore(x, y)) continue;
+    if (free(x, y) && ((x + 0.5 - ex) / rx) ** 2 + ((y + 0.5 - ey) / ry) ** 2 <= 1 || (ex > half - 1 && free(x, y) && ((mir(x) + 0.5 - ex) / rx) ** 2 + ((y + 0.5 - ey) / ry) ** 2 <= 1)) put2(x, y, T.WATER);
+  }
+  const water = (x, y) => inMap(x, y) && tiles[idx(x, y)] === T.WATER;
   // 1) Клумбы вдоль дорог и площади (4 соседа — дорога), фонари — на клумбах в углах перекрёстков (дорога с двух сторон)
   for (let y = 1; y < H - 1; y++) for (let x = 1; x < half; x++) {
     if (!free(x, y)) continue;
     const n4 = [road(x - 1, y), road(x + 1, y), road(x, y - 1), road(x, y + 1)];
-    if (!n4.some(Boolean)) continue;
+    if (!n4.some(Boolean) && ![[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => water(x + dx, y + dy))) continue; // клумбы и по берегам
     put2(x, y, T.FLOWERS);
+    if (!n4.some(Boolean)) continue;
     if ((n4[0] || n4[1]) && (n4[2] || n4[3]) && x !== 1 && y !== 1 && y !== H - 2) L.push([x, y]);
   }
   // фонари не ближе 3 клеток друг к другу
   const lamps = [];
-  for (const [x, y] of L) if (lamps.every(([a, b]) => Math.max(Math.abs(a - x), Math.abs(b - y)) >= 3)) { lamps.push([x, y]); deco2('o_lantern', x, y, 1); }
+  for (const [x, y] of L) if (lamps.every(([a, b]) => Math.max(Math.abs(a - x), Math.abs(b - y)) >= LY.lamp)) { lamps.push([x, y]); deco2('o_lantern', x, y, 1); }
   // 2) Площадь: две пары статуй по углам, зеркально
   for (const [k, ty] of [[D.plaza[0], cy - 4], [D.plaza[1], cy + 4]]) { const tx = cx - 4; if (tiles[idx(tx, ty)] === T.PLAZA) deco2(k, tx, ty, 1); }
   // 3) Зелёные кварталы на левой половине: связные куски свободной земли (без клумб)
@@ -306,7 +322,9 @@ function townDeco(tiles, reserved, W, H, cx, cy, rand, theme) {
     if (!inner(x, y) || used[idx(x, y)]) continue;
     const edge = x === 1 || y === 1 || y === H - 2;
     const nearDeco = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]].some(([dx, dy]) => tiles[idx(x + dx, y + dy)] === T.DECO);
-    if (edge || (x % 2 === 0 && y % 2 === 0 && !nearDeco)) put2(x, y, T.TREE);
+    const ring = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => tiles[idx(x + dx, y + dy)] === T.FLOWERS);
+    const lattice = LY.trees === 'grid' ? x % 2 === 0 && y % 2 === 0 : LY.trees === 'sparse' ? x % 3 === 1 && y % 3 === 1 : ring && (x + y) % 2 === 0;
+    if (edge || (lattice && !nearDeco)) put2(x, y, T.TREE);
   }
   return out;
 }

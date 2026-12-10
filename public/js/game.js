@@ -639,6 +639,22 @@ window.GameScene = class GameScene extends Phaser.Scene {
         this.zoneObjs.push(this.add.image(px, py, `obj_${z.theme}_${WorldArt.treeAt(z.kind === 'town' ? Math.min(x, z.w - 1 - x) : x, y, z.theme)}`).setOrigin(0.5, 1).setDepth(10 + py));
       }
     }
+    // Мосты в городах: аллея, которая идёт через пруд или разлом (дорога, по обе стороны — вода), рисуется настилом с перилами
+    if (z.kind === 'town') {
+      const W = z.w, at = (x, y) => (x >= 0 && x < W ? z.tiles[y * W + x] : -1);
+      const C = { green: [0x8a5a32, 0x5e3a1c, 0x3e2610], abyss: [0x3a2c3a, 0x241a26, 0xc0402a], sky: [0xeee6d2, 0xc9bb98, 0xd8b04a] }[z.theme] || [0x8a5a32, 0x5e3a1c, 0x3e2610];
+      const g = this.add.graphics().setDepth(1.5); this.zoneObjs.push(g);
+      for (let y = 0; y < z.h; y++) for (let x = 0; x < W; x++) {
+        if (at(x, y) !== 3 || at(x - 1, y) !== 1) continue;
+        let x1 = x; while (at(x1 + 1, y) === 3 && x1 - x < 3) x1++;
+        if (at(x1 + 1, y) !== 1) continue;
+        const px = z.ox + x * T - 6, pw = (x1 - x + 1) * T + 12, py = z.oy + y * T;
+        g.fillStyle(C[0], 1).fillRect(px, py, pw, T);
+        g.fillStyle(C[1], 1); for (let k = 0; k < 4; k++) g.fillRect(px, py + k * T / 4, pw, 2); // доски поперёк
+        g.fillStyle(C[2], 1).fillRect(px - 2, py, 6, T).fillRect(px + pw - 4, py, 6, T); // перила
+        g.fillRect(px - 4, py + T / 2 - 4, 10, 8).fillRect(px + pw - 6, py + T / 2 - 4, 10, 8); // столбики
+      }
+    }
     // Пятна на полу данжей: решётки, кровь, руны, кости (под ногами, поверх земли)
     if (art && dungeon) {
       for (let y = 0; y < z.h; y++) for (let x = 0; x < z.w; x++) {
