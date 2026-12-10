@@ -1151,7 +1151,7 @@
           <div class="ic-sec">Призы недели</div>
           <div class="top-row"><span>1</span><b>🥇</b><em>${prize(0)}</em></div><div class="top-row"><span>2</span><b>🥈</b><em>${prize(1)}</em></div>
           <div class="top-row"><span>3</span><b>🥉</b><em>${prize(2)}</em></div><div class="top-row"><span>4–10</span><b></b><em>${prize(3)}</em></div>
-          <small>Приз — от ${r.minWeek} очков за неделю, аккаунтам старше ${r.rules.ageDays} дней${r.eligible ? '' : ' (ваш пока младше — очки копятся, приз будет со следующей проверки)'}. GRAM приходят после проверки администрацией, к выводу — через 3 дня.</small>
+          <small>Приз — от ${r.minWeek} очков за неделю, аккаунтам старше суток${r.eligible ? '' : ' (ваш пока младше — очки копятся, приз будет со следующей проверки)'}. GRAM приходят после проверки администрацией, к выводу — через 3 дня.</small>
           <div class="ic-sec">Топ недели</div>
           ${r.top.length ? r.top.map((x, i) => `<div class="top-row"><span>${i + 1}</span><b></b><em>${x.pts}</em></div>`).join('') : '<small>Пока никого</small>'}
           <div class="ic-sec">Что не засчитывается</div>
@@ -1208,7 +1208,7 @@
         if (r.kind === 'score' || r.kind === 'max') {
           html += `<div class="pd-power"><span class="pw">Вы: <b>${r.my.toLocaleString('ru-RU')}</b> ${r.unit}</span><span>Место: ${r.rank || '—'}</span></div>
             <div class="ic-sec">Призы</div>${r.prizeRows ? r.prizeRows.map((x) => `<div class="top-row"><span>${x.p}</span><b></b><em>${x.t}</em></div>`).join('') : r.prizes.slice(0, 4).map((x, i) => `<div class="top-row"><span>${i < 3 ? i + 1 : '4–10'}</span><b></b><em>${x}</em></div>`).join('')}
-            <small>Приз — от ${r.min} ${r.unit}, аккаунтам старше 3 дней.</small>
+            <small>Приз — от ${r.min} ${r.unit}, аккаунтам старше суток.</small>
             <div class="ic-sec">Топ</div>${r.top.length ? r.top.map((x, i) => `<div class="top-row${x.me ? ' me' : ''}"><span>${i + 1}</span><b class="nm"></b><em>${x.score.toLocaleString('ru-RU')}</em></div>`).join('') : '<small>Пока никого</small>'}
             ${r.rank > r.top.length ? `<small>Ваше место: ${r.rank} · до призового места не хватает: ${(r.top[r.top.length - 1].score - r.my + 1).toLocaleString("ru-RU")}</small>` : ''}`;
         } else if (r.kind === 'milestone') {

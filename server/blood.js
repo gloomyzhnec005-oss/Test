@@ -3,8 +3,8 @@
 // Каждый день: норма очков → награда дня (самоцветы и пыль). Конец недели: топ-10 по очкам — самоцветы сразу,
 // GRAM — после подтверждения администратором (админка → GRAM → «Кровавый сад»), с удержанием как у денег с продаж.
 // Защита от накрутки (реальные деньги): жертва — не ниже 10 ур. и не слабее убийцы больше чем на 5 уровней,
-// аккаунт жертвы старше 3 дней; одну жертву убийца засчитывает не больше 2 раз в день; своя группа и клан — не в счёт.
-// Приз GRAM — аккаунтам старше 3 дней (без бана), минимум 10 очков за неделю.
+// аккаунт жертвы старше суток; одну жертву убийца засчитывает не больше 2 раз в день; своя группа и клан — не в счёт.
+// Приз GRAM — аккаунтам старше суток (без бана), минимум 10 очков за неделю.
 module.exports = function createBlood({ store, getProfile, profilesFn, notifyUid, I, grantGram, friends, log, alert }) {
   const CFG = {
     pts: { red: 3, pink: 2, white: 1 },
@@ -13,7 +13,7 @@ module.exports = function createBlood({ store, getProfile, profilesFn, notifyUid
     gram: [15, 10, 5, 3, 3, 3, 3, 3, 3, 3], // 51 GRAM
     gems: [500, 300, 200, 100, 100, 100, 100, 100, 100, 100],
     minWeek: 10,
-    minVictimLv: 10, lvGap: 5, ageMs: 3 * 864e5, perVictimDay: 2,
+    minVictimLv: 10, lvGap: 5, ageMs: 864e5, perVictimDay: 2,
   };
   const st = store.readJSON('blood.json', null) || {};
   st.on ??= false; // включается из админки → «Ивенты»
@@ -38,7 +38,7 @@ module.exports = function createBlood({ store, getProfile, profilesFn, notifyUid
     const why = lvlOf(victim) < CFG.minVictimLv ? `жертва ниже ${CFG.minVictimLv} уровня`
       : lvlOf(victim) < lvlOf(killer) - CFG.lvGap ? `жертва слабее вас больше чем на ${CFG.lvGap} уровней`
       : friends(killer, victim) ? 'своя группа или клан'
-      : !oldEnough(victim.uid) ? 'аккаунт жертвы младше 3 дней' : null;
+      : !oldEnough(victim.uid) ? 'аккаунт жертвы младше суток' : null;
     if (why) { killer.socket.emit('chat', { sys: true, text: `🩸 Кровавый сад: убийство не засчитано — ${why}` }); return; }
     const me = (s.d[killer.uid] ??= { p: 0, v: {}, got: false });
     if ((me.v[victim.uid] || 0) >= CFG.perVictimDay) { killer.socket.emit('chat', { sys: true, text: `🩸 Кровавый сад: этого игрока сегодня уже засчитали ${CFG.perVictimDay} раза` }); return; }

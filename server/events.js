@@ -1,7 +1,7 @@
 // Ивенты: каталог, запуск из админки (сразу или по расписанию, на N дней), оповещение игроков, рейтинг и награды.
 // Ни один ивент не идёт сам: всё включает владелец игры (админка → «Ивенты»). Описание для владельца — docs/EVENTS.md.
 // Рейтинговые ивенты: очки копятся в st.run[id].scores; в конце — топ-10: самоцветы и предметы сразу,
-// GRAM (если включён фонд) — только после подтверждения админом. Приз — аккаунтам старше 3 дней, без бана.
+// GRAM (если включён фонд) — только после подтверждения админом. Приз — аккаунтам старше суток, без бана; в клановом ивенте возраст не важен (10.12: кого принял клан — тот и получает).
 // Особые: «Звёздный призыв» (рубежи по числу призывов), «Календарь адвента» (подарок каждый день),
 // «Кровавый сад» (свой модуль server/blood.js — здесь только включение/выключение).
 // «Охота за сокровищами» — сундуки в server/treasure.js. «Ночь нежити», «Турнир чемпионов», «Захват флага» — в каталоге, но требуют доработки.
@@ -44,7 +44,7 @@ module.exports = function createEvents({ store, getProfile, I, X, notifyUid, pus
   };
   const ADVENT = [{ gems: 30 }, { mats: { potHp2: 3 } }, { gold: 3000 }, { mats: { dust: 3 } }, { gems: 50 }, { mats: { scrollE: 1 } }, { itemSpins: 1 },
     { gems: 30 }, { mats: { luckStone: 1 } }, { gold: 5000 }, { mats: { dust: 5 } }, { gems: 60 }, { mats: { elxXp2: 1 } }, { heroSpins: 1 }];
-  const AGE = 3 * 864e5, ADVENT_BUY = 50;
+  const AGE = 864e5, ADVENT_BUY = 50;
   const st = store.readJSON('gevents.json', null) || {};
   st.run ??= {}; st.res ??= [];
   const save = () => { try { store.writeJSON('gevents.json', st); } catch (e) { console.error('events save', e.message); } };
@@ -80,7 +80,7 @@ module.exports = function createEvents({ store, getProfile, I, X, notifyUid, pus
     if (id === 'blood' && blood) blood.setOn(false);
     if (!pay) { log(`ивент «${E.name}» остановлен без наград`); save(); return; }
     let list = [];
-    const ok = (uid) => { const pr = getProfile(uid); return pr && !pr.banned && pr.created && now() - pr.created >= AGE; };
+    const ok = (uid) => { const pr = getProfile(uid); return pr && !pr.banned && (E.kind === 'clan' || (pr.created && now() - pr.created >= AGE)); };
     if (E.kind === 'score' || E.kind === 'max') {
       for (const [uid, sc] of Object.entries(r.scores || {}).sort((a, b) => b[1] - a[1])) {
         if (list.length >= Math.max(10, r.gram ? r.gram.length : 0)) break;
@@ -178,10 +178,10 @@ module.exports = function createEvents({ store, getProfile, I, X, notifyUid, pus
     const E = CAT[id], r = st.run[id];
     if (!E || !r) return { error: 'Ивент не идёт' };
     const out = { id, icon: E.icon, name: E.name, short: E.short, rules: E.rules(r), start: r.start, end: r.end, live: r.start <= now(), kind: E.kind, unit: E.unit };
-    if (['score', 'max', 'clan'].includes(E.kind)) { // награды — только аккаунтам старше 3 дней (защита от твинков): пишем в правилах и самому новичку (10.12)
-      out.age = 'Награды получают аккаунты старше 3 дней.';
+    if (['score', 'max'].includes(E.kind)) { // награды — аккаунтам старше суток (защита от твинков); клановый — всем участникам клана (10.12)
+      out.age = 'Награды получают аккаунты старше суток.';
       const pr = p && getProfile(p.uid), at = pr && pr.created ? pr.created + AGE : 0;
-      if (at > now()) out.ageMy = at > r.end ? 'Ваш аккаунт моложе 3 дней — в этом ивенте награды не будет, участвуйте в следующих' : `Ваш аккаунт пока моложе 3 дней — награда станет доступна с ${fmtD(at)} МСК`;
+      if (at > now()) out.ageMy = at > r.end ? 'Ваш аккаунт моложе суток — в этом ивенте награды не будет, участвуйте в следующих' : `Ваш аккаунт пока моложе суток — награда станет доступна с ${fmtD(at)} МСК`;
     }
     if (E.kind === 'score' || E.kind === 'max') {
       const t = Object.entries(r.scores || {}).sort((a, b) => b[1] - a[1]);

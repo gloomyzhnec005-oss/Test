@@ -812,9 +812,17 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
     const runs = r.catalog.filter((e) => e.run), idle = r.catalog.filter((e) => !e.run);
     const res = r.results.filter((x) => x.gram > 0 && !x.paid);
     box.innerHTML = `<p class="muted tab-hint">Ни один ивент не идёт сам. Выберите ивент, срок и время начала — игроки получат сообщение в игре и от бота. Описание каждого ивента — в docs/EVENTS.md.</p>
-      ${res.length ? `<div class="card"><h3>💠 Ждут выплаты GRAM (${res.length})</h3>${res.map((x) => `<h4>${x.icon} ${esc(x.name)} · ${D(x.at)} · ${x.gram} GRAM</h4>
-        <table><tr><th>#</th><th>Игрок</th><th>Очки</th><th>GRAM</th></tr>${x.list.filter((w) => w.gram > 0).map((w) => `<tr><td>${w.place}</td><td>${esc(w.name)}<br><small class="muted">${esc(w.uid)}</small></td><td>${w.score}</td><td><b>${w.gram}</b></td></tr>`).join('')}</table>
-        <div class="row"><button class="btn primary" data-pay="${x.idx}">Выплатить ${x.gram} GRAM</button><button class="btn danger" data-nopay="${x.idx}">Не платить</button></div>`).join('')}</div>` : ''}
+      <div class="card" id="payCard"><h3>💠 Выплаты GRAM</h3>
+        <small class="muted">Всё, что ждёт вашей кнопки, — здесь. Без нажатия «Выплатить» GRAM игрокам не приходят. «Искры недели» платятся сами.</small>
+        ${res.map((x) => `<h4>⏳ ${x.icon} ${esc(x.name)} · закончился ${D(x.at)} · ${x.gram} GRAM</h4>
+        <table><tr><th>#</th><th>Игрок</th><th>Очки</th><th>GRAM</th></tr>${x.list.filter((w) => w.gram > 0).map((w) => `<tr><td>${w.place}</td><td>${esc(w.name)}${w.clan ? ` <small class="muted">[${esc(w.clan)}]</small>` : ''}<br><small class="muted">${esc(w.uid)}</small></td><td>${w.score}</td><td><b>${w.gram}</b></td></tr>`).join('')}</table>
+        <div class="row"><button class="btn primary" data-pay="${x.idx}">Выплатить ${x.gram} GRAM</button><button class="btn danger" data-nopay="${x.idx}">Не платить</button></div>`).join('')}
+        <div id="payBlood"></div>
+        <p id="payNone" class="muted"${res.length ? ' hidden' : ''}>✅ Сейчас ничего не ждёт выплаты</p>
+        <h4>Последние итоги</h4>
+        ${r.results.slice(0, 8).map((x) => `<div><small>${x.icon} ${esc(x.name)} · ${D(x.at)} · ${x.gram ? `${x.gram} GRAM · ${x.paid > 0 ? '✅ выплачено' : x.paid < 0 ? '❌ не платили' : '⏳ ждёт'}` : 'без GRAM'} · призёров ${x.list.length}</small></div>`).join('') || '<small class="muted">Пока нет</small>'}
+        <div id="payHist"></div>
+        <small class="muted">Кто именно получил — «📜 Прошедшие» внизу вкладки (раскройте «Все призёры»).</small></div>
       <div class="card"><h3>▶️ Идут и запланированы (${runs.length})</h3>${runs.length ? runs.map((e) => `<div class="row"><span class="grow"><b>${e.icon} ${esc(e.name)}</b> ${e.run.live ? '<span class="tag">идёт</span>' : `<span class="tag">начнётся ${D(e.run.start)}</span>`}
           <br><small class="muted">до ${D(e.run.end)} МСК · участников ${e.run.players}${e.run.gram ? ` · фонд ${e.run.gram} GRAM` : ''}${e.run.target ? ` · цель: ${esc(e.run.target)}` : ''}</small>
           ${e.run.top.length ? `<br><small>${e.run.top.slice(0, 5).map((t, i) => `${i + 1}. ${esc(t.name)} — ${t.score}`).join(' · ')}</small>` : ''}</span>
@@ -846,10 +854,21 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
         <table><tr><th></th><th>Игрок</th><th>Очки</th><th>Убийств / жертв</th></tr>${bl.live.map(row).join('') || '<tr><td colspan="4">Пока никого</td></tr>'}</table>
         `;
       $('bloodCard').replaceWith(c);
+      if (r) {
+        const gs = Math.round(r.list.reduce((a, x) => a + (x.gram || 0), 0) * 100) / 100;
+        const pb = $('payBlood'), ph = $('payHist');
+        if (pb && !r.paid && r.list.length) {
+          pb.innerHTML = `<h4>⏳ 🩸 Кровавый сад · неделя с ${esc(r.wk)} · ${gs} GRAM</h4><small class="muted">Таблица призёров — в карточке «🩸 Кровавый сад» ниже.</small>
+            <div class="row"><button class="btn primary" data-blood="pay">Выплатить ${gs} GRAM</button><button class="btn danger" data-blood="cancel">Не платить</button></div>`;
+          const pn = $('payNone'); if (pn) pn.hidden = true;
+        }
+        if (ph) ph.insertAdjacentHTML('beforeend', `<div><small>🩸 Кровавый сад · неделя с ${esc(r.wk)} · ${gs} GRAM · ${r.paid > 0 ? '✅ выплачено' : r.paid < 0 ? '❌ не платили' : r.list.length ? '⏳ ждёт' : 'призёров нет'}</small></div>`);
+      }
     });
     // «Искры недели»: фонд GRAM на неделю делится между всеми, кто играл (server/sparks.js)
     api('sparks').then((sp) => {
       const holder = $('sparksCard'); if (!holder || !sp || sp.error) return;
+      { const ph = $('payHist'); if (ph && sp.res[0]) ph.insertAdjacentHTML('beforeend', `<div><small>✨ Искры недели · неделя с ${esc(sp.res[0].wk)} · ✅ выплачено ${sp.res[0].paid} GRAM, игроков ${sp.res[0].n} (сами)</small></div>`); }
       const c = document.createElement('div'); c.className = 'card';
       const row = (x) => `<tr data-uid="${esc(x.uid)}" style="cursor:pointer"><td>${esc(x.name)}<br><small class="muted">${esc(x.uid)}</small></td><td>${x.n}</td><td>${x.b} / ${x.x}</td><td><b>${x.gram}</b></td></tr>`;
       c.innerHTML = `<h3>✨ Искры недели ${sp.budget > 0 ? '<span class="tag">включено</span>' : '<span class="tag">выключено</span>'}</h3>
