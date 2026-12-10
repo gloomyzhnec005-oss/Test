@@ -636,7 +636,7 @@ window.GameScene = class GameScene extends Phaser.Scene {
       for (let y = 0; y < z.h; y++) for (let x = 0; x < z.w; x++) {
         if (z.tiles[y * z.w + x] !== 2) continue;
         const px = z.ox + x * T + T / 2, py = z.oy + y * T + T - 2;
-        this.zoneObjs.push(this.add.image(px, py, `obj_${z.theme}_${WorldArt.treeAt(x, y, z.theme)}`).setOrigin(0.5, 1).setDepth(10 + py));
+        this.zoneObjs.push(this.add.image(px, py, `obj_${z.theme}_${WorldArt.treeAt(z.kind === 'town' ? Math.min(x, z.w - 1 - x) : x, y, z.theme)}`).setOrigin(0.5, 1).setDepth(10 + py));
       }
     }
     // Пятна на полу данжей: решётки, кровь, руны, кости (под ногами, поверх земли)
@@ -667,7 +667,7 @@ window.GameScene = class GameScene extends Phaser.Scene {
     }
     // Нарисованные украшения (статуи, фонтаны, сундуки): сервер ставит их на непроходимые клетки DECO
     for (const d of z.deco || []) {
-      const key = d.k.startsWith('p_') ? `prop_${d.k.slice(2)}` : `deco_${z.theme}_${d.k}`;
+      const key = d.k.startsWith('p_') ? `prop_${d.k.slice(2)}` : d.k.startsWith('o_') ? `obj_${z.theme}_${d.k.slice(2)}` : `deco_${z.theme}_${d.k}`;
       if (this.textures.exists(key)) this.zoneObjs.push(this.add.image(d.x, d.y, key).setOrigin(0.5, 1).setDepth(10 + d.y));
     }
     const keep = (o) => { this.zoneObjs.push(o); return o; };
