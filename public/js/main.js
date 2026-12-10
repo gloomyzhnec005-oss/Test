@@ -1277,10 +1277,11 @@
         const btn = (a, label, on = true, extra = '') => `<button class="l2-btn" data-ny="${a}" ${extra} ${on ? '' : 'disabled'}>${label}</button>`;
         const c = r.chain, cur = c.cur;
         const box = document.createElement('div');
-        const tabs = `<div class="ny-tabs">${[['', `❄️ ${r.fl}`, 'Санта'], ['blood', `🩸 ${r.bf}`, 'Крампус']].map(([k, n, t]) => `<button class="l2-btn${(tab || '') === k ? ' on' : ''}" data-tab="${k}"><b>${t}</b> ${n}</button>`).join('')}</div>`;
+        const ic = (k) => `<img class="ny-ic" src="assets/ui/ic_${k}.webp" alt="">`; // нарисованные снежинки (НГ-7, НГ-12)
+        const tabs = `<div class="ny-tabs">${[['', 'snowflake', r.fl, 'Санта'], ['blood', 'bloodFlake', r.bf, 'Крампус']].map(([k, i, n, t]) => `<button class="l2-btn${(tab || '') === k ? ' on' : ''}" data-tab="${k}"><b>${t}</b> ${ic(i)}${n}</button>`).join('')}</div>`;
         const bItem = (x) => `<div class="tw-ev${x.ex ? ' ny-ex' : ''}"><div><b>${x.icon} ${x.name}</b><small>${x.price} 🩸${x.left !== null && !x.owned ? ` · осталось ${x.left} (${x.per})` : ''}</small></div>${x.owned && x.ex ? '<small>✔ Есть</small>' : btn('bbuy', 'Купить', r.shop && r.bf >= x.price && x.left !== 0, `data-id="${x.id}"`)}</div>`;
         if (tab === 'blood') {
-          box.innerHTML = `${tabs}<div class="tw-banner pass"><b>🩸 Кровавые снежинки: ${r.bf}</b><small>С боёв сегодня ${r.dBf} / ${r.bCap} · только за PvP</small></div>
+          box.innerHTML = `${tabs}<div class="tw-banner pass ny-ban">${ic('bloodFlake')}<b>Кровавые снежинки: ${r.bf}</b><small>С боёв сегодня ${r.dBf} / ${r.bCap} · только за PvP</small></div>
           ${r.on ? `<div class="ic-sec">Кровавые задания дня · ${r.bqReward} 🩸 за каждое</div>
           ${r.bquests.map((q) => `<div class="tw-ev"><div><b>${q.icon} ${q.name}</b><small>${q.desc}</small>${bar(q.prog, q.goal)}</div>${q.got ? '<small>✔</small>' : btn('bquest', 'Забрать', q.prog >= q.goal, `data-id="${q.id}"`)}</div>`).join('')}` : ''}
           <div class="ic-sec">😈 Лавка Крампуса · 🎄 только в этот Новый год</div>
@@ -1291,9 +1292,9 @@
           • Победа на арене — 1 (те же условия, одного соперника — не больше 2 раз в день).<br>
           • Полубосс опасного данжа — 2, босс — 4.<br>
           • С боёв — до ${r.bCap} в день. Задания — сверх лимита.</small>` : ''}`;
-        } else box.innerHTML = `${tabs}<div class="tw-banner pass"><b>❄️ Снежинки: ${r.fl}</b><small>С монстров сегодня ${r.dFl} / ${r.cap} · ${r.on ? `праздник до ${new Date(r.end).toLocaleDateString('ru-RU')}` : `лавка открыта до ${new Date(r.shopUntil).toLocaleDateString('ru-RU')}`}</small></div>
+        } else box.innerHTML = `${tabs}<div class="tw-banner pass ny-ban">${ic('snowflake')}<b>Снежинки: ${r.fl}</b><small>С монстров сегодня ${r.dFl} / ${r.cap} · ${r.on ? `праздник до ${new Date(r.end).toLocaleDateString('ru-RU')}` : `лавка открыта до ${new Date(r.shopUntil).toLocaleDateString('ru-RU')}`}</small></div>
           ${r.on ? `<div class="tw-ev"><div><b>🎅 Подарок дня</b><small>10 ❄️ и 300 💰 — раз в сутки</small></div>${btn('gift', r.giftDay ? 'Забрать' : 'Завтра', r.giftDay)}</div>` : ''}
-          <div class="tw-ev"><div><b>📦 Подарки: ${r.gifts}</b><small>Падают с монстров в данжах (до 10 в день). Внутри — золото, зелья, пыль, эликсиры или снежинки</small></div>${btn('open', 'Открыть', r.gifts > 0, `data-n="${Math.min(10, r.gifts)}"`)}</div>
+          <div class="tw-ev ny-gift"><img class="ny-ev-ic" src="assets/items/mat_nyGift.webp" alt=""><div><b>Подарки: ${r.gifts}</b><small>Падают с монстров в данжах (до 10 в день). Внутри — золото, зелья, пыль, эликсиры или снежинки</small></div>${btn('open', 'Открыть', r.gifts > 0, `data-n="${Math.min(10, r.gifts)}"`)}</div>
           ${r.on ? `<div class="ic-sec">Задания дня · ${r.qReward.fl} ❄️ и ${r.qReward.gold} 💰 за каждое${r.bonus ? ' · сундук за все получен' : ' · за все три — сундук'}</div>
           ${r.quests.map((q) => `<div class="tw-ev"><div><b>${q.icon} ${q.name}</b><small>${q.desc}</small>${bar(q.prog, q.goal)}</div>${q.got ? '<small>✔</small>' : btn('quest', 'Забрать', q.prog >= q.goal, `data-id="${q.id}"`)}</div>`).join('')}
           <div class="ic-sec">✉️ Письмо Санте · шаг ${Math.min(c.step + 1, c.total)} из ${c.total}</div>

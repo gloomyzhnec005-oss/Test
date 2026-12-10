@@ -1757,3 +1757,10 @@ canvas.skin { object-fit: contain; }
 .chat-menu .l2-btn { text-align: left; }
 .chat-list .talk { cursor: pointer; }
 .tw-ev.ny-ex { border-color: #8a2b3b; background: linear-gradient(90deg, rgba(120,20,40,.35), rgba(0,0,0,.35)); }
+
+/* Новый год: нарисованные снежинки в окне Санты */
+.ny-ic{width:18px;height:18px;vertical-align:-4px;margin:0 3px 0 2px;object-fit:contain}
+.ny-ban{position:relative;padding-left:58px}
+.ny-ban>.ny-ic{position:absolute;left:10px;top:50%;width:40px;height:40px;margin:-20px 0 0}
+.tw-ev.ny-gift{align-items:center}
+.ny-ev-ic{width:38px;height:38px;flex:none;margin-right:8px;object-fit:contain}

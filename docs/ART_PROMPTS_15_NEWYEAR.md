@@ -13,10 +13,10 @@
 | 1 — без этого праздник не включить | НГ-1 | Новогодний декор города (16 штук) | 1 ✅ получено |
 | 1 | НГ-2 | Большая ёлка площади | 1 ✅ получено |
 | 1 | НГ-3 | Санта и помощники (NPC) | 1 ✅ получено |
-| 1 | НГ-7 | Значки: снежинка, подарки, сундуки, письмо | 1 |
-| 2 | НГ-4, НГ-5 | Праздничные монстры и полубосс | 2 |
-| 2 | НГ-6 | Крампус — мировой босс | 1 |
-| 3 — красота | НГ-8 | Рамка аватара «Новогодняя» | 1 |
+| 1 | НГ-7 | Значки: снежинка, подарки, сундуки, письмо | 1 ✅ получено |
+| 2 | НГ-4, НГ-5 | Праздничные монстры и полубосс | 2 ✅ получено |
+| 2 | НГ-6 | Крампус — мировой босс | 1 ✅ получено |
+| 3 — красота | НГ-8 | Рамка аватара «Новогодняя» | 1 ✅ получено |
 | 3 | НГ-9 | Питомец «Снеговичок» и «Оленёнок» | 1 ✅ получено |
 | 3 | НГ-10 | Баннер праздника для окна ивента | 1 |
 
@@ -185,7 +185,7 @@ a small glowing red core in the center, a faint red mist and two tiny drops of b
 Isolated, centered, fills about 85% of the image, square 512×512.
 Flat solid pure magenta #FF00FF background, no shadow on the background, no text, no frame, no watermark.
 ```
-Файл: `public/assets/items/mat_bloodFlake.webp` (и маленькая копия `public/assets/ui/ic_bloodFlake.webp`).
+Файл: `public/assets/items/mat_bloodFlake.webp` (и маленькая копия `public/assets/ui/ic_bloodFlake.webp`) — ✅ получено (вариант 1). Значок `mat_bloodFlake` из НГ-11 больше не нужен.
 
 ### НГ-13 — спутник «Крампусёнок»
 
@@ -211,7 +211,7 @@ Flat solid pure magenta #FF00FF background, no text, no letters, no frame, no wa
   2) Santa winking and giving a thumbs up, with a sack of gifts on his shoulder
   3) a snowman with a red scarf throwing a snowball, happy face
 ```
-Файлы: `public/assets/ui/stickers/ny_krampus.webp, ny_santa.webp, ny_snowman.webp` (сейчас заглушки).
+Файлы: `public/assets/ui/stickers/ny_krampus.webp, ny_santa.webp, ny_snowman.webp` — ✅ получено.
 
 Сияние «Кровавая вьюга» и титул «Гроза Крампуса» рисовать не нужно: сияние — это цвет вокруг героя, титул — текст.
 
