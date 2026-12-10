@@ -3032,6 +3032,13 @@ io.on('connection', (socket) => {
     }
     // Один аккаунт — один герой в мире: вход с другой вкладки или устройства отключает прежнюю сессию
     for (const o of [...players.values()]) if (o.uid === uid && !o.offline && o.socket.id !== socket.id) {
+      // Прежняя связь ещё не отвалилась (плохой интернет, перезапуск игры на 99% загрузки): герой продолжает там же,
+      // где стоял, с автобоем, если был; в опасном данже — тоже на месте (перезаход не выводит из него). Раньше — в Эльдмир (10.12)
+      const oz = world.byId.get(o.zone);
+      if (!o.dead && !resume && !afResume && oz && oz.kind === 'dungeon' && o.heroId === String(data.hero || '')) {
+        if (oz.pk) resume = { zone: o.zone, x: o.x, y: o.y, hp: o.hp, flag: o.pkFlagUntil, af: !!o.autofarm };
+        else afResume = { zone: o.zone, x: o.x, y: o.y, hp: o.hp, af: !!o.autofarm };
+      }
       o.socket.emit('kicked', 'Вы вошли в игру с другого устройства или вкладки');
       removePlayer(o.socket, o);
       o.socket.disconnect(true);
@@ -3138,6 +3145,7 @@ io.on('connection', (socket) => {
 
     // Вернулся к своему автобою: зона и место уже выставлены выше (и уходят в welcome); автобой — снова, если остались минуты
     if (afz && afResume.af !== false && afLeftMs(p, false) !== 0) setTimeout(() => { if (players.get(socket.id) === p && p.zone === afz.id) { setAutofarm(p, true); markDirty(p); } }, 300);
+    if (pkz && resume.af && afLeftMs(p, false) !== 0) setTimeout(() => { if (players.get(socket.id) === p && p.zone === pkz.id) { setAutofarm(p, true); markDirty(p); } }, 300); // перезаход в опасном данже — автобой тоже продолжается
     socket.emit('welcome', {
       id: socket.id,
       ver: VERSION, // версия сервера: открытая со старой версии игра после обновления перезагружается сама
