@@ -423,7 +423,9 @@ window.GameScene = class GameScene extends Phaser.Scene {
     // Сколько плиток видно по короткой стороне: в городе — шире (18), в данже — ближе (12).
     // Одинаково при любой чёткости (раньше при пониженном разрешении город был заметно ближе).
     // Настройка «Масштаб карты»: дальше — больше плиток, ближе — меньше
-    const k = { far: 1.2, normal: 1, near: 0.8 }[window.Settings && Settings.get('mapZoom')] || 1;
+    // Свой масштаб для города и для данжей (10.12); данж без своей настройки — как было общей
+    const zs = window.Settings ? (town ? Settings.get('mapZoom') : Settings.get('mapZoomDg') || Settings.get('mapZoom')) : 'normal';
+    const k = { far: 1.2, normal: 1, near: 0.8 }[zs] || 1;
     const target = (town ? 18 : 12) * k, side = Math.min(w, h);
     const raw = Phaser.Math.Clamp(side / (target * this.T), (town ? 0.55 : 0.75) * dpr, 3 * dpr);
     // Холст в полном разрешении экрана — целый масштаб: каждый пиксель рисунка ровно N пикселей экрана, без «плывущих»

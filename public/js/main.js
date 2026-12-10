@@ -1544,11 +1544,12 @@
           sel.onchange = () => Settings.set('gfx', sel.value);
           row('Качество картинки', 'Авто — игра сама снижает чёткость, если телефон не успевает; «Быстрая» — для слабых телефонов', sel);
         }
-        {
+        for (const [key, name, desc] of [['mapZoom', 'Масштаб в городе', 'Сколько карты видно вокруг героя в городе'], ['mapZoomDg', 'Масштаб в данжах', 'Сколько карты видно вокруг героя в данжах, на арене и в испытаниях']]) {
           const sel = document.createElement('select'); sel.className = 'set-sel';
-          for (const [v, n] of [['far', 'Дальше'], ['normal', 'Обычный'], ['near', 'Ближе']]) { const o = document.createElement('option'); o.value = v; o.textContent = n; o.selected = (Settings.get('mapZoom') || 'normal') === v; sel.append(o); }
-          sel.onchange = () => Settings.set('mapZoom', sel.value);
-          row('Масштаб карты', 'Сколько карты видно вокруг героя — в городе и в данжах', sel);
+          const cur = (key === 'mapZoomDg' ? Settings.get('mapZoomDg') || Settings.get('mapZoom') : Settings.get('mapZoom')) || 'normal';
+          for (const [v, n] of [['far', 'Дальше'], ['normal', 'Обычный'], ['near', 'Ближе']]) { const o = document.createElement('option'); o.value = v; o.textContent = n; o.selected = cur === v; sel.append(o); }
+          sel.onchange = () => Settings.set(key, sel.value);
+          row(name, desc, sel);
         }
         {
           const sel = document.createElement('select'); sel.className = 'set-sel';
@@ -1866,7 +1867,7 @@
         if (k === 'names' && sc) for (const m of [sc.players, sc.monsters, sc.pets]) if (m) for (const e of m.values()) if (e.label) e.label.setVisible(v);
         if (k === 'lowFps') fpsTick(true);
         if (k === 'hints') document.body.classList.toggle('no-hints', !v);
-        if (k === 'mapZoom' && sc && sc.resize) sc.resize();
+        if ((k === 'mapZoom' || k === 'mapZoomDg') && sc && sc.resize) sc.resize();
       });
       w.myHero = selected; // свой герой грузится сразу, остальные — по мере появления
       game.scene.add('Game', window.GameScene, true, { socket, welcome: w, ui, input });

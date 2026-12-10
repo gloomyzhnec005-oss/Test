@@ -4,7 +4,7 @@ window.Settings = (() => {
     sfxVol: 80, musicVol: 60, vibro: true, // звук и отдача (громкость в процентах; общий выключатель — Sfx.toggle)
     dmgNums: true, names: true, chatPop: true, sysPop: true, // цифры урона, имена над героями и монстрами, сообщения чата и события над картой
     hints: true, lowFps: false, // подсказки в игре и окнах, экономия батареи (30 кадров в секунду)
-    gfx: 'auto', fx: 'auto', netInfo: false, mapZoom: 'normal', // mapZoom — масштаб карты: far / normal / near
+    gfx: 'auto', fx: 'auto', netInfo: false, mapZoom: 'normal', mapZoomDg: null, // масштаб карты: far / normal / near — mapZoom в городе, mapZoomDg в данжах (null — как в городе)
     // fx — эффекты: auto (упрощать в больших боях) / full / lite
     // качество картинки: auto (по частоте кадров) / high / fast; показывать FPS и пинг
     ctrlSize: 100, ctrlOpacity: 100, leftHand: false, // размер и прозрачность кнопок управления (%), джойстик справа
