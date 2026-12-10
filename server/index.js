@@ -999,6 +999,11 @@ const Blood = require('./blood')({ store, I, getProfile: (uid) => getProfile(uid
   grantGram: (uid, gram, text) => Trade.grant(uid, Math.round(gram * 1e9), 'prize', text), friends: (a, b) => pkFriends(a, b),
   log: (t) => admin.log('blood', t), alert: (t) => adminAlert(t) });
 admin.ctx.blood = Blood;
+// «Искры недели» — фонд GRAM на неделю, делится между всеми, кто играл (server/sparks.js)
+const Sparks = require('./sparks')({ store, getProfile: (uid) => getProfile(uid), notifyUid: (uid, t) => notifyUid(uid, t),
+  grantGram: (uid, gram, text) => Trade.grant(uid, Math.round(gram * 1e9), 'prize', text), friends: (a, b) => pkFriends(a, b),
+  log: (t) => admin.log('event', t), alert: (t) => adminAlert(t) });
+admin.ctx.sparks = Sparks;
 // Ивенты (server/events.js): каталог, запуск из админки, рейтинги и награды; события игры приходят через Q.track
 const Events = require('./events')({ store, I, X: MOBX, getProfile: (uid) => getProfile(uid), notifyUid: (uid, t) => notifyUid(uid, t),
   pushAll: (t) => Push.sendAll('event', t), cast: (t) => evCast({ ev: 'event', title: t }), remind: (id, t) => { Push.sendAll('remind:' + id, t); evCast({ ev: 'event', title: t }); }, clanOf: (uid) => clanOf(uid), blood: Blood,
@@ -1978,6 +1983,7 @@ function damageMonster(p, m, raw, opt = {}) {
     safe('xp', () => grantXp(p, xp, gold));
     safe('karma', () => karmaWash(p, m));
     safe('share', () => shareKill(p, m, xp));
+    safe('sparks', () => { const z = world.byId.get(m.zone); Sparks.onMonsterKill(p, m, !!(z && z.pk), !!(z && z.kind === 'dungeon')); });
     safe('loot', () => dropLoot(p, m));
     if (ps && ps.onKill) safe('passive', () => ps.onKill(skillCtx, p, Date.now(), m));
     safe('onKilled', () => D.onKilled(m, p));
@@ -2599,6 +2605,7 @@ function pkOnKill(victim) {
     // Убийство в опасном данже не объявляется на весь мир: кто красный и где он — игроки узнают сами
   }
   try { Blood.onKill(killer, victim, vs); } catch (e) { console.error('blood kill', e); }
+  try { Sparks.onPvpKill(killer, victim); } catch (e) { console.error('sparks pvp', e); }
   const lost = pkDrop(victim, vs, killer);
   victim.socket.emit('chat', { sys: true, text: lost.length ? `💀 Вас убил ${killer.name}. На землю выпало: ${lost.join(', ')}` : `💀 Вас убил ${killer.name}. На этот раз вещи уцелели` });
   if (lost.length) killer.socket.emit('chat', { sys: true, text: `⚔️ С ${victim.name} выпало на землю: ${lost.join(', ')} — 60 с подобрать можете только вы` });
@@ -2793,6 +2800,7 @@ function shareKill(killer, m, xp) {
   for (const o of partyMembers(killer)) {
     if (o === killer || o.dead || !D.groupNear(killer, o)) continue; // опыт за убийство — тем, кто в той же или соседней комнате
     grantXp(o, Math.round(base * 0.7 * xpBonusK(o)), 0, true);
+    try { const z = world.byId.get(m.zone); Sparks.onMonsterKill(o, m, !!(z && z.pk), !!(z && z.kind === 'dungeon')); } catch (e) { console.error('sparks share', e); } // союзник тоже бил — его минута боя
   }
 }
 // Добыча: обычный монстр — шанс предмета убийце; босс — 2 предмета каждому из группы рядом
@@ -3354,7 +3362,8 @@ io.on('connection', (socket) => {
     }
     if (/^mail(List|Send|Quote|Read|Take|Del)$/.test(op)) { try { const r = Mail.act(p, d, (pr) => meta.bagSize(pr)); cb(r); if (r && (r.refresh || r.toast)) refreshPlayer(p); } catch (e) { console.error('mail', e); cb({ error: 'Ошибка сервера' }); } return; }
     if (/^castle(Info|Reg|Join|Test)$/.test(op)) { try { cb(Castle.act(p, d)); } catch (e) { console.error('castle', e); cb({ error: 'Ошибка сервера' }); } return; }
-    if (op === 'evList') { cb({ list: Events.list() }); return; }
+    if (op === 'evList') { const sp = Sparks.listItem(); cb({ list: sp ? [sp, ...Events.list()] : Events.list() }); return; }
+    if (op === 'sparksInfo') { try { cb(Sparks.info(p)); } catch (e) { console.error('sparks info', e); cb({ error: 'Ошибка сервера' }); } return; }
     if (op === 'evInfo') { try { cb(Events.info(p, String(d.id || ''))); } catch (e) { console.error('event info', e); cb({ error: 'Ошибка сервера' }); } return; }
     if (op === 'treasure') { try { const r = Treasure.act(p, d); if (r.gone) { markDirty(p); refreshPlayer(p); } cb(r); } catch (e) { console.error('treasure', e); cb({ error: 'Ошибка сервера' }); } return; }
     if (op === 'evAdvent') { try { const r = Events.claimAdvent(p); markDirty(p); cb(r); } catch (e) { console.error('advent', e); cb({ error: 'Ошибка сервера' }); } return; }
@@ -4126,7 +4135,8 @@ admin.setWipe((keep, opt = {}) => {
   const lots = Trade.wipe(keep);
   try { Castle.wipe(keep); } catch (e) { console.error('wipe castle', e); } // казна замков — участникам, взносы за осаду — назад
   try { Arena.glWipe(); } catch (e) { console.error('wipe gram league', e); }
-  try { Blood.wipe(); } catch (e) { console.error('wipe blood', e); } // очки «Кровавого сада» — заново
+  try { Blood.wipe(); } catch (e) { console.error('wipe blood', e); }
+  try { Sparks.wipe(); } catch (e) { console.error('wipe sparks', e); } // искры недели — заново (фонд и перенос остаются) // очки «Кровавого сада» — заново
   try { Events.wipe(); } catch (e) { console.error('wipe events', e); } // очки идущих ивентов — заново // взносы GRAM-лиги недели — назад
   for (const c of Object.values(clans)) if (c.reignPool > 0 && (c.members || []).length) {
     const each = Math.floor(c.reignPool / c.members.length);

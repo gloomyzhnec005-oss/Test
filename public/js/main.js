@@ -1161,6 +1161,34 @@
         Town.open('🩸 Кровавый сад', box);
       };
       window.openBlood = openBlood;
+      // ---------- «Искры недели»: фонд GRAM делится между всеми, кто играл (server/sparks.js) ----------
+      const openSparks = async () => {
+        const r = await Bag.act('sparksInfo');
+        if (!r || r.error) { Town.toast((r && r.error) || 'Нет связи'); return; }
+        const c = r.cfg, left = Math.max(0, r.endsAt - Date.now()), dd = Math.floor(left / 864e5), hh = Math.floor((left % 864e5) / 36e5);
+        const bar = (v, max) => `<div class="tw-prog"><i style="width:${Math.min(100, Math.round((100 * v) / max))}%"></i><em>${v} / ${max}</em></div>`;
+        const box = document.createElement('div');
+        box.innerHTML = `${r.on ? '' : '<div class="tw-banner pass"><b>Сейчас фонд не объявлен</b></div>'}
+          <div class="tw-banner pass"><b>Фонд недели: ${r.pool} GRAM</b><small>Делится между всеми, кто играл, по числу искр. Выплата — в понедельник 00:00 МСК, через ${dd} д ${hh} ч</small></div>
+          ${r.why ? `<p class="sheet-hint"><b>${r.why}</b></p>` : ''}
+          <div class="ic-sec">Сегодня</div>
+          <small>✨ Обычные искры</small>${bar(r.day.b, c.dayBase)}
+          <small>☠️ Бонус опасного данжа</small>${bar(r.day.x, c.dayBonus)}
+          <div class="ic-sec">Неделя</div>
+          <div class="pd-power"><span class="pw">Искр: <b>${r.week.b + r.week.x}</b></span><span>Обычные ${r.week.b} / ${c.weekBase}</span><span>Бонус ${r.week.x} / ${c.weekBonus}</span></div>
+          <p class="sheet-hint">${r.est ? `Если неделя закончится сейчас, вы получите около <b>${r.est} GRAM</b> (получают: ${r.players})` : `Нужно не меньше ${c.minWeek} искр за неделю`}</p>
+          <div class="ic-sec">Как получить искры</div>
+          <small>• Сражайтесь в любом данже сами, без автобоя: каждая минута боя — 1 искра, до ${c.dayBase} в день (около 2,5 ч) и ${c.weekBase} в неделю.<br>
+          • Монстры слабее вас больше чем на ${c.lowGap} уровней искр не дают. В группе искры получает тот, кто сам бьёт монстров.<br>
+          • ☠️ В опасном данже — бонус сверху (до ${c.dayBonus} в день и ${c.weekBonus} в неделю): +${c.pkMin} за минуту боя, +${c.pvp} за победу над игроком, +${c.boss} за босса, +${c.mini} за полубосса.<br>
+          • Победа над игроком не засчитывается, если он ниже ${c.minLv} уровня, слабее вас больше чем на ${c.victimGap} уровней, из вашей группы или клана, а также больше ${c.perVictimDay} раз в день за одного и того же.</small>
+          <div class="ic-sec">Выплата</div>
+          <small>• Фонд делится пропорционально искрам: больше искр — больше доля. Одному — не больше ${Math.round(c.shareCap * 100)}% фонда.<br>
+          • Участвуют герои с ${c.minLv} уровня и аккаунты старше ${c.ageDays} дней, минимум ${c.minWeek} искр за неделю.<br>
+          • GRAM приходят на GRAM-кошелёк (меню → 💎 GRAM): тратить в игре — сразу, вывести — через 3 дня.</small>`;
+        Town.open('✨ Искры недели', box);
+      };
+      window.openSparks = openSparks;
       // ---------- Ивенты: плашка с названиями идущих и будущих ивентов, окно каждого ----------
       const evLeft = (t) => { const ms = Math.max(0, t - Date.now()), d = Math.floor(ms / 864e5), h = Math.floor((ms % 864e5) / 36e5), m = Math.floor((ms % 36e5) / 6e4); return d ? `${d} д ${h} ч` : h ? `${h} ч ${m} мин` : `${m} мин`; };
       let evCache = [];
@@ -1171,6 +1199,7 @@
       };
       const openEvent = async (id) => {
         if (id === 'blood') return openBlood();
+        if (id === 'sparks') return openSparks();
         const r = await Bag.act('evInfo', { id });
         if (!r || r.error) { Town.toast((r && r.error) || 'Нет связи'); return; }
         const box = document.createElement('div');

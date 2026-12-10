@@ -583,6 +583,8 @@ module.exports = function createAdmin(ctx) {
   r.post('/eventNoPay', act((d) => ctx.events.noPay(Number(d.idx)), (d) => `ивент: отмена выплаты GRAM (итоги №${d.idx})`));
   // «Кровавый сад»: живой рейтинг недели, итоги прошлой и выплата GRAM призёрам (один раз, после проверки на накрутку)
   r.post('/blood', act(() => (ctx.blood ? ctx.blood.adminView() : { error: 'Недоступно' })));
+  r.post('/sparks', act(() => (ctx.sparks ? ctx.sparks.adminView() : { error: 'Недоступно' })));
+  r.post('/sparksSet', act((d) => ctx.sparks.set(d), (d) => `Искры недели: фонд ${d.budget} GRAM, с ${d.minLv} ур., аккаунт от ${d.ageDays} дн.`));
   r.post('/bloodPay', act(() => ctx.blood.pay(), () => 'Кровавый сад: выплата GRAM'));
   r.post('/bloodCancel', act(() => ctx.blood.cancel(), () => 'Кровавый сад: отмена выплаты GRAM'));
   r.post('/bloodOn', act((d) => ctx.blood.setOn(d.on), (d) => `Кровавый сад: ${d.on ? 'включён' : 'выключен'}`));

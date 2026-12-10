@@ -819,6 +819,7 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
           <br><small class="muted">до ${D(e.run.end)} МСК · участников ${e.run.players}${e.run.gram ? ` · фонд ${e.run.gram} GRAM` : ''}${e.run.target ? ` · цель: ${esc(e.run.target)}` : ''}</small>
           ${e.run.top.length ? `<br><small>${e.run.top.slice(0, 5).map((t, i) => `${i + 1}. ${esc(t.name)} — ${t.score}`).join(' · ')}</small>` : ''}</span>
           <button class="btn small" data-stop="${e.id}" data-pay="1">Завершить с наградами</button><button class="btn small danger" data-stop="${e.id}">Отменить</button></div>`).join('') : '<p class="muted">Сейчас ничего не идёт</p>'}</div>
+      <div id="sparksCard"></div>
       <div id="bloodCard"></div>
       <div id="clanCheckCard"></div>
       <div class="card"><h3>🗂 Каталог ивентов</h3>${idle.map((e) => `<div class="row ev-cat" data-id="${e.id}"><span class="grow"><b>${e.icon} ${esc(e.name)}</b>${e.soon ? ' <span class="tag">в разработке</span>' : ''}<br><small class="muted">${esc(e.short)}</small></span>
@@ -845,6 +846,36 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
         <table><tr><th></th><th>Игрок</th><th>Очки</th><th>Убийств / жертв</th></tr>${bl.live.map(row).join('') || '<tr><td colspan="4">Пока никого</td></tr>'}</table>
         `;
       $('bloodCard').replaceWith(c);
+    });
+    // «Искры недели»: фонд GRAM на неделю делится между всеми, кто играл (server/sparks.js)
+    api('sparks').then((sp) => {
+      const holder = $('sparksCard'); if (!holder || !sp || sp.error) return;
+      const c = document.createElement('div'); c.className = 'card';
+      const row = (x) => `<tr data-uid="${esc(x.uid)}" style="cursor:pointer"><td>${esc(x.name)}<br><small class="muted">${esc(x.uid)}</small></td><td>${x.n}</td><td>${x.b} / ${x.x}</td><td><b>${x.gram}</b></td></tr>`;
+      c.innerHTML = `<h3>✨ Искры недели ${sp.budget > 0 ? '<span class="tag">включено</span>' : '<span class="tag">выключено</span>'}</h3>
+        <small class="muted">Сумма на неделю делится между всеми, кто играл руками (не автобой): минута боя в данже — 1 искра, до ${sp.cfg.dayBase} в день (≈2,5 ч) и ${sp.cfg.weekBase} в неделю.
+        Опасный данж — бонусные искры сверху (до ${sp.cfg.dayBonus} в день): +${sp.cfg.pkMin} за минуту боя, +${sp.cfg.pvp} за убийство игрока, +${sp.cfg.boss} за босса, +${sp.cfg.mini} за полубосса.
+        Одному — не больше ${Math.round(sp.cfg.shareCap * 100)}% фонда, минимум ${sp.cfg.minWeek} искр за неделю. Выплата — сама, в понедельник 00:00 МСК, на GRAM-кошелёк (вывод через 3 дня, заявки на вывод — как обычно, через вас).
+        Неразданное (мало игроков) переходит на следующую неделю, но не больше суммы недели. Больше фонда не уйдёт никогда.</small>
+        <div class="row"><label>GRAM в неделю <input id="spBudget" type="number" min="0" step="1" value="${sp.budget}" style="width:90px"></label>
+          <label>с уровня <input id="spLv" type="number" min="1" max="60" value="${sp.minLv}" style="width:60px"></label>
+          <label>аккаунт старше, дн. <input id="spAge" type="number" min="0" max="60" value="${sp.ageDays}" style="width:60px"></label>
+          <button class="btn primary" id="spSave">Сохранить</button></div>
+        <small class="muted">0 — выключено. Сумма действует на текущую неделю.</small>
+        <h4>Неделя с ${esc(sp.wk || '')} · фонд ${sp.pool} GRAM${sp.carry ? ` (из них перенос ${sp.carry})` : ''}</h4>
+        <small>Набирали искры: ${sp.earners} · проходят условия: ${sp.qualified} · всего искр: ${sp.sum.toLocaleString('ru-RU')} · если закончить сейчас, будет выплачено ${sp.willPay} GRAM</small>
+        <table><tr><th>Игрок</th><th>Искры</th><th>Обычные / бонус</th><th>GRAM сейчас</th></tr>${sp.live.map(row).join('') || '<tr><td colspan="4">Пока никого</td></tr>'}</table>
+        ${sp.res.map((r) => `<details><summary class="muted">Неделя с ${esc(r.wk)}: фонд ${r.pool}, выплачено ${r.paid} GRAM, игроков ${r.n}</summary>
+          <table><tr><th>Игрок</th><th>Искры</th><th>Обычные / бонус</th><th>GRAM</th></tr>${r.list.map(row).join('') || '<tr><td colspan="4">Никого</td></tr>'}</table></details>`).join('')}`;
+      c.querySelector('#spSave').onclick = async (e) => {
+        e.stopPropagation();
+        const b = Number($('spBudget').value);
+        if (b > 0 && !confirm(`Каждую неделю будет раздаваться до ${b} GRAM. Сохранить?`)) return;
+        const r = await api('sparksSet', { budget: b, minLv: Number($('spLv').value), ageDays: Number($('spAge').value) });
+        toast(r.error || r.text, !!r.error); if (!r.error) drawEvents();
+      };
+      c.onclick = (e) => { const it = e.target.closest('tr[data-uid]'); if (it) { e.stopPropagation(); openPlayer(it.dataset.uid); } };
+      holder.replaceWith(c);
     });
     // Проверка кланов: состав, очки «Клановой лихорадки» по участникам и за что они получены
     api('clanCheck').then((cc) => {
