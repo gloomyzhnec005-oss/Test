@@ -714,6 +714,7 @@ window.GameScene = class GameScene extends Phaser.Scene {
         const img = keep(this.add.image(o.bx + o.bw / 2, o.by + o.bh + (art ? 6 : 0), key).setOrigin(0.5, 1).setDepth(10 + o.by + o.bh - 8));
         img.setInteractive().on('pointerdown', (ptr) => { if (!this.uiBlocked(ptr)) this.goTo(o); });
         placeLabel(o, o.bx + o.bw / 2, img.y - img.displayHeight + (art ? 6 : 0));
+        if (nyOn) { const sk = this.nySnowCap(key); if (sk) keep(this.add.image(img.x, img.y, sk).setOrigin(0.5, 1).setDepth(img.depth + 0.01)); } // снег на крышах
       } else if (o.place === 'teleport') {
         const col = { green: 0x5fd1c8, abyss: 0xb04aff, sky: 0xffd84a }[z.theme];
         if (art) {
@@ -3291,6 +3292,44 @@ window.GameScene = class GameScene extends Phaser.Scene {
       const q = at(best[0], best[1]);
       this.nyImg(q.x, q.y + T / 2 - 2, name, sc);
     }
+  }
+  // Снег на крышах: по верхнему краю картинки здания (где над пикселем пусто) — белая шапка в несколько пикселей,
+  // толщина неровная, низ шапки голубоватый; ниже — редкие снежинки-пятнышки. Возвращает ключ картинки-накладки
+  nySnowCap(key) {
+    const out = 'nyCap_' + key;
+    if (this.textures.exists(out)) return out;
+    const src = this.textures.get(key).getSourceImage();
+    if (!src || !src.width) return null;
+    const W = src.width, H = src.height, cv = document.createElement('canvas');
+    cv.width = W; cv.height = H;
+    const c = cv.getContext('2d');
+    c.drawImage(src, 0, 0);
+    let d;
+    try { d = c.getImageData(0, 0, W, H).data; } catch (e) { return null; }
+    const o = c.createImageData(W, H), od = o.data, op = (x, y) => d[(y * W + x) * 4 + 3] > 120;
+    const rnd = (x, y) => ((((x * 73856093) ^ (y * 19349663)) >>> 0) % 1000) / 1000;
+    const k = Math.max(1, W / 160); // крупные картинки — шапка толще
+    const put = (x, y, r, g, b, a) => { const i = (y * W + x) * 4; if (od[i + 3] >= a) return; od[i] = r; od[i + 1] = g; od[i + 2] = b; od[i + 3] = a; };
+    for (let x = 0; x < W; x++) {
+      for (let y = 1; y < H; y++) {
+        if (!op(x, y) || op(x, y - 1)) continue; // верхний край непрозрачного
+        // уклон: если соседние столбцы край сильно выше/ниже — стена, снега меньше
+        // толщина плавно меняется вдоль крыши (сугроб), по краю — рваная
+        const sm = (rnd(x >> 3, 7) * (8 - (x & 7)) + rnd((x >> 3) + 1, 7) * (x & 7)) / 8;
+        const th = Math.max(2, Math.round(H * (0.025 + 0.045 * sm) + k * 2 * rnd(x, y)));
+        for (let j = 0; j < th && y + j < H; j++) {
+          if (!op(x, y + j)) break;
+          const t = j / th;
+          put(x, y + j, Math.round(248 - 36 * t), Math.round(251 - 24 * t), 255, Math.round(245 - 70 * t * t));
+        }
+        y += th;
+      }
+    }
+    // редкие пятнышки снега по всей картинке
+    for (let y = 0; y < H; y += 2) for (let x = 0; x < W; x += 2) if (op(x, y) && rnd(x, y) < 0.035) put(x, y, 236, 244, 255, 150);
+    c.clearRect(0, 0, W, H); c.putImageData(o, 0, 0);
+    this.textures.addCanvas(out, cv);
+    return out;
   }
   // Снежная пелена на земле: трава припорошена гуще, дороги и площадь — слегка, на воде снега нет.
   // Рисуется в 1/4 размера и растягивается — края мягкие, без клеток
