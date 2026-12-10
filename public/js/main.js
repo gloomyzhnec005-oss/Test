@@ -708,6 +708,9 @@
     socket.on('welcome', (w) => {
       window.P_DEF = w.pDef || null;
       window.NY = w.ny || null;
+      // Новый год: праздничные заставки (загрузка игры — со следующего входа, загрузка мира — сразу), если картинки уже есть
+      try { localStorage.setItem('nyOn', w.ny && w.ny.on ? '1' : '0'); } catch { /* нет хранилища */ }
+      if (w.ny && w.ny.on) { const im = new Image(); im.onload = () => $('worldLoad').classList.add('has-ny'); im.src = 'assets/ui/loading_world_ny.webp'; } else $('worldLoad').classList.remove('has-ny');
       window.__myName = w.myName || null;
       window.__stk = w.stk || []; if (window.renderStickers) window.renderStickers();
       // Новый вход: автобой — выключен, пока сервер сам не включит его снова (вернулись в свой данж). Иначе после захода

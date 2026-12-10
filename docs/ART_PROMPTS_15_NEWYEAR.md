@@ -214,3 +214,41 @@ Flat solid pure magenta #FF00FF background, no text, no letters, no frame, no wa
 Файлы: `public/assets/ui/stickers/ny_krampus.webp, ny_santa.webp, ny_snowman.webp` (сейчас заглушки).
 
 Сияние «Кровавая вьюга» и титул «Гроза Крампуса» рисовать не нужно: сияние — это цвет вокруг героя, титул — текст.
+
+### НГ-15 — новогодний фон загрузки игры
+
+Зимняя версия нынешней заставки. Приложите образец: `public/assets/ui/loading.webp` — та же композиция и стиль.
+```
+Vertical mobile game loading screen, painted fantasy MMORPG key art, Diablo / Lineage 2 inspired, highly detailed, cinematic lighting,
+same composition and art style as the attached reference image, but in a festive WINTER NIGHT version.
+Portrait 9:16, 1440×2560.
+Top: the floating sky citadel with golden spires, now covered with snow, garlands of warm lights on the towers, a glowing star above the highest spire.
+Middle: the dark purple abyss city with the same portal, light snow falling, frozen waterfalls, faint red glow of Krampus' eyes in the mist (small, not scary).
+Lower middle: the green valley city is now a snowy valley: snow on the roofs, a giant decorated fir tree with a golden star in the town square,
+warm windows, fireworks in the night sky, frozen river with lanterns.
+Foreground: the same three heroes on a snowy rocky ledge seen from behind (warrior with red cloak, mage with a staff, archer),
+snow on their shoulders, the mage's staff glowing ice-blue, a small gift sack next to them.
+The BOTTOM 20% of the image is dark, calm and simple (deep snowy shadow) — a loading bar and text go there.
+Colors: deep night blue and purple, warm gold lights, white snow, a few red accents. Falling snowflakes everywhere.
+No text, no letters, no logo, no UI, no watermark.
+```
+Файл: `public/assets/ui/loading_ny.webp` (720×1280 или больше, вертикальный).
+
+### НГ-16 — новогодний фон загрузки мира
+
+Зимняя версия экрана перехода между мирами. Приложите образец: `public/assets/ui/loading_world.webp`.
+```
+Vertical mobile game loading screen, painted fantasy MMORPG art, Diablo / Lineage 2 inspired, highly detailed, cinematic lighting,
+same composition and art style as the attached reference image, but in a festive WINTER NIGHT version.
+Portrait 9:16, 1440×2560.
+An ancient stone arch portal standing on floating rocks: the arch is covered with snow and icicles, wrapped with fir branches,
+red ribbons and small glowing garland lights; a golden star ornament at the top of the arch.
+Inside the portal a swirling vortex of ice-blue, white and gold light with snowflakes flying out of it, a faint green aurora.
+A lone hero with a red cloak walks toward the portal along a snowy stone path, footprints in the snow.
+Background: night sky with northern lights, floating islands with snowy castles, falling snow, a few distant fireworks.
+The BOTTOM 35% of the image is dark, calm and simple (dark snowy mist) — the world name, a tip and a loading bar go there.
+No text, no letters, no logo, no UI, no watermark.
+```
+Файл: `public/assets/ui/loading_world_ny.webp` (941×1672 или больше, вертикальный).
+
+Обе заставки включаются сами, пока идёт «Новый год», и выключаются после него. Заставка загрузки игры появится со второго входа после начала праздника (при первом входе игра ещё не знает, что праздник идёт).

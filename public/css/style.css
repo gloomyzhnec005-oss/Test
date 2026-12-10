@@ -55,6 +55,8 @@ input, select, textarea { font-size: 16px !important; }
   transition: opacity .55s;
 }
 .splash.out { opacity: 0; pointer-events: none; }
+/* Новый год: праздничная заставка поверх обычной (нет файла — видна обычная). Класс ставится, пока идёт праздник (localStorage nyOn) */
+.splash.ny:not(.wl) { background-image: url(../assets/ui/loading_ny.webp), url(../assets/ui/loading.webp); }
 .splash-retry { margin-top: 10px; padding: 9px 26px; border-radius: 10px; border: 1px solid #c9a24a; background: linear-gradient(180deg, #7a5a22, #4a3410); color: #fff3d0; font: 15px Georgia, serif; cursor: pointer; }
 .splash-load { position: absolute; left: 50%; bottom: calc(6% + env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(76vw, 320px); text-align: center; }
 .splash-bar { height: 12px; border: 1px solid #a8864a; border-radius: 6px; background: rgba(10,8,7,.85); overflow: hidden; box-shadow: 0 0 12px rgba(0,0,0,.8), inset 0 0 0 1px rgba(0,0,0,.7); }
@@ -64,6 +66,7 @@ input, select, textarea { font-size: 16px !important; }
 /* Загрузка мира: своя картинка (assets/ui/loading_world.webp), пока её нет — тёмный фон с отсветом */
 .wl { background: radial-gradient(ellipse at 50% 35%, #2a2236 0%, #120e16 60%, #07060a 100%); z-index: 9000; }
 .wl.has-art { background: #0b0910 url(../assets/ui/loading_world.webp) center top / cover no-repeat; }
+.wl.has-ny { background: #0b0910 url(../assets/ui/loading_world_ny.webp) center top / cover no-repeat; } /* Новый год */
 .wl.hidden { display: none; }
 .wl-zone { margin-bottom: 10px; color: #ffe2a0; font-size: 17px; letter-spacing: .5px; text-shadow: 0 2px 6px #000, 0 0 12px rgba(255,180,80,.35); }
 .wl-tip { min-height: 2.6em; font-size: 12px !important; color: #cdbf9e !important; opacity: .9; }
