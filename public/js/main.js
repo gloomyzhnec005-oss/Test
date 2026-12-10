@@ -1175,7 +1175,7 @@
         if (!r || r.error) { Town.toast((r && r.error) || 'Нет связи'); return; }
         const box = document.createElement('div');
         const when = r.live ? `Закончится через ${evLeft(r.end)}` : `Начнётся через ${evLeft(r.start)}`;
-        let html = `<p class="sheet-hint">${r.short}. ${when}.</p>${r.rules ? `<p class="sheet-hint">${r.rules}</p>` : ''}`;
+        let html = `<p class="sheet-hint">${r.short}. ${when}.</p>${r.rules ? `<p class="sheet-hint">${r.rules}</p>` : ''}${r.age ? `<p class="sheet-hint">${r.age}${r.ageMy ? ` <b>${r.ageMy}</b>` : ''}</p>` : ''}`;
         if (r.kind === 'score' || r.kind === 'max') {
           html += `<div class="pd-power"><span class="pw">Вы: <b>${r.my.toLocaleString('ru-RU')}</b> ${r.unit}</span><span>Место: ${r.rank || '—'}</span></div>
             <div class="ic-sec">Призы</div>${r.prizeRows ? r.prizeRows.map((x) => `<div class="top-row"><span>${x.p}</span><b></b><em>${x.t}</em></div>`).join('') : r.prizes.slice(0, 4).map((x, i) => `<div class="top-row"><span>${i < 3 ? i + 1 : '4–10'}</span><b></b><em>${x}</em></div>`).join('')}

@@ -178,6 +178,11 @@ module.exports = function createEvents({ store, getProfile, I, X, notifyUid, pus
     const E = CAT[id], r = st.run[id];
     if (!E || !r) return { error: 'Ивент не идёт' };
     const out = { id, icon: E.icon, name: E.name, short: E.short, rules: E.rules(r), start: r.start, end: r.end, live: r.start <= now(), kind: E.kind, unit: E.unit };
+    if (['score', 'max', 'clan'].includes(E.kind)) { // награды — только аккаунтам старше 3 дней (защита от твинков): пишем в правилах и самому новичку (10.12)
+      out.age = 'Награды получают аккаунты старше 3 дней.';
+      const pr = p && getProfile(p.uid), at = pr && pr.created ? pr.created + AGE : 0;
+      if (at > now()) out.ageMy = at > r.end ? 'Ваш аккаунт моложе 3 дней — в этом ивенте награды не будет, участвуйте в следующих' : `Ваш аккаунт пока моложе 3 дней — награда станет доступна с ${fmtD(at)} МСК`;
+    }
     if (E.kind === 'score' || E.kind === 'max') {
       const t = Object.entries(r.scores || {}).sort((a, b) => b[1] - a[1]);
       out.my = Math.round((r.scores || {})[p.uid] || 0); out.rank = t.findIndex(([u]) => u === p.uid) + 1 || null;
