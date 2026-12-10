@@ -319,8 +319,13 @@
       $('resText').textContent = `${resName}: ${s.res} / ${s.resMax}`;
       resNow = s.res; resMax = s.resMax;
     }
-    $('xpFill').style.width = (100 * s.xp / s.xpNext) + '%';
-    $('xpText').textContent = `${s.xp} / ${s.xpNext} XP`;
+    if (s.ms) { // потолок уровня: полоса показывает Мастерство
+      $('xpFill').style.width = (100 * s.ms.xp / s.ms.need) + '%';
+      $('xpText').textContent = `⭐ Мастерство ${s.ms.lv}: ${s.ms.xp} / ${s.ms.need}`;
+    } else {
+      $('xpFill').style.width = (100 * s.xp / s.xpNext) + '%';
+      $('xpText').textContent = `${s.xp} / ${s.xpNext} XP`;
+    }
     $('gold').textContent = s.gold;
     if (s.gems !== undefined) $('gems').textContent = s.gems;
     $('dmg').textContent = s.dmg;
@@ -767,7 +772,7 @@
         const bySlot = Object.fromEntries(pl.worn.map((it) => [it.slot, it]));
         const inMyParty = pl.party && pl.party === pl.myParty;
         box.innerHTML = `<div class="pp-head"><div class="pp-art"></div><div class="pp-info">
-            <b class="pp-name"></b>${pl.title ? `<small class="pp-title">🎖️ ${pl.title}</small>` : ''}<small>${H.name || pl.hero}${H.title ? ` · ${H.title}` : ''}</small>
+            <b class="pp-name"></b>${pl.title ? `<small class="pp-title">🎖️ ${pl.title}</small>` : ''}${pl.ms ? `<small class="pp-title">⭐ Мастерство ${pl.ms}</small>` : ''}<small>${H.name || pl.hero}${H.title ? ` · ${H.title}` : ''}</small>
             <small>Уровень ${pl.level} · ${'★'.repeat(Math.min(pl.dupes, 5)) || '☆'}${pl.dupes > 5 ? '+' + (pl.dupes - 5) : ''}${pl.rating ? ` · 🏟️ ${pl.rating}` : ''}</small></div></div>
           <div class="pd-power"><span class="pw">Сила <b>${P.power}</b></span><span>❤️ ${P.hp}</span><span>⚔️ ${P.dmg}</span><span>🎯 ${P.crit}%</span></div>
           <div class="ic-sec">Снаряжение</div>
@@ -1170,7 +1175,7 @@
         if (!r || r.error) { Town.toast((r && r.error) || 'Нет связи'); return; }
         const box = document.createElement('div');
         const when = r.live ? `Закончится через ${evLeft(r.end)}` : `Начнётся через ${evLeft(r.start)}`;
-        let html = `<p class="sheet-hint">${r.short}. ${when}.</p>${r.rules ? `<p class="sheet-hint">${r.rules}</p>` : ''}`;
+        let html = `<p class="sheet-hint">${r.short}. ${when}.</p>${r.rules ? `<p class="sheet-hint">${r.rules}</p>` : ''}${r.age ? `<p class="sheet-hint">${r.age}${r.ageMy ? ` <b>${r.ageMy}</b>` : ''}</p>` : ''}`;
         if (r.kind === 'score' || r.kind === 'max') {
           html += `<div class="pd-power"><span class="pw">Вы: <b>${r.my.toLocaleString('ru-RU')}</b> ${r.unit}</span><span>Место: ${r.rank || '—'}</span></div>
             <div class="ic-sec">Призы</div>${r.prizeRows ? r.prizeRows.map((x) => `<div class="top-row"><span>${x.p}</span><b></b><em>${x.t}</em></div>`).join('') : r.prizes.slice(0, 4).map((x, i) => `<div class="top-row"><span>${i < 3 ? i + 1 : '4–10'}</span><b></b><em>${x}</em></div>`).join('')}

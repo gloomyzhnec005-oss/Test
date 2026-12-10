@@ -798,6 +798,10 @@ const io = new Server(server, {
   pingInterval: 8000, pingTimeout: 7000,
 });
 const GRACE_MS = 2 * 60000; // столько герой ждёт в мире после обрыва связи
+const GRACE_DNG_MS = 15 * 60000; // в обычном данже — дольше: свернул игру на 15 мин — вернётся туда же (09.12)
+// Ждёт после обрыва или сворачивания (не автобой без игрока) вне опасного данжа: монстры его не трогают.
+// В опасном данже тело уязвимо как раньше — уход из игры не спасает от охотника
+const idleAway = (p) => p.offline && !p.afBot && !isPkZone(p.zone);
 
 // ---------- Мир ----------
 const world = buildWorld(); // города и охотничьи земли за порталами (server/world.js)
@@ -904,7 +908,7 @@ function mailXp(uid, n) {
   if (!a || !(n > 0)) return;
   a.xp = (a.xp || 0) + Math.round(n);
   while (a.level < MOBX.MAX_LEVEL && a.xp >= xpForLevel(a.level)) { a.xp -= xpForLevel(a.level); a.level += 1; }
-  if (a.level >= MOBX.MAX_LEVEL) a.xp = Math.min(a.xp, xpForLevel(a.level) - 1);
+  capOverflow(pr, null);
   for (const p of players.values()) if (p.uid === uid && p.char) { refreshPlayer(p); p.hp = p.maxHp; markDirty(p); }
   try { Q.track(uid, 'level', a.level); } catch { /* задания — не главное */ }
 }
@@ -1338,14 +1342,39 @@ function resolveUid(initData, guestId) {
 
 const xpForLevel = (lvl) => MOBX.XP_NEED(lvl); // server/mobs.js: с 15-го уровня прокачка медленнее
 // Статы героя: уровень + экипировка (pr.equip) + дубликаты героя (+5% за копию)
+// ---------- Мастерство: развитие после потолка уровня ----------
+// На потолке (MOBX.MAX_LEVEL) опыт не сгорает, а копится в уровни Мастерства — без потолка. Когда откроется новый мир и потолок
+// поднимется, Мастерство замораживается (уровни и бонусы остаются) и снова растёт на новом потолке. В обычные уровни не переводится.
+// Длина уровня — по реальному темпу самого быстрого игрока (снимок 08.12: ~4,5 млн опыта в сутки при фарме 24 ч): 1-й уровень —
+// меньше суток, 30-й (предел бонуса) — около двух месяцев. Бонус маленький и с потолком, главное — статус: титулы и награды.
+const MASTERY = { base: 3e6, grow: 1.06, statPer: 0.002, statLv: 30, gems: 30,
+  titles: { 5: 'Мастер Горизонта', 15: 'Великий мастер', 30: 'Легенда Горизонта', 50: 'Вечный странник' } };
+const MS_TITLES = new Set(Object.values(MASTERY.titles));
+const msNeed = (lv) => Math.round(MASTERY.base * MASTERY.grow ** lv);
+const masteryK = (pr) => 1 + MASTERY.statPer * Math.min(MASTERY.statLv, (pr && pr.mastery && pr.mastery.lv) || 0); // до +6% здоровья и урона
+function capOverflow(pr, p) {
+  const a = pr.acct || (p && p.char);
+  if (!a || a.level < MOBX.MAX_LEVEL) return;
+  const over = Math.floor((a.xp || 0) - (xpForLevel(a.level) - 1));
+  if (over <= 0) return;
+  a.xp -= over;
+  const m = (pr.mastery ??= { lv: 0, xp: 0 }), lv0 = m.lv;
+  m.xp += over;
+  while (m.xp >= msNeed(m.lv)) { m.xp -= msNeed(m.lv); m.lv += 1; pr.gems = (pr.gems || 0) + MASTERY.gems; if (MASTERY.titles[m.lv] && (!pr.title || MS_TITLES.has(pr.title))) pr.title = MASTERY.titles[m.lv]; }
+  if (m.lv === lv0) return;
+  const text = `⭐ Мастерство ${m.lv}! +${MASTERY.gems * (m.lv - lv0)} 💎${MASTERY.titles[m.lv] ? ` · титул «${MASTERY.titles[m.lv]}»` : ''}${m.lv <= MASTERY.statLv ? ` · здоровье и урон +${(MASTERY.statPer * 100 * Math.min(m.lv, MASTERY.statLv)).toFixed(1)}%` : ''}`;
+  for (const o of players.values()) if (o.uid && profiles[o.uid] === pr) { refreshPlayer(o); markDirty(o); if (o.socket) o.socket.emit('chat', { sys: true, text }); }
+  if (m.lv >= 10 && m.lv % 10 === 0) try { evCast({ ev: 'level', title: `⭐ ${pr.nick || pr.name || 'Герой'} — Мастерство ${m.lv}`, text: 'новая веха после потолка уровня' }); } catch { /* оповещение — не главное */ }
+}
 const statsFor = (heroId, lvl, pr = null) => {
   const b = C.HEROES[heroId];
   const g = pr ? I.gearStats(pr, heroId) : {};
   const dk = 1 + I.DUPE_STEP * ((pr && pr.heroDupes && pr.heroDupes[heroId]) || 0);
   const R = C.RARITIES[b.rarity] || { base: 1, grow: 1 }; // редкость: сильнее старт и быстрее рост
+  const mk = masteryK(pr);
   return {
-    maxHp: Math.round((b.hp * R.base * (1 + 0.12 * R.grow * (lvl - 1)) + (g.hp || 0)) * (1 + (g.hpP || 0) / 100) * dk),
-    dmg: Math.round((b.dmg * R.base * (1 + 0.1 * R.grow * (lvl - 1)) + (g.atk || 0)) * (1 + (g.atkP || 0) / 100) * dk),
+    maxHp: Math.round((b.hp * R.base * (1 + 0.12 * R.grow * (lvl - 1)) + (g.hp || 0)) * (1 + (g.hpP || 0) / 100) * dk * mk),
+    dmg: Math.round((b.dmg * R.base * (1 + 0.1 * R.grow * (lvl - 1)) + (g.atk || 0)) * (1 + (g.atkP || 0) / 100) * dk * mk),
     resMax: Math.round(b.resource.max * (1 + 0.02 * (lvl - 1))), // запас растёт медленно: к 50 ур. ×2 (умения не дешевеют — зелья маны нужны)
   };
 };
@@ -1706,6 +1735,7 @@ function moveToZone(p, zoneId, pos) {
   if (p.zone) p.socket.leave('z:' + p.zone);
   p.zone = z.id;
   p.zoneTier = z.tier;
+  if (z.town) getProfile(p.uid).lastTown = z.town; // следующий вход — в город этого мира
   p.socket.join('z:' + z.id);
   const at = pos || { x: z.spawn.x + (Math.random() - 0.5) * 48, y: z.spawn.y + (Math.random() - 0.5) * 24 };
   p.x = at.x; p.y = at.y; p.lastMove = Date.now();
@@ -1766,7 +1796,7 @@ function publicPlayer(p) {
 }
 function privateStats(p) {
   const kpr0 = getProfile(p.uid), km = kpr0.karma || 0;
-  return { karma: km, karmaTop: km ? Math.max(km, kpr0.karmaTop || 0) : 0, zc: Math.floor(kpr0.zbtCredit || 0), fx: playerEffects(p), passReady: meta.passReady(getProfile(p.uid)), level: p.char.level, xp: p.char.xp, xpNext: xpForLevel(p.char.level), kills: p.char.kills, deathLeft: Math.max(0, Math.ceil(((p.deathUntil || 0) - Date.now()) / 1000)), passTier: meta.passTier(getProfile(p.uid)), autofarm: !!p.autofarm, afLeft: ((a) => (a < 0 ? -1 : Math.ceil(a / 10000) * 10000))(afLeftMs(p)), // с точностью до 10 с — статы не шлются каждую секунду; −1 — без лимита
+  return { karma: km, karmaTop: km ? Math.max(km, kpr0.karmaTop || 0) : 0, zc: Math.floor(kpr0.zbtCredit || 0), fx: playerEffects(p), passReady: meta.passReady(getProfile(p.uid)), level: p.char.level, xp: p.char.xp, xpNext: xpForLevel(p.char.level), ms: p.char.level >= MOBX.MAX_LEVEL ? ((m) => ({ lv: m.lv, xp: Math.floor(m.xp), need: msNeed(m.lv) }))(kpr0.mastery || { lv: 0, xp: 0 }) : null, kills: p.char.kills, deathLeft: Math.max(0, Math.ceil(((p.deathUntil || 0) - Date.now()) / 1000)), passTier: meta.passTier(getProfile(p.uid)), autofarm: !!p.autofarm, afLeft: ((a) => (a < 0 ? -1 : Math.ceil(a / 10000) * 10000))(afLeftMs(p)), // с точностью до 10 с — статы не шлются каждую секунду; −1 — без лимита
     gold: getProfile(p.uid).gold, gems: getProfile(p.uid).gems || 0, frame: (p.look && p.look.fr) || null, unlocked: p.unlocked, hp: Math.ceil(p.hp), maxHp: p.maxHp, dmg: Math.round(p.dmg * dmgMult(p)),
     res: Math.floor(p.res), resMax: p.resMax, cd: attackCd(p),
     bonusDmg: Math.round((dmgMult(p) - 1) * 100), bonusSpd: Math.round((formOf(p).cooldown / attackCd(p) - 1) * 100), form: p.form || null,
@@ -2070,6 +2100,7 @@ function removePet(pet) {
 // Урон по игроку от монстра: уклонение, защитные эффекты, обет защиты, барьер, пассивки, смерть
 function hurtPlayer(target, raw, m, now, viaVow = false) {
   if (target.god) return; // тест из админки: бессмертие
+  if (idleAway(target)) return; // свернул игру в обычном данже — герой ждёт, его не бьют (09.12: гибли, сгорали эликсиры)
   // Подмена двойником (Ле Блан): удар достаётся иллюзии
   const ps0 = passiveOf(target);
   if (!viaVow && ps0 && ps0.avoidHit && ps0.avoidHit(skillCtx, target, m, now)) return;
@@ -2451,12 +2482,12 @@ function grantXp(p, amount, gold, shared = false) {
   if (!shared) p.char.kills += 1;
   let leveled = false;
   const lv0 = p.char.level;
-  if (p.char.level >= MOBX.MAX_LEVEL) p.char.xp = Math.min(p.char.xp, xpForLevel(p.char.level) - 1);
   while (p.char.level < MOBX.MAX_LEVEL && p.char.xp >= xpForLevel(p.char.level)) {
     p.char.xp -= xpForLevel(p.char.level);
     p.char.level += 1;
     leveled = true;
   }
+  capOverflow(pr, p); // на потолке уровня опыт идёт в Мастерство
   if (leveled) Q.track(p.uid, 'level', p.char.level);
   if (leveled) {
     p.gear = I.gearStats(pr, p.heroId); // надетая вещь могла «открыться» новым уровнем
@@ -2754,7 +2785,7 @@ function xpBonusK(p) {
   }
   // В группе до 4 героев (3 союзника): чужие — до +10%, соклановцы — до +20%, всего не больше +20%
   const grp = Math.min(0.2, Math.min(0.1, (0.1 / 3) * other) + Math.min(0.2, (0.2 / 3) * clan)); // вдвое меньше прежнего: чужие до +10%, соклановцы до +20%
-  return (1 + grp) * (p.autofarm && !isPkZone(p.zone) ? 0.6 : 1) * pkXpRate(p);
+  return (1 + grp) * (p.autofarm ? 0.6 : 1) * pkXpRate(p); // автобой ×0,6 и в опасном данже (10.12; раньше там штрафа не было — топ качался автобоем)
 }
 // Опыт за убийство делится с группой рядом (каждый получает 70% — от опыта без бонусов убийцы, со своими бонусами)
 function shareKill(killer, m, xp) {
@@ -3001,6 +3032,13 @@ io.on('connection', (socket) => {
     }
     // Один аккаунт — один герой в мире: вход с другой вкладки или устройства отключает прежнюю сессию
     for (const o of [...players.values()]) if (o.uid === uid && !o.offline && o.socket.id !== socket.id) {
+      // Прежняя связь ещё не отвалилась (плохой интернет, перезапуск игры на 99% загрузки): герой продолжает там же,
+      // где стоял, с автобоем, если был; в опасном данже — тоже на месте (перезаход не выводит из него). Раньше — в Эльдмир (10.12)
+      const oz = world.byId.get(o.zone);
+      if (!o.dead && !resume && !afResume && oz && oz.kind === 'dungeon' && o.heroId === String(data.hero || '')) {
+        if (oz.pk) resume = { zone: o.zone, x: o.x, y: o.y, hp: o.hp, flag: o.pkFlagUntil, af: !!o.autofarm };
+        else afResume = { zone: o.zone, x: o.x, y: o.y, hp: o.hp, af: !!o.autofarm };
+      }
       o.socket.emit('kicked', 'Вы вошли в игру с другого устройства или вкладки');
       removePlayer(o.socket, o);
       o.socket.disconnect(true);
@@ -3083,8 +3121,8 @@ io.on('connection', (socket) => {
     if (heroId === 'blaze') p.heat = 0;
     if (heroId === 'tibor') { p.potion = 'thunder'; p.sign = 'igni'; p.tox = 0; }
     p.joinedAt = Date.now();
-    // Вход в мир — в стартовом городе
-    const start = world.byId.get('town1');
+    // Вход в мир — в городе, где герой был последним (из данжа — в город этого данжа); уровня не хватает — в стартовом
+    const start = ((t) => (t && t.kind === 'town' && char.level >= ((world.towns.find((w) => w.id === t.id) || {}).minLevel || 1) ? t : null))(world.byId.get(prj.lastTown)) || world.byId.get('town1');
     p.zone = start.id; p.zoneTier = 1; socket.join('z:' + start.id);
     p.x = start.spawn.x + (Math.random() - 0.5) * 64; p.y = start.spawn.y + (Math.random() - 0.5) * 32;
     // Красный (карма) или розовое тело в опасном данже — вход обратно туда же, а не в город
@@ -3107,6 +3145,7 @@ io.on('connection', (socket) => {
 
     // Вернулся к своему автобою: зона и место уже выставлены выше (и уходят в welcome); автобой — снова, если остались минуты
     if (afz && afResume.af !== false && afLeftMs(p, false) !== 0) setTimeout(() => { if (players.get(socket.id) === p && p.zone === afz.id) { setAutofarm(p, true); markDirty(p); } }, 300);
+    if (pkz && resume.af && afLeftMs(p, false) !== 0) setTimeout(() => { if (players.get(socket.id) === p && p.zone === pkz.id) { setAutofarm(p, true); markDirty(p); } }, 300); // перезаход в опасном данже — автобой тоже продолжается
     socket.emit('welcome', {
       id: socket.id,
       ver: VERSION, // версия сервера: открытая со старой версии игра после обновления перезагружается сама
@@ -3489,7 +3528,8 @@ io.on('connection', (socket) => {
       p.afWas = !!p.autofarm; p.offline = true; p.autofarm = false;
       p.socket = offlineSocket(socket); // сообщения (добыча, награды) копятся и придут, когда связь вернётся
       clearTimeout(p.graceTimer);
-      p.graceTimer = setTimeout(() => { if (players.get(socket.id) === p && p.offline) removePlayer(socket, p); }, GRACE_MS);
+      const dz = world.byId.get(p.zone);
+      p.graceTimer = setTimeout(() => { if (players.get(socket.id) === p && p.offline) removePlayer(socket, p); }, dz && dz.kind === 'dungeon' && !dz.pk ? GRACE_DNG_MS : GRACE_MS);
       return;
     }
     removePlayer(socket, p);
@@ -3607,7 +3647,7 @@ setInterval(() => {
     if (!target) {
       let best = null, bestD = m.aggro || def.aggro;
       for (const p of zp) {
-        if (p.dead) continue;
+        if (p.dead || idleAway(p)) continue;
         if (m.ignoreUntil > now && m.ignoreId === p.id) continue; // потерял из виду (дымовая завеса)
         if (p.stealthUntil > now || p.flyUntil > now) continue; // невидимость (Кассиан), полёт (Талмира)
         const dx = p.x - m.x, dy = p.y - m.y;
