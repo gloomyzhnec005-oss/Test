@@ -262,11 +262,11 @@ function townDeco(tiles, reserved, W, H, cx, cy, rand, theme) {
   const road = (x, y) => res(x, y) && [T.PATH, T.PLAZA].includes(tiles[idx(x, y)]);
   const put2 = (x, y, t) => { tiles[idx(x, y)] = t; tiles[idx(mir(x), y)] = t; };
   const used = new Uint8Array(W * H); // клетки под украшениями и проходом вокруг них
-  const deco2 = (k, x, y, s) => { // украшение и его зеркальная пара
+  const deco2 = (k, x, y, s, r) => { // украшение и его зеркальная пара; r — роль (для новогоднего декора: lamp / plaza / big / small)
     for (const xx of [x, mir(x) - (s - 1)]) {
       for (let dy = 0; dy < s; dy++) for (let dx = 0; dx < s; dx++) tiles[idx(xx + dx, y + dy)] = T.DECO;
       for (let dy = -1; dy <= s; dy++) for (let dx = -1; dx <= s; dx++) if (inMap(xx + dx, y + dy)) used[idx(xx + dx, y + dy)] = 1;
-      out.push({ k, tx: xx, ty: y, s });
+      out.push({ k, tx: xx, ty: y, s, r });
     }
   };
   const L = [], free = (x, y) => inMap(x, y) && !reserved[idx(x, y)] && tiles[idx(x, y)] === T.GRASS;
@@ -289,9 +289,9 @@ function townDeco(tiles, reserved, W, H, cx, cy, rand, theme) {
   }
   // фонари не ближе 3 клеток друг к другу
   const lamps = [];
-  for (const [x, y] of L) if (lamps.every(([a, b]) => Math.max(Math.abs(a - x), Math.abs(b - y)) >= LY.lamp)) { lamps.push([x, y]); deco2('o_lantern', x, y, 1); }
+  for (const [x, y] of L) if (lamps.every(([a, b]) => Math.max(Math.abs(a - x), Math.abs(b - y)) >= LY.lamp)) { lamps.push([x, y]); deco2('o_lantern', x, y, 1, 'lamp'); }
   // 2) Площадь: две пары статуй по углам, зеркально
-  for (const [k, ty] of [[D.plaza[0], cy - 4], [D.plaza[1], cy + 4]]) { const tx = cx - 4; if (tiles[idx(tx, ty)] === T.PLAZA) deco2(k, tx, ty, 1); }
+  for (const [k, ty] of [[D.plaza[0], cy - 4], [D.plaza[1], cy + 4]]) { const tx = cx - 4; if (tiles[idx(tx, ty)] === T.PLAZA) deco2(k, tx, ty, 1, 'plaza'); }
   // 3) Зелёные кварталы на левой половине: связные куски свободной земли (без клумб)
   const inner = (x, y) => free(x, y) && x < half && tiles[idx(x, y)] === T.GRASS;
   const seen = new Uint8Array(W * H), blocks = [];
@@ -310,11 +310,11 @@ function townDeco(tiles, reserved, W, H, cx, cy, rand, theme) {
     const mx = cells.reduce((a, c) => a + c[0], 0) / cells.length, my = cells.reduce((a, c) => a + c[1], 0) / cells.length;
     const fits = (x, y) => { for (let dy = -1; dy <= 2; dy++) for (let dx = -1; dx <= 2; dx++) { const i = idx(x + dx, y + dy), inside = dx >= 0 && dy >= 0 && dx < 2 && dy < 2; if (inside ? !set.has(i) || used[i] : !(set.has(i) || [T.FLOWERS, T.PATH, T.PLAZA, T.GRASS].includes(tiles[i])) || tiles[i] === T.DECO) return false; } return mir(x) - 1 > x + 2; };
     const spot = cells.filter(([a, b]) => fits(a, b)).sort((p, q) => Math.hypot(p[0] + 0.5 - mx, p[1] + 0.5 - my) - Math.hypot(q[0] + 0.5 - mx, q[1] + 0.5 - my))[0];
-    if (spot) deco2(D.big[bi++ % D.big.length], spot[0], spot[1], 2);
+    if (spot) deco2(D.big[bi++ % D.big.length], spot[0], spot[1], 2, 'big');
     // мелкое — у края квартала, напротив дороги (первая клетка квартала у клумбы по строке середины)
     if (cells.length >= 20 && D.small.length) {
       const edge = cells.filter(([a, b]) => !used[idx(a, b)] && Math.round(my) === b && [[1, 0], [-1, 0]].some(([dx]) => tiles[idx(a + dx, b)] === T.FLOWERS)).sort((p, q) => p[0] - q[0])[0];
-      if (edge && mir(edge[0]) !== edge[0]) deco2(D.small[si++ % D.small.length], edge[0], edge[1], 1);
+      if (edge && mir(edge[0]) !== edge[0]) deco2(D.small[si++ % D.small.length], edge[0], edge[1], 1, 'small');
     }
   }
   // 4) Деревья: ряд по краю карты и сетка через клетку внутри кварталов, не вплотную к дорогам и украшениям
@@ -351,7 +351,7 @@ function buildWorld() {
     z.abs = abs;
     z.spawn = abs(z.spawnTile.tx, z.spawnTile.ty);
     // Украшения: точка — низ картинки посередине занятых клеток
-    z.deco = (z.decoTiles || []).map((d) => ({ k: d.k, x: z.ox + (d.tx + d.s / 2) * TILE, y: z.oy + (d.ty + d.s) * TILE - 3 }));
+    z.deco = (z.decoTiles || []).map((d) => ({ k: d.k, x: z.ox + (d.tx + d.s / 2) * TILE, y: z.oy + (d.ty + d.s) * TILE - 3, ...(d.r ? { r: d.r } : {}) }));
     delete z.decoTiles;
     zones[idx] = z; byId.set(z.id, z);
     return z;
@@ -386,6 +386,8 @@ function buildWorld() {
       const pos = town.abs(tx, ty);
       objs.push({ id: `${w.id}_${k}`, kind: 'npc', npc: `${w.id}_${k}`, skin, name, x: pos.x, y: pos.y });
     }
+    // Санта (Новый год, server/newyear.js) — у Доски событий; клиент показывает его, только пока идёт праздник
+    { const pos = town.abs(28.3, 34.3); objs.push({ id: `${w.id}_santa`, kind: 'npc', npc: 'santa', ny: true, skin: 'gideon', name: 'Санта', x: pos.x, y: pos.y }); }
     // Стража: ходит по дорогам (жители не ходят — только стражники). Позицию в каждый момент считает клиент по времени сервера — у всех одинаково, без трафика
     const A = (tx, ty) => { const q = town.abs(tx, ty); return [Math.round(q.x), Math.round(q.y)]; };
     const ring = [A(9.5, 7.5), A(38.5, 7.5), A(38.5, 35), A(9.5, 35)];

@@ -682,10 +682,17 @@ window.GameScene = class GameScene extends Phaser.Scene {
       this.zoneObjs.push(img); this.gates.set(g.i, img);
     }
     // Нарисованные украшения (статуи, фонтаны, сундуки): сервер ставит их на непроходимые клетки DECO
+    const nyOn = z.kind === 'town' && !!(window.NY && window.NY.on); // Новый год: праздничный декор во всех городах
     for (const d of z.deco || []) {
+      if (nyOn && d.r === 'plaza') { this.zoneObjs.push(this.add.image(d.x, d.y, this.nyTex('snowman')).setOrigin(0.5, 1).setDepth(10 + d.y)); continue; } // статуи площади — снеговики
       const key = d.k.startsWith('p_') ? `prop_${d.k.slice(2)}` : d.k.startsWith('o_') ? `obj_${z.theme}_${d.k.slice(2)}` : `deco_${z.theme}_${d.k}`;
-      if (this.textures.exists(key)) this.zoneObjs.push(this.add.image(d.x, d.y, key).setOrigin(0.5, 1).setDepth(10 + d.y));
+      if (!this.textures.exists(key)) continue;
+      const img = this.add.image(d.x, d.y, key).setOrigin(0.5, 1).setDepth(10 + d.y);
+      this.zoneObjs.push(img);
+      if (nyOn && d.r === 'lamp') this.nyGarland(img);
     }
+    if (nyOn) this.nyDecor(z);
+    this.nySnow(nyOn);
     const keep = (o) => { this.zoneObjs.push(o); return o; };
     this.drawClanFlags(z);
     const labelStyle = { fontSize: '11px', fontFamily: 'Arial', color: '#fff6d8', stroke: '#000', strokeThickness: 3, resolution: 2 };
@@ -1788,6 +1795,9 @@ window.GameScene = class GameScene extends Phaser.Scene {
       // Точка попадания — от снаряда можно увернуться
       const mark = this.add.circle(f.x, f.y + 4, 9).setStrokeStyle(1, 0xff6a5a, 0.6).setDepth(4).setScale(1, 0.5);
       this.tweens.add({ targets: mark, alpha: 0, duration: f.ms, onComplete: () => mark.destroy() });
+    } else if (f.t === 'snowball') { // Новый год: снежок в героя
+      const b = this.add.circle(f.x, f.y - 24, 5, 0xffffff).setStrokeStyle(1, 0x9ab0c8).setDepth(5000);
+      this.tweens.add({ targets: b, x: f.tx, y: f.ty - 24, duration: 380, ease: 'Quad.easeOut', onComplete: () => { b.destroy(); this.burst(f.tx, f.ty - 24, 0xffffff, 10); } });
     } else if (f.t === 'mtext') {
       this.floatText(f.x, f.y - 40, f.text, f.color || '#ffe08a', f.big ? 16 : 12);
     } else if (f.t === 'mdash') {
@@ -3101,6 +3111,7 @@ window.GameScene = class GameScene extends Phaser.Scene {
     }
     for (const o of z.objs) {
       if (o.kind !== 'npc') continue;
+      if (o.ny && !(window.NY && window.NY.on)) continue; // Санта — только в праздник
       const e = mk(o.skin, o.name, '#ffe08a', o.npc);
       e.c.setPosition(o.x, o.y); e.bar.setVisible(false); if (e.barBg) e.barBg.setVisible(false);
       e.mark = this.add.text(0, e.label.y - 16, '', { fontSize: '22px', fontFamily: 'Georgia, serif', fontStyle: 'bold', color: '#ffd23a', stroke: '#3a2400', strokeThickness: 4 }).setOrigin(0.5, 1);
@@ -3164,6 +3175,97 @@ window.GameScene = class GameScene extends Phaser.Scene {
     for (const e of this.givers ? this.givers.values() : []) { if (!e.c.scene) continue; e.c.setDepth(10 + e.c.y); if (e.mark) e.mark.y = e.label.y - 14 + bob; }
   }
   // Значки над поручителями: «!» — новое задание, «?» — можно сдать, «…» — в работе
+  // ---------- Новый год: декор городов ----------
+  // Картинки праздника (НГ-1, НГ-2 — docs/ART_PROMPTS_15_NEWYEAR.md) — ny_<имя>; пока их нет — простые заглушки, нарисованные кодом
+  nyTex(name) {
+    if (this.textures.exists('ny_' + name)) return 'ny_' + name;
+    const key = 'nyp_' + name;
+    if (this.textures.exists(key)) return key;
+    const S = { tree: [150, 236], snowman: [46, 66], gifts: [60, 42], sleigh: [96, 58] }[name] || [40, 40];
+    const tex = this.textures.createCanvas(key, S[0], S[1]), c = tex.getContext(), W = S[0], H = S[1];
+    const circ = (x, y, r, fill, stroke) => { c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fillStyle = fill; c.fill(); if (stroke) { c.strokeStyle = stroke; c.lineWidth = 2; c.stroke(); } };
+    const box = (x, y, w, h, col, rib) => { c.fillStyle = col; c.fillRect(x, y, w, h); c.strokeStyle = 'rgba(0,0,0,.45)'; c.lineWidth = 2; c.strokeRect(x, y, w, h); c.fillStyle = rib; c.fillRect(x + w / 2 - 2, y, 4, h); c.fillRect(x, y + h / 2 - 2, w, 4); };
+    if (name === 'tree') {
+      c.fillStyle = '#4a2e18'; c.fillRect(W / 2 - 9, H - 30, 18, 26);
+      const tiers = [[H - 24, 70], [H - 70, 58], [H - 112, 46], [H - 150, 32]];
+      for (const [y, r] of tiers) { c.beginPath(); c.moveTo(W / 2, y - r * 1.25); c.lineTo(W / 2 - r, y); c.lineTo(W / 2 + r, y); c.closePath(); c.fillStyle = '#1f5a32'; c.fill(); c.strokeStyle = '#0e2e18'; c.lineWidth = 2; c.stroke();
+        c.fillStyle = 'rgba(255,255,255,.85)'; c.fillRect(W / 2 - r + 6, y - 4, 2 * r - 12, 4); }
+      c.fillStyle = '#ffd84a'; c.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? 6 : 14; c.lineTo(W / 2 + Math.cos(a) * rr, 26 + Math.sin(a) * rr); } c.closePath(); c.fill();
+    } else if (name === 'snowman') {
+      circ(W / 2, H - 15, 14, '#f6faff', '#9ab0c8'); circ(W / 2, H - 37, 11, '#f6faff', '#9ab0c8'); circ(W / 2, H - 53, 8, '#f6faff', '#9ab0c8');
+      c.fillStyle = '#222'; c.fillRect(W / 2 - 4, H - 56, 2, 2); c.fillRect(W / 2 + 2, H - 56, 2, 2);
+      c.fillStyle = '#ff8a2a'; c.beginPath(); c.moveTo(W / 2, H - 53); c.lineTo(W / 2 + 9, H - 51); c.lineTo(W / 2, H - 50); c.fill();
+      c.fillStyle = '#c0202a'; c.fillRect(W / 2 - 9, H - 47, 18, 4); c.fillRect(W / 2 + 4, H - 45, 4, 9);
+      c.fillStyle = '#5a5a62'; c.fillRect(W / 2 - 7, H - 66, 14, 7);
+    } else if (name === 'gifts') {
+      box(2, 14, 24, 26, '#c0202a', '#ffd84a'); box(22, 4, 20, 36, '#2a6ac0', '#f0f0f0'); box(38, 18, 20, 22, '#2a8a3a', '#ffd84a');
+    } else if (name === 'sleigh') {
+      c.fillStyle = '#d8a03a'; c.fillRect(6, H - 8, W - 10, 4); c.fillRect(W - 10, H - 22, 4, 16);
+      c.fillStyle = '#b01a24'; c.beginPath(); c.moveTo(10, H - 12); c.lineTo(W - 14, H - 12); c.lineTo(W - 6, H - 34); c.lineTo(W - 30, H - 30); c.lineTo(24, H - 30); c.lineTo(10, H - 40); c.closePath(); c.fill(); c.strokeStyle = '#ffd84a'; c.lineWidth = 2; c.stroke();
+      circ(40, H - 38, 16, '#8a5a32', '#4a2e18'); c.fillStyle = '#ffd84a'; c.fillRect(36, H - 56, 8, 4);
+      box(56, H - 44, 14, 14, '#2a6ac0', '#f0f0f0');
+    }
+    tex.refresh();
+    return key;
+  }
+  // Гирлянда на фонаре: огоньки по дуге у верха, мигают
+  nyGarland(img) {
+    const top = img.y - img.displayHeight * 0.72, cols = [0xff4a4a, 0xffd84a, 0x4ad8ff, 0x7dff6a, 0xff6ad8];
+    for (let i = 0; i < 5; i++) {
+      const a = Math.PI * (0.15 + 0.7 * i / 4), x = img.x - Math.cos(a) * 14, y = top + Math.sin(a) * 6;
+      const l = this.add.circle(x, y, 2.6, cols[i]).setDepth(img.depth + 0.1);
+      this.tweens.add({ targets: l, alpha: 0.25, duration: 500 + i * 90, yoyo: true, repeat: -1, delay: i * 120 });
+      this.zoneObjs.push(l);
+    }
+  }
+  // Ёлка на площади (за телепортом), горки подарков у зданий, сани у Санты
+  nyDecor(z) {
+    const T = this.T, at = (tx, ty) => ({ x: z.ox + (tx + 0.5) * T, y: z.oy + (ty + 0.5) * T });
+    const tp = at(23.5, 18.3), tree = this.add.image(tp.x, tp.y, this.nyTex('tree')).setOrigin(0.5, 1).setDepth(10 + tp.y);
+    this.zoneObjs.push(tree);
+    tree.setInteractive().on('pointerdown', (ptr) => { if (!this.uiBlocked(ptr)) window.Bag.act('ny', { a: 'tree' }).then((r) => r && this.ui.toast && this.ui.toast(r.toast || r.error)); });
+    if (!this.textures.exists('ny_tree')) { // заглушка: огоньки поверх нарисованной ёлки
+      const cols = [0xff4a4a, 0xffd84a, 0x4ad8ff, 0xff6ad8];
+      for (let i = 0; i < 16; i++) {
+        const k = i / 15, y = tp.y - 30 - k * 160, half = 60 * (1 - k) + 8, x = tp.x + (i % 2 ? 1 : -1) * half * (0.35 + 0.5 * ((i * 37) % 10) / 10);
+        const l = this.add.circle(x, y, 3, cols[i % 4]).setDepth(tree.depth + 0.1);
+        this.tweens.add({ targets: l, alpha: 0.3, duration: 450 + (i % 5) * 110, yoyo: true, repeat: -1, delay: i * 70 });
+        this.zoneObjs.push(l);
+      }
+    }
+    for (const o of z.objs) if (o.kind === 'place' && o.place !== 'teleport') this.zoneObjs.push(this.add.image(o.x - 62, o.y + 4, this.nyTex('gifts')).setOrigin(0.5, 1).setDepth(10 + o.y + 4));
+    const sl = at(32.6, 34.2);
+    this.zoneObjs.push(this.add.image(sl.x, sl.y, this.nyTex('sleigh')).setOrigin(0.5, 1).setDepth(10 + sl.y));
+  }
+  // Снег поверх экрана (в городе, пока идёт праздник). Отключается в Настройках → «Снег»
+  nySnow(on) {
+    on = on && Settings.get('snow') !== false;
+    let cv = document.getElementById('nySnow');
+    if (!on) { if (cv) cv.style.display = 'none'; this.snowOn = false; return; }
+    if (!cv) {
+      cv = document.createElement('canvas'); cv.id = 'nySnow';
+      cv.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:5';
+      document.body.appendChild(cv);
+    }
+    cv.style.display = '';
+    this.snowOn = true;
+    if (this.snowLoop) return;
+    const flakes = Array.from({ length: 70 }, () => ({ x: Math.random(), y: Math.random(), v: 0.03 + Math.random() * 0.05, r: 1 + Math.random() * 2.2, s: Math.random() * 6 }));
+    let last = performance.now();
+    const step = (t) => {
+      if (!this.snowOn) { this.snowLoop = null; const c2 = cv.getContext('2d'); c2.clearRect(0, 0, cv.width, cv.height); return; }
+      const dt = Math.min(0.1, (t - last) / 1000); last = t;
+      if (cv.width !== innerWidth || cv.height !== innerHeight) { cv.width = innerWidth; cv.height = innerHeight; }
+      const c2 = cv.getContext('2d'); c2.clearRect(0, 0, cv.width, cv.height); c2.fillStyle = 'rgba(255,255,255,.85)';
+      for (const f of flakes) {
+        f.y += f.v * dt; f.s += dt; if (f.y > 1.02) { f.y = -0.02; f.x = Math.random(); }
+        const x = (f.x + Math.sin(f.s) * 0.01) * cv.width, y = f.y * cv.height;
+        c2.beginPath(); c2.arc(x, y, f.r, 0, Math.PI * 2); c2.fill();
+      }
+      this.snowLoop = requestAnimationFrame(step);
+    };
+    this.snowLoop = requestAnimationFrame(step);
+  }
   refreshNpcMarks() {
     if (!this.givers || !this.givers.size || !this.zone || this.zone.kind !== 'town') return;
     this.net.emit('act', { op: 'npcMarks' }, (m) => {

@@ -217,6 +217,22 @@ window.Wiki = (() => {
         ...W.trade.orders.map((o) => `${o.icon} ${o.name} — сезонный орден после Ордена Чемпиона, ${o.stars} ⭐ вместе со всеми предыдущими: ${o.perks.join(', ')}.`),
       ])],
 
+    // Новый год — раздел виден, только пока идёт праздник (window.NY приходит с сервера)
+    ['newyear', '🎄', 'Новый год', () => p('Санта стоит у Доски событий: подарок дня, задания, цепочка «Письмо Санте» и лавка за снежинки. Снежинки падают с монстров в данжах (до 150 в день). Крампус приходит в логово мирового босса в 12:00, 15:00 и 18:00 МСК.')
+      + h('Как получить снежинки') + ([
+        `• Монстры в данжах: обычные — изредка, усиленные и редкие — чаще, полубоссы и боссы — всегда. До ${150} в день.`,
+        '• Праздничные монстры (снеговики, пряничные големы, ёлки-мимики, олени, гоблины-воришки) — всегда. Гоблин-воришка убегает: ловите!',
+        '• 😈 Крампус приходит в логово мирового босса в 12:00, 15:00 и 18:00 МСК. Награда — по вкладу, без лимита.',
+        '• 🎅 Раз в день в случайном данже сбегает Воришка Санты — кто поймает, получит сундук и 30 ❄️.',
+        '• Задания дня и шаги письма — без лимита.',
+      ].map(p).join(''))
+      + h('Праздничные ивенты') + t([
+        ['😈 Охота на Крампуса', 'Очки — урон по Крампусу (он приходит в логово мирового босса в 12:00, 15:00 и 18:00 МСК, пока идёт «Новый год»).'],
+        ['🎁 Подарки под ёлку', 'Кланы несут снежинки к ёлке — первые три клана получают призы'],
+        ['⛄ Снежная битва', 'В городе нажмите на другого героя → «❄️ Снежок». Очко — за попадание; одного и того же героя — не больше 5 раз в день. Без урона.'],
+        ['🎆 Новогодняя ночь', 'Пока идёт ивент — опыт и шанс добычи с монстров ×2.'],
+      ])],
+
     ['schedule', '⏰', 'Расписание', () => t([
         [ui('ic_crown') + 'Боссы данжей', `${W.bossTimes.split(',').join(', ')} МСК (за 15 минут — объявление)`],
         [ui('ic_star') + 'Полубоссы данжей', 'через 15 минут после гибели'],
@@ -229,12 +245,13 @@ window.Wiki = (() => {
         [ui('ic_clan') + 'Война кланов', 'неделя с понедельника 00:00 МСК'],
         [ui('ic_pass') + 'Сезон орденов', `${W.passDays} дней, ${W.passLevels} уровней наград`],
         [ui('ic_sealHero') + 'Избранный недели и комплект недели', 'меняются раз в неделю'],
+        ...(window.NY && window.NY.on ? [[ui('ic_skull') + 'Крампус', '12:00, 15:00 и 18:00 МСК']] : []),
       ], ['Событие', 'Когда'])],
   ];
 
   // Значки разделов — нарисованные места и значки игры
   const SEC_ART = { start: 'nav_play', heroes: 'nav_hero', growth: 'place_trainer', gear: 'place_equip', craft: 'place_smith', runes: 'place_runes', wish: 'place_gacha',
-    worlds: 'place_teleport', worldboss: 'ic_skull', pvp: 'place_arena', clans: 'place_clan', potions: 'place_alchemy', economy: 'place_market', schedule: 'ic_time' };
+    worlds: 'place_teleport', worldboss: 'ic_skull', pvp: 'place_arena', clans: 'place_clan', potions: 'place_alchemy', economy: 'place_market', schedule: 'ic_time', newyear: 'ic_gift' };
   const secIcon = (k, small) => (k === 'pets' ? `<i class="wk-pet${small ? ' sm' : ''}" style="background-image:url(assets/pets/c_fox.png)"></i>` : `<img class="${small ? 'wk-ic' : 'wk-toc-art'}" src="assets/ui/${SEC_ART[k]}.webp" alt="">`);
   function open(id) {
     const go = async () => {
@@ -242,16 +259,17 @@ window.Wiki = (() => {
         try { W = await (await fetch('/api/wiki')).json(); } catch { Town.toast('Нет связи — попробуйте ещё раз'); return; }
       }
       const box = document.createElement('div');
-      const sec = SECTIONS.find((s) => s[0] === id);
+      const LIST = SECTIONS.filter((s) => s[0] !== 'newyear' || (window.NY && window.NY.on));
+      const sec = LIST.find((s) => s[0] === id);
       if (!sec) {
         box.innerHTML = `<p class="sheet-hint">Всё о игре: развитие героя, снаряжение, крафт, руны, призывы, данжи, боссы и расписание.</p>
-          <div class="wk-toc">${SECTIONS.map(([k, ic, name]) => `<button class="wk-toc-i" data-s="${k}"><span>${secIcon(k)}</span><b>${name}</b></button>`).join('')}</div>`;
+          <div class="wk-toc">${LIST.map(([k, ic, name]) => `<button class="wk-toc-i" data-s="${k}"><span>${secIcon(k)}</span><b>${name}</b></button>`).join('')}</div>`;
         box.querySelectorAll('[data-s]').forEach((b) => { b.onclick = () => open(b.dataset.s); });
         Town.open('📚 Энциклопедия', box);
         return;
       }
       box.innerHTML = `<button class="l2-btn wk-back">← Оглавление</button><div class="wk-body">${sec[3]()}</div>
-        <div class="wk-nav">${SECTIONS.map(([k, ic, name]) => `<button class="${k === id ? 'on' : ''}" data-s="${k}">${secIcon(k, true)}${name}</button>`).join('')}</div>`;
+        <div class="wk-nav">${LIST.map(([k, ic, name]) => `<button class="${k === id ? 'on' : ''}" data-s="${k}">${secIcon(k, true)}${name}</button>`).join('')}</div>`;
       box.querySelector('.wk-back').onclick = () => open();
       box.querySelectorAll('[data-s]').forEach((b) => { b.onclick = () => open(b.dataset.s); });
       Town.open(`📚 ${sec[2]}`, box);

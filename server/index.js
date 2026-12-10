@@ -862,6 +862,7 @@ const inPartyNear = (uid) => {
   return false;
 };
 { const track = Q.track; Q.track = (uid, type, n = 1, info) => { track(uid, type, n, info);
+  try { NY.track(uid, type, n, info || {}); } catch (e) { console.error('ny track', e); }
   try { Events.track(uid, type, n, info || {}); if (type === 'kill' && Events.active('mentor') && mentorNear(uid)) Events.track(uid, 'mentor', n); } catch (e) { console.error('events track', e); }
   if ((type === 'kill' || type === 'dungeon') && inPartyNear(uid)) track(uid, type === 'kill' ? 'partyKill' : 'partyDungeon', n, info);
   if (type === 'level') try { refLevel(uid, n); } catch (e) { console.error('ref', e); } clanTrack(uid, type, n); clanWar(uid, type, info); try { npcTrack(uid, type, n, info); } catch (e) { console.error('npcq', e); } }; } // + клановые задания, война кланов, NPC
@@ -948,7 +949,7 @@ admin.ctx.twins = () => {
 
 // Бой монстров, данжи-лабиринты, выживание и мировые боссы (server/dungeon.js)
 const D = createDungeons({
-  C, world, monsters, players, pets,
+  C, world, monsters, players, pets, ny: () => NY, // Новый год (server/newyear.js): праздничные монстры, Крампус
   push: (kind, text, filter) => Push.sendAll(kind, text, filter), maxHeroLevel: (pr) => maxHeroLevel(pr),
   notifyUid: (uid, t) => notifyUid(uid, t), companionDrop: (o, ch, rare) => companionDrop(o, ch, rare),
   wbWeek: (uid, dmg) => { try { Events.track(uid, 'wbDamage', Math.round(dmg)); } catch (e) { console.error('events wb', e); } const pr = getProfile(uid), w = Ranks.weekNo(); if (!pr.wbWeek || pr.wbWeek.w !== w) pr.wbWeek = { w, dmg: 0, n: 0 }; pr.wbWeek.dmg += Math.round(dmg); pr.wbWeek.n += 1; },
@@ -1010,6 +1011,12 @@ const Events = require('./events')({ store, I, X: MOBX, getProfile: (uid) => get
   pushAll: (t) => Push.sendAll('event', t), cast: (t) => evCast({ ev: 'event', title: t }), remind: (id, t) => { Push.sendAll('remind:' + id, t); evCast({ ev: 'event', title: t }); }, clanOf: (uid) => clanOf(uid), blood: Blood,
   grantGram: (uid, gram, text) => Trade.grant(uid, Math.round(gram * 1e9), 'prize', text), alert: (t) => adminAlert(t), log: (t) => admin.log('event', t) });
 admin.ctx.events = Events;
+// Новый год (server/newyear.js): включается ивентом «🎄 Новый год»
+const NY = require('./newyear')({ store, I, X: MOBX, Events, getProfile: (uid) => getProfile(uid), notifyUid: (uid, t) => notifyUid(uid, t),
+  broadcast: (t) => evCast(typeof t === 'string' ? { text: t } : t), log: (t) => admin.log('event', t), world, monsters, D, players,
+  inZone: (zid) => [...players.values()].filter((o) => o.zone === zid && o.socket), clanOf: (uid) => clanOf(uid), pushFx: (f) => fx.push(f) });
+admin.ctx.ny = NY;
+{ let was = null; setInterval(() => { const now = JSON.stringify(NY.pub()); if (now !== was) { if (was !== null) io.emit('ny', NY.pub()); was = now; } }, 5000).unref(); } // праздник начался/закончился — клиентам (декор, Санта)
 // «Охота за сокровищами» (server/treasure.js): сундуки в данжах, пока идёт ивент
 const Treasure = require('./treasure')({ world, players, monsters, D, Events, io, chat: (o, text) => o.socket.emit('chat', { sys: true, text }) });
 const Tower = require('./tower')({ ev: (uid, f) => Events.track(uid, 'tower', f), world, players, monsters, D, X: MOBX, store, I, getProfile: (uid) => getProfile(uid), profilesFn: () => profiles, notifyUid: (uid, t) => notifyUid(uid, t),
@@ -1969,7 +1976,7 @@ function damageMonster(p, m, raw, opt = {}) {
     // Монстры намного ниже уровнем дают меньше опыта
     const diff = p.char.level - (m.level || 1);
     const baseXp = m.xp * (diff > 4 ? Math.max(0.1, 1 - 0.15 * (diff - 4)) : 1);
-    const xpF = baseXp * rw.xp * xpBonusK(p), xp = Math.floor(xpF) + (Math.random() < xpF % 1 ? 1 : 0); // дробный опыт — случайным округлением
+    const xpF = baseXp * rw.xp * xpBonusK(p) * Events.boostK(), xp = Math.floor(xpF) + (Math.random() < xpF % 1 ? 1 : 0); // дробный опыт — случайным округлением
     // Золото с монстра растёт вместе с ценами мира (зелья, ремонт ×1 / ×2,2 / ×4,5): (2 + 0,1 × уровень) × множитель мира
     // × ранг (синий ×3, жёлтый ×6, полубосс ×15…). Ур. 5 — ~2–3, ур. 25 — ~10, ур. 40 — ~27, ур. 50 — ~31 за обычного.
     // Монстры намного ниже уровнем — меньше (как и опыт); бонусы золота, опасный данж — сверху
@@ -1988,6 +1995,7 @@ function damageMonster(p, m, raw, opt = {}) {
     safe('share', () => shareKill(p, m, xp));
     safe('sparks', () => { const z = world.byId.get(m.zone); Sparks.onMonsterKill(p, m, !!(z && z.pk), !!(z && z.kind === 'dungeon')); });
     safe('loot', () => dropLoot(p, m));
+    safe('ny', () => NY.onKill(p, m, world.byId.get(m.zone))); // Новый год: снежинки и подарки
     if (ps && ps.onKill) safe('passive', () => ps.onKill(skillCtx, p, Date.now(), m));
     safe('onKilled', () => D.onKilled(m, p));
     const zt = (world.byId.get(m.zone) || {}).tier;
@@ -2875,7 +2883,7 @@ function lootFor(o, m, tier, boss, at) {
     const luck = I.buffLuck(pr); // эликсиры удачи
     const rankK = m.rank === 'rare' ? 5 : m.rank === 'magic' ? 2.5 : 1; // усиленные и редкие роняют чаще
     const lk = MOBX.LOOT_K(o.char.level); // прокачка с 10 ур. дольше (×1,5 / ×2) — добыча за убийство во столько же раз реже, чтобы на уровень её было столько же
-    const B2 = MOBX.bal2(), pk = pkRate(o), dropK = (B2 ? 0.25 : 1) * pk * lk * afLootK(o); // новый баланс: вещей и материалов вчетверо меньше; опасный данж ×8 (автобой ×4)
+    const B2 = MOBX.bal2(), pk = pkRate(o), dropK = (B2 ? 0.25 : 1) * pk * lk * afLootK(o) * Events.boostK(); // новый баланс: вещей и материалов вчетверо меньше; опасный данж ×8 (автобой ×4)
     const rolls = m.rank === 'boss' ? (B2 ? 1 + (Math.random() < 0.5 ? 1 : 0) : 2) + (pk > 1 ? 1 : 0) : m.rank === 'mini' ? 1 + (pk > 1 ? 1 : 0) : Math.random() < Math.min(0.9, C.DROPS.chance * luck * rankK * (m.lootMult ?? 1) * S.dropMult * dropK) ? 1 : 0;
     const wt = m.rank === 'boss' ? topW(C.DROPS.boss[tier], lk) : m.rank === 'mini' ? topW(C.DROPS.mini[tier], lk) : C.DROPS.weights[tier];
     for (let i = 0; i < rolls; i++) giveLoot(o, pr, I.bindLoot(I.rollItem(tier, B2 ? dropW2(wt, m.rank) : wt, null, o.heroId)), at, boss); // 75% — под класс героя; эпик+ — личные
@@ -3166,6 +3174,7 @@ io.on('connection', (socket) => {
     const afPr = getProfile(p.uid), afLast = afPr.afLast && Date.now() - afPr.afLast.at < 3 * 864e5 ? afPr.afLast : null; // итог автобоя без вас — окном при входе, клиент подтверждает 'afSeen' (10.12)
     socket.emit('welcome', {
       afLast,
+      ny: NY.pub(), // Новый год: декор, Санта, кнопка
       id: socket.id,
       ver: VERSION, // версия сервера: открытая со старой версии игра после обновления перезагружается сама
       tile: C.TILE,
@@ -3375,6 +3384,10 @@ io.on('connection', (socket) => {
     if (/^castle(Info|Reg|Join|Test)$/.test(op)) { try { cb(Castle.act(p, d)); } catch (e) { console.error('castle', e); cb({ error: 'Ошибка сервера' }); } return; }
     if (op === 'evList') { const sp = Sparks.listItem(); cb({ list: sp ? [sp, ...Events.list()] : Events.list() }); return; }
     if (op === 'afSeen') { delete getProfile(p.uid).afLast; store.touch(p.uid); cb({}); return; }
+    // Новый год (server/newyear.js): окно Санты, его действия, снежок в героя
+    if (op === 'nyInfo') { try { cb(NY.info(p)); } catch (e) { console.error('ny info', e); cb({ error: 'Ошибка сервера' }); } return; }
+    if (op === 'ny') { try { const r = NY.act(p, d || {}); if (!r.error) { markDirty(p); refreshPlayer(p); } cb(r); } catch (e) { console.error('ny act', e); cb({ error: 'Ошибка сервера' }); } return; }
+    if (op === 'nySnow') { try { cb(NY.snowball(p, players.get(String((d || {}).id || '')))); } catch (e) { console.error('ny snow', e); cb({ error: 'Ошибка сервера' }); } return; }
     if (op === 'sparksInfo') { try { cb(Sparks.info(p)); } catch (e) { console.error('sparks info', e); cb({ error: 'Ошибка сервера' }); } return; }
     if (op === 'evInfo') { try { cb(Events.info(p, String(d.id || ''))); } catch (e) { console.error('event info', e); cb({ error: 'Ошибка сервера' }); } return; }
     if (op === 'treasure') { try { const r = Treasure.act(p, d); if (r.gone) { markDirty(p); refreshPlayer(p); } cb(r); } catch (e) { console.error('treasure', e); cb({ error: 'Ошибка сервера' }); } return; }
@@ -3386,7 +3399,7 @@ io.on('connection', (socket) => {
     if (op === 'worldMap') { try { cb(worldMapView(p)); } catch (e) { console.error('worldMap', e); cb({ error: 'Ошибка сервера' }); } return; }
     const src = /^(quest|story)/.test(op) ? 'quests' : /^npc/.test(op) ? 'npc' : op;
     try {
-      const res = Econ.measure(src, getProfile(p.uid), () => (/^(quest|story)/.test(op) ? Q.handle(p, d) : op === 'npcMarks' ? NQ.marks(p, p.zone) : op === 'refInfo' ? refInfo(p) : /^npc/.test(op) ? NQ.act(p, d) : Trade.isOp(op) ? Trade.act(p, d) : meta.handle(p, d || {})));
+      const res = Econ.measure(src, getProfile(p.uid), () => (/^(quest|story)/.test(op) ? Q.handle(p, d) : op === 'npcMarks' ? { ...NQ.marks(p, p.zone), santa: NY.mark(p.uid) ? 'new' : '' } : op === 'refInfo' ? refInfo(p) : /^npc/.test(op) ? NQ.act(p, d) : Trade.isOp(op) ? Trade.act(p, d) : meta.handle(p, d || {})));
       if (op === 'itemSpin' && res && res.results) for (const x of res.results) Econ.item(x.rar, 'gearSummon');
       cb(res); markDirty(p);
     } catch (e) { console.error('act', d && d.op, e); cb({ error: 'Ошибка сервера' }); }

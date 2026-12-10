@@ -399,6 +399,7 @@
     const dot = (x, y, r, fill, line) => { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = fill; ctx.fill(); ctx.lineWidth = Math.max(1, r * 0.45); ctx.strokeStyle = line || 'rgba(0,0,0,.75)'; ctx.stroke(); };
     // Здания (золотой ромб) и порталы (пульсирующее фиолетовое кольцо)
     for (const o of map.objs || []) {
+      if (o.ny && !(window.NY && window.NY.on)) continue; // Санта — только в праздник
       const [x, y] = P(o);
       if (o.kind === 'portal') {
         const r = (2.6 + Math.sin(now / 300) * 0.5) * k;
@@ -424,6 +425,7 @@
       ctx.font = `${Math.round(4.6 * k)}px Georgia, serif`; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
       for (const o of map.objs || []) {
         if (o.kind !== 'place' && o.kind !== 'portal' && o.kind !== 'npc' || !o.name) continue;
+        if (o.ny && !(window.NY && window.NY.on)) continue;
         const [x0, y] = P(o), t = o.num ? ['I', 'II', 'III', 'IV', 'V', 'VI'][o.num - 1] : window.I18N ? I18N.tr(o.name) : o.name; // данжи — номером, как на порталах
         const half = ctx.measureText(t).width / 2 + 2, x = Math.max(half, Math.min(ctx.canvas.width - half, x0));
         ctx.lineWidth = 1.2 * k; ctx.strokeStyle = 'rgba(10,6,2,.9)'; ctx.strokeText(t, x, y + 7.5 * k);
@@ -645,8 +647,12 @@
     // Обрыв связи: игра не останавливается, сверху — значок; через 2 минуты без связи сервер отпустит героя
     socket.on('disconnect', () => { if (game) $('netBadge').classList.remove('hidden'); });
     socket.on('resumed', (d) => { $('netBadge').classList.add('hidden'); if (window.gameScene && window.gameScene.me) { window.gameScene.me.x = d.x; window.gameScene.me.y = d.y; } });
+    // Новый год: состояние праздника (декор, Санта, снежки). Сменилось — город перерисовывается
+    socket.on('ny', (d) => { window.NY = d || null; const g = window.gameScene; if (g && g.zone && g.zone.kind === 'town') g.buildZone(g.zone); });
+    socket.on('nyDrop', (d) => { const g = window.gameScene; if (g && d) g.floatText(d.x, d.y - 60, `${d.fl ? `+${d.fl} ❄️` : ''}${d.gift ? ` +${d.gift} 📦` : ''}`.trim(), '#bfe8ff', 13); });
     socket.on('welcome', (w) => {
       window.P_DEF = w.pDef || null;
+      window.NY = w.ny || null;
       // Новый вход: автобой — выключен, пока сервер сам не включит его снова (вернулись в свой данж). Иначе после захода
       // в город включённый на телефоне автобой гонял героя по городу
       autoOn = false; window.__autoOn = false; keepAwake(false); if (window.gameScene) { window.gameScene.autoFarm = false; window.gameScene.walkTo = null; window.gameScene.autoWalk = null; }
@@ -788,6 +794,7 @@
           <div class="ic-sec">Снаряжение</div>
           <div class="pp-gear">${pl.slots.map((s) => `<div class="pp-slot" data-s="${s}">${bySlot[s] ? Bag.cell(bySlot[s], 'other') : '<span class="pp-empty"></span>'}<em>${pl.slotNames[s]}</em></div>`).join('')}</div>
           ${pl.me ? '' : `<button class="l2-btn wide" id="ppInvite" ${pl.party ? 'disabled' : ''}>${inMyParty ? '✓ В вашей группе' : pl.party ? 'Уже в другой группе' : '👥 Пригласить в группу'}</button>
+          ${window.NY && (window.NY.on || window.NY.snow) && window.gameScene && window.gameScene.zone && window.gameScene.zone.kind === 'town' ? '<button class="l2-btn wide" id="ppSnow">❄️ Кинуть снежок</button>' : ''}
           <div class="btn-row"><button class="l2-btn" id="ppPm">✉️ Написать</button><button class="l2-btn" id="ppClan">🛡️ В клан</button><button class="l2-btn" id="ppFr">🤝 В друзья</button></div>`}`;
         box.querySelector('.pp-name').textContent = pl.name;
         const art = window.Lobby && Lobby.heroCanvas(pl.hero, true);
@@ -797,6 +804,8 @@
         if (inv) inv.onclick = () => { socket.emit('party', { op: 'invite', target: pl.id }); inv.disabled = true; inv.textContent = 'Приглашение отправлено'; };
         const pmB = box.querySelector('#ppPm'), clB = box.querySelector('#ppClan');
         if (pmB) pmB.onclick = () => { Town.close(); window.openPm(pl.id, pl.name); };
+        const snB = box.querySelector('#ppSnow'); // Новый год: снежок (без урона; в «Снежной битве» — очко)
+        if (snB) snB.onclick = async () => { const x = await Bag.act('nySnow', { id: pl.id }); if (x && x.error) Town.toast(x.error); else Town.close(); };
         if (clB) clB.onclick = async () => { const x = await clanAct({ op: 'invite', target: pl.id }); Town.toast(x.error || x.toast); };
         const frB = box.querySelector('#ppFr');
         if (frB) frB.onclick = async () => { const x = await friendAct({ op: 'add', target: pl.id }); Town.toast(x.error || x.toast); if (!x.error) frB.disabled = true; };
@@ -1199,6 +1208,41 @@
         Town.open('✨ Искры недели', box);
       };
       window.openSparks = openSparks;
+      // ---------- Новый год: окно Санты (server/newyear.js) ----------
+      const openSanta = async (tab) => {
+        const r = await Bag.act('nyInfo');
+        if (!r || r.error) { Town.toast((r && r.error) || 'Нет связи'); return; }
+        const bar = (v, max) => `<div class="tw-prog"><i style="width:${Math.min(100, Math.round((100 * v) / max))}%"></i><em>${v} / ${max}</em></div>`;
+        const btn = (a, label, on = true, extra = '') => `<button class="l2-btn" data-ny="${a}" ${extra} ${on ? '' : 'disabled'}>${label}</button>`;
+        const c = r.chain, cur = c.cur;
+        const box = document.createElement('div');
+        box.innerHTML = `<div class="tw-banner pass"><b>❄️ Снежинки: ${r.fl}</b><small>С монстров сегодня ${r.dFl} / ${r.cap} · ${r.on ? `праздник до ${new Date(r.end).toLocaleDateString('ru-RU')}` : `лавка открыта до ${new Date(r.shopUntil).toLocaleDateString('ru-RU')}`}</small></div>
+          ${r.on ? `<div class="tw-ev"><div><b>🎅 Подарок дня</b><small>10 ❄️ и 300 💰 — раз в сутки</small></div>${btn('gift', r.giftDay ? 'Забрать' : 'Завтра', r.giftDay)}</div>` : ''}
+          <div class="tw-ev"><div><b>📦 Подарки: ${r.gifts}</b><small>Падают с монстров в данжах (до 10 в день). Внутри — золото, зелья, пыль, эликсиры или снежинки</small></div>${btn('open', 'Открыть', r.gifts > 0, `data-n="${Math.min(10, r.gifts)}"`)}</div>
+          ${r.on ? `<div class="ic-sec">Задания дня · ${r.qReward.fl} ❄️ и ${r.qReward.gold} 💰 за каждое${r.bonus ? ' · сундук за все получен' : ' · за все три — сундук'}</div>
+          ${r.quests.map((q) => `<div class="tw-ev"><div><b>${q.icon} ${q.name}</b><small>${q.desc}</small>${bar(q.prog, q.goal)}</div>${q.got ? '<small>✔</small>' : btn('quest', 'Забрать', q.prog >= q.goal, `data-id="${q.id}"`)}</div>`).join('')}
+          <div class="ic-sec">✉️ Письмо Санте · шаг ${Math.min(c.step + 1, c.total)} из ${c.total}</div>
+          ${cur ? `<div class="tw-ev"><div><b>${cur.icon} ${cur.name}</b><small>${cur.desc}${cur.wait ? ' · следующий шаг откроется завтра' : ''}</small>${cur.wait ? '' : bar(cur.prog, cur.goal)}</div>${btn('chain', 'Сдать', !cur.wait && cur.prog >= cur.goal)}</div>
+          <small>За шаг — ${c.reward.fl} ❄️ и ${c.reward.gold} 💰. В конце: рамка «Новогодняя», 500 ❄️ и эпическая вещь вашего мира.</small>` : '<small>✔ Письмо доставлено — спасибо, герой!</small>'}
+          <small>${c.steps.map((x, i) => `${i < c.step ? '✔' : x.icon} ${x.name}`).join(' · ')}</small>` : ''}
+          ${r.donate ? `<div class="ic-sec">🎁 Подарки под ёлку — снежинки в счёт клана</div><div class="tw-ev"><div><small>Первые три клана получают призы (меню → Ивенты → «Подарки под ёлку»)</small></div>${btn('donate', '10 ❄️', r.fl >= 10, 'data-n="10"')}${btn('donate', '50 ❄️', r.fl >= 50, 'data-n="50"')}${btn('donate', 'Все', r.fl >= 10, `data-n="${r.fl}"`)}</div>` : ''}
+          <div class="ic-sec">🛒 Лавка Санты</div>
+          ${r.shopList.map((x) => `<div class="tw-ev"><div><b>${x.icon} ${x.name}</b><small>${x.price} ❄️${x.left !== null ? ` · осталось ${x.left} (${x.per})` : ''}</small></div>${btn('buy', 'Купить', r.shop && r.fl >= x.price && x.left !== 0, `data-id="${x.id}"`)}</div>`).join('')}
+          ${r.on ? `<div class="ic-sec">Как получить снежинки</div><small>• Монстры в данжах: обычные — изредка, усиленные и редкие — чаще, полубоссы и боссы — всегда. До ${r.cap} в день.<br>
+          • Праздничные монстры (снеговики, пряничные големы, ёлки-мимики, олени, гоблины-воришки) — всегда. Гоблин-воришка убегает: ловите!<br>
+          • 😈 Крампус приходит в логово мирового босса в 12:00, 15:00 и 18:00 МСК. Награда — по вкладу, без лимита.<br>
+          • 🎅 Раз в день в случайном данже сбегает Воришка Санты — кто поймает, получит сундук и 30 ❄️.<br>
+          • Задания дня и шаги письма — без лимита.</small>` : ''}`;
+        box.querySelectorAll('[data-ny]').forEach((b) => {
+          b.onclick = async () => {
+            const res = await Bag.act('ny', { a: b.dataset.ny, id: b.dataset.id, n: b.dataset.n });
+            Town.toast((res && (res.toast || res.error)) || 'Нет связи');
+            if (res && !res.error) openSanta();
+          };
+        });
+        Town.open('🎅 Санта', box);
+      };
+      window.openSanta = openSanta;
       // ---------- Ивенты: плашка с названиями идущих и будущих ивентов, окно каждого ----------
       const evLeft = (t) => { const ms = Math.max(0, t - Date.now()), d = Math.floor(ms / 864e5), h = Math.floor((ms % 864e5) / 36e5), m = Math.floor((ms % 36e5) / 6e4); return d ? `${d} д ${h} ч` : h ? `${h} ч ${m} мин` : `${m} мин`; };
       let evCache = [];
@@ -1210,6 +1254,7 @@
       const openEvent = async (id) => {
         if (id === 'blood') return openBlood();
         if (id === 'sparks') return openSparks();
+        if (id === 'newyear') return openSanta();
         const r = await Bag.act('evInfo', { id });
         if (!r || r.error) { Town.toast((r && r.error) || 'Нет связи'); return; }
         const box = document.createElement('div');
@@ -1455,6 +1500,7 @@
         if (!o) return;
         vibrate('light');
         if (o.kind === 'portal') socket.emit('travel', { via: o.id });
+        else if (o.kind === 'npc' && o.npc === 'santa') openSanta();
         else if (o.kind === 'npc') Town.openNpc(o.npc);
         else Town.openPlace(o.place);
       };
@@ -1558,6 +1604,7 @@
           row('Эффекты', 'Авто — в больших боях игра сама убирает лишние частицы, тряску и чужие цифры; «Упрощённые» — всегда, для слабых телефонов', sel);
         }
         row('FPS и пинг', 'Маленькая строка сверху: кадры в секунду и задержка связи', opt('netInfo'));
+        if (window.NY && window.NY.on) row('Снег', 'Падающий снег в городах, пока идёт Новый год', opt('snow'));
         // Уведомления от бота в Telegram (настройка хранится на сервере — у героя, а не в браузере)
         {
           const tgl = toggle(true, async (v) => { const r = await Bag.act('notify', { on: v }); if (r.error) Town.toast(r.error); });
@@ -1868,6 +1915,7 @@
         if (k === 'lowFps') fpsTick(true);
         if (k === 'hints') document.body.classList.toggle('no-hints', !v);
         if ((k === 'mapZoom' || k === 'mapZoomDg') && sc && sc.resize) sc.resize();
+        if (k === 'snow' && sc && sc.nySnow) sc.nySnow(!!(sc.zone && sc.zone.kind === 'town' && window.NY && window.NY.on));
       });
       w.myHero = selected; // свой герой грузится сразу, остальные — по мере появления
       game.scene.add('Game', window.GameScene, true, { socket, welcome: w, ui, input });
