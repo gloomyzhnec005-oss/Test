@@ -1,7 +1,7 @@
 // Ивенты: каталог, запуск из админки (сразу или по расписанию, на N дней), оповещение игроков, рейтинг и награды.
 // Ни один ивент не идёт сам: всё включает владелец игры (админка → «Ивенты»). Описание для владельца — docs/EVENTS.md.
 // Рейтинговые ивенты: очки копятся в st.run[id].scores; в конце — топ-10: самоцветы и предметы сразу,
-// GRAM (если включён фонд) — только после подтверждения админом. Приз — аккаунтам старше суток, без бана; в клановом ивенте возраст не важен (10.12: кого принял клан — тот и получает).
+// GRAM (если включён фонд) — сами через 3 ч после конца (админ может «Не платить» или выплатить сразу). Приз — аккаунтам старше суток, без бана; в клановом ивенте возраст не важен (10.12: кого принял клан — тот и получает).
 // Особые: «Звёздный призыв» (рубежи по числу призывов), «Календарь адвента» (подарок каждый день),
 // «Кровавый сад» (свой модуль server/blood.js — здесь только включение/выключение).
 // «Охота за сокровищами» — сундуки в server/treasure.js. «Ночь нежити», «Турнир чемпионов», «Захват флага» — в каталоге, но требуют доработки.
@@ -44,6 +44,7 @@ module.exports = function createEvents({ store, getProfile, I, X, notifyUid, pus
   };
   const ADVENT = [{ gems: 30 }, { mats: { potHp2: 3 } }, { gold: 3000 }, { mats: { dust: 3 } }, { gems: 50 }, { mats: { scrollE: 1 } }, { itemSpins: 1 },
     { gems: 30 }, { mats: { luckStone: 1 } }, { gold: 5000 }, { mats: { dust: 5 } }, { gems: 60 }, { mats: { elxXp2: 1 } }, { heroSpins: 1 }];
+  const AUTO_PAY = 3 * 36e5; // GRAM ивента уходят сами через 3 ч после конца, если админ не нажал «Не платить» (10.12)
   const AGE = 864e5, ADVENT_BUY = 50;
   const st = store.readJSON('gevents.json', null) || {};
   st.run ??= {}; st.res ??= [];
@@ -88,7 +89,7 @@ module.exports = function createEvents({ store, getProfile, I, X, notifyUid, pus
         const i = list.length, rew = { gems: E.gems[i] || 0, mats: i < 3 && E.top3 ? E.top3 : undefined };
         give(uid, rew);
         list.push({ place: i + 1, uid, name: nameOf(uid), score: Math.round(sc), gram: r.gram ? r.gram[i] || 0 : 0, reward: rewardText(rew) || '—' });
-        notifyUid(uid, `${E.icon} «${E.name}»: ${i + 1} место${rewardText(rew) ? ' — ' + rewardText(rew) : ''}${r.gram && r.gram[i] ? `. Приз ${r.gram[i]} GRAM придёт после проверки администрацией` : ''}`);
+        notifyUid(uid, `${E.icon} «${E.name}»: ${i + 1} место${rewardText(rew) ? ' — ' + rewardText(rew) : ''}${r.gram && r.gram[i] ? `. Приз ${r.gram[i]} GRAM придёт до ${fmtD(now() + AUTO_PAY)} МСК` : ''}`);
       }
     } else if (E.kind === 'clan') {
       // Первые три клана (02.12): фонд места (r.gram[0..2] — 50 / 30 / 20 GRAM) делится между участниками клана по вкладу; 1-му месту ещё 200 💎 каждому
@@ -102,15 +103,15 @@ module.exports = function createEvents({ store, getProfile, I, X, notifyUid, pus
           const g = fund ? Math.floor((fund * v / tot) * 100) / 100 : 0;
           if (!g && !gems) continue;
           list.push({ place: k + 1, uid, name: nameOf(uid), score: v, gram: g, reward: gems ? `${gems} 💎` : '—', clan: c.name || cid });
-          notifyUid(uid, `${E.icon} «${E.name}»: ваш клан — ${k + 1} место!${gems ? ` +${gems} 💎` : ''}${g ? `${gems ? ',' : ''} приз ${g} GRAM — после проверки администрацией` : ''}`);
+          notifyUid(uid, `${E.icon} «${E.name}»: ваш клан — ${k + 1} место!${gems ? ` +${gems} 💎` : ''}${g ? `${gems ? ',' : ''} приз ${g} GRAM придёт до ${fmtD(now() + AUTO_PAY)} МСК` : ''}`);
         }
       });
     }
     const gramSum = Math.round(list.reduce((a, x) => a + (x.gram || 0), 0) * 100) / 100;
-    st.res.unshift({ id, name: E.name, icon: E.icon, at: now(), list, gram: gramSum, paid: gramSum ? 0 : 1 });
+    st.res.unshift({ id, name: E.name, icon: E.icon, at: now(), list, gram: gramSum, paid: gramSum ? 0 : 1, auto: now() + AUTO_PAY }); // auto — время автовыплаты (у старых итогов его нет — только вручную)
     st.res.length = Math.min(st.res.length, 20);
-    log(`ивент «${E.name}» закончился: призёров ${list.length}${gramSum ? `, ${gramSum} GRAM ждут подтверждения` : ''}`);
-    if (gramSum && alert) alert(`${E.icon} Ивент «${E.name}» закончился: ${gramSum} GRAM ждут подтверждения (админка → Ивенты)`);
+    log(`ивент «${E.name}» закончился: призёров ${list.length}${gramSum ? `, ${gramSum} GRAM уйдут сами в ${fmtD(now() + AUTO_PAY)} МСК` : ''}`);
+    if (gramSum && alert) alert(`${E.icon} Ивент «${E.name}» закончился: ${gramSum} GRAM уйдут призёрам сами в ${fmtD(now() + AUTO_PAY)} МСК. Если в таблице накрутка — админка → Ивенты → «Не платить»`);
     try { cast(`${E.icon} Ивент «${E.name}» завершён${list[0] ? `: победитель — ${list[0].clan || list[0].name}` : ''}`); } catch { /* оповещение — не главное */ }
     save();
   }
@@ -129,6 +130,7 @@ module.exports = function createEvents({ store, getProfile, I, X, notifyUid, pus
           try { remind(id, text); } catch (e) { console.error('event remind', e); }
         }
       }
+      st.res.forEach((x, i) => { if (x.auto && x.gram > 0 && !x.paid && now() >= x.auto) { const r = payRes(i); log(`ивент «${x.name}»: автовыплата — ${r.text || r.error}`); } });
     } catch (e) { console.error('events tick', e); }
   }, 30e3);
   // Кровавый сад управляется ивентами: после перезапуска — в том же состоянии

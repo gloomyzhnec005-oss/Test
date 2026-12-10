@@ -813,8 +813,8 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
     const res = r.results.filter((x) => x.gram > 0 && !x.paid);
     box.innerHTML = `<p class="muted tab-hint">Ни один ивент не идёт сам. Выберите ивент, срок и время начала — игроки получат сообщение в игре и от бота. Описание каждого ивента — в docs/EVENTS.md.</p>
       <div class="card" id="payCard"><h3>💠 Выплаты GRAM</h3>
-        <small class="muted">Всё, что ждёт вашей кнопки, — здесь. Без нажатия «Выплатить» GRAM игрокам не приходят. «Искры недели» платятся сами.</small>
-        ${res.map((x) => `<h4>⏳ ${x.icon} ${esc(x.name)} · закончился ${D(x.at)} · ${x.gram} GRAM</h4>
+        <small class="muted">Всё, что ждёт вашей кнопки, — здесь. GRAM ивентов уходят призёрам сами через 3 часа после конца — если в таблице накрутка, нажмите «Не платить». Можно выплатить и сразу. «Искры недели» платятся сами, «Кровавый сад» — только кнопкой.</small>
+        ${res.map((x) => `<h4>⏳ ${x.icon} ${esc(x.name)} · закончился ${D(x.at)} · ${x.gram} GRAM${x.auto ? ` · уйдёт сам ${D(x.auto)} МСК, если не нажать «Не платить»` : ''}</h4>
         <table><tr><th>#</th><th>Игрок</th><th>Очки</th><th>GRAM</th></tr>${x.list.filter((w) => w.gram > 0).map((w) => `<tr><td>${w.place}</td><td>${esc(w.name)}${w.clan ? ` <small class="muted">[${esc(w.clan)}]</small>` : ''}<br><small class="muted">${esc(w.uid)}</small></td><td>${w.score}</td><td><b>${w.gram}</b></td></tr>`).join('')}</table>
         <div class="row"><button class="btn primary" data-pay="${x.idx}">Выплатить ${x.gram} GRAM</button><button class="btn danger" data-nopay="${x.idx}">Не платить</button></div>`).join('')}
         <div id="payBlood"></div>
