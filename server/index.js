@@ -1403,6 +1403,8 @@ function refreshPlayer(p) {
 }
 const refreshUid = (uid) => { for (const p of players.values()) if (p.uid === uid) refreshPlayer(p); };
 // Сообщение игроку: в игре — в чат, не в игре — уведомлением от бота в Telegram (лот продан и т. п.)
+// Отчёт автобоя без игрока: бот присылает всегда (вид 'af' — вне паузы и дневного предела, server/push.js)
+const afNotify = (uid, text) => { let on = false; for (const p of players.values()) if (p.uid === uid && !p.offline) { p.socket.emit('chat', { sys: true, text }); on = true; } if (!on) Push.send(uid, 'af', text); };
 const notifyUid = (uid, text) => {
   let on = false;
   for (const p of players.values()) if (p.uid === uid) { p.socket.emit('chat', { sys: true, text }); if (!p.offline) on = true; }
@@ -1801,7 +1803,7 @@ function publicPlayer(p) {
 }
 function privateStats(p) {
   const kpr0 = getProfile(p.uid), km = kpr0.karma || 0;
-  return { karma: km, karmaTop: km ? Math.max(km, kpr0.karmaTop || 0) : 0, zc: Math.floor(kpr0.zbtCredit || 0), fx: playerEffects(p), passReady: meta.passReady(getProfile(p.uid)), level: p.char.level, xp: p.char.xp, xpNext: xpForLevel(p.char.level), ms: p.char.level >= MOBX.MAX_LEVEL ? ((m) => ({ lv: m.lv, xp: Math.floor(m.xp), need: msNeed(m.lv) }))(kpr0.mastery || { lv: 0, xp: 0 }) : null, kills: p.char.kills, deathLeft: Math.max(0, Math.ceil(((p.deathUntil || 0) - Date.now()) / 1000)), passTier: meta.passTier(getProfile(p.uid)), autofarm: !!p.autofarm, afLeft: ((a) => (a < 0 ? -1 : Math.ceil(a / 10000) * 10000))(afLeftMs(p)), // с точностью до 10 с — статы не шлются каждую секунду; −1 — без лимита
+  return { karma: km, karmaTop: km ? Math.max(km, kpr0.karmaTop || 0) : 0, zc: Math.floor(kpr0.zbtCredit || 0), fx: playerEffects(p), passReady: meta.passReady(getProfile(p.uid)), level: p.char.level, xp: p.char.xp, xpNext: xpForLevel(p.char.level), ms: p.char.level >= MOBX.MAX_LEVEL ? ((m) => ({ lv: m.lv, xp: Math.floor(m.xp), need: msNeed(m.lv) }))(kpr0.mastery || { lv: 0, xp: 0 }) : null, kills: p.char.kills, deathLeft: Math.max(0, Math.ceil(((p.deathUntil || 0) - Date.now()) / 1000)), passTier: meta.passTier(getProfile(p.uid)), autofarm: !!p.autofarm, afLeft: ((a) => (a < 0 ? -1 : Math.ceil(a / 10000) * 10000))(afLeftMs(p)), afOff: ((a) => (a < 0 ? -1 : Math.ceil(a / 60000) * 60000))(afLeftMs(p, true)), // с точностью до 10 с — статы не шлются каждую секунду; −1 — без лимита
     gold: getProfile(p.uid).gold, gems: getProfile(p.uid).gems || 0, frame: (p.look && p.look.fr) || null, unlocked: p.unlocked, hp: Math.ceil(p.hp), maxHp: p.maxHp, dmg: Math.round(p.dmg * dmgMult(p)),
     res: Math.floor(p.res), resMax: p.resMax, cd: attackCd(p),
     bonusDmg: Math.round((dmgMult(p) - 1) * 100), bonusSpd: Math.round((formOf(p).cooldown / attackCd(p) - 1) * 100), form: p.form || null,
@@ -2149,6 +2151,10 @@ function hurtPlayer(target, raw, m, now, viaVow = false) {
   if (target.hp <= 0) {
     target.hp = 0;
     target.dead = true;
+    { // кто убил — для отчёта автобоя без игрока (10.12)
+      const kp = Date.now() - (target.lastPvpAt || 0) < 8000 && players.get(target.lastPvpBy), mm = m && !m.pvpOf && C.MONSTERS[m.type];
+      target.killedBy = kp && kp !== target ? `игрок ${kp.name}` : mm ? `${mm.name}${m.level ? ` (${m.level} ур.)` : ''}` : null;
+    }
     target.cc = null; target.pdots = [];
     if (m) m.target = null;
     fx.push({ t: 'pdeath', target: target.id });
@@ -2373,14 +2379,16 @@ function afBotEnd(p, why) {
   delete pr.afRun; store.touch(p.uid);
   const mins = Math.round((Date.now() - b.at) / 60000);
   const gold = Math.max(0, (pr.gold || 0) - f.gold), kills = Math.max(0, (p.char.kills || 0) - f.kills), lv = p.char.level - f.lvl;
-  notifyUid(p.uid, `🤖 Автобой завершён (${why}) · ${mins} мин: побеждено ${kills} монстров, +${gold} 💰${lv > 0 ? `, +${lv} ур.` : ''}`);
+  // Итог — ботом всегда (вне дневного предела уведомлений) и окном при следующем входе (10.12)
+  pr.afLast = { at: Date.now(), why, mins, kills, gold, lv, zone: (world.byId.get(p.zone) || {}).name || '', hero: p.name };
+  if (why !== 'вы вернулись в игру') afNotify(p.uid, `🤖 Автобой без вас завершён: ${why} · ${mins} мин: побеждено ${kills} монстров, +${gold} 💰${lv > 0 ? `, +${lv} ур.` : ''}`);
   if (players.get(b.sock.id) === p) removePlayerG(p, b.sock);
 }
 setInterval(() => {
   const now = Date.now();
   for (const p of players.values()) {
     if (!p.afBot) continue;
-    if (p.dead) { afBotEnd(p, 'герой погиб'); continue; }
+    if (p.dead) { afBotEnd(p, p.killedBy ? `герой погиб — убил ${p.killedBy}` : 'герой погиб'); continue; }
     let r; try { r = AfBot.step(p, now); } catch (e) { console.error('afbot step', p.heroId, e); continue; } // ошибка одного бота не останавливает остальных
     if (r === 'stop') afBotEnd(p, 'герой покинул данж');
   }
@@ -3154,7 +3162,9 @@ io.on('connection', (socket) => {
     // Вернулся к своему автобою: зона и место уже выставлены выше (и уходят в welcome); автобой — снова, если остались минуты
     if (afz && afResume.af !== false && afLeftMs(p, false) !== 0) setTimeout(() => { if (players.get(socket.id) === p && p.zone === afz.id) { setAutofarm(p, true); markDirty(p); } }, 300);
     if (pkz && resume.af && afLeftMs(p, false) !== 0) setTimeout(() => { if (players.get(socket.id) === p && p.zone === pkz.id) { setAutofarm(p, true); markDirty(p); } }, 300); // перезаход в опасном данже — автобой тоже продолжается
+    const afPr = getProfile(p.uid), afLast = afPr.afLast && Date.now() - afPr.afLast.at < 3 * 864e5 ? afPr.afLast : null; // итог автобоя без вас — окном при входе, клиент подтверждает 'afSeen' (10.12)
     socket.emit('welcome', {
+      afLast,
       id: socket.id,
       ver: VERSION, // версия сервера: открытая со старой версии игра после обновления перезагружается сама
       tile: C.TILE,
@@ -3363,6 +3373,7 @@ io.on('connection', (socket) => {
     if (/^mail(List|Send|Quote|Read|Take|Del)$/.test(op)) { try { const r = Mail.act(p, d, (pr) => meta.bagSize(pr)); cb(r); if (r && (r.refresh || r.toast)) refreshPlayer(p); } catch (e) { console.error('mail', e); cb({ error: 'Ошибка сервера' }); } return; }
     if (/^castle(Info|Reg|Join|Test)$/.test(op)) { try { cb(Castle.act(p, d)); } catch (e) { console.error('castle', e); cb({ error: 'Ошибка сервера' }); } return; }
     if (op === 'evList') { const sp = Sparks.listItem(); cb({ list: sp ? [sp, ...Events.list()] : Events.list() }); return; }
+    if (op === 'afSeen') { delete getProfile(p.uid).afLast; store.touch(p.uid); cb({}); return; }
     if (op === 'sparksInfo') { try { cb(Sparks.info(p)); } catch (e) { console.error('sparks info', e); cb({ error: 'Ошибка сервера' }); } return; }
     if (op === 'evInfo') { try { cb(Events.info(p, String(d.id || ''))); } catch (e) { console.error('event info', e); cb({ error: 'Ошибка сервера' }); } return; }
     if (op === 'treasure') { try { const r = Treasure.act(p, d); if (r.gone) { markDirty(p); refreshPlayer(p); } cb(r); } catch (e) { console.error('treasure', e); cb({ error: 'Ошибка сервера' }); } return; }
@@ -3538,7 +3549,15 @@ io.on('connection', (socket) => {
       p.socket = offlineSocket(socket); // сообщения (добыча, награды) копятся и придут, когда связь вернётся
       clearTimeout(p.graceTimer);
       const dz = world.byId.get(p.zone);
-      p.graceTimer = setTimeout(() => { if (players.get(socket.id) === p && p.offline) removePlayer(socket, p); }, dz && dz.kind === 'dungeon' && !dz.pk ? GRACE_DNG_MS : GRACE_MS);
+      p.graceTimer = setTimeout(() => {
+        if (players.get(socket.id) !== p || !p.offline) return;
+        if (afAway) { // вышел с автобоем, а время «без вас» на сегодня кончилось — герой стоял и ушёл в город: сказать почему (10.12)
+          const why = 'время автобоя без вас на сегодня закончилось — герой остановился и вернётся в город';
+          getProfile(p.uid).afLast = { at: Date.now(), why, mins: 0, kills: 0, gold: 0, lv: 0, zone: (world.byId.get(p.zone) || {}).name || '', hero: p.name, stopped: 1 };
+          afNotify(p.uid, `🤖 Автобой без вас не идёт: ${why}. Больше времени без вас — в сезонных орденах`);
+        }
+        removePlayer(socket, p);
+      }, dz && dz.kind === 'dungeon' && !dz.pk ? GRACE_DNG_MS : GRACE_MS);
       return;
     }
     removePlayer(socket, p);

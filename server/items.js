@@ -643,7 +643,9 @@ function mergeItems(pr, ids) {
   const pool = items.flatMap((i) => i.attrs).filter((a) => !NO_ITEM_ATTR.has(a.k)).sort(() => Math.random() - 0.5);
   const attrs = [];
   for (const a of pool) { if (attrs.length >= 3) break; if (!attrs.some((x) => x.k === a.k)) attrs.push({ ...a }); }
-  const tier = Math.round(items.reduce((s, i) => s + i.tier, 0) / 5);
+  // Мир новой вещи (10.12): вещи по миру от слабого к сильному — берётся мир второй. Сильный мир — только если из него
+  // (или сильнее) не меньше 4 вещей из 5: 4 из 2-го + 1 из 1-го → 2-й мир; 3 + 2 → 1-й
+  const tier = items.map((i) => i.tier || 1).sort((a, b) => a - b)[1];
   // Комплектная вещь получается, только если все пять — вещи одного комплекта
   const sameSet = items.every((i) => setIdOf(i) && setIdOf(i) === setIdOf(items[0]));
   const tpl = sameSet ? items[0].tpl : pick(items.filter((i) => !setIdOf(i)).map((i) => i.tpl).concat(plainTpls(cat)).slice(0, 5));

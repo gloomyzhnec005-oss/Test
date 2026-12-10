@@ -600,7 +600,8 @@ module.exports = function createMeta(deps) {
       // Каждая вещь — это 1 + дубликаты (★) копий: 5 копий одной категории и редкости → 1 вещь следующей редкости.
       // Не трогаем надетое, склад, комплектные, заточенные, с рунами и тиражные
       const eq = new Set(Object.values(pr.equip || {}));
-      const ok = (i) => i.loc !== 'wh' && !eq.has(i.id) && !['bag', 'rune', 'mat'].includes(i.cat) && !I.setIdOf(i) && !(i.ench > 0) && !(i.runes && i.runes.length) && !i.ltd && !i.locked && !i.sack;
+      // d.safe — «обычное»: вещи с ★ и личные не трогаем (10.12)
+      const ok = (i) => !(d.safe && (i.dupes > 0 || i.bound)) && i.loc !== 'wh' && !eq.has(i.id) && !['bag', 'rune', 'mat'].includes(i.cat) && !I.setIdOf(i) && !(i.ench > 0) && !(i.runes && i.runes.length) && !i.ltd && !i.locked && !i.sack;
       const ORDER = ['common', 'rare', 'epic'];
       const made = { rare: 0, epic: 0, legendary: 0 }; let used = 0, stars = 0;
       if (d.preview) {
@@ -639,7 +640,7 @@ module.exports = function createMeta(deps) {
           }
         }
       }
-      if (!used) return { error: 'Нечего соединять: нужно 5 копий одной категории и редкости (★ тоже считаются), без заточки, рун и не из комплекта' };
+      if (!used) return { error: d.safe ? 'Нечего соединять: нужно 5 вещей одного слота и редкости без ★, не личных, без заточки, рун и не из комплекта' : 'Нечего соединять: нужно 5 копий одной категории и редкости (★ тоже считаются), без заточки, рун и не из комплекта' };
       refreshPlayer(p);
       const R = I.ITEM_RARITIES;
       return { toast: `Автосоединение: ${used} копий → ${Object.entries(made).filter(([, n]) => n).map(([k, n]) => `${R[k].name.toLowerCase()} ×${n}`).join(', ')}` };

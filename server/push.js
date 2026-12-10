@@ -24,13 +24,14 @@ module.exports = function createPush({ getBot, profiles, isOnline, webAppUrl, sa
     if (!pr || pr.notifyOff || pr.pushBlocked) return false;
     const P = (pr.push ??= { at: {}, day: '', n: 0 });
     if (P.day !== day()) { P.day = day(); P.n = 0; }
+    if (kind === 'af') return true; // отчёт автобоя без игрока (погиб, время кончилось) — всегда, вне паузы и дневного предела (10.12)
     if (P.n >= DAY_MAX || Date.now() - (P.at[kind] || 0) < (KINDS[kind] ?? KINDS[kind.split(':')[0]] ?? 0)) return false;
     return true;
   }
   function send(uid, kind, text) {
     if (!getBot() || !can(uid, kind)) return false;
     const pr = profiles()[uid], P = pr.push;
-    P.at[kind] = Date.now(); P.n += 1;
+    if (kind !== 'af') { P.at[kind] = Date.now(); P.n += 1; } // отчёт автобоя не съедает дневной предел
     queue.push({ uid, text: translate(pr.lang, text), btn: translate(pr.lang, '⚔️ Играть') }); // на языке, который игрок выбрал в игре
     return true;
   }

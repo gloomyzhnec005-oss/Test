@@ -303,6 +303,7 @@
     if (s.fx) { const now = Date.now(); fxList = s.fx.map((e) => ({ ...e, end: e.l > 0 ? now + e.l * 1000 : 0 })); drawFx(); }
     if (s.passTier !== undefined) passTier = s.passTier;
     if (s.afLeft !== undefined) afLeft = s.afLeft;
+    if (s.afOff !== undefined) afOff = s.afOff;
     if (s.karma !== undefined) { // карма: сколько осталось отмыть и полоска «отмыто из»
       const k = s.karma, top = Math.max(k, s.karmaTop || k);
       $('karmaChip').classList.toggle('hidden', !(k > 0));
@@ -556,7 +557,7 @@
   // ---------- Запуск ----------
   let socket = null, game = null;
   let passTier = 0, autoOn = false; // орден сезона (0 — нет) и включён ли автобой
-  let afLeft = 0, myLvl = 1; // автобой без ордена: мс на сегодня (−1 — без лимита, орден), уровень героя
+  let afLeft = 0, afOff = 0, myLvl = 1; // автобой без ордена: мс на сегодня (−1 — без лимита, орден), уровень героя
   // Советы на экране загрузки мира
   const LOAD_TIPS = [
     'Совет: тапните по монстру — герой сам подойдёт и атакует.',
@@ -654,6 +655,15 @@
       // иначе новые кнопки и окна не появятся, пока игрок сам не закроет игру
       if (w.ver && window.__srvVer && w.ver !== window.__srvVer) { store.set('lastHero', selected); store.set('autoStart', '1'); location.reload(); return; }
       if (w.ver) window.__srvVer = w.ver;
+      // Итог автобоя без вас — окном при входе (10.12): сколько, что добыто и чем закончилось (погиб — кто убил)
+      if (w.afLast && !window.__afShown) { window.__afShown = 1; const L = w.afLast; setTimeout(() => {
+        const box = document.createElement('div');
+        box.innerHTML = `<p class="sheet-hint"><b></b></p>${L.stopped ? '<p class="sheet-hint">Больше времени автобоя без вас — в сезонных орденах.</p>' : `<div class="pd-power"><span class="pw">${L.mins} мин</span><span>Монстров: ${L.kills}</span><span>+${L.gold} 💰</span>${L.lv > 0 ? `<span>+${L.lv} ур.</span>` : ''}</div>`}
+          <small class="muted">${L.zone ? `${L.zone} · ` : ''}${new Date(L.at).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</small>`;
+        box.querySelector('b').textContent = L.why;
+        try { Town.open('🤖 Пока вас не было', box); } catch (e) { console.error('afLast', e); }
+        try { Bag.act('afSeen'); } catch { /* не главное */ }
+      }, 2500); }
       if (game) { // переподключение после долгого обрыва: входим заново без перезагрузки страницы
         $('netBadge').classList.add('hidden');
         try { if (window.gameScene && window.gameScene.rejoin && w.x !== undefined) { window.gameScene.rejoin(w); setStats(w.stats); return; } } catch (e) { console.error('rejoin', e); }
@@ -1584,7 +1594,13 @@
       };
       // Кнопка автобоя на главном экране (рядом с чатом): видна в данже или пока автобой идёт; светится, когда включён
       { const afBtn = $('afBtn');
-        const afSync = () => { const show = !!((zone && zone.kind === 'dungeon') || autoOn); afBtn.classList.toggle('hidden', !show); afBtn.classList.toggle('on', !!autoOn); };
+        const afHint = $('afHint');
+        const afSync = () => { const show = !!((zone && zone.kind === 'dungeon') || autoOn); afBtn.classList.toggle('hidden', !show); afBtn.classList.toggle('on', !!autoOn);
+          // Подсказка: что будет с героем, если выйти из игры сейчас (10.12 — игроки не знали, что «без вас» кончилось)
+          const inDg = zone && zone.kind === 'dungeon', on = !!(autoOn && inDg);
+          afHint.classList.toggle('hidden', !on);
+          if (on) { const t = afOff === -1 ? '🤖 Выйдете — герой продолжит без вас' : afOff > 0 ? `🤖 Выйдете — герой продолжит без вас ещё ${Math.ceil(afOff / 60e3)} мин` : '⚠️ Выйдете — герой остановится: время без вас на сегодня закончилось';
+            if (afHint.dataset.t !== t) { afHint.dataset.t = t; afHint.textContent = t; afHint.classList.toggle('warn', afOff === 0); } } };
         afBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); vibrate('light'); autofarmRow()[3](); setTimeout(afSync, 300); });
         setInterval(afSync, 700); }
       // Смена героя прямо из игры: список своих героев → перезапуск с выбранным
