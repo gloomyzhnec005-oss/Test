@@ -19,6 +19,7 @@ const COSMETICS = {
     frost: { name: 'Ледяное сияние', color: 0x8ad3ff, price: 1200 }, life: { name: 'Сияние жизни', color: 0x6aff8a, price: 1200 },
     flame: { name: 'Огненное сияние', color: 0xff6a2a, stars: 320 }, shadow: { name: 'Теневое сияние', color: 0x9a5aff, stars: 320 },
     gold: { name: 'Золотое сияние', color: 0xffd36a, stars: 400 },
+    bloodny: { name: 'Сияние «Кровавая вьюга»', color: 0xb0123a, grant: true }, // Новый год: лавка Крампуса
   },
   frame: {
     diamond: { name: 'Алмазная рамка', price: 1800 }, legend: { name: 'Легендарная рамка', price: 2700 },
@@ -348,7 +349,7 @@ module.exports = function createMeta(deps) {
   const cardReady = (pr) => !!(pr.card && pr.card.until > Date.now() && pr.card.last !== mskDayKey());
   function compView(pr) {
     const C2 = pr.comp || { owned: [], active: null };
-    return { gems: pr.gems || 0, active: C2.active || null, list: Object.entries(I.COMPANIONS).map(([id, c]) => ({ id, name: c.name, rare: c.rare, price: c.price, art: c.art, w: c.w, h: c.h,
+    return { gems: pr.gems || 0, active: C2.active || null, list: Object.entries(I.COMPANIONS).filter(([id, c]) => !c.grant || C2.owned.includes(id)).map(([id, c]) => ({ id, name: c.name, rare: c.rare, price: c.price, art: c.art, w: c.w, h: c.h,
       bonus: Object.entries(c.bonus).map(([k, v]) => `${I.ATTRS[k] ? I.ATTRS[k][0] : k} +${v}%`).join(', '), owned: C2.owned.includes(id) })) };
   }
   function cosmView(pr) {
@@ -398,7 +399,7 @@ module.exports = function createMeta(deps) {
     companions(p, d, pr) { return { comp: compView(pr) }; },
     companionBuy(p, d, pr) {
       const id = String(d.id || ''), c = Object.hasOwn(I.COMPANIONS, id) ? I.COMPANIONS[id] : null;
-      if (!c || !c.art) return { error: 'Этот спутник пока недоступен' };
+      if (!c || !c.art || c.grant) return { error: 'Этот спутник пока недоступен' };
       const C2 = (pr.comp ??= { owned: [], active: null });
       if (C2.owned.includes(id)) return { error: 'Уже есть' };
       if ((pr.gems || 0) < c.price) return { error: `Нужно ${c.price} 💎` };

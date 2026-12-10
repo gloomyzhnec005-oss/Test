@@ -548,6 +548,8 @@ const COMPANIONS = {
   griffin: { name: 'Золотой грифон', bonus: { gold: 10 }, rare: true, price: 15000, art: true, w: 56, h: 40 },
   fairy: { name: 'Лесная фея', bonus: { xp: 10 }, rare: true, price: 15000, art: true, w: 52, h: 40 },
   beetle: { name: 'Механический жук', bonus: { aspd: 6 }, rare: true, price: 15000, art: true, w: 57, h: 36 },
+  // Только за кровавые снежинки в «Лавке Крампуса» (Новый год, server/newyear.js) — не продаётся и не выпадает
+  krampling: { name: 'Крампусёнок', bonus: { atkP: 5 }, rare: true, price: 0, grant: true, art: true, w: 60, h: 38 },
 };
 const companionOf = (pr) => { const id = pr && pr.comp && pr.comp.active; return id && Object.hasOwn(COMPANIONS, id) ? COMPANIONS[id] : null; };
 // ---------- Зал мастеров: ветка характеристик и мастерство пассивки (у каждого героя своё) ----------

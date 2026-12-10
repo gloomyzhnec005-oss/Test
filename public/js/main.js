@@ -92,6 +92,7 @@
   const chatLog = $('chatLog'), chatList = $('chatList'), chatWin = $('chatWin'), chatInput = $('chatInput');
   // Стикеры (assets/ui/stickers/<имя>.webp): сообщение вида [st:имя] рисуется картинкой
   const STICKERS = ['gg', 'lol', 'chips', 'cry', 'angry', 'greedy', 'help', 'sleep', 'love'];
+  const NY_ST = ['ny_krampus', 'ny_santa', 'ny_snowman']; // новогодние — только купившим в лавке Крампуса (видят все)
   let chatTab = 'talk', unread = 0, pmTo = null, reTo = null; // reTo — на какое сообщение отвечаем: { n, t, ch }
   const myName = () => window.__myName;
   // Своё сообщение: по соединению, а из истории (после переподключения id другой) — по нику
@@ -160,7 +161,7 @@
       if (myName() && msg.re.n === myName()) div.classList.add('re-me');
       div.append(q);
     }
-    if (st && STICKERS.includes(st[1])) {
+    if (st && (STICKERS.includes(st[1]) || NY_ST.includes(st[1]))) {
       const im = document.createElement('img'); im.className = 'chat-sticker'; im.src = `assets/ui/stickers/${st[1]}.webp`; im.alt = st[1];
       div.classList.add('stk'); div.append(b, im);
     } else div.append(b, msg.text);
@@ -232,7 +233,9 @@
   $('chatClose').onclick = closeChat;
   chatWin.onclick = (e) => { if (e.target === chatWin) closeChat(); };
   chatWin.querySelector('.chat-tabs').onclick = (e) => { const b = e.target.closest('[data-ch]'); if (b) setTab(b.dataset.ch); };
-  $('stickerBar').innerHTML = STICKERS.map((k) => `<button type="button" data-st="${k}"><img src="assets/ui/stickers/${k}.webp" alt="${k}"></button>`).join('');
+  const renderStickers = () => { $('stickerBar').innerHTML = [...(window.__stk || []).filter((k) => NY_ST.includes(k)), ...STICKERS].map((k) => `<button type="button" data-st="${k}"><img src="assets/ui/stickers/${k}.webp" alt="${k}"></button>`).join(''); };
+  window.renderStickers = renderStickers;
+  renderStickers();
   // Отправка в текущий канал вкладки
   const emitChat = (text) => {
     const re = reTo && reTo.ch === (chatTab === 'sys' ? 'talk' : chatTab) ? { n: reTo.n, t: reTo.t } : undefined;
@@ -706,6 +709,7 @@
       window.P_DEF = w.pDef || null;
       window.NY = w.ny || null;
       window.__myName = w.myName || null;
+      window.__stk = w.stk || []; if (window.renderStickers) window.renderStickers();
       // Новый вход: автобой — выключен, пока сервер сам не включит его снова (вернулись в свой данж). Иначе после захода
       // в город включённый на телефоне автобой гонял героя по городу
       autoOn = false; window.__autoOn = false; keepAwake(false); if (window.gameScene) { window.gameScene.autoFarm = false; window.gameScene.walkTo = null; window.gameScene.autoWalk = null; }
@@ -1271,14 +1275,17 @@
         const c = r.chain, cur = c.cur;
         const box = document.createElement('div');
         const tabs = `<div class="ny-tabs">${[['', `❄️ ${r.fl}`, 'Санта'], ['blood', `🩸 ${r.bf}`, 'Крампус']].map(([k, n, t]) => `<button class="l2-btn${(tab || '') === k ? ' on' : ''}" data-tab="${k}"><b>${t}</b> ${n}</button>`).join('')}</div>`;
+        const bItem = (x) => `<div class="tw-ev${x.ex ? ' ny-ex' : ''}"><div><b>${x.icon} ${x.name}</b><small>${x.price} 🩸${x.left !== null && !x.owned ? ` · осталось ${x.left} (${x.per})` : ''}</small></div>${x.owned && x.ex ? '<small>✔ Есть</small>' : btn('bbuy', 'Купить', r.shop && r.bf >= x.price && x.left !== 0, `data-id="${x.id}"`)}</div>`;
         if (tab === 'blood') {
           box.innerHTML = `${tabs}<div class="tw-banner pass"><b>🩸 Кровавые снежинки: ${r.bf}</b><small>С боёв сегодня ${r.dBf} / ${r.bCap} · только за PvP</small></div>
           ${r.on ? `<div class="ic-sec">Кровавые задания дня · ${r.bqReward} 🩸 за каждое</div>
           ${r.bquests.map((q) => `<div class="tw-ev"><div><b>${q.icon} ${q.name}</b><small>${q.desc}</small>${bar(q.prog, q.goal)}</div>${q.got ? '<small>✔</small>' : btn('bquest', 'Забрать', q.prog >= q.goal, `data-id="${q.id}"`)}</div>`).join('')}` : ''}
-          <div class="ic-sec">😈 Лавка Крампуса</div>
-          ${r.bshop.map((x) => `<div class="tw-ev"><div><b>${x.icon} ${x.name}</b><small>${x.price} 🩸${x.left !== null ? ` · осталось ${x.left} (${x.per})` : ''}</small></div>${btn('bbuy', 'Купить', r.shop && r.bf >= x.price && x.left !== 0, `data-id="${x.id}"`)}</div>`).join('')}
+          <div class="ic-sec">😈 Лавка Крампуса · 🎄 только в этот Новый год</div>
+          ${r.bshop.filter((x) => x.ex).map(bItem).join('')}
+          <div class="ic-sec">Припасы</div>
+          ${r.bshop.filter((x) => !x.ex).map(bItem).join('')}
           ${r.on ? `<div class="ic-sec">Как получить кровавые снежинки</div><small>• Убийство героя в опасном данже: красного — 6, розового — 4, мирного — 2. Жертва — от 10 ур. и не слабее вас больше чем на 5 уровней, не своя группа или клан; одного героя — не больше 2 раз в день.<br>
-          • Победа на арене — 3 (те же условия, одного соперника — не больше 2 раз в день).<br>
+          • Победа на арене — 1 (те же условия, одного соперника — не больше 2 раз в день).<br>
           • Полубосс опасного данжа — 2, босс — 4.<br>
           • С боёв — до ${r.bCap} в день. Задания — сверх лимита.</small>` : ''}`;
         } else box.innerHTML = `${tabs}<div class="tw-banner pass"><b>❄️ Снежинки: ${r.fl}</b><small>С монстров сегодня ${r.dFl} / ${r.cap} · ${r.on ? `праздник до ${new Date(r.end).toLocaleDateString('ru-RU')}` : `лавка открыта до ${new Date(r.shopUntil).toLocaleDateString('ru-RU')}`}</small></div>
@@ -1302,6 +1309,7 @@
           b.onclick = async () => {
             const res = await Bag.act('ny', { a: b.dataset.ny, id: b.dataset.id, n: b.dataset.n });
             Town.toast((res && (res.toast || res.error)) || 'Нет связи');
+            if (res && res.stk) { window.__stk = res.stk; if (window.renderStickers) window.renderStickers(); }
             if (res && !res.error) openSanta(tab);
           };
         });

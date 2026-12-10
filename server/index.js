@@ -436,7 +436,7 @@ app.get('/api/wiki', (req, res) => {
       bossTimes: String(process.env.DUNGEON_BOSS_TIMES || '12:00,18:00,23:00'), overLv: D.OVER_LV, death: DEATH,
       trade: { fee: Trade.CFG.fee, wFee: Trade.CFG.wFee, hold: Trade.CFG.holdDays, wLevel: Trade.CFG.wLevel, wAge: Trade.CFG.wAgeDays, wMin: Trade.CFG.wMin, slots: Trade.CFG.slots, orders: meta.SHOP.passTiers.filter((t) => t.trade).map((o) => ({ name: o.name, icon: o.icon, stars: o.price, perks: o.perks })) },
       bag: meta.SHOP.bag, bagSub: meta.SHOP.bagSub, wh: meta.SHOP.wh,
-      companions: Object.entries(I.COMPANIONS).filter(([, c]) => c.art).map(([id, c]) => ({ id, name: c.name, rare: !!c.rare, price: c.price, bonus: c.bonus })),
+      companions: Object.entries(I.COMPANIONS).filter(([, c]) => c.art && !c.grant).map(([id, c]) => ({ id, name: c.name, rare: !!c.rare, price: c.price, bonus: c.bonus })),
       warPts: WAR_PTS, passDays: meta.SHOP.pass.days, passLevels: meta.SHOP.pass.levels,
     };
   }
@@ -1014,7 +1014,7 @@ admin.ctx.events = Events;
 // Новый год (server/newyear.js): включается ивентом «🎄 Новый год»
 const NY = require('./newyear')({ store, I, X: MOBX, Events, getProfile: (uid) => getProfile(uid), notifyUid: (uid, t) => notifyUid(uid, t),
   broadcast: (t) => evCast(typeof t === 'string' ? { text: t } : t), log: (t) => admin.log('event', t), world, monsters, D, players,
-  inZone: (zid) => [...players.values()].filter((o) => o.zone === zid && o.socket), clanOf: (uid) => clanOf(uid), pushFx: (f) => fx.push(f), friends: (a, b) => pkFriends(a, b) });
+  inZone: (zid) => [...players.values()].filter((o) => o.zone === zid && o.socket), clanOf: (uid) => clanOf(uid), pushFx: (f) => fx.push(f), friends: (a, b) => pkFriends(a, b), onComp: (uid) => { for (const o of players.values()) if (o.uid === uid) { o.cp = (getProfile(uid).comp || {}).active || null; refreshPlayer(o); markDirty(o); } } });
 admin.ctx.ny = NY;
 { let was = null; setInterval(() => { const now = JSON.stringify(NY.pub()); if (now !== was) { if (was !== null) io.emit('ny', NY.pub()); was = now; } }, 5000).unref(); } // праздник начался/закончился — клиентам (декор, Санта)
 // «Охота за сокровищами» (server/treasure.js): сундуки в данжах, пока идёт ивент
@@ -2920,7 +2920,7 @@ function dropW2(w, rank) {
 function companionDrop(o, chance, rare = false) {
   if (Math.random() >= chance) return;
   const pr = getProfile(o.uid), C2 = (pr.comp ??= { owned: [], active: null });
-  const pool = Object.entries(I.COMPANIONS).filter(([id, c]) => c.art && !!c.rare === rare && !C2.owned.includes(id));
+  const pool = Object.entries(I.COMPANIONS).filter(([id, c]) => c.art && !c.grant && !!c.rare === rare && !C2.owned.includes(id));
   if (!pool.length) return;
   const [id, c] = pool[Math.floor(Math.random() * pool.length)];
   C2.owned.push(id); if (!C2.active) { C2.active = id; o.cp = id; refreshPlayer(o); }
@@ -3186,6 +3186,7 @@ io.on('connection', (socket) => {
       ny: NY.pub(), // Новый год: декор, Санта, кнопка
       id: socket.id,
       myName: p.name, // свой ник — чат подсвечивает ответы мне
+      stk: NY.stickersOf(getProfile(p.uid)), // свои новогодние стикеры (лавка Крампуса)
       ver: VERSION, // версия сервера: открытая со старой версии игра после обновления перезагружается сама
       tile: C.TILE,
       zone: zoneOut(world.byId.get(p.zone) || start), // зона, где герой на самом деле (город, своё тело в опасном данже, свой автобой)
@@ -3470,6 +3471,7 @@ io.on('connection', (socket) => {
     const now = Date.now();
     if (!clean || now - (p.chatAt || 0) < 700) return;
     p.chatAt = now;
+    { const st = /^\[st:(\w+)\]$/.exec(clean); if (st && NY.NY_STICKERS.includes(st[1]) && !NY.stickersOf(getProfile(p.uid)).includes(st[1])) return; } // новогодние стикеры — только купившим
     const msg = { name: p.name, text: clean, t: now, sid: socket.id, ch: 'talk' };
     // Ответ на сообщение: короткая цитата (имя и начало текста) — клиент показывает её над ответом
     if (d && typeof d === 'object' && d.re && typeof d.re.n === 'string') msg.re = { n: d.re.n.replace(/[\u0000-\u001f]/g, ' ').slice(0, 24), t: String(d.re.t || '').replace(/[\u0000-\u001f]/g, ' ').slice(0, 60) };

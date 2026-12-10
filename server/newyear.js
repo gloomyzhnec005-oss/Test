@@ -11,7 +11,7 @@
 // GRAM и самоцветы за снежинки не продаются: снежинки фармятся, это был бы прямой вывод денег.
 // Кровавые снежинки 🩸 — вторая валюта праздника, только за PvP: убийства героев в опасном данже, победы на арене,
 // полубоссы и боссы опасного данжа, кровавые задания дня. Тратятся в «Лавке Крампуса» (окно Санты → вкладка 🩸).
-module.exports = function createNewYear({ store, I, X, Events, getProfile, notifyUid, broadcast, log, world, monsters, D, inZone, players, clanOf, pushFx, friends }) {
+module.exports = function createNewYear({ store, I, X, Events, getProfile, notifyUid, broadcast, log, world, monsters, D, inZone, players, clanOf, pushFx, friends, onComp }) {
   const DAY_CAP = 150, FL_HAND = 0.36, FL_AF = 0.07, GIFT_CAP = 10, SHOP_GRACE = 3 * 864e5, B_CAP = 80;
   const MSK = 3 * 36e5;
   const dayKey = (t = Date.now()) => new Date(t + MSK).toISOString().slice(0, 10);
@@ -233,7 +233,10 @@ module.exports = function createNewYear({ store, I, X, Events, getProfile, notif
     for (const [k, v] of Object.entries(r.mats || {})) if (I.MATS[k]) { I.addMat(pr, k, v); out.push(`${I.MATS[k].name} ×${v}`); }
     if (r.chest) for (let i = 0; i < r.chest; i++) give(pr, roll(CHEST), out);
     if (r.kchest) for (let i = 0; i < r.kchest; i++) give(pr, roll(KCHEST), out);
-    if (r.bframe) { const C2 = (pr.cosm ??= { owned: [] }); if (!C2.owned.includes('frame:bloodny')) C2.owned.push('frame:bloodny'); out.push('рамка «Кровавая метель»'); }
+    if (r.cosm) { const C2 = (pr.cosm ??= { owned: [] }); if (!C2.owned.includes(r.cosm)) C2.owned.push(r.cosm); out.push(r.cosm.startsWith('aura') ? 'сияние «Кровавая вьюга» (Магазин → Внешний вид)' : 'рамка «Кровавая метель» (Магазин → Внешний вид)'); }
+    if (r.pet) { const C2 = (pr.comp ??= { owned: [], active: null }); if (!C2.owned.includes(r.pet)) C2.owned.push(r.pet); C2.active = r.pet; out.push(`спутник «${I.COMPANIONS[r.pet].name}» уже рядом с вами`); }
+    if (r.title) { (pr.titles ??= []); if (!pr.titles.includes(r.title)) pr.titles.push(r.title); pr.title = r.title; out.push(`титул «${r.title}»`); }
+    if (r.stk) { const C2 = (pr.cosm ??= { owned: [] }); for (const k of NY_STICKERS) if (!C2.owned.includes('sticker:' + k)) C2.owned.push('sticker:' + k); out.push('новогодние стикеры — в чате'); }
     if (r.frame) { const C2 = (pr.cosm ??= { owned: [] }); if (!C2.owned.includes('frame:newyear')) C2.owned.push('frame:newyear'); out.push('рамка «Новогодняя»'); }
     return out;
   }
@@ -257,7 +260,7 @@ module.exports = function createNewYear({ store, I, X, Events, getProfile, notif
       chain: { step: n.ch.s, total: CHAIN.length, cur: c ? { ...c, prog: n.ch.p || 0, wait: n.ch.d === day } : null, steps: CHAIN.map((x) => ({ icon: x.icon, name: x.name })), reward: CHAIN_STEP },
       bf: n.bf, dBf: n.dBf || 0, bCap: B_CAP, bqReward: BQ_REWARD,
       bquests: n.bq.ids.map((id) => ({ id, ...BQUESTS[id], prog: n.bq.prog[id] || 0, got: !!n.bq.got[id] })),
-      bshop: Object.entries(BSHOP).map(([id, s]) => ({ id, icon: s.icon, name: s.name, price: s.price, left: s.limit ? s.limit - ((n.bbuy || {})[id] || 0) : s.day ? s.day - ((n.bDay || {})['b_' + id] || 0) : null, per: s.limit ? 'всего' : 'сегодня' })),
+      bshop: Object.entries(BSHOP).map(([id, s]) => ({ id, icon: s.icon, name: s.name, price: s.price, ex: !!s.ex, owned: owns(pr, id), left: s.limit ? s.limit - ((n.bbuy || {})[id] || 0) : s.day ? s.day - ((n.bDay || {})['b_' + id] || 0) : null, per: s.limit ? 'всего' : 'сегодня' })),
       shopList: Object.entries(SHOP).map(([id, s]) => ({ id, icon: s.icon, name: s.name, price: s.price, left: s.limit ? s.limit - (n.buy[id] || 0) : s.day ? s.day - ((n.bDay || {})[id] || 0) : null, per: s.limit ? 'всего' : 'сегодня' })),
     };
   }
@@ -335,10 +338,12 @@ module.exports = function createNewYear({ store, I, X, Events, getProfile, notif
       n.bbuy ??= {}; n.bDay ??= {};
       if (s.limit && (n.bbuy[id] || 0) >= s.limit) return { error: 'Больше купить нельзя' };
       if (s.day && (n.bDay['b_' + id] || 0) >= s.day) return { error: 'На сегодня всё — завтра можно ещё' };
-      if (id === 'bframe' && ((pr.cosm || {}).owned || []).includes('frame:bloodny')) return { error: 'Рамка уже есть' };
+      if (s.limit && owns(pr, id)) return { error: 'Уже есть' };
       if (n.bf < s.price) return { error: `Нужно ${s.price} 🩸, у вас ${n.bf}` };
       n.bf -= s.price; n.bbuy[id] = (n.bbuy[id] || 0) + 1; n.bDay['b_' + id] = (n.bDay['b_' + id] || 0) + 1; touch();
-      return { toast: `😈 Куплено: ${give(pr, s.r).join(', ')} (−${s.price} 🩸)` };
+      const got = give(pr, s.r);
+      if (s.r.pet && onComp) onComp(p.uid); // спутник сразу виден и даёт бонус
+      return { toast: `😈 Куплено: ${got.join(', ')} (−${s.price} 🩸)`, stk: stickersOf(pr) };
     }
     if (d.a === 'donate') { // «Подарки под ёлку»: снежинки — в счёт клана
       if (!Events.active('nygifts')) return { error: 'Ивент «Подарки под ёлку» сейчас не идёт' };
@@ -365,7 +370,7 @@ module.exports = function createNewYear({ store, I, X, Events, getProfile, notif
   // ---------- Кровавые снежинки: PvP ----------
   // Защита от накрутки — как в «Кровавом саду»: жертва от 10 ур., не слабее убийцы больше чем на 5 уровней,
   // аккаунт жертвы старше суток, не своя группа или клан, одну жертву — не больше 2 раз в день.
-  const B_PK = { red: 6, pink: 4, white: 2 }, B_ARENA = 3;
+  const B_PK = { red: 6, pink: 4, white: 2 }, B_ARENA = 1;
   const lvlOf = (p) => (p.char && p.char.level) || 0;
   function pvpKill(killer, victim, vs) {
     if (!on() || !killer || !victim || killer.uid === victim.uid) return;
@@ -388,17 +393,27 @@ module.exports = function createNewYear({ store, I, X, Events, getProfile, notif
     const v = addBlood(winner.uid, n, B_ARENA, true);
     if (v && winner.socket) winner.socket.emit('chat', { sys: true, text: `🩸 +${v} кровавых снежинок · сегодня ${n.dBf} / ${B_CAP}` });
   }
-  // Лавка Крампуса — за кровавые снежинки
+  // Лавка Крампуса — за кровавые снежинки. Главное — праздничные вещи, которых после Нового года не достать
+  // (спутник, сияние, рамка, титул, стикеры); ресурсы — дороже, чем у Санты за обычные снежинки.
   const KCHEST = [[22, { mats: { potHp2: 3 } }], [16, { mats: { elxFury: 1 } }], [16, { mats: { elxVamp: 1 } }], [14, { mats: { elxAtk: 1 } }], [12, { mats: { dust: 2 } }],
     [10, { mats: { scrollE: 1 } }], [6, { mats: { luckStone: 1 } }], [4, { mats: { scrollL: 1 } }]];
+  const NY_STICKERS = ['ny_krampus', 'ny_santa', 'ny_snowman'];
+  const TITLE = 'Гроза Крампуса';
   const BSHOP = {
-    bframe: { icon: '🖼️', name: 'Рамка аватара «Кровавая метель»', price: 250, limit: 1, r: { bframe: 1 } },
-    kchest: { icon: '🎁', name: 'Сундук Крампуса (эликсиры ярости и вампира, зелья, пыль, свитки — одно случайное)', price: 30, day: 5, r: { kchest: 1 } },
-    elxFury: { icon: '🔥', name: 'Эликсир ярости', price: 20, day: 3, r: { mats: { elxFury: 1 } } },
-    elxVamp: { icon: '🧛', name: 'Эликсир вампира', price: 20, day: 3, r: { mats: { elxVamp: 1 } } },
-    scrollL: { icon: '📜', name: 'Свиток грандмастера', price: 150, limit: 2, r: { mats: { scrollL: 1 } } },
-    toFl: { icon: '❄️', name: 'Обмен на 25 обычных снежинок', price: 10, day: 5, r: { fl: 25 } },
+    pet: { icon: '😈', name: 'Спутник «Крампусёнок» (урон +5%) — только в этот Новый год', price: 400, limit: 1, ex: true, r: { pet: 'krampling' } },
+    aura: { icon: '✨', name: 'Сияние «Кровавая вьюга» — только в этот Новый год', price: 300, limit: 1, ex: true, r: { cosm: 'aura:bloodny' } },
+    bframe: { icon: '🖼️', name: 'Рамка аватара «Кровавая метель» — только в этот Новый год', price: 250, limit: 1, ex: true, r: { cosm: 'frame:bloodny' } },
+    title: { icon: '🎖️', name: `Титул «${TITLE}» — только в этот Новый год`, price: 150, limit: 1, ex: true, r: { title: TITLE } },
+    stk: { icon: '💬', name: 'Новогодние стикеры для чата: Крампус, Санта, Снеговик — только в этот Новый год', price: 120, limit: 1, ex: true, r: { stk: 1 } },
+    kchest: { icon: '🎁', name: 'Сундук Крампуса (эликсиры ярости и вампира, зелья, пыль, свитки — одно случайное)', price: 60, day: 3, r: { kchest: 1 } },
+    elxFury: { icon: '🔥', name: 'Эликсир ярости', price: 40, day: 2, r: { mats: { elxFury: 1 } } },
+    elxVamp: { icon: '🧛', name: 'Эликсир вампира', price: 40, day: 2, r: { mats: { elxVamp: 1 } } },
+    scrollL: { icon: '📜', name: 'Свиток грандмастера', price: 300, limit: 1, r: { mats: { scrollL: 1 } } },
+    toFl: { icon: '❄️', name: 'Обмен на 25 обычных снежинок', price: 20, day: 3, r: { fl: 25 } },
   };
+  const owns = (pr, id) => { const r = BSHOP[id].r; const C = pr.cosm || {}, P = pr.comp || {};
+    return r.pet ? (P.owned || []).includes(r.pet) : r.cosm ? (C.owned || []).includes(r.cosm) : r.title ? (pr.titles || []).includes(r.title) : r.stk ? NY_STICKERS.every((k) => (C.owned || []).includes('sticker:' + k)) : false; };
+  const stickersOf = (pr) => NY_STICKERS.filter((k) => ((pr.cosm || {}).owned || []).includes('sticker:' + k));
 
   // ---------- Снежная битва: снежок в другого героя в городе (без урона) ----------
   function snowball(p, t) {
@@ -430,5 +445,5 @@ module.exports = function createNewYear({ store, I, X, Events, getProfile, notif
   function adminView() {
     return { on: on(), key: st.key || 0, end: st.end || 0, thief: st.thief, kr: st.kr };
   }
-  return { on, pub, info, act, track, snowball, pvpKill, arenaWin, onKill, roomMob, miniSwap, krampusDue, krampusDown, mark, adminView, my, bump, DAY_CAP };
+  return { NY_STICKERS, stickersOf, on, pub, info, act, track, snowball, pvpKill, arenaWin, onKill, roomMob, miniSwap, krampusDue, krampusDown, mark, adminView, my, bump, DAY_CAP };
 };

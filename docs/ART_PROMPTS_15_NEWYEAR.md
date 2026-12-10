@@ -173,3 +173,44 @@ A sharp crystal snowflake made of blood-red ice with dark veins and a faint crim
 Isolated, centered, fills about 80% of the image. Flat solid pure magenta #FF00FF background, no shadow, no text, no frame, no watermark.
 ```
 Файл: `mat_bloodFlake`.
+
+### НГ-12 — кровавая снежинка (значок валюты), крупно
+
+Главный значок второй валюты праздника. Нужен для окна Санты, наград и сумки. Приложите образец: `public/assets/items/mat_chestSet.webp`.
+```
+Fantasy MMORPG currency icon, hand-painted digital art matching the attached reference icon EXACTLY in style, lighting and level of detail
+(Diablo / Lineage 2 item icon), front view, strong readable silhouette even at 24 px.
+A large six-pointed snowflake carved from blood-red ice: sharp crystal branches, dark crimson veins inside, frosty white edges,
+a small glowing red core in the center, a faint red mist and two tiny drops of blood falling from the lowest tip.
+Isolated, centered, fills about 85% of the image, square 512×512.
+Flat solid pure magenta #FF00FF background, no shadow on the background, no text, no frame, no watermark.
+```
+Файл: `public/assets/items/mat_bloodFlake.webp` (и маленькая копия `public/assets/ui/ic_bloodFlake.webp`).
+
+### НГ-13 — спутник «Крампусёнок»
+
+Только в «Лавке Крампуса». Приложите образец: `public/assets/pets/c_shadow.png`.
+```
+Pixel art fantasy RPG companion pet sprite sheet, Lineage 2 / Diablo pixel art style, top-down 3/4 view, same style, size and frame layout as the attached reference pet, crisp pixels, clean dark outline, rich colors.
+Pure bright magenta background (#FF00FF), no text, no grid lines, no shadows on the ground.
+Same grid as the reference, every frame the same size, generous empty magenta space between frames, the creature never touches the frame edges.
+The creature faces RIGHT. A looping hovering / walking cycle with a small up-down bob.
+A tiny cute Krampus imp: dark brown fur, two curved black horns, a long red tongue, glowing red eyes, a little rusty chain around the waist
+with a tiny golden bell, a small birch switch in one hand, a pinch of red snow sparkles around it. Cute but mischievous, half the height of a hero.
+```
+Файл: `public/assets/pets/c_krampling.png` (сейчас там заглушка).
+
+### НГ-14 — новогодние стикеры для чата (3 шт.)
+
+Только в «Лавке Крампуса». Приложите образец: `public/assets/ui/stickers/gg.webp`.
+```
+Chat sticker set, hand-painted cartoon fantasy style matching the attached reference sticker EXACTLY (same outline thickness, colors, shading and proportions).
+One image with exactly 3 stickers in one row, all cells equal size, generous empty space between them, each sticker centered in its cell with a thick white outline around the character.
+Flat solid pure magenta #FF00FF background, no text, no letters, no frame, no watermark.
+  1) Krampus laughing evilly, horns, long tongue, shaking a chain with gift boxes
+  2) Santa winking and giving a thumbs up, with a sack of gifts on his shoulder
+  3) a snowman with a red scarf throwing a snowball, happy face
+```
+Файлы: `public/assets/ui/stickers/ny_krampus.webp, ny_santa.webp, ny_snowman.webp` (сейчас заглушки).
+
+Сияние «Кровавая вьюга» и титул «Гроза Крампуса» рисовать не нужно: сияние — это цвет вокруг героя, титул — текст.

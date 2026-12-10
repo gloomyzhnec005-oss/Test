@@ -1753,3 +1753,4 @@ canvas.skin { object-fit: contain; }
 .chat-menu b { font-size: 13px; color: #f0d79a; padding: 0 2px 2px; }
 .chat-menu .l2-btn { text-align: left; }
 .chat-list .talk { cursor: pointer; }
+.tw-ev.ny-ex { border-color: #8a2b3b; background: linear-gradient(90deg, rgba(120,20,40,.35), rgba(0,0,0,.35)); }
