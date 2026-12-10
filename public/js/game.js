@@ -692,7 +692,7 @@ window.GameScene = class GameScene extends Phaser.Scene {
       this.zoneObjs.push(img);
       if (nyOn && d.r === 'lamp') this.nyGarland(img);
     }
-    if (nyOn) this.nyDecor(z);
+    if (nyOn) { this.nyGroundSnow(z); this.nyDecor(z); }
     this.nySnow(nyOn);
     const keep = (o) => { this.zoneObjs.push(o); return o; };
     this.drawClanFlags(z);
@@ -3291,6 +3291,30 @@ window.GameScene = class GameScene extends Phaser.Scene {
       const q = at(best[0], best[1]);
       this.nyImg(q.x, q.y + T / 2 - 2, name, sc);
     }
+  }
+  // Снежная пелена на земле: трава припорошена гуще, дороги и площадь — слегка, на воде снега нет.
+  // Рисуется в 1/4 размера и растягивается — края мягкие, без клеток
+  nyGroundSnow(z) {
+    const T = this.T, Q = T / 4, key = 'nySnowGround_' + z.id;
+    if (!this.textures.exists(key)) {
+      const W = Math.ceil(z.w * Q), H = Math.ceil(z.h * Q), tex = this.textures.createCanvas(key, W, H), c = tex.getContext();
+      const rnd = (x, y, k) => ((((x + k * 31) * 73856093) ^ ((y + k * 17) * 19349663)) >>> 0) % 1000 / 1000;
+      const AL = { 0: 0.34, 4: 0.3, 2: 0.24, 6: 0.24, 5: 0.18, 3: 0.13, 8: 0.15, 16: 0.1 }; // трава, цветы, деревья, скалы, земля, дорога, площадь, украшения
+      const dim = z.theme === 'abyss' ? 0.4 : 1; // на тёмной земле белое заметнее
+      for (let y = 0; y < z.h; y++) for (let x = 0; x < z.w; x++) {
+        const t = z.tiles[y * z.w + x], a0 = (AL[t] || 0) * dim;
+        if (!a0 || rnd(x, y, 12) < (t === 3 || t === 8 ? 0.45 : 0.25)) continue; // вода и стены — без снега; местами проталины
+        for (let k = 0; k < 2; k++) {
+          const a = a0 * (0.5 + 0.7 * rnd(x, y, k)), cx = (x + rnd(x, y, k + 3)) * Q, cy = (y + rnd(x, y, k + 6)) * Q, r = Q * (0.45 + 0.45 * rnd(x, y, k + 9));
+          const g = c.createRadialGradient(cx, cy, 0, cx, cy, r);
+          g.addColorStop(0, `rgba(244,249,255,${a.toFixed(3)})`); g.addColorStop(1, 'rgba(244,249,255,0)');
+          c.fillStyle = g; c.fillRect(cx - r, cy - r, r * 2, r * 2);
+        }
+      }
+      tex.refresh();
+      tex.setFilter(Phaser.Textures.FilterMode.LINEAR);
+    }
+    this.zoneObjs.push(this.add.image(z.ox, z.oy, key).setOrigin(0, 0).setDisplaySize(z.w * T, z.h * T).setDepth(0.5));
   }
   // Снег поверх экрана (в городе, пока идёт праздник). Отключается в Настройках → «Снег»
   nySnow(on) {
