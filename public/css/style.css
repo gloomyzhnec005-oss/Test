@@ -450,6 +450,7 @@ input, select, textarea { font-size: 16px !important; }
 .tw-prog i { display: block; height: 100%; background: linear-gradient(90deg, #8a6d3b, #ffcc66); }
 .tw-prog em { position: absolute; inset: 0; font-size: 9px; font-style: normal; text-align: center; line-height: 12px; color: #fff; }
 .tw-banner { display: flex; flex-direction: column; gap: 3px; padding: 14px; margin-bottom: 8px; border-radius: 8px; border: 1px solid #8a6d3b; }
+.ny-tabs { display: flex; gap: 6px; margin-bottom: 8px; } .ny-tabs .l2-btn { flex: 1; opacity: .65; } .ny-tabs .l2-btn.on { opacity: 1; border-color: #e0b060; }
 .tw-banner.hero { background: linear-gradient(135deg, rgba(120,60,200,.45), rgba(20,10,40,.6)); }
 .tw-banner.items { background: linear-gradient(135deg, rgba(200,140,40,.35), rgba(40,20,10,.6)); }
 .tw-banner b { font-weight: normal; font-size: 17px; color: #ffe9b0; }

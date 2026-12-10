@@ -9,8 +9,10 @@
 // Снежинки и прогресс привязаны к запуску праздника (st.key): новый запуск — всё с нуля.
 // Лавка открыта ещё SHOP_GRACE после конца, потом снежинки сгорают.
 // GRAM и самоцветы за снежинки не продаются: снежинки фармятся, это был бы прямой вывод денег.
-module.exports = function createNewYear({ store, I, X, Events, getProfile, notifyUid, broadcast, log, world, monsters, D, inZone, players, clanOf, pushFx }) {
-  const DAY_CAP = 150, GIFT_CAP = 10, SHOP_GRACE = 3 * 864e5;
+// Кровавые снежинки 🩸 — вторая валюта праздника, только за PvP: убийства героев в опасном данже, победы на арене,
+// полубоссы и боссы опасного данжа, кровавые задания дня. Тратятся в «Лавке Крампуса» (окно Санты → вкладка 🩸).
+module.exports = function createNewYear({ store, I, X, Events, getProfile, notifyUid, broadcast, log, world, monsters, D, inZone, players, clanOf, pushFx, friends }) {
+  const DAY_CAP = 150, FL_HAND = 0.36, FL_AF = 0.07, GIFT_CAP = 10, SHOP_GRACE = 3 * 864e5, B_CAP = 80;
   const MSK = 3 * 36e5;
   const dayKey = (t = Date.now()) => new Date(t + MSK).toISOString().slice(0, 10);
   const mskHour = (t = Date.now()) => new Date(t + MSK).getUTCHours();
@@ -32,10 +34,14 @@ module.exports = function createNewYear({ store, I, X, Events, getProfile, notif
     if (!st.key) return null;
     if (!pr.ny || pr.ny.k !== st.key) pr.ny = { k: st.key, fl: 0, gifts: 0, buy: {}, ch: { s: 0, p: 0, d: '' } };
     const n = pr.ny, day = dayKey();
-    if (n.day !== day) { n.day = day; n.dFl = 0; n.dGifts = 0; n.q = null; n.bDay = {}; }
+    if (n.day !== day) { n.day = day; n.dFl = 0; n.dGifts = 0; n.q = null; n.bDay = {}; n.dBf = 0; n.bq = null; n.pv = {}; }
     if (!n.q) n.q = { ids: pickQuests(pr, day), prog: {}, got: {}, bonus: false };
+    n.bf ??= 0; n.pv ??= {};
+    if (!n.bq) n.bq = { ids: pickQuests(pr, day, Object.keys(BQUESTS), 2), prog: {}, got: {} };
     return n;
   }
+  // Кровавые: с убийств и монстров — не больше B_CAP в сутки; задания — сверх лимита. Очки «Кровавой метели» — только с убийств.
+  const addBlood = (uid, n, v, kill) => { if (kill) { v = Math.min(v, B_CAP - (n.dBf || 0)); if (v <= 0) return 0; n.dBf = (n.dBf || 0) + v; try { Events.track(uid, 'nyBlood', v); } catch (e) { console.error('ny blood ev', e); } } n.bf += v; touch(); return v; };
   const addFlakes = (n, v, drop) => { if (drop) { v = Math.min(v, DAY_CAP - (n.dFl || 0)); if (v <= 0) return 0; n.dFl = (n.dFl || 0) + v; } n.fl += v; return v; };
 
   // ---------- Задания дня (3 из пула, у каждого свой набор на день) ----------
@@ -49,11 +55,18 @@ module.exports = function createNewYear({ store, I, X, Events, getProfile, notif
     party: { icon: '🤝', name: 'Праздник вместе', desc: 'Победите 30 монстров в группе (союзник рядом)', goal: 30 },
   };
   const Q_REWARD = { fl: 25, gold: 400 };
-  function pickQuests(pr, day) {
-    const ids = Object.keys(QUESTS);
-    let h = 0; for (const c of `${pr.created || 0}${pr.name || ''}${day}`) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  // Кровавые задания дня (2 из пула)
+  const BQUESTS = {
+    pkKill: { icon: '🩸', name: 'Кровь на снегу', desc: 'Победите 2 героев в опасном данже (засчитываются те же, что в «Кровавом саду»)', goal: 2 },
+    arena: { icon: '⚔️', name: 'Снежная арена', desc: 'Выиграйте 3 боя на арене', goal: 3 },
+    pkMobs: { icon: '☠️', name: 'Багровая метель', desc: 'Победите 40 монстров в опасном данже', goal: 40 },
+    pkBoss: { icon: '👑', name: 'Трофей Крампуса', desc: 'Победите полубосса или босса в опасном данже', goal: 1 },
+  };
+  const BQ_REWARD = 12;
+  function pickQuests(pr, day, ids = Object.keys(QUESTS), cnt = 3) {
+    let h = cnt; for (const c of `${pr.created || 0}${pr.name || ''}${day}`) h = (h * 31 + c.charCodeAt(0)) >>> 0;
     const out = [];
-    while (out.length < 3) { h = (h * 1103515245 + 12345) >>> 0; const id = ids[h % ids.length]; if (!out.includes(id)) out.push(id); }
+    while (out.length < cnt) { h = (h * 1103515245 + 12345) >>> 0; const id = ids[h % ids.length]; if (!out.includes(id)) out.push(id); }
     return out;
   }
 
@@ -76,6 +89,7 @@ module.exports = function createNewYear({ store, I, X, Events, getProfile, notif
     if (!on()) return;
     const pr = getProfile(uid), m = pr && my(pr); if (!m) return;
     for (const id of m.q.ids) if (id === type && !m.q.got[id]) m.q.prog[id] = Math.min(QUESTS[id].goal, (m.q.prog[id] || 0) + n);
+    for (const id of m.bq.ids) if (id === type && !m.bq.got[id]) m.bq.prog[id] = Math.min(BQUESTS[id].goal, (m.bq.prog[id] || 0) + n);
     const c = CHAIN[m.ch.s];
     if (c && m.ch.d !== dayKey() && (c.type === type || (c.type === 'team' && (type === 'clanWar' || type === 'partyKill')))) {
       const v = c.type === 'team' ? (type === 'clanWar' ? n : n * 2) : n; // 150 монстров в группе = 300 очков клана
@@ -113,7 +127,11 @@ module.exports = function createNewYear({ store, I, X, Events, getProfile, notif
     if (!on() || !z || z.kind !== 'dungeon' || m.rank === 'world') return;
     const pr = getProfile(p.uid), n = my(pr); if (!n) return;
     const def = X.MOBS[m.type] || {}, R = Math.random;
-    let fl = 0, gift = 0;
+    let fl = 0, gift = 0, bf = 0;
+    if (z.pk) { // опасный данж: кровавые снежинки с полубоссов и боссов
+      bump(p.uid, 'pkMobs');
+      if (m.rank === 'boss' || m.rank === 'mini') { bump(p.uid, 'pkBoss'); bf = addBlood(p.uid, n, m.rank === 'boss' ? 4 : 2, true); }
+    }
     if (def.ny) {
       bump(p.uid, 'fest');
       fl = { nyThief: 3 + Math.floor(R() * 3), nyDeer: 5 + Math.floor(R() * 4), nyIceGolem: 15 }[m.type] || 1 + (R() < 0.5 ? 1 : 0);
@@ -128,11 +146,14 @@ module.exports = function createNewYear({ store, I, X, Events, getProfile, notif
       else fl = R() < 0.02 ? 1 : 0;
       if (R() < 0.01) gift = 1;
     }
+    // Темп: дневная норма (DAY_CAP) — не меньше 1 ч ручного боя и 5 ч автобоя даже при 20 убийствах в минуту
+    // (замеры 10.12: автобой 13–17 убийств в минуту; без множителя в среднем ≈0,35 ❄️ за убийство). Дробное — случайным округлением.
+    if (fl) fl = Math.floor(fl * (p.autofarm ? FL_AF : FL_HAND) + R());
     const got = fl ? addFlakes(n, fl, true) : 0;
     if (gift && (n.dGifts || 0) < GIFT_CAP) { gift = Math.min(gift, GIFT_CAP - (n.dGifts || 0)); n.gifts += gift; n.dGifts = (n.dGifts || 0) + gift; } else gift = 0;
-    if (got || gift) {
+    if (got || gift || bf) {
       touch();
-      if (p.socket) p.socket.emit('nyDrop', { fl: got, gift, x: m.x, y: m.y });
+      if (p.socket) p.socket.emit('nyDrop', { fl: got, gift, bf, x: m.x, y: m.y });
     }
   }
 
@@ -211,6 +232,8 @@ module.exports = function createNewYear({ store, I, X, Events, getProfile, notif
     if (r.itemSpins) { pr.itemSpins = (pr.itemSpins || 0) + r.itemSpins; out.push(`печать снаряжения ×${r.itemSpins}`); }
     for (const [k, v] of Object.entries(r.mats || {})) if (I.MATS[k]) { I.addMat(pr, k, v); out.push(`${I.MATS[k].name} ×${v}`); }
     if (r.chest) for (let i = 0; i < r.chest; i++) give(pr, roll(CHEST), out);
+    if (r.kchest) for (let i = 0; i < r.kchest; i++) give(pr, roll(KCHEST), out);
+    if (r.bframe) { const C2 = (pr.cosm ??= { owned: [] }); if (!C2.owned.includes('frame:bloodny')) C2.owned.push('frame:bloodny'); out.push('рамка «Кровавая метель»'); }
     if (r.frame) { const C2 = (pr.cosm ??= { owned: [] }); if (!C2.owned.includes('frame:newyear')) C2.owned.push('frame:newyear'); out.push('рамка «Новогодняя»'); }
     return out;
   }
@@ -232,6 +255,9 @@ module.exports = function createNewYear({ store, I, X, Events, getProfile, notif
       on: on(), end: st.end, shop: shopOpen(), donate: !!Events.active('nygifts'), shopUntil: st.end + SHOP_GRACE, fl: n.fl, dFl: n.dFl || 0, cap: DAY_CAP, gifts: n.gifts, giftDay: n.gift !== day,
       quests: n.q.ids.map((id) => ({ id, ...QUESTS[id], prog: n.q.prog[id] || 0, got: !!n.q.got[id] })), qReward: Q_REWARD, bonus: n.q.bonus,
       chain: { step: n.ch.s, total: CHAIN.length, cur: c ? { ...c, prog: n.ch.p || 0, wait: n.ch.d === day } : null, steps: CHAIN.map((x) => ({ icon: x.icon, name: x.name })), reward: CHAIN_STEP },
+      bf: n.bf, dBf: n.dBf || 0, bCap: B_CAP, bqReward: BQ_REWARD,
+      bquests: n.bq.ids.map((id) => ({ id, ...BQUESTS[id], prog: n.bq.prog[id] || 0, got: !!n.bq.got[id] })),
+      bshop: Object.entries(BSHOP).map(([id, s]) => ({ id, icon: s.icon, name: s.name, price: s.price, left: s.limit ? s.limit - ((n.bbuy || {})[id] || 0) : s.day ? s.day - ((n.bDay || {})['b_' + id] || 0) : null, per: s.limit ? 'всего' : 'сегодня' })),
       shopList: Object.entries(SHOP).map(([id, s]) => ({ id, icon: s.icon, name: s.name, price: s.price, left: s.limit ? s.limit - (n.buy[id] || 0) : s.day ? s.day - ((n.bDay || {})[id] || 0) : null, per: s.limit ? 'всего' : 'сегодня' })),
     };
   }
@@ -294,6 +320,26 @@ module.exports = function createNewYear({ store, I, X, Events, getProfile, notif
       n.fl -= s.price; n.buy[id] = (n.buy[id] || 0) + 1; n.bDay[id] = (n.bDay[id] || 0) + 1; touch();
       return { toast: `🎅 Куплено: ${give(pr, s.r).join(', ')} (−${s.price} ❄️)` };
     }
+    if (d.a === 'bquest') {
+      const id = String(d.id || ''), q = BQUESTS[id];
+      if (!q || !n.bq.ids.includes(id)) return { error: 'Нет такого задания' };
+      if (n.bq.got[id]) return { error: 'Награда уже получена' };
+      if ((n.bq.prog[id] || 0) < q.goal) return { error: 'Задание ещё не выполнено' };
+      n.bq.got[id] = true; addBlood(p.uid, n, BQ_REWARD);
+      return { toast: `${q.icon} ${q.name}: +${BQ_REWARD} 🩸` };
+    }
+    if (d.a === 'bbuy') {
+      if (!shopOpen()) return { error: 'Лавка Крампуса закрыта' };
+      const id = String(d.id || ''), s = BSHOP[id];
+      if (!s) return { error: 'Нет такого товара' };
+      n.bbuy ??= {}; n.bDay ??= {};
+      if (s.limit && (n.bbuy[id] || 0) >= s.limit) return { error: 'Больше купить нельзя' };
+      if (s.day && (n.bDay['b_' + id] || 0) >= s.day) return { error: 'На сегодня всё — завтра можно ещё' };
+      if (id === 'bframe' && ((pr.cosm || {}).owned || []).includes('frame:bloodny')) return { error: 'Рамка уже есть' };
+      if (n.bf < s.price) return { error: `Нужно ${s.price} 🩸, у вас ${n.bf}` };
+      n.bf -= s.price; n.bbuy[id] = (n.bbuy[id] || 0) + 1; n.bDay['b_' + id] = (n.bDay['b_' + id] || 0) + 1; touch();
+      return { toast: `😈 Куплено: ${give(pr, s.r).join(', ')} (−${s.price} 🩸)` };
+    }
     if (d.a === 'donate') { // «Подарки под ёлку»: снежинки — в счёт клана
       if (!Events.active('nygifts')) return { error: 'Ивент «Подарки под ёлку» сейчас не идёт' };
       const c = clanOf(p.uid); if (!c || c.system) return { error: 'Нужен клан (Академия героев не участвует)' };
@@ -316,6 +362,44 @@ module.exports = function createNewYear({ store, I, X, Events, getProfile, notif
     }
     return { error: 'Неизвестное действие' };
   }
+  // ---------- Кровавые снежинки: PvP ----------
+  // Защита от накрутки — как в «Кровавом саду»: жертва от 10 ур., не слабее убийцы больше чем на 5 уровней,
+  // аккаунт жертвы старше суток, не своя группа или клан, одну жертву — не больше 2 раз в день.
+  const B_PK = { red: 6, pink: 4, white: 2 }, B_ARENA = 3;
+  const lvlOf = (p) => (p.char && p.char.level) || 0;
+  function pvpKill(killer, victim, vs) {
+    if (!on() || !killer || !victim || killer.uid === victim.uid) return;
+    const kpr = getProfile(killer.uid), n = my(kpr); if (!n) return;
+    const vpr = getProfile(victim.uid);
+    if (lvlOf(victim) < 10 || lvlOf(victim) < lvlOf(killer) - 5 || (friends && friends(killer, victim)) || !vpr.created || Date.now() - vpr.created < 864e5) return;
+    if ((n.pv[victim.uid] || 0) >= 2) return;
+    n.pv[victim.uid] = (n.pv[victim.uid] || 0) + 1;
+    bump(killer.uid, 'pkKill');
+    const v = addBlood(killer.uid, n, B_PK[vs] || 2, true);
+    if (v && killer.socket) killer.socket.emit('chat', { sys: true, text: `🩸 +${v} кровавых снежинок · сегодня ${n.dBf} / ${B_CAP}` });
+  }
+  function arenaWin(winner, victim) {
+    if (!on() || !winner || !victim || winner.uid === victim.uid) return;
+    const pr = getProfile(winner.uid), n = my(pr); if (!n) return;
+    const vpr = getProfile(victim.uid), k = 'a_' + victim.uid; // та же защита, что в опасном данже
+    if (lvlOf(victim) < 10 || lvlOf(victim) < lvlOf(winner) - 5 || (friends && friends(winner, victim)) || !vpr.created || Date.now() - vpr.created < 864e5 || (n.pv[k] || 0) >= 2) return;
+    n.pv[k] = (n.pv[k] || 0) + 1;
+    bump(winner.uid, 'arena');
+    const v = addBlood(winner.uid, n, B_ARENA, true);
+    if (v && winner.socket) winner.socket.emit('chat', { sys: true, text: `🩸 +${v} кровавых снежинок · сегодня ${n.dBf} / ${B_CAP}` });
+  }
+  // Лавка Крампуса — за кровавые снежинки
+  const KCHEST = [[22, { mats: { potHp2: 3 } }], [16, { mats: { elxFury: 1 } }], [16, { mats: { elxVamp: 1 } }], [14, { mats: { elxAtk: 1 } }], [12, { mats: { dust: 2 } }],
+    [10, { mats: { scrollE: 1 } }], [6, { mats: { luckStone: 1 } }], [4, { mats: { scrollL: 1 } }]];
+  const BSHOP = {
+    bframe: { icon: '🖼️', name: 'Рамка аватара «Кровавая метель»', price: 250, limit: 1, r: { bframe: 1 } },
+    kchest: { icon: '🎁', name: 'Сундук Крампуса (эликсиры ярости и вампира, зелья, пыль, свитки — одно случайное)', price: 30, day: 5, r: { kchest: 1 } },
+    elxFury: { icon: '🔥', name: 'Эликсир ярости', price: 20, day: 3, r: { mats: { elxFury: 1 } } },
+    elxVamp: { icon: '🧛', name: 'Эликсир вампира', price: 20, day: 3, r: { mats: { elxVamp: 1 } } },
+    scrollL: { icon: '📜', name: 'Свиток грандмастера', price: 150, limit: 2, r: { mats: { scrollL: 1 } } },
+    toFl: { icon: '❄️', name: 'Обмен на 25 обычных снежинок', price: 10, day: 5, r: { fl: 25 } },
+  };
+
   // ---------- Снежная битва: снежок в другого героя в городе (без урона) ----------
   function snowball(p, t) {
     if (!on() && !Events.active('snowball')) return { error: 'Снежки — только в праздник' };
@@ -346,5 +430,5 @@ module.exports = function createNewYear({ store, I, X, Events, getProfile, notif
   function adminView() {
     return { on: on(), key: st.key || 0, end: st.end || 0, thief: st.thief, kr: st.kr };
   }
-  return { on, pub, info, act, track, snowball, onKill, roomMob, miniSwap, krampusDue, krampusDown, mark, adminView, my, bump, DAY_CAP };
+  return { on, pub, info, act, track, snowball, pvpKill, arenaWin, onKill, roomMob, miniSwap, krampusDue, krampusDown, mark, adminView, my, bump, DAY_CAP };
 };

@@ -649,7 +649,7 @@
     socket.on('resumed', (d) => { $('netBadge').classList.add('hidden'); if (window.gameScene && window.gameScene.me) { window.gameScene.me.x = d.x; window.gameScene.me.y = d.y; } });
     // Новый год: состояние праздника (декор, Санта, снежки). Сменилось — город перерисовывается
     socket.on('ny', (d) => { window.NY = d || null; const g = window.gameScene; if (g && g.zone && g.zone.kind === 'town') g.buildZone(g.zone); });
-    socket.on('nyDrop', (d) => { const g = window.gameScene; if (g && d) g.floatText(d.x, d.y - 60, `${d.fl ? `+${d.fl} ❄️` : ''}${d.gift ? ` +${d.gift} 📦` : ''}`.trim(), '#bfe8ff', 13); });
+    socket.on('nyDrop', (d) => { const g = window.gameScene; if (g && d) g.floatText(d.x, d.y - 60, `${d.fl ? `+${d.fl} ❄️` : ''}${d.gift ? ` +${d.gift} 📦` : ''}${d.bf ? ` +${d.bf} 🩸` : ''}`.trim(), '#bfe8ff', 13); });
     socket.on('welcome', (w) => {
       window.P_DEF = w.pDef || null;
       window.NY = w.ny || null;
@@ -1216,7 +1216,18 @@
         const btn = (a, label, on = true, extra = '') => `<button class="l2-btn" data-ny="${a}" ${extra} ${on ? '' : 'disabled'}>${label}</button>`;
         const c = r.chain, cur = c.cur;
         const box = document.createElement('div');
-        box.innerHTML = `<div class="tw-banner pass"><b>❄️ Снежинки: ${r.fl}</b><small>С монстров сегодня ${r.dFl} / ${r.cap} · ${r.on ? `праздник до ${new Date(r.end).toLocaleDateString('ru-RU')}` : `лавка открыта до ${new Date(r.shopUntil).toLocaleDateString('ru-RU')}`}</small></div>
+        const tabs = `<div class="ny-tabs">${[['', `❄️ ${r.fl}`, 'Санта'], ['blood', `🩸 ${r.bf}`, 'Крампус']].map(([k, n, t]) => `<button class="l2-btn${(tab || '') === k ? ' on' : ''}" data-tab="${k}"><b>${t}</b> ${n}</button>`).join('')}</div>`;
+        if (tab === 'blood') {
+          box.innerHTML = `${tabs}<div class="tw-banner pass"><b>🩸 Кровавые снежинки: ${r.bf}</b><small>С боёв сегодня ${r.dBf} / ${r.bCap} · только за PvP</small></div>
+          ${r.on ? `<div class="ic-sec">Кровавые задания дня · ${r.bqReward} 🩸 за каждое</div>
+          ${r.bquests.map((q) => `<div class="tw-ev"><div><b>${q.icon} ${q.name}</b><small>${q.desc}</small>${bar(q.prog, q.goal)}</div>${q.got ? '<small>✔</small>' : btn('bquest', 'Забрать', q.prog >= q.goal, `data-id="${q.id}"`)}</div>`).join('')}` : ''}
+          <div class="ic-sec">😈 Лавка Крампуса</div>
+          ${r.bshop.map((x) => `<div class="tw-ev"><div><b>${x.icon} ${x.name}</b><small>${x.price} 🩸${x.left !== null ? ` · осталось ${x.left} (${x.per})` : ''}</small></div>${btn('bbuy', 'Купить', r.shop && r.bf >= x.price && x.left !== 0, `data-id="${x.id}"`)}</div>`).join('')}
+          ${r.on ? `<div class="ic-sec">Как получить кровавые снежинки</div><small>• Убийство героя в опасном данже: красного — 6, розового — 4, мирного — 2. Жертва — от 10 ур. и не слабее вас больше чем на 5 уровней, не своя группа или клан; одного героя — не больше 2 раз в день.<br>
+          • Победа на арене — 3 (те же условия, одного соперника — не больше 2 раз в день).<br>
+          • Полубосс опасного данжа — 2, босс — 4.<br>
+          • С боёв — до ${r.bCap} в день. Задания — сверх лимита.</small>` : ''}`;
+        } else box.innerHTML = `${tabs}<div class="tw-banner pass"><b>❄️ Снежинки: ${r.fl}</b><small>С монстров сегодня ${r.dFl} / ${r.cap} · ${r.on ? `праздник до ${new Date(r.end).toLocaleDateString('ru-RU')}` : `лавка открыта до ${new Date(r.shopUntil).toLocaleDateString('ru-RU')}`}</small></div>
           ${r.on ? `<div class="tw-ev"><div><b>🎅 Подарок дня</b><small>10 ❄️ и 300 💰 — раз в сутки</small></div>${btn('gift', r.giftDay ? 'Забрать' : 'Завтра', r.giftDay)}</div>` : ''}
           <div class="tw-ev"><div><b>📦 Подарки: ${r.gifts}</b><small>Падают с монстров в данжах (до 10 в день). Внутри — золото, зелья, пыль, эликсиры или снежинки</small></div>${btn('open', 'Открыть', r.gifts > 0, `data-n="${Math.min(10, r.gifts)}"`)}</div>
           ${r.on ? `<div class="ic-sec">Задания дня · ${r.qReward.fl} ❄️ и ${r.qReward.gold} 💰 за каждое${r.bonus ? ' · сундук за все получен' : ' · за все три — сундук'}</div>
@@ -1237,9 +1248,10 @@
           b.onclick = async () => {
             const res = await Bag.act('ny', { a: b.dataset.ny, id: b.dataset.id, n: b.dataset.n });
             Town.toast((res && (res.toast || res.error)) || 'Нет связи');
-            if (res && !res.error) openSanta();
+            if (res && !res.error) openSanta(tab);
           };
         });
+        box.querySelectorAll('.ny-tabs [data-tab]').forEach((b) => { b.onclick = () => openSanta(b.dataset.tab || undefined); });
         Town.open('🎅 Санта', box);
       };
       window.openSanta = openSanta;

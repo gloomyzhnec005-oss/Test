@@ -1014,7 +1014,7 @@ admin.ctx.events = Events;
 // Новый год (server/newyear.js): включается ивентом «🎄 Новый год»
 const NY = require('./newyear')({ store, I, X: MOBX, Events, getProfile: (uid) => getProfile(uid), notifyUid: (uid, t) => notifyUid(uid, t),
   broadcast: (t) => evCast(typeof t === 'string' ? { text: t } : t), log: (t) => admin.log('event', t), world, monsters, D, players,
-  inZone: (zid) => [...players.values()].filter((o) => o.zone === zid && o.socket), clanOf: (uid) => clanOf(uid), pushFx: (f) => fx.push(f) });
+  inZone: (zid) => [...players.values()].filter((o) => o.zone === zid && o.socket), clanOf: (uid) => clanOf(uid), pushFx: (f) => fx.push(f), friends: (a, b) => pkFriends(a, b) });
 admin.ctx.ny = NY;
 { let was = null; setInterval(() => { const now = JSON.stringify(NY.pub()); if (now !== was) { if (was !== null) io.emit('ny', NY.pub()); was = now; } }, 5000).unref(); } // праздник начался/закончился — клиентам (декор, Санта)
 // «Охота за сокровищами» (server/treasure.js): сундуки в данжах, пока идёт ивент
@@ -1903,7 +1903,7 @@ function pvpKill(victim) {
   ka.hero = killer.heroId; ka.name = killer.name; va.hero = victim.heroId; va.name = victim.name;
   const gold = farm ? 0 : 15 * (world.byId.get(zid).tier || 1);
   kp.gold += gold;
-  if (!farm) { meta.addPassXp(kp, 3); Q.track(killer.uid, 'arena'); Arena.addPoints(kp, 1); }
+  if (!farm) { meta.addPassXp(kp, 3); Q.track(killer.uid, 'arena'); Arena.addPoints(kp, 1); try { NY.arenaWin(killer, victim); } catch (e) { console.error('ny arena', e); } }
   killer.streak = (killer.streak || 0) + 1; victim.streak = 0;
   const msg = `⚔️ ${killer.name} победил ${victim.name}${delta ? ` · рейтинг +${delta} (${ka.rating})` : ' · без рейтинга (тот же соперник)'}${killer.streak >= 3 ? ` · серия ${killer.streak}!` : ''}`;
   for (const o of players.values()) if (o.zone === zid) o.socket.emit('chat', { sys: true, text: msg });
@@ -2622,6 +2622,7 @@ function pkOnKill(victim) {
     // Убийство в опасном данже не объявляется на весь мир: кто красный и где он — игроки узнают сами
   }
   try { Blood.onKill(killer, victim, vs); } catch (e) { console.error('blood kill', e); }
+  try { NY.pvpKill(killer, victim, vs); } catch (e) { console.error('ny pvp', e); }
   try { Sparks.onPvpKill(killer, victim); } catch (e) { console.error('sparks pvp', e); }
   const lost = pkDrop(victim, vs, killer);
   victim.socket.emit('chat', { sys: true, text: lost.length ? `💀 Вас убил ${killer.name}. На землю выпало: ${lost.join(', ')}` : `💀 Вас убил ${killer.name}. На этот раз вещи уцелели` });

@@ -50,6 +50,9 @@ module.exports = function createEvents({ store, getProfile, I, X, notifyUid, pus
       rules: () => 'Снежинки, отданные клану у Санты («Под ёлку»), идут в счёт клана. Первому клану — 200 💎 каждому участнику; с фондом GRAM приз делится по вкладу.' },
     snowball: { icon: '⛄', name: 'Снежная битва', days: 2, kind: 'score', unit: 'попаданий', gems: [300, 200, 150, 80, 80, 80, 80, 80, 80, 80], min: 10,
       rules: () => 'В городе нажмите на другого героя → «❄️ Снежок». Очко — за попадание; одного и того же героя — не больше 5 раз в день. Без урона.' },
+    nyblood: { icon: '🩸', name: 'Кровавая метель', days: 7, kind: 'score', unit: 'кровавых снежинок', gems: GEMS10, gram: GRAM51, min: 20,
+      short: 'Кровавые снежинки за PvP — рейтинг недели',
+      rules: () => 'Очки — кровавые снежинки, добытые в бою: убийства героев в опасном данже, победы на арене, полубоссы и боссы опасного данжа (без заданий). Пока идёт «Новый год».' },
     nynight: { icon: '🎆', name: 'Новогодняя ночь', days: 1, kind: 'boost', boost: 2, short: 'Опыт и добыча с монстров ×2',
       rules: () => 'Пока идёт ивент — опыт и шанс добычи с монстров ×2.' },
     blood: { icon: '🩸', name: 'Кровавый сад', days: 7, kind: 'blood', short: 'Убийства в опасных данжах · приз GRAM', rules: () => 'Свой недельный рейтинг (с понедельника): подробности — в окне ивента.' },
@@ -158,6 +161,7 @@ module.exports = function createEvents({ store, getProfile, I, X, notifyUid, pus
     else if (type === 'wbDamage') add('royal', uid, n);
     else if (type === 'krampus') add('krampus', uid, n);
     else if (type === 'snowball') add('snowball', uid, n);
+    else if (type === 'nyBlood') add('nyblood', uid, n);
     else if (type === 'nyGift') {
       const r = active('nygifts'), c = clanOf(uid); if (!r || !c || c.system) return;
       const e = ((r.clans ??= {})[c.id || c.tag] ??= { name: c.name, pts: 0, by: {} }); e.pts += n; e.by[uid] = (e.by[uid] || 0) + n; r.dirty = 1;

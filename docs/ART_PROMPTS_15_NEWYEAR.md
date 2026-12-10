@@ -152,3 +152,24 @@ Santa with a sack of gifts and two elves on the left, a menacing horned Krampus 
 fireworks in the dark blue sky, falling snow, warm light from houses.
 Leave the upper middle third calm and darker for a title (I will add the text myself). No text, no letters, no logo, no watermark.
 ```
+
+### НГ-11 — рамка аватара «Кровавая метель» и значок кровавой снежинки
+
+Рамка — за кровавые снежинки (PvP) в «Лавке Крампуса». Приложите образец: `public/assets/ui/ava/founder.webp`.
+```
+Game UI avatar frame, a round portrait frame, matching the attached reference frame EXACTLY in size, shape, thickness and style
+(painted fantasy, Diablo / Lineage 2 inspired). The CENTER of the frame is EMPTY (pure magenta) — the hero portrait goes there.
+Theme: dark winter war — a ring of black iron chains and frozen thorny branches covered with frost, blood-red ice crystals,
+small crimson snowflakes, two curved dark horns at the top (Krampus), a cracked red gem at the bottom, faint red glow.
+Square image, 1024×1024, the frame centered and filling the square like the reference.
+Flat solid pure magenta #FF00FF background and center, no shadow, no text, no watermark.
+```
+Файл рамки: `public/assets/ui/ava/bloodny.webp`.
+
+Значок (как НГ-7, образец `public/assets/items/mat_chestSet.webp`):
+```
+Fantasy MMORPG inventory item icon, hand-painted digital art matching the attached reference icon EXACTLY in style, lighting and level of detail, 3/4 view, strong readable silhouette at 48 px.
+A sharp crystal snowflake made of blood-red ice with dark veins and a faint crimson glow.
+Isolated, centered, fills about 80% of the image. Flat solid pure magenta #FF00FF background, no shadow, no text, no frame, no watermark.
+```
+Файл: `mat_bloodFlake`.
