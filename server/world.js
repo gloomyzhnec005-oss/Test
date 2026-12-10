@@ -387,7 +387,11 @@ function buildWorld() {
       objs.push({ id: `${w.id}_${k}`, kind: 'npc', npc: `${w.id}_${k}`, skin, name, x: pos.x, y: pos.y });
     }
     // Санта (Новый год, server/newyear.js) — у Доски событий; клиент показывает его, только пока идёт праздник
-    { const pos = town.abs(28.3, 34.3); objs.push({ id: `${w.id}_santa`, kind: 'npc', npc: 'santa', ny: true, skin: 'gideon', name: 'Санта', x: pos.x, y: pos.y }); }
+    // Рядом — Снегурочка и эльф с подарком (тоже открывают окно Санты). Картинки — assets/npc/ny_*.png (промт НГ-3)
+    for (const [npc, art, name, tx, ty] of [['santa', 'ny_santa', 'Санта', 28.3, 34.3], ['ny_maiden', 'ny_maiden', 'Снегурочка', 29.7, 34.5], ['ny_elf', 'ny_elf', 'Эльф', 27, 34.6]]) {
+      const pos = town.abs(tx, ty);
+      objs.push({ id: `${w.id}_${npc}`, kind: 'npc', npc, art, ny: true, skin: 'gideon', name, x: pos.x, y: pos.y });
+    }
     // Стража: ходит по дорогам (жители не ходят — только стражники). Позицию в каждый момент считает клиент по времени сервера — у всех одинаково, без трафика
     const A = (tx, ty) => { const q = town.abs(tx, ty); return [Math.round(q.x), Math.round(q.y)]; };
     const ring = [A(9.5, 7.5), A(38.5, 7.5), A(38.5, 35), A(9.5, 35)];
@@ -397,6 +401,9 @@ function buildWorld() {
       { id: 'g3', role: 'guard', skin: 'brendan', name: 'Стражник', route: [A(6, 5.6), A(42, 5.6)], speed: 40, phase: 0.2 }, // по дороге под порталами данжей (не по ним)
       { id: 'g4', role: 'guard', skin: 'brendan', name: 'Стражник', route: [A(9.5, 20), A(16, 20)], speed: 34, phase: 0.6 },
       { id: 'g5', role: 'guard', skin: 'brendan', name: 'Стражник', route: [A(32, 20), A(38.5, 20)], speed: 34, phase: 0.1 },
+      // Новый год: эльфы с подарками бегают по городу (клиент показывает их, только пока идёт праздник)
+      { id: 'e1', role: 'elf', ny: true, art: 'ny_elf', skin: 'gideon', name: 'Эльф', route: ring, loop: true, speed: 44, phase: 0.25 },
+      { id: 'e2', role: 'elf', ny: true, art: 'ny_elf', skin: 'gideon', name: 'Эльф', route: [A(9.5, 20), A(38.5, 20)], speed: 38, phase: 0.4 },
     ];
   });
   // Арены мировых боссов: общие для всех игроков мира

@@ -454,7 +454,7 @@
     const dot = (x, y, r, fill, line) => { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = fill; ctx.fill(); ctx.lineWidth = Math.max(1, r * 0.45); ctx.strokeStyle = line || 'rgba(0,0,0,.75)'; ctx.stroke(); };
     // Здания (золотой ромб) и порталы (пульсирующее фиолетовое кольцо)
     for (const o of map.objs || []) {
-      if (o.ny && !(window.NY && window.NY.on)) continue; // Санта — только в праздник
+      if (o.ny && (!(window.NY && window.NY.on) || o.npc !== 'santa')) continue; // Санта — только в праздник
       const [x, y] = P(o);
       if (o.kind === 'portal') {
         const r = (2.6 + Math.sin(now / 300) * 0.5) * k;
@@ -480,7 +480,7 @@
       ctx.font = `${Math.round(4.6 * k)}px Georgia, serif`; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
       for (const o of map.objs || []) {
         if (o.kind !== 'place' && o.kind !== 'portal' && o.kind !== 'npc' || !o.name) continue;
-        if (o.ny && !(window.NY && window.NY.on)) continue;
+        if (o.ny && (!(window.NY && window.NY.on) || o.npc !== 'santa')) continue;
         const [x0, y] = P(o), t = o.num ? ['I', 'II', 'III', 'IV', 'V', 'VI'][o.num - 1] : window.I18N ? I18N.tr(o.name) : o.name; // данжи — номером, как на порталах
         const half = ctx.measureText(t).width / 2 + 2, x = Math.max(half, Math.min(ctx.canvas.width - half, x0));
         ctx.lineWidth = 1.2 * k; ctx.strokeStyle = 'rgba(10,6,2,.9)'; ctx.strokeText(t, x, y + 7.5 * k);
@@ -1302,7 +1302,7 @@
           <small>${c.steps.map((x, i) => `${i < c.step ? '✔' : x.icon} ${x.name}`).join(' · ')}</small>` : ''}
           ${r.donate ? `<div class="ic-sec">🎁 Подарки под ёлку — снежинки в счёт клана</div><div class="tw-ev"><div><small>Первые три клана получают призы (меню → Ивенты → «Подарки под ёлку»)</small></div>${btn('donate', '10 ❄️', r.fl >= 10, 'data-n="10"')}${btn('donate', '50 ❄️', r.fl >= 50, 'data-n="50"')}${btn('donate', 'Все', r.fl >= 10, `data-n="${r.fl}"`)}</div>` : ''}
           <div class="ic-sec">🛒 Лавка Санты</div>
-          ${r.shopList.map((x) => `<div class="tw-ev"><div><b>${x.icon} ${x.name}</b><small>${x.price} ❄️${x.left !== null ? ` · осталось ${x.left} (${x.per})` : ''}</small></div>${btn('buy', 'Купить', r.shop && r.fl >= x.price && x.left !== 0, `data-id="${x.id}"`)}</div>`).join('')}
+          ${r.shopList.map((x) => `<div class="tw-ev${x.ex ? ' ny-ex' : ''}"><div><b>${x.icon} ${x.name}</b><small>${x.price} ❄️${x.left !== null && !x.owned ? ` · осталось ${x.left} (${x.per})` : ''}</small></div>${x.owned ? '<small>✔ Есть</small>' : btn('buy', 'Купить', r.shop && r.fl >= x.price && x.left !== 0, `data-id="${x.id}"`)}</div>`).join('')}
           ${r.on ? `<div class="ic-sec">Как получить снежинки</div><small>• Монстры в данжах: обычные — изредка, усиленные и редкие — чаще, полубоссы и боссы — всегда. До ${r.cap} в день.<br>
           • Праздничные монстры (снеговики, пряничные големы, ёлки-мимики, олени, гоблины-воришки) — всегда. Гоблин-воришка убегает: ловите!<br>
           • 😈 Крампус приходит в логово мирового босса в 12:00, 15:00 и 18:00 МСК. Награда — по вкладу, без лимита.<br>
@@ -1577,7 +1577,7 @@
         if (!o) return;
         vibrate('light');
         if (o.kind === 'portal') socket.emit('travel', { via: o.id });
-        else if (o.kind === 'npc' && o.npc === 'santa') openSanta();
+        else if (o.kind === 'npc' && o.ny) openSanta(); // Санта, Снегурочка, эльф
         else if (o.kind === 'npc') Town.openNpc(o.npc);
         else Town.openPlace(o.place);
       };

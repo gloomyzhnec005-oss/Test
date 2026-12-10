@@ -309,7 +309,8 @@ window.GameScene = class GameScene extends Phaser.Scene {
   // Спутник героя: лист из 4 кадров (public/assets/pets/c_<id>.png), догружается при первом появлении
   attachComp(e, id) {
     const S = { dragon: [53, 38], fox: [49, 33], owl: [57, 38], golem: [48, 40], cat: [52, 33], wolf: [54, 36],
-      phoenix: [60, 40], unicorn: [56, 40], shadow: [60, 38], griffin: [56, 40], fairy: [52, 40], beetle: [57, 36] }[id];
+      phoenix: [60, 40], unicorn: [56, 40], shadow: [60, 38], griffin: [56, 40], fairy: [52, 40], beetle: [57, 36],
+      krampling: [60, 38], nysnow: [60, 38], nyfawn: [60, 38] }[id];
     if (!S) return;
     const key = 'cmp_' + id;
     if (!this.textures.exists(key)) {
@@ -684,7 +685,7 @@ window.GameScene = class GameScene extends Phaser.Scene {
     // Нарисованные украшения (статуи, фонтаны, сундуки): сервер ставит их на непроходимые клетки DECO
     const nyOn = z.kind === 'town' && !!(window.NY && window.NY.on); // Новый год: праздничный декор во всех городах
     for (const d of z.deco || []) {
-      if (nyOn && d.r === 'plaza') { this.zoneObjs.push(this.add.image(d.x, d.y, this.nyTex('snowman')).setOrigin(0.5, 1).setDepth(10 + d.y)); continue; } // статуи площади — снеговики
+      if (nyOn && d.r === 'plaza') { this.nyImg(d.x, d.y, 'snowman', 0.9); continue; } // статуи площади — снеговики
       const key = d.k.startsWith('p_') ? `prop_${d.k.slice(2)}` : d.k.startsWith('o_') ? `obj_${z.theme}_${d.k.slice(2)}` : `deco_${z.theme}_${d.k}`;
       if (!this.textures.exists(key)) continue;
       const img = this.add.image(d.x, d.y, key).setOrigin(0.5, 1).setDepth(10 + d.y);
@@ -3109,10 +3110,18 @@ window.GameScene = class GameScene extends Phaser.Scene {
         this.lazyLoad(() => { for (const e of this.npcEnts || []) if (e.npcArt && e.c.scene) this.applyNpcArt(e); });
       }
     }
+    const nyOn = !!(window.NY && window.NY.on);
+    if (nyOn && art) { // Новый год: Санта, Снегурочка, эльфы
+      const keys = ['ny_santa', 'ny_maiden', 'ny_elf', 'ny_elf_d', 'ny_elf_u', 'ny_elf_r'].filter((k) => !this.textures.exists('npc_' + k));
+      if (keys.length) {
+        for (const k of keys) this.load.image('npc_' + k, `assets/npc/${k}.png?v=1`);
+        this.lazyLoad(() => { for (const e of this.npcEnts || []) if (e.npcArt && e.c.scene) this.applyNpcArt(e); });
+      }
+    }
     for (const o of z.objs) {
       if (o.kind !== 'npc') continue;
-      if (o.ny && !(window.NY && window.NY.on)) continue; // Санта — только в праздник
-      const e = mk(o.skin, o.name, '#ffe08a', o.npc);
+      if (o.ny && !nyOn) continue; // Санта — только в праздник
+      const e = mk(o.skin, o.name, '#ffe08a', o.art || o.npc);
       e.c.setPosition(o.x, o.y); e.bar.setVisible(false); if (e.barBg) e.barBg.setVisible(false);
       e.mark = this.add.text(0, e.label.y - 16, '', { fontSize: '22px', fontFamily: 'Georgia, serif', fontStyle: 'bold', color: '#ffd23a', stroke: '#3a2400', strokeThickness: 4 }).setOrigin(0.5, 1);
       e.c.add(e.mark);
@@ -3120,7 +3129,8 @@ window.GameScene = class GameScene extends Phaser.Scene {
       this.givers.set(o.npc, e);
     }
     for (const n of z.npcs || []) {
-      const e = mk(n.skin, n.role === 'guard' ? `🛡 ${n.name}` : n.name, n.role === 'guard' ? '#9fd8ff' : '#e0d6c0', `${z.id}_guard`);
+      if (n.ny && !nyOn) continue;
+      const e = mk(n.skin, n.role === 'guard' ? `🛡 ${n.name}` : n.name, n.role === 'guard' ? '#9fd8ff' : n.ny ? '#ffe08a' : '#e0d6c0', n.art || `${z.id}_guard`);
       e.walker = true;
       e.bar.setVisible(false); if (e.barBg) e.barBg.setVisible(false);
       const pts = n.loop ? [...n.route, n.route[0]] : n.route;
@@ -3176,9 +3186,37 @@ window.GameScene = class GameScene extends Phaser.Scene {
   }
   // Значки над поручителями: «!» — новое задание, «?» — можно сдать, «…» — в работе
   // ---------- Новый год: декор городов ----------
+  // Нарисованный декор праздника (assets/world/ny/<имя>.png) — догружается, когда праздник идёт; до загрузки — заглушки
+  nyLoad() {
+    if (this.nyQueued) return;
+    this.nyQueued = true;
+    for (const k of GameScene.NY_DECO) this.load.image('ny_' + k, `assets/world/ny/${k}.png?v=1`);
+    this.load.spritesheet('ny_tree', 'assets/world/ny/tree.png?v=1', { frameWidth: 162, frameHeight: 230 });
+    this.lazyLoad(() => {
+      for (const it of this.nyImgs || []) if (it.img.scene && this.textures.exists('ny_' + it.name)) { it.img.setTexture('ny_' + it.name, 0); if (it.s) it.img.setScale(it.s); }
+      if (this.zone && this.zone.kind === 'town' && this.nyTreeLights) { for (const l of this.nyTreeLights) l.destroy(); this.nyTreeLights = null; this.nyTreeBlink(); }
+    });
+  }
+  // Картинка праздника на месте: сменится на нарисованную, когда та догрузится. s — масштаб нарисованной
+  nyImg(x, y, name, s) {
+    const key = this.nyTex(name), img = this.add.image(x, y, key).setOrigin(0.5, 1).setDepth(10 + y);
+    if (key === 'ny_' + name && s) img.setScale(s);
+    (this.nyImgs = this.nyImgs || []).push({ img, name, s });
+    this.zoneObjs.push(img);
+    return img;
+  }
+  // Ёлка: 2 кадра — огни тёплые и красно-синие, мигают
+  nyTreeBlink() {
+    const t = this.nyTree;
+    if (!t || !t.scene || !this.textures.exists('ny_tree')) return;
+    t.setTexture('ny_tree', 0);
+    if (!this.anims.exists('ny_tree')) this.anims.create({ key: 'ny_tree', frames: [0, 1].map((f) => ({ key: 'ny_tree', frame: f })), frameRate: 1.4, repeat: -1 });
+    t.play('ny_tree');
+  }
   // Картинки праздника (НГ-1, НГ-2 — docs/ART_PROMPTS_15_NEWYEAR.md) — ny_<имя>; пока их нет — простые заглушки, нарисованные кодом
   nyTex(name) {
     if (this.textures.exists('ny_' + name)) return 'ny_' + name;
+    this.nyLoad();
     const key = 'nyp_' + name;
     if (this.textures.exists(key)) return key;
     const S = { tree: [150, 236], snowman: [46, 66], gifts: [60, 42], sleigh: [96, 58] }[name] || [40, 40];
@@ -3221,21 +3259,25 @@ window.GameScene = class GameScene extends Phaser.Scene {
   // Ёлка на площади (за телепортом), горки подарков у зданий, сани у Санты
   nyDecor(z) {
     const T = this.T, at = (tx, ty) => ({ x: z.ox + (tx + 0.5) * T, y: z.oy + (ty + 0.5) * T });
-    const tp = at(23.5, 18.3), tree = this.add.image(tp.x, tp.y, this.nyTex('tree')).setOrigin(0.5, 1).setDepth(10 + tp.y);
-    this.zoneObjs.push(tree);
+    this.nyImgs = (this.nyImgs || []).filter((it) => it.img.scene);
+    const tp = at(23.5, 18.3), tree = this.add.sprite(tp.x, tp.y, this.nyTex('tree')).setOrigin(0.5, 1).setDepth(10 + tp.y);
+    this.zoneObjs.push(tree); this.nyTree = tree;
     tree.setInteractive().on('pointerdown', (ptr) => { if (!this.uiBlocked(ptr)) window.Bag.act('ny', { a: 'tree' }).then((r) => r && this.ui.toast && this.ui.toast(r.toast || r.error)); });
     if (!this.textures.exists('ny_tree')) { // заглушка: огоньки поверх нарисованной ёлки
       const cols = [0xff4a4a, 0xffd84a, 0x4ad8ff, 0xff6ad8];
+      this.nyTreeLights = [];
       for (let i = 0; i < 16; i++) {
         const k = i / 15, y = tp.y - 30 - k * 160, half = 60 * (1 - k) + 8, x = tp.x + (i % 2 ? 1 : -1) * half * (0.35 + 0.5 * ((i * 37) % 10) / 10);
         const l = this.add.circle(x, y, 3, cols[i % 4]).setDepth(tree.depth + 0.1);
         this.tweens.add({ targets: l, alpha: 0.3, duration: 450 + (i % 5) * 110, yoyo: true, repeat: -1, delay: i * 70 });
-        this.zoneObjs.push(l);
+        this.zoneObjs.push(l); this.nyTreeLights.push(l);
       }
-    }
-    for (const o of z.objs) if (o.kind === 'place' && o.place !== 'teleport') this.zoneObjs.push(this.add.image(o.x - 62, o.y + 4, this.nyTex('gifts')).setOrigin(0.5, 1).setDepth(10 + o.y + 4));
+    } else { this.nyTreeLights = null; this.nyTreeBlink(); }
+    for (const o of z.objs) if (o.kind === 'place' && o.place !== 'teleport' && o.place !== 'events') this.nyImg(o.x - 62, o.y + 4, 'gifts', 0.8); // у Доски событий — Санта
     const sl = at(32.6, 34.2);
-    this.zoneObjs.push(this.add.image(sl.x, sl.y, this.nyTex('sleigh')).setOrigin(0.5, 1).setDepth(10 + sl.y));
+    this.nyImg(sl.x, sl.y, 'sleigh', 1);
+    // Праздничный уголок на площади вокруг ёлки (клетки свободные — площадь)
+    for (const [name, tx, ty, s] of GameScene.NY_PLAZA) { const q = at(tx, ty); this.nyImg(q.x, q.y, name, s); }
   }
   // Снег поверх экрана (в городе, пока идёт праздник). Отключается в Настройках → «Снег»
   nySnow(on) {
@@ -3611,6 +3653,10 @@ window.GameScene = class GameScene extends Phaser.Scene {
 // Цвета тумана по мирам: base — плотная дымка (скрывает неразведанное), cloud — светлые клубы поверх
 // Города с нарисованными NPC: id → версия картинок (заменили картинки — увеличьте)
 window.GameScene.NPC_ART = { town1: 1, town2: 1, town3: 1 };
+// Новый год: нарисованный декор (assets/world/ny/, промт НГ-1) и где он стоит на площади (клетки города, масштаб)
+window.GameScene.NY_DECO = ['fir', 'snowman', 'gifts', 'sleigh', 'lamp', 'cane', 'iceDeer', 'arch', 'stall', 'bench', 'bigGift', 'fort', 'sign', 'bonfire', 'firs', 'well'];
+window.GameScene.NY_PLAZA = [['stall', 19.7, 21.7, 1], ['bonfire', 17.7, 23.6, 0.85], ['iceDeer', 27.3, 21.7, 1], ['bench', 29.2, 23.6, 0.8],
+  ['bigGift', 19.9, 18.7, 0.85], ['fort', 27.3, 18.7, 0.9]];
 window.GameScene.FOG = {
   green: { hex: '#3a4744', base: [58, 71, 68], cloud: [176, 192, 186] },
   abyss: { hex: '#2a2234', base: [42, 34, 52], cloud: [128, 108, 160] },

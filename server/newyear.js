@@ -243,6 +243,8 @@ module.exports = function createNewYear({ store, I, X, Events, getProfile, notif
   // Лавка Санты (цены — docs/NEW_YEAR_PLAN.md; сверены с ценами подарков: сундук ≈ 2 дня заданий не даёт больше, чем обычный вход)
   const SHOP = {
     frame: { icon: '🖼️', name: 'Рамка аватара «Новогодняя»', price: 300, limit: 1, r: { frame: 1 } },
+    nysnow: { icon: '⛄', name: 'Спутник «Снеговичок» (опыт +5%) — только в этот Новый год', price: 350, limit: 1, ex: true, r: { pet: 'nysnow' } },
+    nyfawn: { icon: '🦌', name: 'Спутник «Оленёнок» (золото +5%) — только в этот Новый год', price: 350, limit: 1, ex: true, r: { pet: 'nyfawn' } },
     chest: { icon: '🎁', name: 'Праздничный сундук (эликсиры, свитки, пыль, печать — одно случайное)', price: 80, day: 10, r: { chest: 1 } },
     elxXp2: { icon: '📗', name: 'Великий эликсир опыта', price: 60, day: 5, r: { mats: { elxXp2: 1 } } },
     itemSpin: { icon: '🎟️', name: 'Печать снаряжения', price: 150, limit: 3, r: { itemSpins: 1 } },
@@ -261,7 +263,7 @@ module.exports = function createNewYear({ store, I, X, Events, getProfile, notif
       bf: n.bf, dBf: n.dBf || 0, bCap: B_CAP, bqReward: BQ_REWARD,
       bquests: n.bq.ids.map((id) => ({ id, ...BQUESTS[id], prog: n.bq.prog[id] || 0, got: !!n.bq.got[id] })),
       bshop: Object.entries(BSHOP).map(([id, s]) => ({ id, icon: s.icon, name: s.name, price: s.price, ex: !!s.ex, owned: owns(pr, id), left: s.limit ? s.limit - ((n.bbuy || {})[id] || 0) : s.day ? s.day - ((n.bDay || {})['b_' + id] || 0) : null, per: s.limit ? 'всего' : 'сегодня' })),
-      shopList: Object.entries(SHOP).map(([id, s]) => ({ id, icon: s.icon, name: s.name, price: s.price, left: s.limit ? s.limit - (n.buy[id] || 0) : s.day ? s.day - ((n.bDay || {})[id] || 0) : null, per: s.limit ? 'всего' : 'сегодня' })),
+      shopList: Object.entries(SHOP).map(([id, s]) => ({ id, icon: s.icon, name: s.name, price: s.price, ex: !!s.ex, owned: !!s.r.pet && ((pr.comp || {}).owned || []).includes(s.r.pet), left: s.limit ? s.limit - (n.buy[id] || 0) : s.day ? s.day - ((n.bDay || {})[id] || 0) : null, per: s.limit ? 'всего' : 'сегодня' })),
     };
   }
   function act(p, d = {}) {
@@ -319,9 +321,12 @@ module.exports = function createNewYear({ store, I, X, Events, getProfile, notif
       n.bDay ??= {};
       if (s.day && (n.bDay[id] || 0) >= s.day) return { error: 'На сегодня всё — завтра можно ещё' };
       if (id === 'frame' && ((pr.cosm || {}).owned || []).includes('frame:newyear')) return { error: 'Рамка уже есть' };
+      if (s.r.pet && ((pr.comp || {}).owned || []).includes(s.r.pet)) return { error: 'Уже есть' };
       if (n.fl < s.price) return { error: `Нужно ${s.price} ❄️, у вас ${n.fl}` };
       n.fl -= s.price; n.buy[id] = (n.buy[id] || 0) + 1; n.bDay[id] = (n.bDay[id] || 0) + 1; touch();
-      return { toast: `🎅 Куплено: ${give(pr, s.r).join(', ')} (−${s.price} ❄️)` };
+      const got = give(pr, s.r);
+      if (s.r.pet && onComp) onComp(p.uid);
+      return { toast: `🎅 Куплено: ${got.join(', ')} (−${s.price} ❄️)` };
     }
     if (d.a === 'bquest') {
       const id = String(d.id || ''), q = BQUESTS[id];
