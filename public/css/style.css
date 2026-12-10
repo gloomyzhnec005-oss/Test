@@ -1742,3 +1742,14 @@ canvas.skin { object-fit: contain; }
 .nb-go { flex: none; }
 .top-row.me { background: rgba(255, 200, 80, .16); border-radius: 6px; outline: 1px solid rgba(255, 200, 80, .5); }
 .top-row.me b { color: #ffd27a; }
+/* Чат: ответ на сообщение (цитата) и меню по нику */
+.chat-re { display: block; font-size: 11px; color: #a9b8c8; border-left: 2px solid #6a87a8; padding-left: 6px; margin: 1px 0 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-list .talk.re-me { background: rgba(255,200,80,.12); border-radius: 4px; }
+.re-to { background: rgba(120,170,255,.15); color: #cfe0ff; }
+.re-to button { color: #cfe0ff; }
+.re-to span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-menu { position: absolute; z-index: 30; display: flex; flex-direction: column; gap: 4px; min-width: 190px; padding: 8px; border-radius: 8px; background: #1b1510; border: 1px solid #8a6d3b; box-shadow: 0 6px 20px rgba(0,0,0,.6); }
+.chat-menu.hidden { display: none; }
+.chat-menu b { font-size: 13px; color: #f0d79a; padding: 0 2px 2px; }
+.chat-menu .l2-btn { text-align: left; }
+.chat-list .talk { cursor: pointer; }

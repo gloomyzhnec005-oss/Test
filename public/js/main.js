@@ -92,7 +92,10 @@
   const chatLog = $('chatLog'), chatList = $('chatList'), chatWin = $('chatWin'), chatInput = $('chatInput');
   // Стикеры (assets/ui/stickers/<имя>.webp): сообщение вида [st:имя] рисуется картинкой
   const STICKERS = ['gg', 'lol', 'chips', 'cry', 'angry', 'greedy', 'help', 'sleep', 'love'];
-  let chatTab = 'talk', unread = 0, pmTo = null; // pmTo — кому пишем в «Личные»: { id, name }
+  let chatTab = 'talk', unread = 0, pmTo = null, reTo = null; // reTo — на какое сообщение отвечаем: { n, t, ch }
+  const myName = () => window.__myName;
+  // Своё сообщение: по соединению, а из истории (после переподключения id другой) — по нику
+  const isMine = (m) => !!m && ((m.sid && socket && m.sid === socket.id) || (m.ch !== 'pm' && !!myName() && m.name === myName())); // pmTo — кому пишем в «Личные»: { id, name }
   const CH_PH = { talk: 'Сообщение всем игрокам...', party: 'Сообщение группе...', clan: 'Сообщение клану...', pm: 'Личное сообщение...' };
   const chOf = (msg) => (msg.ch && msg.ch !== 'talk' ? msg.ch : msg.sys ? 'sys' : 'talk');
   // Фильтр чата «События»: что показывать (выбор хранится на телефоне). Объявления админа и перерывы видны всегда
@@ -134,7 +137,7 @@
     const div = document.createElement('div');
     const st = !msg.sys && /^\[st:(\w+)\]$/.exec(msg.text || '');
     div.className = msg.sys ? 'sys' : 'talk notr'; // текст игроков не переводится
-    if (full) { div.dataset.ch = chOf(msg); if (!evShown(msg)) div.dataset.evoff = evCat(msg); else if (msg.sys) div.dataset.ev = evCat(msg); if (msg.sid && socket && msg.sid === socket.id) div.classList.add('mine'); }
+    if (full) { div.dataset.ch = chOf(msg); if (!evShown(msg)) div.dataset.evoff = evCat(msg); else if (msg.sys) div.dataset.ev = evCat(msg); if (isMine(msg)) div.classList.add('mine'); }
     if (msg.ch && msg.ch !== 'talk' && !msg.sys) div.classList.add('ch-' + msg.ch);
     if (full) { const t = document.createElement('small'); t.textContent = hhmm(msg.t); div.append(t); }
     // Событие с заголовком — карточкой: что случилось (жирным) и подробности (кто, где, что дальше); полоска — цвет типа
@@ -150,7 +153,13 @@
     const tagP = !full && msg.ch === 'party' ? '[Группа] ' : !full && msg.ch === 'clan' ? `[${msg.tag || 'Клан'}] ` : '';
     b.textContent = msg.ch === 'pm' ? (msg.fromId === (socket && socket.id) ? `→ ${msg.to}: ` : `✉️ ${msg.name}: `) : `${tagP}${msg.name}: `;
     // Тап по имени — ответить лично
-    if (!msg.sys && msg.sid && (!socket || msg.sid !== socket.id)) { b.classList.add('chat-who'); b.dataset.pm = msg.sid; b.dataset.name = msg.name; }
+    if (!msg.sys && msg.sid && !isMine(msg)) { b.classList.add('chat-who'); b.dataset.pm = msg.sid; b.dataset.name = msg.name; }
+    div._msg = msg;
+    if (msg.re && msg.re.n) { // ответ: цитата над текстом; ответ мне — подсвечен
+      const q = document.createElement('span'); q.className = 'chat-re'; q.textContent = `↪ ${msg.re.n}: ${msg.re.t || ''}`;
+      if (myName() && msg.re.n === myName()) div.classList.add('re-me');
+      div.append(q);
+    }
     if (st && STICKERS.includes(st[1])) {
       const im = document.createElement('img'); im.className = 'chat-sticker'; im.src = `assets/ui/stickers/${st[1]}.webp`; im.alt = st[1];
       div.classList.add('stk'); div.append(b, im);
@@ -187,6 +196,7 @@
   // Написать игроку лично (из профиля или по тапу на имя в чате)
   window.openPm = (id, name) => { setPm({ id, name }); openChat(); setTab('pm'); chatInput.focus(); };
   function setTab(ch) {
+    if (reTo && reTo.ch !== ch) setReply(null);
     chatTab = ch;
     chatWin.querySelector(`.chat-tabs [data-ch="${ch}"]`)?.classList.remove('new');
     chatInput.placeholder = ch === 'pm' && !pmTo ? 'Выберите, кому писать: тап по имени в чате или «Написать» в профиле' : CH_PH[ch] || '';
@@ -225,8 +235,10 @@
   $('stickerBar').innerHTML = STICKERS.map((k) => `<button type="button" data-st="${k}"><img src="assets/ui/stickers/${k}.webp" alt="${k}"></button>`).join('');
   // Отправка в текущий канал вкладки
   const emitChat = (text) => {
-    if (chatTab === 'pm') { if (!pmTo) { if (window.Town) Town.toast('Сначала выберите получателя: тап по имени в чате'); return false; } socket.emit('chat', { text, ch: 'pm', to: pmTo.id }); }
-    else socket.emit('chat', chatTab === 'talk' || chatTab === 'sys' ? text : { text, ch: chatTab });
+    const re = reTo && reTo.ch === (chatTab === 'sys' ? 'talk' : chatTab) ? { n: reTo.n, t: reTo.t } : undefined;
+    if (chatTab === 'pm') { if (!pmTo) { if (window.Town) Town.toast('Сначала выберите получателя: тап по имени в чате'); return false; } socket.emit('chat', { text, ch: 'pm', to: pmTo.id, toName: pmTo.name, re }); }
+    else socket.emit('chat', { text, ch: chatTab === 'sys' ? 'talk' : chatTab, re });
+    setReply(null);
     return true;
   };
   $('stickerBar').onclick = (e) => {
@@ -241,7 +253,47 @@
     if (chatTab === 'sys') setTab('talk');
     if (emitChat(v)) chatInput.value = '';
   };
-  chatList.addEventListener('click', (e) => { const w = e.target.closest('.chat-who'); if (w) window.openPm(w.dataset.pm, w.dataset.name); });
+  // Тап по нику — меню: ответить, написать лично, пригласить в группу, профиль. Тап по сообщению — ответить на него
+  const menu = $('chatMenu');
+  const hideMenu = () => menu.classList.add('hidden');
+  chatList.addEventListener('click', (e) => {
+    const w = e.target.closest('.chat-who'), row = e.target.closest('.talk');
+    if (w && row) {
+      const id = w.dataset.pm, name = w.dataset.name, m = row._msg;
+      menu.innerHTML = '';
+      const head = document.createElement('b'); head.className = 'notr'; head.textContent = name; menu.append(head);
+      for (const [label, fn] of [
+        ['↪ Ответить', () => replyTo(m)],
+        ['✉️ Написать лично', () => window.openPm(id, name)],
+        ['👥 Пригласить в группу', () => socket && socket.emit('party', { op: 'invite', target: id, name })],
+        ['👤 Профиль', () => { closeChat(); if (window.openPlayer) window.openPlayer(id, name); }],
+      ]) { const b = document.createElement('button'); b.type = 'button'; b.className = 'l2-btn'; b.textContent = label; b.onclick = () => { hideMenu(); fn(); }; menu.append(b); }
+      const r = chatWin.getBoundingClientRect(), wr = w.getBoundingClientRect();
+      menu.classList.remove('hidden');
+      menu.style.left = Math.max(8, Math.min(wr.left - r.left, r.width - menu.offsetWidth - 8)) + 'px';
+      menu.style.top = Math.max(8, Math.min(wr.bottom - r.top + 4, r.height - menu.offsetHeight - 8)) + 'px';
+      e.stopPropagation();
+      return;
+    }
+    hideMenu();
+    if (row && row._msg && !row._msg.sys) replyTo(row._msg);
+  });
+  chatWin.addEventListener('click', (e) => { if (!menu.contains(e.target) && !e.target.closest('.chat-who')) hideMenu(); });
+  function replyTo(m) {
+    if (!m) return;
+    const st = /^\[st:\w+\]$/.test(m.text || '');
+    const ch = m.ch || 'talk';
+    if (ch === 'pm') setPm(m.fromId === (socket && socket.id) ? { id: m.toId, name: m.to } : { id: m.sid || m.fromId, name: m.name });
+    if (chatTab !== ch) setTab(ch);
+    setReply({ n: m.name, t: st ? 'стикер' : String(m.text || '').slice(0, 60), ch });
+    chatInput.focus();
+  }
+  function setReply(r) {
+    reTo = r;
+    $('reTo').classList.toggle('hidden', !r);
+    if (r) $('reTo').querySelector('span').textContent = `↪ Ответ ${r.n}: ${r.t}`;
+  }
+  $('reToClear').onclick = () => setReply(null);
   $('pmToClear').onclick = () => { setPm(null); setTab('pm'); };
   $('chatForm').onsubmit = (e) => { e.preventDefault(); sendChat(); };
   // Кнопка отправки не забирает фокус у поля — клавиатура остаётся открытой
@@ -653,6 +705,7 @@
     socket.on('welcome', (w) => {
       window.P_DEF = w.pDef || null;
       window.NY = w.ny || null;
+      window.__myName = w.myName || null;
       // Новый вход: автобой — выключен, пока сервер сам не включит его снова (вернулись в свой данж). Иначе после захода
       // в город включённый на телефоне автобой гонял героя по городу
       autoOn = false; window.__autoOn = false; keepAwake(false); if (window.gameScene) { window.gameScene.autoFarm = false; window.gameScene.walkTo = null; window.gameScene.autoWalk = null; }
@@ -778,9 +831,9 @@
         else autoResNext = Date.now() + 3000;
       }, 400);
       // Профиль другого игрока: герой, сила, надетое снаряжение (тап — карточка вещи), приглашение в группу
-      const openPlayer = async (id) => {
+      const openPlayer = async (id, name) => {
         if (!Bag.inv()) await Bag.refresh(); // справочники для карточек вещей
-        const r = await Bag.act('inspect', { id });
+        const r = await Bag.act('inspect', { id, name });
         if (r.error || !r.player) { Town.toast(r.error || 'Не удалось открыть профиль'); return; }
         const pl = r.player, H = w.heroes[pl.hero] || {}, P = pl.power;
         const box = document.createElement('div');
@@ -811,6 +864,7 @@
         if (frB) frB.onclick = async () => { const x = await friendAct({ op: 'add', target: pl.id }); Town.toast(x.error || x.toast); if (!x.error) frB.disabled = true; };
         Town.open(`👤 ${pl.name}`, box);
       };
+      window.openPlayer = openPlayer; // профиль игрока из чата (меню по нику)
       // ---------- Рейтинги ----------
       const openRanks = (tab = 'lvl') => {
         const page = (t) => async () => {

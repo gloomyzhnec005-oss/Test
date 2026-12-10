@@ -2605,6 +2605,14 @@ function pkOnHit(p, victim) {
     if (!was) p.socket.emit('skillFail', (vs === 'red' ? '🩷 Вы напали на красного' : '🩷 Вы напали на мирного игрока') + ' — 60 с вы «розовый»: вас можно бить без кармы, телепорт и выход из данжа закрыты; при гибели выпадает половина сумки');
   }
 }
+// Игрок в сети: по id соединения, а если он переподключился (id сменился — старое сообщение в чате) — по нику
+function findOnline(id, name) {
+  const t = players.get(String(id || ''));
+  if (t) return t;
+  if (typeof name !== 'string' || !name) return null;
+  for (const o of players.values()) if (o.name === name && o.socket && !o.offline) return o;
+  return null;
+}
 function pkOnKill(victim) {
   const killer = Date.now() - (victim.lastPvpAt || 0) < 8000 ? players.get(victim.lastPvpBy) : null;
   if (!killer || killer === victim || !isPkZone(killer.zone)) return;
@@ -3177,6 +3185,7 @@ io.on('connection', (socket) => {
       afLast,
       ny: NY.pub(), // Новый год: декор, Санта, кнопка
       id: socket.id,
+      myName: p.name, // свой ник — чат подсвечивает ответы мне
       ver: VERSION, // версия сервера: открытая со старой версии игра после обновления перезагружается сама
       tile: C.TILE,
       zone: zoneOut(world.byId.get(p.zone) || start), // зона, где герой на самом деле (город, своё тело в опасном данже, свой автобой)
@@ -3406,12 +3415,12 @@ io.on('connection', (socket) => {
     } catch (e) { console.error('act', d && d.op, e); cb({ error: 'Ошибка сервера' }); }
   });
 
-  // Группа: приглашение игрока из своей зоны, до 4 человек
+  // Группа: приглашение игрока (из профиля или по нику в чате), до 4 человек
   socket.on('party', (d = {}) => {
     const p = players.get(socket.id);
     if (!p) return;
     if (d.op === 'invite') {
-      const t = players.get(d.target);
+      const t = findOnline(d.target, d.name);
       if (!t || t === p) return socket.emit('skillFail', 'Игрок не найден');
       if (t.party) return socket.emit('skillFail', `${t.name} уже в группе`);
       let pt = partyOf(p);
@@ -3462,6 +3471,8 @@ io.on('connection', (socket) => {
     if (!clean || now - (p.chatAt || 0) < 700) return;
     p.chatAt = now;
     const msg = { name: p.name, text: clean, t: now, sid: socket.id, ch: 'talk' };
+    // Ответ на сообщение: короткая цитата (имя и начало текста) — клиент показывает её над ответом
+    if (d && typeof d === 'object' && d.re && typeof d.re.n === 'string') msg.re = { n: d.re.n.replace(/[\u0000-\u001f]/g, ' ').slice(0, 24), t: String(d.re.t || '').replace(/[\u0000-\u001f]/g, ' ').slice(0, 60) };
     if (ch === 'party') {
       if (!p.party) return socket.emit('chat', { sys: true, ch: 'party', text: 'Вы не в группе — пригласите игроков через профиль или меню «Группа»' });
       msg.ch = 'party';
@@ -3478,7 +3489,7 @@ io.on('connection', (socket) => {
       return;
     }
     if (ch === 'pm') {
-      const t = players.get(String(d.to || ''));
+      const t = findOnline(d.to, d.toName);
       if (!t) return socket.emit('chat', { sys: true, ch: 'pm', text: 'Игрок не в сети — личное сообщение не доставлено' });
       if (t === p) return;
       const pm = { ...msg, ch: 'pm', to: t.name, toId: t.id, fromId: p.id };

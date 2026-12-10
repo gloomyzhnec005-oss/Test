@@ -1076,7 +1076,7 @@ module.exports = function createMeta(deps) {
 
     // ---------- Профиль другого игрока (тап по персонажу на карте) ----------
     inspect(p, d) {
-      const t = players.get(String(d.id || ''));
+      const t = players.get(String(d.id || '')) || (typeof d.name === 'string' && d.name ? [...players.values()].find((o) => o.name === d.name && o.socket && !o.offline) : null);
       if (!t) return { error: 'Игрок уже вышел из игры' };
       const pr = getProfile(t.uid), items = pr.items || [];
       const worn = Object.entries(pr.equip || {}).map(([slot, id]) => {
