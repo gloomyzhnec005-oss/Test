@@ -685,7 +685,7 @@ window.GameScene = class GameScene extends Phaser.Scene {
     // Нарисованные украшения (статуи, фонтаны, сундуки): сервер ставит их на непроходимые клетки DECO
     const nyOn = z.kind === 'town' && !!(window.NY && window.NY.on); // Новый год: праздничный декор во всех городах
     for (const d of z.deco || []) {
-      if (nyOn && d.r === 'plaza') { this.nyImg(d.x, d.y, 'snowman', 0.9); continue; } // статуи площади — снеговики
+      if (nyOn && d.r === 'plaza' && d.x < z.ox + 24 * this.T && d.y < z.oy + 20 * this.T) { this.nyImg(d.x, d.y, 'snowman', 0.9); continue; } // одна статуя у ёлки — снеговик
       const key = d.k.startsWith('p_') ? `prop_${d.k.slice(2)}` : d.k.startsWith('o_') ? `obj_${z.theme}_${d.k.slice(2)}` : `deco_${z.theme}_${d.k}`;
       if (!this.textures.exists(key)) continue;
       const img = this.add.image(d.x, d.y, key).setOrigin(0.5, 1).setDepth(10 + d.y);
@@ -3260,7 +3260,7 @@ window.GameScene = class GameScene extends Phaser.Scene {
   nyDecor(z) {
     const T = this.T, at = (tx, ty) => ({ x: z.ox + (tx + 0.5) * T, y: z.oy + (ty + 0.5) * T });
     this.nyImgs = (this.nyImgs || []).filter((it) => it.img.scene);
-    const tp = at(23.5, 18.3), tree = this.add.sprite(tp.x, tp.y, this.nyTex('tree')).setOrigin(0.5, 1).setDepth(10 + tp.y);
+    const tp = at(23.5, 15.6), tree = this.add.sprite(tp.x, tp.y, this.nyTex('tree')).setOrigin(0.5, 1).setDepth(10 + tp.y);
     this.zoneObjs.push(tree); this.nyTree = tree;
     tree.setInteractive().on('pointerdown', (ptr) => { if (!this.uiBlocked(ptr)) window.Bag.act('ny', { a: 'tree' }).then((r) => r && this.ui.toast && this.ui.toast(r.toast || r.error)); });
     if (!this.textures.exists('ny_tree')) { // заглушка: огоньки поверх нарисованной ёлки
@@ -3275,12 +3275,22 @@ window.GameScene = class GameScene extends Phaser.Scene {
     } else { this.nyTreeLights = null; this.nyTreeBlink(); }
     const sl = at(34.6, 34.2);
     this.nyImg(sl.x, sl.y + T / 2 - 2, 'sleigh', 0.9);
-    // Остальной декор — по свободной траве у дорог по всему городу: не на дорогах и площади, не у зданий, порталов и NPC
-    const avoid = z.objs.map((o) => [Math.floor((o.x - z.ox) / T), Math.floor((o.y - z.oy) / T)]).concat([[34, 34], [35, 34], [22, 15], [25, 15], [22, 18], [25, 18]]); // сани, ёлка
-    GameScene.nySpots(z.tiles, z.w, z.h, avoid, GameScene.NY_SPOT_DECO.length).forEach(([tx, ty], i) => {
-      const [name, s] = GameScene.NY_SPOT_DECO[i], q = at(tx, ty);
-      this.nyImg(q.x, q.y + T / 2 - 2, name, s);
-    });
+    // Остальной декор — по своим местам на всей карте (GameScene.NY_LAYOUT); если клетка занята — ближайшая свободная трава
+    const used = new Set(), tile = (x, y) => (x < 0 || y < 0 || x >= z.w || y >= z.h ? -1 : z.tiles[y * z.w + x]);
+    const fits = (x, y, k) => { for (let dx = -k; dx <= k; dx++) { const t = tile(x + dx, y); if (!(t === 0 || t === 4) || used.has((x + dx) + ',' + y)) return false; } return true; };
+    for (const [name, tx, ty, sc, any] of GameScene.NY_LAYOUT) {
+      const k = GameScene.NY_WIDE.includes(name) ? 1 : 0;
+      let best = any ? [tx, ty] : null;
+      for (let r = 0; !best && r <= 2; r++) for (let dy = -r; dy <= r && !best; dy++) for (let dx = -r; dx <= r && !best; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        const x = Math.round(tx) + dx, y = Math.round(ty) + dy;
+        if (fits(x, y, k)) best = [x + (tx - Math.round(tx)), y];
+      }
+      if (!best) continue;
+      for (let dx = -k - 1; dx <= k + 1; dx++) used.add((Math.round(best[0]) + dx) + ',' + best[1]);
+      const q = at(best[0], best[1]);
+      this.nyImg(q.x, q.y + T / 2 - 2, name, sc);
+    }
   }
   // Снег поверх экрана (в городе, пока идёт праздник). Отключается в Настройках → «Снег»
   nySnow(on) {
@@ -3658,28 +3668,23 @@ window.GameScene = class GameScene extends Phaser.Scene {
 window.GameScene.NPC_ART = { town1: 1, town2: 1, town3: 1 };
 // Новый год: нарисованный декор (assets/world/ny/, промт НГ-1) и где он стоит на площади (клетки города, масштаб)
 window.GameScene.NY_DECO = ['fir', 'snowman', 'gifts', 'sleigh', 'lamp', 'cane', 'iceDeer', 'arch', 'stall', 'bench', 'bigGift', 'fort', 'sign', 'bonfire', 'firs', 'well'];
-// Что ставить на свободные места (по порядку: ближние к центру — первыми) и масштаб
-window.GameScene.NY_SPOT_DECO = [['stall', 0.95], ['bonfire', 0.85], ['iceDeer', 0.9], ['bigGift', 0.8], ['fort', 0.85], ['bench', 0.8],
-  ['well', 0.85], ['firs', 0.85], ['gifts', 0.8], ['fir', 0.8], ['cane', 0.75], ['gifts', 0.8], ['lamp', 0.85], ['sign', 0.8]];
-// Свободные места под декор: клетка-основание и ещё 3×2 клетки над ней — трава или цветы (по ним не ходят дорогой),
-// рядом (до 3 клеток) дорога или площадь — чтобы было видно; дальше 3 клеток от зданий, порталов, NPC; между собой — от 4 клеток
-window.GameScene.nySpots = (tiles, w, h, avoid, n) => {
-  const at = (x, y) => (x < 0 || y < 0 || x >= w || y >= h ? -1 : tiles[y * w + x]);
-  const green = (t) => t === 0 || t === 4;
-  const near = (x, y, r, pred) => { for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (pred(at(x + dx, y + dy))) return true; return false; };
-  const cand = [];
-  for (let y = 3; y < h - 1; y++) for (let x = 2; x < w - 2; x++) {
-    let ok = true;
-    for (let dy = -1; dy <= 0 && ok; dy++) for (let dx = -1; dx <= 1; dx++) if (!green(at(x + dx, y + dy))) { ok = false; break; }
-    if (!ok || !near(x, y, 3, (t) => t === 3 || t === 8)) continue;
-    if (avoid.some(([ax, ay]) => Math.abs(ax - x) < 3.5 && Math.abs(ay - y) < 3.5)) continue;
-    cand.push([x, y, Math.hypot(x - w / 2, y - h / 2)]);
-  }
-  cand.sort((a, b) => a[2] - b[2] || a[0] - b[0] || a[1] - b[1]);
-  const out = [];
-  for (const c of cand) { if (out.length >= n) break; if (out.every((o) => Math.hypot(o[0] - c[0], o[1] - c[1]) >= 4)) out.push(c); }
-  return out;
-};
+// Новогодний декор города: [картинка, клетка x, клетка y (низ), масштаб, ставить ровно тут]. Все три города устроены одинаково
+window.GameScene.NY_WIDE = ['stall', 'bonfire', 'iceDeer', 'bigGift', 'fort', 'bench', 'well', 'firs', 'arch'];
+window.GameScene.NY_LAYOUT = [
+  // снеговики по городу: у Рынка, у Оружейной, у Алтаря призыва, у Арены и Данжа выживания, в нижних углах
+  ['snowman', 39, 17, 0.8], ['snowman', 8, 17, 0.8], ['snowman', 12, 34, 0.8], ['snowman', 12, 15, 0.8], ['snowman', 35, 15, 0.8], ['snowman', 7, 37, 0.8], ['snowman', 40, 37, 0.8],
+  // ёлки — по углам карты
+  ['firs', 3, 37, 0.9], ['firs', 44, 37, 0.9], ['fir', 4, 1, 0.85], ['fir', 43, 1, 0.85],
+  // скамейки — у главной дороги, лицом к ней
+  ['bench', 13, 21, 0.8], ['bench', 34, 21, 0.8],
+  // ярмарка с лавкой и костёр — на полянах по бокам
+  ['stall', 4, 33, 0.95], ['bonfire', 43, 33, 0.85],
+  // ледяной олень — у портала мирового босса; арка — над дорогой к нему
+  ['iceDeer', 27.6, 38, 0.9, 1], ['arch', 23.5, 30, 0.95, 1],
+  // подарки, крепость, колодец, указатель, фонарь, леденец
+  ['bigGift', 14, 23, 0.8], ['fort', 33, 23, 0.85], ['well', 35, 29, 0.8], ['sign', 8, 27, 0.8], ['lamp', 17, 29, 0.85], ['cane', 31, 29, 0.75],
+  ['gifts', 22, 34, 0.8], ['gifts', 39, 11, 0.8], ['gifts', 8, 11, 0.8],
+];
 window.GameScene.FOG = {
   green: { hex: '#3a4744', base: [58, 71, 68], cloud: [176, 192, 186] },
   abyss: { hex: '#2a2234', base: [42, 34, 52], cloud: [128, 108, 160] },
