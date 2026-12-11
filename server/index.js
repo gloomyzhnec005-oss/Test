@@ -836,7 +836,10 @@ const GRACE_MS = 2 * 60000; // столько герой ждёт в мире п
 const GRACE_DNG_MS = 15 * 60000; // в обычном данже — дольше: свернул игру на 15 мин — вернётся туда же (09.12)
 // Ждёт после обрыва или сворачивания (не автобой без игрока) вне опасного данжа: монстры его не трогают.
 // В опасном данже тело уязвимо как раньше — уход из игры не спасает от охотника
-const idleAway = (p) => p.offline && !p.afBot && !isPkZone(p.zone);
+// Загрузка мира при входе в данж (11.12): пока игра на телефоне грузится, героя никто не ведёт — монстры его не бьют
+// (до «мир загружен», первого удара или 60 с). Если перед входом шёл автобой — сервер ведёт героя сам, тогда без защиты
+const loadingIn = (p) => p.loadUntil > Date.now() && !p.loadBot;
+const idleAway = (p) => (p.offline && !p.afBot && !isPkZone(p.zone)) || loadingIn(p);
 
 // ---------- Мир ----------
 const world = buildWorld(); // города и охотничьи земли за порталами (server/world.js)
@@ -2432,6 +2435,12 @@ function afBotEnd(p, why) {
 setInterval(() => {
   const now = Date.now();
   for (const p of players.values()) {
+    if (p.loadBot) { // ведёт героя, пока у игрока грузится мир
+      if (p.dead || !(p.loadUntil > now)) { p.loadBot = null; continue; }
+      p.afBot = p.loadBot;
+      try { AfBot.step(p, now); } catch (e) { console.error('loadbot step', p.heroId, e); } finally { p.afBot = null; }
+      continue;
+    }
     if (!p.afBot) continue;
     if (p.dead) { afBotEnd(p, p.killedBy ? `герой погиб — убил ${p.killedBy}` : 'герой погиб'); continue; }
     let r; try { r = AfBot.step(p, now); } catch (e) { console.error('afbot step', p.heroId, e); continue; } // ошибка одного бота не останавливает остальных
@@ -3213,8 +3222,14 @@ io.on('connection', (socket) => {
     p.look = meta.cosmLook(getProfile(uid)); // цвет имени, сияние, рамка аватара
     p.cp = (getProfile(uid).comp || {}).active || null; // спутник рядом с героем
 
-    // Вернулся к своему автобою: зона и место уже выставлены выше (и уходят в welcome); автобой — снова, если остались минуты
-    if (afz && afResume.af !== false && afLeftMs(p, false) !== 0) setTimeout(() => { if (players.get(socket.id) === p && p.zone === afz.id) { setAutofarm(p, true); markDirty(p); } }, 300);
+    // Вход сразу в данж: пока грузится мир — защита (loadingIn); после автобоя — сервер ведёт героя до конца загрузки
+    if ((world.byId.get(p.zone) || {}).kind === 'dungeon') {
+      p.loadUntil = Date.now() + 60e3;
+      if (afz && afResume.af !== false) p.loadBot = { sock: socket, skip: new Map(), nextPlan: 0, pr: () => getProfile(uid), at: Date.now() };
+    }
+    // Вернулся к своему автобою: зона и место уже выставлены выше (и уходят в welcome); автобой — снова, если остались минуты.
+    // Минуты автобоя в игре кончились — сообщение, когда мир загрузится (раньше автобой молча не включался)
+    if (afz && afResume.af !== false) setTimeout(() => { if (players.get(socket.id) === p && p.zone === afz.id) { const e = setAutofarm(p, true); if (typeof e === 'string') { if (p.loadUntil) p.afMsg = e; else socket.emit('skillFail', e); } markDirty(p); } }, 300);
     if (pkz && resume.af && afLeftMs(p, false) !== 0) setTimeout(() => { if (players.get(socket.id) === p && p.zone === pkz.id) { setAutofarm(p, true); markDirty(p); } }, 300); // перезаход в опасном данже — автобой тоже продолжается
     const afPr = getProfile(p.uid), afLast = afPr.afLast && Date.now() - afPr.afLast.at < 3 * 864e5 ? afPr.afLast : null; // итог автобоя без вас — окном при входе, клиент подтверждает 'afSeen' (10.12)
     socket.emit('welcome', {
@@ -3278,6 +3293,7 @@ io.on('connection', (socket) => {
     const p = players.get(socket.id);
     if (!p || p.dead || !d) return;
     p.actAt = Date.now(); // для очереди: кто давно ничего не делает
+    if (p.loadUntil && !p.loadBot) p.loadUntil = 0; // начал бить — защита загрузки снята
     const now = Date.now();
     if (now - p.lastAttack < attackCd(p, now) * 0.9) return;
     const ccA = D.ccActive(p, now);
@@ -3309,6 +3325,7 @@ io.on('connection', (socket) => {
     const p = players.get(socket.id);
     if (!p || p.dead) return;
     p.actAt = Date.now(); // для очереди: кто давно ничего не делает
+    if (p.loadUntil && !p.loadBot) p.loadUntil = 0; // начал бить — защита загрузки снята
     const now = Date.now();
     const sk = p.hero.skills.find((k) => k.id === d.id) || p.hero.skills[0];
     const fail = (reason) => { if (HERO_DBG) { p.dbg ??= { dmg: 0, casts: {}, fails: {}, pet: 0 }; p.dbg.fails[reason] = (p.dbg.fails[reason] || 0) + 1; } socket.emit('skillFail', reason); };
@@ -3598,6 +3615,13 @@ io.on('connection', (socket) => {
   });
   // Игрок касается экрана (клиент шлёт не чаще раза в 20 с) — он здесь, даже если стоит в городе и листает окна
   socket.on('alive', () => { const p = players.get(socket.id); if (p) p.actAt = Date.now(); });
+  // Мир на телефоне загрузился: защита загрузки снята, сервер отдаёт героя игре (автобой дальше ведёт она)
+  socket.on('worldReady', () => {
+    const p = players.get(socket.id);
+    if (!p || !p.loadUntil) return;
+    p.loadUntil = 0; p.loadBot = null; p.actAt = Date.now();
+    if (p.afMsg) { socket.emit('skillFail', p.afMsg); p.afMsg = null; }
+  });
   socket.on('autofarm', (on) => {
     const p = players.get(socket.id);
     if (!p) return;
@@ -3747,7 +3771,7 @@ setInterval(() => {
     if (taunter && !taunter.dead) m.target = taunter.id;
     let target = m.target ? players.get(m.target) || pets.get(m.target) : null;
     const bigOne = m.room != null && (m.boss || m.mini); // босс или полубосс данжа
-    if (target && (target.dead || target.down || target.stealthUntil > now || target.flyUntil > now || Math.hypot(target.x - m.x, target.y - m.y) > (m.aggro || def.aggro) * (bigOne ? 3 : 1.8) || !D.inLeash(m, target))) target = null;
+    if (target && (target.dead || target.down || idleAway(target) || target.stealthUntil > now || target.flyUntil > now || Math.hypot(target.x - m.x, target.y - m.y) > (m.aggro || def.aggro) * (bigOne ? 3 : 1.8) || !D.inLeash(m, target))) target = null;
     // Босс в бою потерял цель — переключается на другого героя, который его бил и ещё рядом, а не уходит лечиться
     if (!target && bigOne && m.contrib && m.hp < m.maxHp) {
       let bd = 1e9;

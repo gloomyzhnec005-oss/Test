@@ -4224,6 +4224,7 @@
 "⏱ Ударов в секунду":"⏱ Saniyede vuruş",
 "⏳ {0}: поиск соперников · {1}/{2}":"⏳ {0}: rakip aranıyor · {1}/{2}",
 "⏳ Подготовка {0}":"⏳ Hazırlık {0}",
+"⏳ Пока игра грузится, героя в данже не убьют: монстры ждут, а автобой продолжает бой":"⏳ Oyun yüklenirken zindandaki kahramanın güvende: canavarlar bekler, otomatik savaş devam eder",
 "⏳ Сервер заполнен ({0} игроков). Вы в очереди: {1} из {2}. Вход — автоматически, не закрывайте игру":"⏳ Sunucu dolu ({0} oyuncu). Sıradasın: {2} içinde {1}. Otomatik gireceksin, oyunu kapatma",
 "⏳ Сервер заполнен ({0} игроков). Вы в очереди: {1} из {2}{3}. Вход — автоматически, не закрывайте игру":"⏳ Sunucu dolu ({0} oyuncu). Sıradasın: {2} içinde {1}{3}. Otomatik gireceksin — oyunu açık tut",
 "⏳ ждёт выплаты":"⏳ ödeme bekleniyor",

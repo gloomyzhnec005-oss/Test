@@ -1934,7 +1934,7 @@
         // Экран загрузки мира: v — доля 0..1 (null — скрыть), zone — куда идём (название над полоской)
         onLoading: (v, zone) => {
           const el = $('worldLoad');
-          if (v === null) { el.classList.add('hidden'); window.__shownAt = Date.now(); return; } // после загрузки мира — пару секунд не судим по FPS
+          if (v === null) { el.classList.add('hidden'); window.__shownAt = Date.now(); if (socket && socket.connected) socket.emit('worldReady'); return; } // после загрузки мира — пару секунд не судим по FPS
           if (el.classList.contains('hidden')) {
             el.classList.remove('hidden');
             $('wlZone').textContent = zone ? zone.name || '' : '';

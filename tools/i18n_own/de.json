@@ -4224,6 +4224,7 @@
 "⏱ Ударов в секунду":"⏱ Angriffe pro Sekunde",
 "⏳ {0}: поиск соперников · {1}/{2}":"⏳ {0}: Gegnersuche · {1}/{2}",
 "⏳ Подготовка {0}":"⏳ Wirkzeit {0}",
+"⏳ Пока игра грузится, героя в данже не убьют: монстры ждут, а автобой продолжает бой":"⏳ Während das Spiel lädt, ist dein Held im Dungeon sicher: Monster warten, und der Autokampf kämpft weiter",
 "⏳ Сервер заполнен ({0} игроков). Вы в очереди: {1} из {2}. Вход — автоматически, не закрывайте игру":"⏳ Der Server ist voll ({0} Spieler). Du bist in der Warteschlange: {1} von {2}. Du kommst automatisch rein, schließ das Spiel nicht",
 "⏳ Сервер заполнен ({0} игроков). Вы в очереди: {1} из {2}{3}. Вход — автоматически, не закрывайте игру":"⏳ Der Server ist voll ({0} Spieler). Du bist in der Warteschlange: {1} von {2}{3}. Du kommst automatisch rein — lass das Spiel offen",
 "⏳ ждёт выплаты":"⏳ wartet auf Auszahlung",

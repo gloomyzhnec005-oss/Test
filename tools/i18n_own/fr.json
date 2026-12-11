@@ -4224,6 +4224,7 @@
 "⏱ Ударов в секунду":"⏱ Attaques par seconde",
 "⏳ {0}: поиск соперников · {1}/{2}":"⏳ {0} : recherche d'adversaires · {1}/{2}",
 "⏳ Подготовка {0}":"⏳ Incantation {0}",
+"⏳ Пока игра грузится, героя в данже не убьют: монстры ждут, а автобой продолжает бой":"⏳ Pendant le chargement, votre héros en donjon est à l’abri : les monstres attendent et le combat auto continue",
 "⏳ Сервер заполнен ({0} игроков). Вы в очереди: {1} из {2}. Вход — автоматически, не закрывайте игру":"⏳ Le serveur est plein ({0} joueurs). Vous êtes dans la file : {1} sur {2}. Vous entrerez automatiquement, ne fermez pas le jeu",
 "⏳ Сервер заполнен ({0} игроков). Вы в очереди: {1} из {2}{3}. Вход — автоматически, не закрывайте игру":"⏳ Le serveur est plein ({0} joueurs). Vous êtes dans la file : {1} sur {2}{3}. Vous entrerez automatiquement — gardez le jeu ouvert",
 "⏳ ждёт выплаты":"⏳ en attente de paiement",

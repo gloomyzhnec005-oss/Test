@@ -4224,6 +4224,7 @@
 "⏱ Ударов в секунду":"⏱ Golpes por segundo",
 "⏳ {0}: поиск соперников · {1}/{2}":"⏳ {0}: procurando oponentes · {1}/{2}",
 "⏳ Подготовка {0}":"⏳ Preparação {0}",
+"⏳ Пока игра грузится, героя в данже не убьют: монстры ждут, а автобой продолжает бой":"⏳ Enquanto o jogo carrega, seu herói na masmorra fica seguro: os monstros esperam e o combate automático continua",
 "⏳ Сервер заполнен ({0} игроков). Вы в очереди: {1} из {2}. Вход — автоматически, не закрывайте игру":"⏳ O servidor está cheio ({0} jogadores). Você está na fila: {1} de {2}. Vai entrar automaticamente, não feche o jogo",
 "⏳ Сервер заполнен ({0} игроков). Вы в очереди: {1} из {2}{3}. Вход — автоматически, не закрывайте игру":"⏳ O servidor está cheio ({0} jogadores). Você está na fila: {1} de {2}{3}. Vai entrar automaticamente — mantenha o jogo aberto",
 "⏳ ждёт выплаты":"⏳ aguardando pagamento",
