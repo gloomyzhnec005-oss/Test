@@ -2289,7 +2289,7 @@ const SKILL_DUR = ['stunUntil', 'slowUntil', 'weakUntil', 'rootUntil', 'fearUnti
   'darkSealUntil', 'curseUntil', 'charmUntil', 'brokenUntil', 'bondUntil', 'bloodCurseUntil', 'blessUntil', 'bleedUntil', 'avengeUntil', 'ashArmorUntil', 'abyssUntil', 'shieldUntil'];
 function skillDurSnap(p, t) {
   const out = [], near = (o) => o.zone === p.zone && (Math.hypot(o.x - p.x, o.y - p.y) < 600 || (t && Math.hypot(o.x - t.x, o.y - t.y) < 300));
-  const take = (o) => { const v = {}; for (const k of SKILL_DUR) v[k] = o[k]; out.push([o, v]); };
+  const take = (o) => { const v = {}; for (const k of SKILL_DUR) v[k] = o[k]; if (o.potions) v.potions = { ...o.potions }; out.push([o, v]); };
   for (const o of players.values()) if (near(o)) take(o);
   for (const m of monsters.values()) if (near(m)) take(m);
   return out;
@@ -2298,6 +2298,11 @@ function skillDurApply(snap, mul, now) {
   for (const [o, v] of snap) for (const k of SKILL_DUR) {
     const x = o[k];
     if (typeof x === 'number' && x !== v[k] && x > now) { o[k] = now + (x - now) * mul; if (o.socket) markDirty(o); }
+  }
+  // Зелья Тибора (Гром, Пурга, Ласточка, Иволга): прокачка «Эликсира» продлевает каждое (11.12: раньше — только бег и лечение)
+  for (const [o, v] of snap) if (o.potions) for (const k in o.potions) {
+    const x = o.potions[k];
+    if (typeof x === 'number' && x !== (v.potions || {})[k] && x > now) { o.potions[k] = now + (x - now) * mul; if (o.socket) markDirty(o); }
   }
 }
 let curSkillMul = 1, curCaster = null, arenaBones = 0; // curCaster — кто сейчас применяет умение (лечение от его Силы умений)
