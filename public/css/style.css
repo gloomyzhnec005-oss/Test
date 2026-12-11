@@ -1765,3 +1765,7 @@ canvas.skin { object-fit: contain; }
 .tw-ev.ny-gift{align-items:center}
 .ny-ev-ic{width:38px;height:38px;flex:none;margin-right:8px;object-fit:contain}
 .ny-hero{display:block;width:100%;aspect-ratio:8/3;object-fit:cover;border-radius:8px;margin:0 0 8px;border:1px solid #5a4630}
+
+/* Ссылка на вещь в чате */
+.chat-item { cursor: pointer; font-weight: 600; text-decoration: underline dotted; text-underline-offset: 2px; }
+.card-over-chat .modals { z-index: 45; }

@@ -164,9 +164,44 @@
     if (st && (STICKERS.includes(st[1]) || NY_ST.includes(st[1]))) {
       const im = document.createElement('img'); im.className = 'chat-sticker'; im.src = `assets/ui/stickers/${st[1]}.webp`; im.alt = st[1];
       div.classList.add('stk'); div.append(b, im);
+    } else if (msg.items && msg.items.length) { // ссылки на вещи: [#0] → [Название] цветом редкости, тап — карточка вещи
+      div.append(b);
+      for (const part of String(msg.text || '').split(/(\[#\d\])/)) {
+        const k = /^\[#(\d)\]$/.exec(part), it = k && msg.items[+k[1]];
+        if (!it) { if (part) div.append(part); continue; }
+        const a = document.createElement('span'); a.className = 'chat-item'; a.style.color = it.color || '#fff';
+        a.textContent = `[${it.name}]`; a._item = it;
+        div.append(a);
+      }
     } else div.append(b, msg.text);
     return div;
   }
+  // Карточка вещи из чата — поверх окна чата, пока открыта
+  new MutationObserver(() => { if ($('itemCard').classList.contains('hidden')) document.body.classList.remove('card-over-chat'); }).observe($('itemCard'), { attributes: true, attributeFilter: ['class'] });
+  // Ссылка на вещь из карточки («🔗 В чат»): в поле ввода — [Название], при отправке — [#N] и id вещи
+  let chatLinks = [];
+  const linkName = (it) => String(it.name || '').replace(/[[\]]/g, '');
+  window.chatLinkItem = (it) => {
+    chatLinks = chatLinks.filter((l) => chatInput.value.includes(`[${l.name}]`));
+    if (chatLinks.length >= 3) { if (window.Town) Town.toast('Не больше 3 вещей в одном сообщении'); return; }
+    const name = linkName(it);
+    chatLinks.push({ id: it.id, name });
+    chatInput.value = `${chatInput.value.trim()} [${name}] `.trimStart();
+    $('itemCard').classList.add('hidden');
+    if (window.Town && Town.close) Town.close();
+    openChat(); if (chatTab === 'sys') setTab('talk');
+    chatInput.focus();
+  };
+  const withLinks = (text) => {
+    const items = [];
+    for (const l of chatLinks) {
+      const tag = `[${l.name}]`, i = text.indexOf(tag);
+      if (i < 0 || items.length >= 3) continue;
+      text = text.slice(0, i) + `[#${items.length}]` + text.slice(i + tag.length); items.push(l.id);
+    }
+    chatLinks = [];
+    return { text, items };
+  };
   function addChat(msg, quiet) {
     const atBottom = chatList.scrollHeight - chatList.scrollTop - chatList.clientHeight < 40;
     const row = chatLine(msg, true);
@@ -237,10 +272,12 @@
   window.renderStickers = renderStickers;
   renderStickers();
   // Отправка в текущий канал вкладки
-  const emitChat = (text) => {
+  const emitChat = (text0) => {
     const re = reTo && reTo.ch === (chatTab === 'sys' ? 'talk' : chatTab) ? { n: reTo.n, t: reTo.t } : undefined;
-    if (chatTab === 'pm') { if (!pmTo) { if (window.Town) Town.toast('Сначала выберите получателя: тап по имени в чате'); return false; } socket.emit('chat', { text, ch: 'pm', to: pmTo.id, toName: pmTo.name, re }); }
-    else socket.emit('chat', { text, ch: chatTab === 'sys' ? 'talk' : chatTab, re });
+    if (chatTab === 'pm' && !pmTo) { if (window.Town) Town.toast('Сначала выберите получателя: тап по имени в чате'); return false; }
+    const { text, items } = withLinks(text0), extra = items.length ? { items } : {};
+    if (chatTab === 'pm') socket.emit('chat', { text, ch: 'pm', to: pmTo.id, toName: pmTo.name, re, ...extra });
+    else socket.emit('chat', { text, ch: chatTab === 'sys' ? 'talk' : chatTab, re, ...extra });
     setReply(null);
     return true;
   };
@@ -260,6 +297,8 @@
   const menu = $('chatMenu');
   const hideMenu = () => menu.classList.add('hidden');
   chatList.addEventListener('click', (e) => {
+    const li = e.target.closest('.chat-item');
+    if (li && li._item && window.Bag) { e.stopPropagation(); hideMenu(); document.body.classList.add('card-over-chat'); Bag.card(li._item, []); return; }
     const w = e.target.closest('.chat-who'), row = e.target.closest('.talk');
     if (w && row) {
       const id = w.dataset.pm, name = w.dataset.name, m = row._msg;

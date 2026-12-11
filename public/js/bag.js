@@ -177,6 +177,7 @@ window.Bag = (() => {
       else if (!fitsLevel(it)) acts.push([`🔒 Нужен ${it.reqLevel} уровень`, () => toast(`Вещь откроется на ${it.reqLevel} уровне героя`)]);
       else acts.push(['Надеть', () => run('equip', { id: it.id, slot: ctx.slot }, ctx.after)]);
     }
+    if (window.chatLinkItem) acts.push(['🔗 В чат', () => window.chatLinkItem(it)]); // ссылка на вещь в сообщении
     if (it.repairCost > 0) acts.push([`🔧 Починить · ${it.repairCost.toLocaleString('ru-RU')} 💰`, () => run('repair', { id: it.id }, ctx.after)]);
     // Заточка: цена, шанс, камень удачи (+10%) — с +4 есть риск; с +7 неудача снижает заточку на 1
     if (it.enchCost) {

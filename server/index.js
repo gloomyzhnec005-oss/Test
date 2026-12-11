@@ -749,6 +749,13 @@ function isValidPayload(payload, beforePay = false) {
   if (kind === 'spin' || kind === 'spin10' || meta.INVOICES[kind] || kind === 'pass' || /^pass([1-9]|10)$/.test(kind)) return true;
   return kind === 'bg' && C.LOBBY_BACKGROUNDS.some((b) => b.id === id && b.price > 0);
 }
+// Вещь в ссылке чата: карточка без служебного (цены заточки, ремонта, продажи, где лежит) и без настоящего id
+function linkView(it) {
+  const v = I.itemView(it);
+  for (const k of ['enchCost', 'repairCost', 'sell', 'loc', 'trophy']) delete v[k];
+  v.id = 'ln' + Math.random().toString(36).slice(2, 10); v.link = 1;
+  return v;
+}
 function onGiftPaid(kind, toUid, fromUid, info) {
   const from = getProfile(fromUid), to = getProfile(toUid);
   if (info.charge) {
@@ -3501,6 +3508,15 @@ io.on('connection', (socket) => {
     p.chatAt = now;
     { const st = /^\[st:(\w+)\]$/.exec(clean); if (st && NY.NY_STICKERS.includes(st[1]) && !NY.stickersOf(getProfile(p.uid)).includes(st[1])) return; } // новогодние стикеры — только купившим
     const msg = { name: p.name, text: clean, t: now, sid: socket.id, ch: 'talk' };
+    // Ссылки на вещи («🔗 В чат» в карточке вещи): в тексте [#0]…[#2], в d.items — id своих вещей.
+    // Карточку собирает сервер из вещи отправителя (подделать статы нельзя) — снимок на момент отправки
+    if (d && typeof d === 'object' && Array.isArray(d.items) && d.items.length && /\[#[0-2]\]/.test(clean)) {
+      const own = getProfile(p.uid).items || [];
+      const views = d.items.slice(0, 3).map((id) => own.find((it) => String(it.id) === String(id))).filter(Boolean).map(linkView);
+      msg.text = clean.replace(/\[#(\d)\]/g, (m0, k) => (+k < views.length ? m0 : ''));
+      if (views.length && /\[#\d\]/.test(msg.text)) msg.items = views;
+      if (!msg.text.trim()) return;
+    }
     // Ответ на сообщение: короткая цитата (имя и начало текста) — клиент показывает её над ответом
     if (d && typeof d === 'object' && d.re && typeof d.re.n === 'string') msg.re = { n: d.re.n.replace(/[\u0000-\u001f]/g, ' ').slice(0, 24), t: String(d.re.t || '').replace(/[\u0000-\u001f]/g, ' ').slice(0, 60) };
     if (ch === 'party') {
