@@ -92,7 +92,11 @@
   const chatLog = $('chatLog'), chatList = $('chatList'), chatWin = $('chatWin'), chatInput = $('chatInput');
   // Стикеры (assets/ui/stickers/<имя>.webp): сообщение вида [st:имя] рисуется картинкой
   const STICKERS = ['gg', 'lol', 'chips', 'cry', 'angry', 'greedy', 'help', 'sleep', 'love'];
-  let chatTab = 'talk', unread = 0, pmTo = null; // pmTo — кому пишем в «Личные»: { id, name }
+  const NY_ST = ['ny_krampus', 'ny_santa', 'ny_snowman']; // новогодние — только купившим в лавке Крампуса (видят все)
+  let chatTab = 'talk', unread = 0, pmTo = null, reTo = null; // reTo — на какое сообщение отвечаем: { n, t, ch }
+  const myName = () => window.__myName;
+  // Своё сообщение: по соединению, а из истории (после переподключения id другой) — по нику
+  const isMine = (m) => !!m && ((m.sid && socket && m.sid === socket.id) || (m.ch !== 'pm' && !!myName() && m.name === myName())); // pmTo — кому пишем в «Личные»: { id, name }
   const CH_PH = { talk: 'Сообщение всем игрокам...', party: 'Сообщение группе...', clan: 'Сообщение клану...', pm: 'Личное сообщение...' };
   const chOf = (msg) => (msg.ch && msg.ch !== 'talk' ? msg.ch : msg.sys ? 'sys' : 'talk');
   // Фильтр чата «События»: что показывать (выбор хранится на телефоне). Объявления админа и перерывы видны всегда
@@ -134,7 +138,7 @@
     const div = document.createElement('div');
     const st = !msg.sys && /^\[st:(\w+)\]$/.exec(msg.text || '');
     div.className = msg.sys ? 'sys' : 'talk notr'; // текст игроков не переводится
-    if (full) { div.dataset.ch = chOf(msg); if (!evShown(msg)) div.dataset.evoff = evCat(msg); else if (msg.sys) div.dataset.ev = evCat(msg); if (msg.sid && socket && msg.sid === socket.id) div.classList.add('mine'); }
+    if (full) { div.dataset.ch = chOf(msg); if (!evShown(msg)) div.dataset.evoff = evCat(msg); else if (msg.sys) div.dataset.ev = evCat(msg); if (isMine(msg)) div.classList.add('mine'); }
     if (msg.ch && msg.ch !== 'talk' && !msg.sys) div.classList.add('ch-' + msg.ch);
     if (full) { const t = document.createElement('small'); t.textContent = hhmm(msg.t); div.append(t); }
     // Событие с заголовком — карточкой: что случилось (жирным) и подробности (кто, где, что дальше); полоска — цвет типа
@@ -150,13 +154,54 @@
     const tagP = !full && msg.ch === 'party' ? '[Группа] ' : !full && msg.ch === 'clan' ? `[${msg.tag || 'Клан'}] ` : '';
     b.textContent = msg.ch === 'pm' ? (msg.fromId === (socket && socket.id) ? `→ ${msg.to}: ` : `✉️ ${msg.name}: `) : `${tagP}${msg.name}: `;
     // Тап по имени — ответить лично
-    if (!msg.sys && msg.sid && (!socket || msg.sid !== socket.id)) { b.classList.add('chat-who'); b.dataset.pm = msg.sid; b.dataset.name = msg.name; }
-    if (st && STICKERS.includes(st[1])) {
+    if (!msg.sys && msg.sid && !isMine(msg)) { b.classList.add('chat-who'); b.dataset.pm = msg.sid; b.dataset.name = msg.name; }
+    div._msg = msg;
+    if (msg.re && msg.re.n) { // ответ: цитата над текстом; ответ мне — подсвечен
+      const q = document.createElement('span'); q.className = 'chat-re'; q.textContent = `↪ ${msg.re.n}: ${msg.re.t || ''}`;
+      if (myName() && msg.re.n === myName()) div.classList.add('re-me');
+      div.append(q);
+    }
+    if (st && (STICKERS.includes(st[1]) || NY_ST.includes(st[1]))) {
       const im = document.createElement('img'); im.className = 'chat-sticker'; im.src = `assets/ui/stickers/${st[1]}.webp`; im.alt = st[1];
       div.classList.add('stk'); div.append(b, im);
+    } else if (msg.items && msg.items.length) { // ссылки на вещи: [#0] → [Название] цветом редкости, тап — карточка вещи
+      div.append(b);
+      for (const part of String(msg.text || '').split(/(\[#\d\])/)) {
+        const k = /^\[#(\d)\]$/.exec(part), it = k && msg.items[+k[1]];
+        if (!it) { if (part) div.append(part); continue; }
+        const a = document.createElement('span'); a.className = 'chat-item'; a.style.color = it.color || '#fff';
+        a.textContent = `[${it.name}]`; a._item = it;
+        div.append(a);
+      }
     } else div.append(b, msg.text);
     return div;
   }
+  // Карточка вещи из чата — поверх окна чата, пока открыта
+  new MutationObserver(() => { if ($('itemCard').classList.contains('hidden')) document.body.classList.remove('card-over-chat'); }).observe($('itemCard'), { attributes: true, attributeFilter: ['class'] });
+  // Ссылка на вещь из карточки («🔗 В чат»): в поле ввода — [Название], при отправке — [#N] и id вещи
+  let chatLinks = [];
+  const linkName = (it) => String(it.name || '').replace(/[[\]]/g, '');
+  window.chatLinkItem = (it) => {
+    chatLinks = chatLinks.filter((l) => chatInput.value.includes(`[${l.name}]`));
+    if (chatLinks.length >= 3) { if (window.Town) Town.toast('Не больше 3 вещей в одном сообщении'); return; }
+    const name = linkName(it);
+    chatLinks.push({ id: it.id, name });
+    chatInput.value = `${chatInput.value.trim()} [${name}] `.trimStart();
+    $('itemCard').classList.add('hidden');
+    if (window.Town && Town.close) Town.close();
+    openChat(); if (chatTab === 'sys') setTab('talk');
+    chatInput.focus();
+  };
+  const withLinks = (text) => {
+    const items = [];
+    for (const l of chatLinks) {
+      const tag = `[${l.name}]`, i = text.indexOf(tag);
+      if (i < 0 || items.length >= 3) continue;
+      text = text.slice(0, i) + `[#${items.length}]` + text.slice(i + tag.length); items.push(l.id);
+    }
+    chatLinks = [];
+    return { text, items };
+  };
   function addChat(msg, quiet) {
     const atBottom = chatList.scrollHeight - chatList.scrollTop - chatList.clientHeight < 40;
     const row = chatLine(msg, true);
@@ -187,6 +232,7 @@
   // Написать игроку лично (из профиля или по тапу на имя в чате)
   window.openPm = (id, name) => { setPm({ id, name }); openChat(); setTab('pm'); chatInput.focus(); };
   function setTab(ch) {
+    if (reTo && reTo.ch !== ch) setReply(null);
     chatTab = ch;
     chatWin.querySelector(`.chat-tabs [data-ch="${ch}"]`)?.classList.remove('new');
     chatInput.placeholder = ch === 'pm' && !pmTo ? 'Выберите, кому писать: тап по имени в чате или «Написать» в профиле' : CH_PH[ch] || '';
@@ -222,11 +268,17 @@
   $('chatClose').onclick = closeChat;
   chatWin.onclick = (e) => { if (e.target === chatWin) closeChat(); };
   chatWin.querySelector('.chat-tabs').onclick = (e) => { const b = e.target.closest('[data-ch]'); if (b) setTab(b.dataset.ch); };
-  $('stickerBar').innerHTML = STICKERS.map((k) => `<button type="button" data-st="${k}"><img src="assets/ui/stickers/${k}.webp" alt="${k}"></button>`).join('');
+  const renderStickers = () => { $('stickerBar').innerHTML = [...(window.__stk || []).filter((k) => NY_ST.includes(k)), ...STICKERS].map((k) => `<button type="button" data-st="${k}"><img src="assets/ui/stickers/${k}.webp" alt="${k}"></button>`).join(''); };
+  window.renderStickers = renderStickers;
+  renderStickers();
   // Отправка в текущий канал вкладки
-  const emitChat = (text) => {
-    if (chatTab === 'pm') { if (!pmTo) { if (window.Town) Town.toast('Сначала выберите получателя: тап по имени в чате'); return false; } socket.emit('chat', { text, ch: 'pm', to: pmTo.id }); }
-    else socket.emit('chat', chatTab === 'talk' || chatTab === 'sys' ? text : { text, ch: chatTab });
+  const emitChat = (text0) => {
+    const re = reTo && reTo.ch === (chatTab === 'sys' ? 'talk' : chatTab) ? { n: reTo.n, t: reTo.t } : undefined;
+    if (chatTab === 'pm' && !pmTo) { if (window.Town) Town.toast('Сначала выберите получателя: тап по имени в чате'); return false; }
+    const { text, items } = withLinks(text0), extra = items.length ? { items } : {};
+    if (chatTab === 'pm') socket.emit('chat', { text, ch: 'pm', to: pmTo.id, toName: pmTo.name, re, ...extra });
+    else socket.emit('chat', { text, ch: chatTab === 'sys' ? 'talk' : chatTab, re, ...extra });
+    setReply(null);
     return true;
   };
   $('stickerBar').onclick = (e) => {
@@ -241,7 +293,49 @@
     if (chatTab === 'sys') setTab('talk');
     if (emitChat(v)) chatInput.value = '';
   };
-  chatList.addEventListener('click', (e) => { const w = e.target.closest('.chat-who'); if (w) window.openPm(w.dataset.pm, w.dataset.name); });
+  // Тап по нику — меню: ответить, написать лично, пригласить в группу, профиль. Тап по сообщению — ответить на него
+  const menu = $('chatMenu');
+  const hideMenu = () => menu.classList.add('hidden');
+  chatList.addEventListener('click', (e) => {
+    const li = e.target.closest('.chat-item');
+    if (li && li._item && window.Bag) { e.stopPropagation(); hideMenu(); document.body.classList.add('card-over-chat'); Bag.card(li._item, []); return; }
+    const w = e.target.closest('.chat-who'), row = e.target.closest('.talk');
+    if (w && row) {
+      const id = w.dataset.pm, name = w.dataset.name, m = row._msg;
+      menu.innerHTML = '';
+      const head = document.createElement('b'); head.className = 'notr'; head.textContent = name; menu.append(head);
+      for (const [label, fn] of [
+        ['↪ Ответить', () => replyTo(m)],
+        ['✉️ Написать лично', () => window.openPm(id, name)],
+        ['👥 Пригласить в группу', () => socket && socket.emit('party', { op: 'invite', target: id, name })],
+        ['👤 Профиль', () => { closeChat(); if (window.openPlayer) window.openPlayer(id, name); }],
+      ]) { const b = document.createElement('button'); b.type = 'button'; b.className = 'l2-btn'; b.textContent = label; b.onclick = () => { hideMenu(); fn(); }; menu.append(b); }
+      const r = chatWin.getBoundingClientRect(), wr = w.getBoundingClientRect();
+      menu.classList.remove('hidden');
+      menu.style.left = Math.max(8, Math.min(wr.left - r.left, r.width - menu.offsetWidth - 8)) + 'px';
+      menu.style.top = Math.max(8, Math.min(wr.bottom - r.top + 4, r.height - menu.offsetHeight - 8)) + 'px';
+      e.stopPropagation();
+      return;
+    }
+    hideMenu();
+    if (row && row._msg && !row._msg.sys) replyTo(row._msg);
+  });
+  chatWin.addEventListener('click', (e) => { if (!menu.contains(e.target) && !e.target.closest('.chat-who')) hideMenu(); });
+  function replyTo(m) {
+    if (!m) return;
+    const st = /^\[st:\w+\]$/.test(m.text || '');
+    const ch = m.ch || 'talk';
+    if (ch === 'pm') setPm(m.fromId === (socket && socket.id) ? { id: m.toId, name: m.to } : { id: m.sid || m.fromId, name: m.name });
+    if (chatTab !== ch) setTab(ch);
+    setReply({ n: m.name, t: st ? 'стикер' : String(m.text || '').slice(0, 60), ch });
+    chatInput.focus();
+  }
+  function setReply(r) {
+    reTo = r;
+    $('reTo').classList.toggle('hidden', !r);
+    if (r) $('reTo').querySelector('span').textContent = `↪ Ответ ${r.n}: ${r.t}`;
+  }
+  $('reToClear').onclick = () => setReply(null);
   $('pmToClear').onclick = () => { setPm(null); setTab('pm'); };
   $('chatForm').onsubmit = (e) => { e.preventDefault(); sendChat(); };
   // Кнопка отправки не забирает фокус у поля — клавиатура остаётся открытой
@@ -303,6 +397,7 @@
     if (s.fx) { const now = Date.now(); fxList = s.fx.map((e) => ({ ...e, end: e.l > 0 ? now + e.l * 1000 : 0 })); drawFx(); }
     if (s.passTier !== undefined) passTier = s.passTier;
     if (s.afLeft !== undefined) afLeft = s.afLeft;
+    if (s.afOff !== undefined) afOff = s.afOff;
     if (s.karma !== undefined) { // карма: сколько осталось отмыть и полоска «отмыто из»
       const k = s.karma, top = Math.max(k, s.karmaTop || k);
       $('karmaChip').classList.toggle('hidden', !(k > 0));
@@ -398,6 +493,7 @@
     const dot = (x, y, r, fill, line) => { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = fill; ctx.fill(); ctx.lineWidth = Math.max(1, r * 0.45); ctx.strokeStyle = line || 'rgba(0,0,0,.75)'; ctx.stroke(); };
     // Здания (золотой ромб) и порталы (пульсирующее фиолетовое кольцо)
     for (const o of map.objs || []) {
+      if (o.ny && (!(window.NY && window.NY.on) || o.npc !== 'santa')) continue; // Санта — только в праздник
       const [x, y] = P(o);
       if (o.kind === 'portal') {
         const r = (2.6 + Math.sin(now / 300) * 0.5) * k;
@@ -423,6 +519,7 @@
       ctx.font = `${Math.round(4.6 * k)}px Georgia, serif`; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
       for (const o of map.objs || []) {
         if (o.kind !== 'place' && o.kind !== 'portal' && o.kind !== 'npc' || !o.name) continue;
+        if (o.ny && (!(window.NY && window.NY.on) || o.npc !== 'santa')) continue;
         const [x0, y] = P(o), t = o.num ? ['I', 'II', 'III', 'IV', 'V', 'VI'][o.num - 1] : window.I18N ? I18N.tr(o.name) : o.name; // данжи — номером, как на порталах
         const half = ctx.measureText(t).width / 2 + 2, x = Math.max(half, Math.min(ctx.canvas.width - half, x0));
         ctx.lineWidth = 1.2 * k; ctx.strokeStyle = 'rgba(10,6,2,.9)'; ctx.strokeText(t, x, y + 7.5 * k);
@@ -556,7 +653,7 @@
   // ---------- Запуск ----------
   let socket = null, game = null;
   let passTier = 0, autoOn = false; // орден сезона (0 — нет) и включён ли автобой
-  let afLeft = 0, myLvl = 1; // автобой без ордена: мс на сегодня (−1 — без лимита, орден), уровень героя
+  let afLeft = 0, afOff = 0, myLvl = 1; // автобой без ордена: мс на сегодня (−1 — без лимита, орден), уровень героя
   // Советы на экране загрузки мира
   const LOAD_TIPS = [
     'Совет: тапните по монстру — герой сам подойдёт и атакует.',
@@ -644,8 +741,17 @@
     // Обрыв связи: игра не останавливается, сверху — значок; через 2 минуты без связи сервер отпустит героя
     socket.on('disconnect', () => { if (game) $('netBadge').classList.remove('hidden'); });
     socket.on('resumed', (d) => { $('netBadge').classList.add('hidden'); if (window.gameScene && window.gameScene.me) { window.gameScene.me.x = d.x; window.gameScene.me.y = d.y; } });
+    // Новый год: состояние праздника (декор, Санта, снежки). Сменилось — город перерисовывается
+    socket.on('ny', (d) => { window.NY = d || null; const g = window.gameScene; if (g && g.zone && g.zone.kind === 'town') g.buildZone(g.zone); });
+    socket.on('nyDrop', (d) => { const g = window.gameScene; if (g && d) g.floatText(d.x, d.y - 60, `${d.fl ? `+${d.fl} ❄️` : ''}${d.gift ? ` +${d.gift} 📦` : ''}${d.bf ? ` +${d.bf} 🩸` : ''}`.trim(), '#bfe8ff', 13); });
     socket.on('welcome', (w) => {
       window.P_DEF = w.pDef || null;
+      window.NY = w.ny || null;
+      // Новый год: праздничные заставки (загрузка игры — со следующего входа, загрузка мира — сразу), если картинки уже есть
+      try { localStorage.setItem('nyOn', w.ny && w.ny.on ? '1' : '0'); } catch { /* нет хранилища */ }
+      if (w.ny && w.ny.on) { const im = new Image(); im.onload = () => $('worldLoad').classList.add('has-ny'); im.src = 'assets/ui/loading_world_ny.webp'; } else $('worldLoad').classList.remove('has-ny');
+      window.__myName = w.myName || null;
+      window.__stk = w.stk || []; if (window.renderStickers) window.renderStickers();
       // Новый вход: автобой — выключен, пока сервер сам не включит его снова (вернулись в свой данж). Иначе после захода
       // в город включённый на телефоне автобой гонял героя по городу
       autoOn = false; window.__autoOn = false; keepAwake(false); if (window.gameScene) { window.gameScene.autoFarm = false; window.gameScene.walkTo = null; window.gameScene.autoWalk = null; }
@@ -654,6 +760,15 @@
       // иначе новые кнопки и окна не появятся, пока игрок сам не закроет игру
       if (w.ver && window.__srvVer && w.ver !== window.__srvVer) { store.set('lastHero', selected); store.set('autoStart', '1'); location.reload(); return; }
       if (w.ver) window.__srvVer = w.ver;
+      // Итог автобоя без вас — окном при входе (10.12): сколько, что добыто и чем закончилось (погиб — кто убил)
+      if (w.afLast && !window.__afShown) { window.__afShown = 1; const L = w.afLast; setTimeout(() => {
+        const box = document.createElement('div');
+        box.innerHTML = `<p class="sheet-hint"><b></b></p>${L.stopped ? '<p class="sheet-hint">Больше времени автобоя без вас — в сезонных орденах.</p>' : `<div class="pd-power"><span class="pw">${L.mins} мин</span><span>Монстров: ${L.kills}</span><span>+${L.gold} 💰</span>${L.lv > 0 ? `<span>+${L.lv} ур.</span>` : ''}</div>`}
+          <small class="muted">${L.zone ? `${L.zone} · ` : ''}${new Date(L.at).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</small>`;
+        box.querySelector('b').textContent = L.why;
+        try { Town.open('🤖 Пока вас не было', box); } catch (e) { console.error('afLast', e); }
+        try { Bag.act('afSeen'); } catch { /* не главное */ }
+      }, 2500); }
       if (game) { // переподключение после долгого обрыва: входим заново без перезагрузки страницы
         $('netBadge').classList.add('hidden');
         try { if (window.gameScene && window.gameScene.rejoin && w.x !== undefined) { window.gameScene.rejoin(w); setStats(w.stats); return; } } catch (e) { console.error('rejoin', e); }
@@ -762,9 +877,9 @@
         else autoResNext = Date.now() + 3000;
       }, 400);
       // Профиль другого игрока: герой, сила, надетое снаряжение (тап — карточка вещи), приглашение в группу
-      const openPlayer = async (id) => {
+      const openPlayer = async (id, name) => {
         if (!Bag.inv()) await Bag.refresh(); // справочники для карточек вещей
-        const r = await Bag.act('inspect', { id });
+        const r = await Bag.act('inspect', { id, name });
         if (r.error || !r.player) { Town.toast(r.error || 'Не удалось открыть профиль'); return; }
         const pl = r.player, H = w.heroes[pl.hero] || {}, P = pl.power;
         const box = document.createElement('div');
@@ -778,6 +893,7 @@
           <div class="ic-sec">Снаряжение</div>
           <div class="pp-gear">${pl.slots.map((s) => `<div class="pp-slot" data-s="${s}">${bySlot[s] ? Bag.cell(bySlot[s], 'other') : '<span class="pp-empty"></span>'}<em>${pl.slotNames[s]}</em></div>`).join('')}</div>
           ${pl.me ? '' : `<button class="l2-btn wide" id="ppInvite" ${pl.party ? 'disabled' : ''}>${inMyParty ? '✓ В вашей группе' : pl.party ? 'Уже в другой группе' : '👥 Пригласить в группу'}</button>
+          ${window.NY && (window.NY.on || window.NY.snow) && window.gameScene && window.gameScene.zone && window.gameScene.zone.kind === 'town' ? '<button class="l2-btn wide" id="ppSnow">❄️ Кинуть снежок</button>' : ''}
           <div class="btn-row"><button class="l2-btn" id="ppPm">✉️ Написать</button><button class="l2-btn" id="ppClan">🛡️ В клан</button><button class="l2-btn" id="ppFr">🤝 В друзья</button></div>`}`;
         box.querySelector('.pp-name').textContent = pl.name;
         const art = window.Lobby && Lobby.heroCanvas(pl.hero, true);
@@ -787,11 +903,14 @@
         if (inv) inv.onclick = () => { socket.emit('party', { op: 'invite', target: pl.id }); inv.disabled = true; inv.textContent = 'Приглашение отправлено'; };
         const pmB = box.querySelector('#ppPm'), clB = box.querySelector('#ppClan');
         if (pmB) pmB.onclick = () => { Town.close(); window.openPm(pl.id, pl.name); };
+        const snB = box.querySelector('#ppSnow'); // Новый год: снежок (без урона; в «Снежной битве» — очко)
+        if (snB) snB.onclick = async () => { const x = await Bag.act('nySnow', { id: pl.id }); if (x && x.error) Town.toast(x.error); else Town.close(); };
         if (clB) clB.onclick = async () => { const x = await clanAct({ op: 'invite', target: pl.id }); Town.toast(x.error || x.toast); };
         const frB = box.querySelector('#ppFr');
         if (frB) frB.onclick = async () => { const x = await friendAct({ op: 'add', target: pl.id }); Town.toast(x.error || x.toast); if (!x.error) frB.disabled = true; };
         Town.open(`👤 ${pl.name}`, box);
       };
+      window.openPlayer = openPlayer; // профиль игрока из чата (меню по нику)
       // ---------- Рейтинги ----------
       const openRanks = (tab = 'lvl') => {
         const page = (t) => async () => {
@@ -1151,7 +1270,7 @@
           <div class="ic-sec">Призы недели</div>
           <div class="top-row"><span>1</span><b>🥇</b><em>${prize(0)}</em></div><div class="top-row"><span>2</span><b>🥈</b><em>${prize(1)}</em></div>
           <div class="top-row"><span>3</span><b>🥉</b><em>${prize(2)}</em></div><div class="top-row"><span>4–10</span><b></b><em>${prize(3)}</em></div>
-          <small>Приз — от ${r.minWeek} очков за неделю, аккаунтам старше ${r.rules.ageDays} дней${r.eligible ? '' : ' (ваш пока младше — очки копятся, приз будет со следующей проверки)'}. GRAM приходят после проверки администрацией, к выводу — через 3 дня.</small>
+          <small>Приз — от ${r.minWeek} очков за неделю, аккаунтам старше суток${r.eligible ? '' : ' (ваш пока младше — очки копятся, приз будет со следующей проверки)'}. GRAM приходят после проверки администрацией, к выводу — через 3 дня.</small>
           <div class="ic-sec">Топ недели</div>
           ${r.top.length ? r.top.map((x, i) => `<div class="top-row"><span>${i + 1}</span><b></b><em>${x.pts}</em></div>`).join('') : '<small>Пока никого</small>'}
           <div class="ic-sec">Что не засчитывается</div>
@@ -1161,6 +1280,86 @@
         Town.open('🩸 Кровавый сад', box);
       };
       window.openBlood = openBlood;
+      // ---------- «Искры недели»: фонд GRAM делится между всеми, кто играл (server/sparks.js) ----------
+      const openSparks = async () => {
+        const r = await Bag.act('sparksInfo');
+        if (!r || r.error) { Town.toast((r && r.error) || 'Нет связи'); return; }
+        const c = r.cfg, left = Math.max(0, r.endsAt - Date.now()), dd = Math.floor(left / 864e5), hh = Math.floor((left % 864e5) / 36e5);
+        const bar = (v, max) => `<div class="tw-prog"><i style="width:${Math.min(100, Math.round((100 * v) / max))}%"></i><em>${v} / ${max}</em></div>`;
+        const box = document.createElement('div');
+        box.innerHTML = `${r.on ? '' : '<div class="tw-banner pass"><b>Сейчас фонд не объявлен</b></div>'}
+          <div class="tw-banner pass"><b>Фонд недели: ${r.pool} GRAM</b><small>Делится между всеми, кто играл, по числу искр. Выплата — в понедельник 00:00 МСК, через ${dd} д ${hh} ч</small></div>
+          ${r.why ? `<p class="sheet-hint"><b>${r.why}</b></p>` : ''}
+          <div class="ic-sec">Сегодня</div>
+          <small>✨ Обычные искры</small>${bar(r.day.b, c.dayBase)}
+          <small>☠️ Бонус опасного данжа</small>${bar(r.day.x, c.dayBonus)}
+          <div class="ic-sec">Неделя</div>
+          <div class="pd-power"><span class="pw">Искр: <b>${r.week.b + r.week.x}</b></span><span>Обычные ${r.week.b} / ${c.weekBase}</span><span>Бонус ${r.week.x} / ${c.weekBonus}</span></div>
+          <p class="sheet-hint">${r.est ? `Если неделя закончится сейчас, вы получите около <b>${r.est} GRAM</b> (получают: ${r.players})` : `Нужно не меньше ${c.minWeek} искр за неделю`}</p>
+          <div class="ic-sec">Как получить искры</div>
+          <small>• Сражайтесь в любом данже сами, без автобоя: каждая минута боя — 1 искра, до ${c.dayBase} в день (около 2,5 ч) и ${c.weekBase} в неделю.<br>
+          • Монстры слабее вас больше чем на ${c.lowGap} уровней искр не дают. В группе искры получает тот, кто сам бьёт монстров.<br>
+          • ☠️ В опасном данже — бонус сверху (до ${c.dayBonus} в день и ${c.weekBonus} в неделю): +${c.pkMin} за минуту боя, +${c.pvp} за победу над игроком, +${c.boss} за босса, +${c.mini} за полубосса.<br>
+          • Победа над игроком не засчитывается, если он ниже ${c.minLv} уровня, слабее вас больше чем на ${c.victimGap} уровней, из вашей группы или клана, а также больше ${c.perVictimDay} раз в день за одного и того же.</small>
+          <div class="ic-sec">Выплата</div>
+          <small>• Фонд делится пропорционально искрам: больше искр — больше доля. Одному — не больше ${Math.round(c.shareCap * 100)}% фонда.<br>
+          • Участвуют герои с ${c.minLv} уровня и аккаунты старше ${c.ageDays} дней, минимум ${c.minWeek} искр за неделю.<br>
+          • GRAM приходят на GRAM-кошелёк (меню → 💎 GRAM): тратить в игре — сразу, вывести — через 3 дня.</small>`;
+        Town.open('✨ Искры недели', box);
+      };
+      window.openSparks = openSparks;
+      // ---------- Новый год: окно Санты (server/newyear.js) ----------
+      const openSanta = async (tab) => {
+        const r = await Bag.act('nyInfo');
+        if (!r || r.error) { Town.toast((r && r.error) || 'Нет связи'); return; }
+        const bar = (v, max) => `<div class="tw-prog"><i style="width:${Math.min(100, Math.round((100 * v) / max))}%"></i><em>${v} / ${max}</em></div>`;
+        const btn = (a, label, on = true, extra = '') => `<button class="l2-btn" data-ny="${a}" ${extra} ${on ? '' : 'disabled'}>${label}</button>`;
+        const c = r.chain, cur = c.cur;
+        const box = document.createElement('div');
+        const ic = (k) => `<img class="ny-ic" src="assets/ui/ic_${k}.webp" alt="">`; // нарисованные снежинки (НГ-7, НГ-12)
+        const tabs = `<img class="ny-hero" src="assets/ui/ny_banner.webp" alt="" onerror="this.remove()"><div class="ny-tabs">${[['', 'snowflake', r.fl, 'Санта'], ['blood', 'bloodFlake', r.bf, 'Крампус']].map(([k, i, n, t]) => `<button class="l2-btn${(tab || '') === k ? ' on' : ''}" data-tab="${k}"><b>${t}</b> ${ic(i)}${n}</button>`).join('')}</div>`;
+        const bItem = (x) => `<div class="tw-ev${x.ex ? ' ny-ex' : ''}"><div><b>${x.icon} ${x.name}</b><small>${x.price} 🩸${x.left !== null && !x.owned ? ` · осталось ${x.left} (${x.per})` : ''}</small></div>${x.owned && x.ex ? '<small>✔ Есть</small>' : btn('bbuy', 'Купить', r.shop && r.bf >= x.price && x.left !== 0, `data-id="${x.id}"`)}</div>`;
+        if (tab === 'blood') {
+          box.innerHTML = `${tabs}<div class="tw-banner pass ny-ban">${ic('bloodFlake')}<b>Кровавые снежинки: ${r.bf}</b><small>С боёв сегодня ${r.dBf} / ${r.bCap} · только за PvP</small></div>
+          ${r.on ? `<div class="ic-sec">Кровавые задания дня · ${r.bqReward} 🩸 за каждое</div>
+          ${r.bquests.map((q) => `<div class="tw-ev"><div><b>${q.icon} ${q.name}</b><small>${q.desc}</small>${bar(q.prog, q.goal)}</div>${q.got ? '<small>✔</small>' : btn('bquest', 'Забрать', q.prog >= q.goal, `data-id="${q.id}"`)}</div>`).join('')}` : ''}
+          <div class="ic-sec">😈 Лавка Крампуса · 🎄 только в этот Новый год</div>
+          ${r.bshop.filter((x) => x.ex).map(bItem).join('')}
+          <div class="ic-sec">Припасы</div>
+          ${r.bshop.filter((x) => !x.ex).map(bItem).join('')}
+          ${r.on ? `<div class="ic-sec">Как получить кровавые снежинки</div><small>• Убийство героя в опасном данже: красного — 6, розового — 4, мирного — 2. Жертва — от 10 ур. и не слабее вас больше чем на 5 уровней, не своя группа или клан; одного героя — не больше 2 раз в день.<br>
+          • Победа на арене — 1 (те же условия, одного соперника — не больше 2 раз в день).<br>
+          • Полубосс опасного данжа — 2, босс — 4.<br>
+          • С боёв — до ${r.bCap} в день. Задания — сверх лимита.</small>` : ''}`;
+        } else box.innerHTML = `${tabs}<div class="tw-banner pass ny-ban">${ic('snowflake')}<b>Снежинки: ${r.fl}</b><small>С монстров сегодня ${r.dFl} / ${r.cap} · ${r.on ? `праздник до ${new Date(r.end).toLocaleDateString('ru-RU')}` : `лавка открыта до ${new Date(r.shopUntil).toLocaleDateString('ru-RU')}`}</small></div>
+          ${r.on ? `<div class="tw-ev"><div><b>🎅 Подарок дня</b><small>10 ❄️ и 300 💰 — раз в сутки</small></div>${btn('gift', r.giftDay ? 'Забрать' : 'Завтра', r.giftDay)}</div>` : ''}
+          <div class="tw-ev ny-gift"><img class="ny-ev-ic" src="assets/items/mat_nyGift.webp" alt=""><div><b>Подарки: ${r.gifts}</b><small>Падают с монстров в данжах (до 10 в день). Внутри — золото, зелья, пыль, эликсиры или снежинки</small></div>${btn('open', 'Открыть', r.gifts > 0, `data-n="${Math.min(10, r.gifts)}"`)}</div>
+          ${r.on ? `<div class="ic-sec">Задания дня · ${r.qReward.fl} ❄️ и ${r.qReward.gold} 💰 за каждое${r.bonus ? ' · сундук за все получен' : ' · за все три — сундук'}</div>
+          ${r.quests.map((q) => `<div class="tw-ev"><div><b>${q.icon} ${q.name}</b><small>${q.desc}</small>${bar(q.prog, q.goal)}</div>${q.got ? '<small>✔</small>' : btn('quest', 'Забрать', q.prog >= q.goal, `data-id="${q.id}"`)}</div>`).join('')}
+          <div class="ic-sec">✉️ Письмо Санте · шаг ${Math.min(c.step + 1, c.total)} из ${c.total}</div>
+          ${cur ? `<div class="tw-ev"><div><b>${cur.icon} ${cur.name}</b><small>${cur.desc}${cur.wait ? ' · следующий шаг откроется завтра' : ''}</small>${cur.wait ? '' : bar(cur.prog, cur.goal)}</div>${btn('chain', 'Сдать', !cur.wait && cur.prog >= cur.goal)}</div>
+          <small>За шаг — ${c.reward.fl} ❄️ и ${c.reward.gold} 💰. В конце: рамка «Новогодняя», 500 ❄️ и эпическая вещь вашего мира.</small>` : '<small>✔ Письмо доставлено — спасибо, герой!</small>'}
+          <small>${c.steps.map((x, i) => `${i < c.step ? '✔' : x.icon} ${x.name}`).join(' · ')}</small>` : ''}
+          ${r.donate ? `<div class="ic-sec">🎁 Подарки под ёлку — снежинки в счёт клана</div><div class="tw-ev"><div><small>Первые три клана получают призы (меню → Ивенты → «Подарки под ёлку»)</small></div>${btn('donate', '10 ❄️', r.fl >= 10, 'data-n="10"')}${btn('donate', '50 ❄️', r.fl >= 50, 'data-n="50"')}${btn('donate', 'Все', r.fl >= 10, `data-n="${r.fl}"`)}</div>` : ''}
+          <div class="ic-sec">🛒 Лавка Санты</div>
+          ${r.shopList.map((x) => `<div class="tw-ev${x.ex ? ' ny-ex' : ''}"><div><b>${x.icon} ${x.name}</b><small>${x.price} ❄️${x.left !== null && !x.owned ? ` · осталось ${x.left} (${x.per})` : ''}</small></div>${x.owned ? '<small>✔ Есть</small>' : btn('buy', 'Купить', r.shop && r.fl >= x.price && x.left !== 0, `data-id="${x.id}"`)}</div>`).join('')}
+          ${r.on ? `<div class="ic-sec">Как получить снежинки</div><small>• Монстры в данжах: обычные — изредка, усиленные и редкие — чаще, полубоссы и боссы — всегда. До ${r.cap} в день.<br>
+          • Праздничные монстры (снеговики, пряничные големы, ёлки-мимики, олени, гоблины-воришки) — всегда. Гоблин-воришка убегает: ловите!<br>
+          • 😈 Крампус приходит в логово мирового босса в 12:00, 15:00 и 18:00 МСК. Награда — по вкладу, без лимита.<br>
+          • 🎅 Раз в день в случайном данже сбегает Воришка Санты — кто поймает, получит сундук и 30 ❄️.<br>
+          • Задания дня и шаги письма — без лимита.</small>` : ''}`;
+        box.querySelectorAll('[data-ny]').forEach((b) => {
+          b.onclick = async () => {
+            const res = await Bag.act('ny', { a: b.dataset.ny, id: b.dataset.id, n: b.dataset.n });
+            Town.toast((res && (res.toast || res.error)) || 'Нет связи');
+            if (res && res.stk) { window.__stk = res.stk; if (window.renderStickers) window.renderStickers(); }
+            if (res && !res.error) openSanta(tab);
+          };
+        });
+        box.querySelectorAll('.ny-tabs [data-tab]').forEach((b) => { b.onclick = () => openSanta(b.dataset.tab || undefined); });
+        Town.open('🎅 Санта', box);
+      };
+      window.openSanta = openSanta;
       // ---------- Ивенты: плашка с названиями идущих и будущих ивентов, окно каждого ----------
       const evLeft = (t) => { const ms = Math.max(0, t - Date.now()), d = Math.floor(ms / 864e5), h = Math.floor((ms % 864e5) / 36e5), m = Math.floor((ms % 36e5) / 6e4); return d ? `${d} д ${h} ч` : h ? `${h} ч ${m} мин` : `${m} мин`; };
       let evCache = [];
@@ -1171,15 +1370,18 @@
       };
       const openEvent = async (id) => {
         if (id === 'blood') return openBlood();
+        if (id === 'sparks') return openSparks();
+        if (id === 'newyear') return openSanta();
         const r = await Bag.act('evInfo', { id });
         if (!r || r.error) { Town.toast((r && r.error) || 'Нет связи'); return; }
         const box = document.createElement('div');
         const when = r.live ? `Закончится через ${evLeft(r.end)}` : `Начнётся через ${evLeft(r.start)}`;
-        let html = `<p class="sheet-hint">${r.short}. ${when}.</p>${r.rules ? `<p class="sheet-hint">${r.rules}</p>` : ''}${r.age ? `<p class="sheet-hint">${r.age}${r.ageMy ? ` <b>${r.ageMy}</b>` : ''}</p>` : ''}`;
+        const nyEv = ['krampus', 'nygifts', 'snowball', 'nynight', 'nyblood'].includes(id); // праздничные ивенты — с баннером Нового года
+        let html = `${nyEv ? '<img class="ny-hero" src="assets/ui/ny_banner.webp" alt="" onerror="this.remove()">' : ''}<p class="sheet-hint">${r.short}. ${when}.</p>${r.rules ? `<p class="sheet-hint">${r.rules}</p>` : ''}${r.age ? `<p class="sheet-hint">${r.age}${r.ageMy ? ` <b>${r.ageMy}</b>` : ''}</p>` : ''}`;
         if (r.kind === 'score' || r.kind === 'max') {
           html += `<div class="pd-power"><span class="pw">Вы: <b>${r.my.toLocaleString('ru-RU')}</b> ${r.unit}</span><span>Место: ${r.rank || '—'}</span></div>
             <div class="ic-sec">Призы</div>${r.prizeRows ? r.prizeRows.map((x) => `<div class="top-row"><span>${x.p}</span><b></b><em>${x.t}</em></div>`).join('') : r.prizes.slice(0, 4).map((x, i) => `<div class="top-row"><span>${i < 3 ? i + 1 : '4–10'}</span><b></b><em>${x}</em></div>`).join('')}
-            <small>Приз — от ${r.min} ${r.unit}, аккаунтам старше 3 дней.</small>
+            <small>Приз — от ${r.min} ${r.unit}, аккаунтам старше суток.</small>
             <div class="ic-sec">Топ</div>${r.top.length ? r.top.map((x, i) => `<div class="top-row${x.me ? ' me' : ''}"><span>${i + 1}</span><b class="nm"></b><em>${x.score.toLocaleString('ru-RU')}</em></div>`).join('') : '<small>Пока никого</small>'}
             ${r.rank > r.top.length ? `<small>Ваше место: ${r.rank} · до призового места не хватает: ${(r.top[r.top.length - 1].score - r.my + 1).toLocaleString("ru-RU")}</small>` : ''}`;
         } else if (r.kind === 'milestone') {
@@ -1416,6 +1618,7 @@
         if (!o) return;
         vibrate('light');
         if (o.kind === 'portal') socket.emit('travel', { via: o.id });
+        else if (o.kind === 'npc' && o.ny) openSanta(); // Санта, Снегурочка, эльф
         else if (o.kind === 'npc') Town.openNpc(o.npc);
         else Town.openPlace(o.place);
       };
@@ -1505,11 +1708,12 @@
           sel.onchange = () => Settings.set('gfx', sel.value);
           row('Качество картинки', 'Авто — игра сама снижает чёткость, если телефон не успевает; «Быстрая» — для слабых телефонов', sel);
         }
-        {
+        for (const [key, name, desc] of [['mapZoom', 'Масштаб в городе', 'Сколько карты видно вокруг героя в городе'], ['mapZoomDg', 'Масштаб в данжах', 'Сколько карты видно вокруг героя в данжах, на арене и в испытаниях']]) {
           const sel = document.createElement('select'); sel.className = 'set-sel';
-          for (const [v, n] of [['far', 'Дальше'], ['normal', 'Обычный'], ['near', 'Ближе']]) { const o = document.createElement('option'); o.value = v; o.textContent = n; o.selected = (Settings.get('mapZoom') || 'normal') === v; sel.append(o); }
-          sel.onchange = () => Settings.set('mapZoom', sel.value);
-          row('Масштаб карты', 'Сколько карты видно вокруг героя — в городе и в данжах', sel);
+          const cur = (key === 'mapZoomDg' ? Settings.get('mapZoomDg') || Settings.get('mapZoom') : Settings.get('mapZoom')) || 'normal';
+          for (const [v, n] of [['far', 'Дальше'], ['normal', 'Обычный'], ['near', 'Ближе']]) { const o = document.createElement('option'); o.value = v; o.textContent = n; o.selected = cur === v; sel.append(o); }
+          sel.onchange = () => Settings.set(key, sel.value);
+          row(name, desc, sel);
         }
         {
           const sel = document.createElement('select'); sel.className = 'set-sel';
@@ -1518,6 +1722,7 @@
           row('Эффекты', 'Авто — в больших боях игра сама убирает лишние частицы, тряску и чужие цифры; «Упрощённые» — всегда, для слабых телефонов', sel);
         }
         row('FPS и пинг', 'Маленькая строка сверху: кадры в секунду и задержка связи', opt('netInfo'));
+        if (window.NY && window.NY.on) row('Снег', 'Падающий снег в городах, пока идёт Новый год', opt('snow'));
         // Уведомления от бота в Telegram (настройка хранится на сервере — у героя, а не в браузере)
         {
           const tgl = toggle(true, async (v) => { const r = await Bag.act('notify', { on: v }); if (r.error) Town.toast(r.error); });
@@ -1555,7 +1760,13 @@
       };
       // Кнопка автобоя на главном экране (рядом с чатом): видна в данже или пока автобой идёт; светится, когда включён
       { const afBtn = $('afBtn');
-        const afSync = () => { const show = !!((zone && zone.kind === 'dungeon') || autoOn); afBtn.classList.toggle('hidden', !show); afBtn.classList.toggle('on', !!autoOn); };
+        const afHint = $('afHint');
+        const afSync = () => { const show = !!((zone && zone.kind === 'dungeon') || autoOn); afBtn.classList.toggle('hidden', !show); afBtn.classList.toggle('on', !!autoOn);
+          // Подсказка: что будет с героем, если выйти из игры сейчас (10.12 — игроки не знали, что «без вас» кончилось)
+          const inDg = zone && zone.kind === 'dungeon', on = !!(autoOn && inDg);
+          afHint.classList.toggle('hidden', !on);
+          if (on) { const t = afOff === -1 ? '🤖 Выйдете — герой продолжит без вас' : afOff > 0 ? `🤖 Выйдете — герой продолжит без вас ещё ${Math.ceil(afOff / 60e3)} мин` : '⚠️ Выйдете — герой остановится: время без вас на сегодня закончилось';
+            if (afHint.dataset.t !== t) { afHint.dataset.t = t; afHint.textContent = t; afHint.classList.toggle('warn', afOff === 0); } } };
         afBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); vibrate('light'); autofarmRow()[3](); setTimeout(afSync, 300); });
         setInterval(afSync, 700); }
       // Смена героя прямо из игры: список своих героев → перезапуск с выбранным
@@ -1821,7 +2032,8 @@
         if (k === 'names' && sc) for (const m of [sc.players, sc.monsters, sc.pets]) if (m) for (const e of m.values()) if (e.label) e.label.setVisible(v);
         if (k === 'lowFps') fpsTick(true);
         if (k === 'hints') document.body.classList.toggle('no-hints', !v);
-        if (k === 'mapZoom' && sc && sc.resize) sc.resize();
+        if ((k === 'mapZoom' || k === 'mapZoomDg') && sc && sc.resize) sc.resize();
+        if (k === 'snow' && sc && sc.nySnow) sc.nySnow(!!(sc.zone && sc.zone.kind === 'town' && window.NY && window.NY.on));
       });
       w.myHero = selected; // свой герой грузится сразу, остальные — по мере появления
       game.scene.add('Game', window.GameScene, true, { socket, welcome: w, ui, input });

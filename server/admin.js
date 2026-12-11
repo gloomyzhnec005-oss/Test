@@ -469,7 +469,7 @@ module.exports = function createAdmin(ctx) {
   // Аналитика: кто платит реальными деньгами (Stars, TON, пополнения GRAM), что покупают, как живёт Торговый дом
   r.post('/analytics', act((d) => {
     const days = Math.max(1, Math.min(365, Math.floor(Number(d.days) || 30))), since = Date.now() - days * 864e5;
-    const real = (x) => !x.refunded && x.cur !== 'ZBT' && !/^(dev|zbt)/.test(x.charge || '');
+    const real = (x) => !x.refunded && x.cur !== 'ZBT' && x.cur !== 'GBAL' && !/^(dev|zbt)/.test(x.charge || '');
     const st = ctx.starsOf || ((x) => ((x.cur || 'XTR') === 'XTR' ? Number(x.amount) || 0 : 0));
     const inv = (ctx.meta && ctx.meta.INVOICES) || {};
     const title = (k) => (inv[k] && inv[k].title) || k;
@@ -583,6 +583,8 @@ module.exports = function createAdmin(ctx) {
   r.post('/eventNoPay', act((d) => ctx.events.noPay(Number(d.idx)), (d) => `ивент: отмена выплаты GRAM (итоги №${d.idx})`));
   // «Кровавый сад»: живой рейтинг недели, итоги прошлой и выплата GRAM призёрам (один раз, после проверки на накрутку)
   r.post('/blood', act(() => (ctx.blood ? ctx.blood.adminView() : { error: 'Недоступно' })));
+  r.post('/sparks', act(() => (ctx.sparks ? ctx.sparks.adminView() : { error: 'Недоступно' })));
+  r.post('/sparksSet', act((d) => ctx.sparks.set(d), (d) => `Искры недели: фонд ${d.budget} GRAM, с ${d.minLv} ур., аккаунт от ${d.ageDays} дн.`));
   r.post('/bloodPay', act(() => ctx.blood.pay(), () => 'Кровавый сад: выплата GRAM'));
   r.post('/bloodCancel', act(() => ctx.blood.cancel(), () => 'Кровавый сад: отмена выплаты GRAM'));
   r.post('/bloodOn', act((d) => ctx.blood.setOn(d.on), (d) => `Кровавый сад: ${d.on ? 'включён' : 'выключен'}`));

@@ -1,7 +1,7 @@
 // Ивенты: каталог, запуск из админки (сразу или по расписанию, на N дней), оповещение игроков, рейтинг и награды.
 // Ни один ивент не идёт сам: всё включает владелец игры (админка → «Ивенты»). Описание для владельца — docs/EVENTS.md.
 // Рейтинговые ивенты: очки копятся в st.run[id].scores; в конце — топ-10: самоцветы и предметы сразу,
-// GRAM (если включён фонд) — только после подтверждения админом. Приз — аккаунтам старше 3 дней, без бана.
+// GRAM (если включён фонд) — сами через 3 ч после конца (админ может «Не платить» или выплатить сразу). Приз — аккаунтам старше суток, без бана; в клановом ивенте возраст не важен (10.12: кого принял клан — тот и получает).
 // Особые: «Звёздный призыв» (рубежи по числу призывов), «Календарь адвента» (подарок каждый день),
 // «Кровавый сад» (свой модуль server/blood.js — здесь только включение/выключение).
 // «Охота за сокровищами» — сундуки в server/treasure.js. «Ночь нежити», «Турнир чемпионов», «Захват флага» — в каталоге, но требуют доработки.
@@ -40,11 +40,27 @@ module.exports = function createEvents({ store, getProfile, I, X, notifyUid, pus
       rules: () => 'Один подарок в день. Пропущенный день можно забрать за 50 💎.' },
     tournament: { icon: '⚔️', name: 'Турнир чемпионов', days: 2, kind: 'soon', short: 'Турнир арены 1×1 на выбывание', rules: () => '' },
     flag: { icon: '🚩', name: 'Захват флага', days: 1, kind: 'soon', short: 'Удержите флаг в опасном данже дольше всех', rules: () => '' },
+    // Новый год (server/newyear.js): праздник целиком — Санта, снежинки, праздничные монстры, Крампус, воришка Санты
+    newyear: { icon: '🎄', name: 'Новый год', days: 25, kind: 'ny', short: 'Санта в городах, снежинки ❄️, праздничные монстры и Крампус',
+      rules: () => 'Санта стоит у Доски событий: подарок дня, задания, цепочка «Письмо Санте» и лавка за снежинки. Снежинки падают с монстров в данжах (до 150 в день). Крампус приходит в логово мирового босса в 12:00, 15:00 и 18:00 МСК.' },
+    krampus: { icon: '😈', name: 'Охота на Крампуса', days: 25, kind: 'score', unit: 'урона', gems: GEMS10, gram: GRAM51, min: 1000,
+      rules: () => 'Очки — урон по Крампусу (он приходит в логово мирового босса в 12:00, 15:00 и 18:00 МСК, пока идёт «Новый год»).' },
+    nygifts: { icon: '🎁', name: 'Подарки под ёлку', days: 7, kind: 'clan', unit: 'снежинок', gemsEach: 200, gram: [50, 30, 20],
+      short: 'Кланы несут снежинки к ёлке — первые три клана получают призы',
+      rules: () => 'Снежинки, отданные клану у Санты («Под ёлку»), идут в счёт клана. Первому клану — 200 💎 каждому участнику; с фондом GRAM приз делится по вкладу.' },
+    snowball: { icon: '⛄', name: 'Снежная битва', days: 2, kind: 'score', unit: 'попаданий', gems: [300, 200, 150, 80, 80, 80, 80, 80, 80, 80], min: 10,
+      rules: () => 'В городе нажмите на другого героя → «❄️ Снежок». Очко — за попадание; одного и того же героя — не больше 5 раз в день. Без урона.' },
+    nyblood: { icon: '🩸', name: 'Кровавая метель', days: 7, kind: 'score', unit: 'кровавых снежинок', gems: GEMS10, gram: GRAM51, min: 20,
+      short: 'Кровавые снежинки за PvP — рейтинг недели',
+      rules: () => 'Очки — кровавые снежинки, добытые в бою: убийства героев в опасном данже, победы на арене, полубоссы и боссы опасного данжа (без заданий). Пока идёт «Новый год».' },
+    nynight: { icon: '🎆', name: 'Новогодняя ночь', days: 1, kind: 'boost', boost: 2, short: 'Опыт и добыча с монстров ×2',
+      rules: () => 'Пока идёт ивент — опыт и шанс добычи с монстров ×2.' },
     blood: { icon: '🩸', name: 'Кровавый сад', days: 7, kind: 'blood', short: 'Убийства в опасных данжах · приз GRAM', rules: () => 'Свой недельный рейтинг (с понедельника): подробности — в окне ивента.' },
   };
   const ADVENT = [{ gems: 30 }, { mats: { potHp2: 3 } }, { gold: 3000 }, { mats: { dust: 3 } }, { gems: 50 }, { mats: { scrollE: 1 } }, { itemSpins: 1 },
     { gems: 30 }, { mats: { luckStone: 1 } }, { gold: 5000 }, { mats: { dust: 5 } }, { gems: 60 }, { mats: { elxXp2: 1 } }, { heroSpins: 1 }];
-  const AGE = 3 * 864e5, ADVENT_BUY = 50;
+  const AUTO_PAY = 3 * 36e5; // GRAM ивента уходят сами через 3 ч после конца, если админ не нажал «Не платить» (10.12)
+  const AGE = 864e5, ADVENT_BUY = 50;
   const st = store.readJSON('gevents.json', null) || {};
   st.run ??= {}; st.res ??= [];
   const save = () => { try { store.writeJSON('gevents.json', st); } catch (e) { console.error('events save', e.message); } };
@@ -80,7 +96,7 @@ module.exports = function createEvents({ store, getProfile, I, X, notifyUid, pus
     if (id === 'blood' && blood) blood.setOn(false);
     if (!pay) { log(`ивент «${E.name}» остановлен без наград`); save(); return; }
     let list = [];
-    const ok = (uid) => { const pr = getProfile(uid); return pr && !pr.banned && pr.created && now() - pr.created >= AGE; };
+    const ok = (uid) => { const pr = getProfile(uid); return pr && !pr.banned && (id === 'clan' || (pr.created && now() - pr.created >= AGE)); }; // «Подарки под ёлку» — тоже от суток: снежинки фармятся вторыми аккаунтами
     if (E.kind === 'score' || E.kind === 'max') {
       for (const [uid, sc] of Object.entries(r.scores || {}).sort((a, b) => b[1] - a[1])) {
         if (list.length >= Math.max(10, r.gram ? r.gram.length : 0)) break;
@@ -88,7 +104,7 @@ module.exports = function createEvents({ store, getProfile, I, X, notifyUid, pus
         const i = list.length, rew = { gems: E.gems[i] || 0, mats: i < 3 && E.top3 ? E.top3 : undefined };
         give(uid, rew);
         list.push({ place: i + 1, uid, name: nameOf(uid), score: Math.round(sc), gram: r.gram ? r.gram[i] || 0 : 0, reward: rewardText(rew) || '—' });
-        notifyUid(uid, `${E.icon} «${E.name}»: ${i + 1} место${rewardText(rew) ? ' — ' + rewardText(rew) : ''}${r.gram && r.gram[i] ? `. Приз ${r.gram[i]} GRAM придёт после проверки администрацией` : ''}`);
+        notifyUid(uid, `${E.icon} «${E.name}»: ${i + 1} место${rewardText(rew) ? ' — ' + rewardText(rew) : ''}${r.gram && r.gram[i] ? `. Приз ${r.gram[i]} GRAM придёт до ${fmtD(now() + AUTO_PAY)} МСК` : ''}`);
       }
     } else if (E.kind === 'clan') {
       // Первые три клана (02.12): фонд места (r.gram[0..2] — 50 / 30 / 20 GRAM) делится между участниками клана по вкладу; 1-му месту ещё 200 💎 каждому
@@ -102,15 +118,15 @@ module.exports = function createEvents({ store, getProfile, I, X, notifyUid, pus
           const g = fund ? Math.floor((fund * v / tot) * 100) / 100 : 0;
           if (!g && !gems) continue;
           list.push({ place: k + 1, uid, name: nameOf(uid), score: v, gram: g, reward: gems ? `${gems} 💎` : '—', clan: c.name || cid });
-          notifyUid(uid, `${E.icon} «${E.name}»: ваш клан — ${k + 1} место!${gems ? ` +${gems} 💎` : ''}${g ? `${gems ? ',' : ''} приз ${g} GRAM — после проверки администрацией` : ''}`);
+          notifyUid(uid, `${E.icon} «${E.name}»: ваш клан — ${k + 1} место!${gems ? ` +${gems} 💎` : ''}${g ? `${gems ? ',' : ''} приз ${g} GRAM придёт до ${fmtD(now() + AUTO_PAY)} МСК` : ''}`);
         }
       });
     }
     const gramSum = Math.round(list.reduce((a, x) => a + (x.gram || 0), 0) * 100) / 100;
-    st.res.unshift({ id, name: E.name, icon: E.icon, at: now(), list, gram: gramSum, paid: gramSum ? 0 : 1 });
+    st.res.unshift({ id, name: E.name, icon: E.icon, at: now(), list, gram: gramSum, paid: gramSum ? 0 : 1, auto: now() + AUTO_PAY }); // auto — время автовыплаты (у старых итогов его нет — только вручную)
     st.res.length = Math.min(st.res.length, 20);
-    log(`ивент «${E.name}» закончился: призёров ${list.length}${gramSum ? `, ${gramSum} GRAM ждут подтверждения` : ''}`);
-    if (gramSum && alert) alert(`${E.icon} Ивент «${E.name}» закончился: ${gramSum} GRAM ждут подтверждения (админка → Ивенты)`);
+    log(`ивент «${E.name}» закончился: призёров ${list.length}${gramSum ? `, ${gramSum} GRAM уйдут сами в ${fmtD(now() + AUTO_PAY)} МСК` : ''}`);
+    if (gramSum && alert) alert(`${E.icon} Ивент «${E.name}» закончился: ${gramSum} GRAM уйдут призёрам сами в ${fmtD(now() + AUTO_PAY)} МСК. Если в таблице накрутка — админка → Ивенты → «Не платить»`);
     try { cast(`${E.icon} Ивент «${E.name}» завершён${list[0] ? `: победитель — ${list[0].clan || list[0].name}` : ''}`); } catch { /* оповещение — не главное */ }
     save();
   }
@@ -129,6 +145,7 @@ module.exports = function createEvents({ store, getProfile, I, X, notifyUid, pus
           try { remind(id, text); } catch (e) { console.error('event remind', e); }
         }
       }
+      st.res.forEach((x, i) => { if (x.auto && x.gram > 0 && !x.paid && now() >= x.auto) { const r = payRes(i); log(`ивент «${x.name}»: автовыплата — ${r.text || r.error}`); } });
     } catch (e) { console.error('events tick', e); }
   }, 30e3);
   // Кровавый сад управляется ивентами: после перезапуска — в том же состоянии
@@ -142,6 +159,13 @@ module.exports = function createEvents({ store, getProfile, I, X, notifyUid, pus
     if (!Object.keys(st.run).length) return;
     if (type === 'kill') { const r = active('hunt'); if (r && info.type === huntNow(r).target) add('hunt', uid, n); }
     else if (type === 'wbDamage') add('royal', uid, n);
+    else if (type === 'krampus') add('krampus', uid, n);
+    else if (type === 'snowball') add('snowball', uid, n);
+    else if (type === 'nyBlood') add('nyblood', uid, n);
+    else if (type === 'nyGift') {
+      const r = active('nygifts'), c = clanOf(uid); if (!r || !c || c.system) return;
+      const e = ((r.clans ??= {})[c.id || c.tag] ??= { name: c.name, pts: 0, by: {} }); e.pts += n; e.by[uid] = (e.by[uid] || 0) + n; r.dirty = 1;
+    }
     else if (type === 'tower') max('tower', uid, n);
     else if (type === 'survival' && !info.strong) max('waves', uid, n);
     else if (type === 'forge') add('forge', uid, n);
@@ -164,6 +188,7 @@ module.exports = function createEvents({ store, getProfile, I, X, notifyUid, pus
   const clanEv = (cid) => { const r = active('clan'); return r && r.clans ? r.clans[cid] || null : null; };
   const clanMult = () => (active('clan') ? CAT.clan.clanMult : 1);
   const feeCut = () => (active('trade') ? CAT.trade.feeCut : 0);
+  const boostK = () => (active('nynight') ? CAT.nynight.boost : 1); // «Новогодняя ночь»: опыт и добыча ×2
 
   // ---------- Игроку ----------
   function list() {
@@ -178,10 +203,10 @@ module.exports = function createEvents({ store, getProfile, I, X, notifyUid, pus
     const E = CAT[id], r = st.run[id];
     if (!E || !r) return { error: 'Ивент не идёт' };
     const out = { id, icon: E.icon, name: E.name, short: E.short, rules: E.rules(r), start: r.start, end: r.end, live: r.start <= now(), kind: E.kind, unit: E.unit };
-    if (['score', 'max', 'clan'].includes(E.kind)) { // награды — только аккаунтам старше 3 дней (защита от твинков): пишем в правилах и самому новичку (10.12)
-      out.age = 'Награды получают аккаунты старше 3 дней.';
+    if (['score', 'max'].includes(E.kind)) { // награды — аккаунтам старше суток (защита от твинков); клановый — всем участникам клана (10.12)
+      out.age = 'Награды получают аккаунты старше суток.';
       const pr = p && getProfile(p.uid), at = pr && pr.created ? pr.created + AGE : 0;
-      if (at > now()) out.ageMy = at > r.end ? 'Ваш аккаунт моложе 3 дней — в этом ивенте награды не будет, участвуйте в следующих' : `Ваш аккаунт пока моложе 3 дней — награда станет доступна с ${fmtD(at)} МСК`;
+      if (at > now()) out.ageMy = at > r.end ? 'Ваш аккаунт моложе суток — в этом ивенте награды не будет, участвуйте в следующих' : `Ваш аккаунт пока моложе суток — награда станет доступна с ${fmtD(at)} МСК`;
     }
     if (E.kind === 'score' || E.kind === 'max') {
       const t = Object.entries(r.scores || {}).sort((a, b) => b[1] - a[1]);
@@ -291,5 +316,5 @@ module.exports = function createEvents({ store, getProfile, I, X, notifyUid, pus
   function noPay(idx) { const x = st.res[idx]; if (!x || x.paid) return { error: 'Нечего отменять' }; x.paid = -now(); save(); log(`ивент «${x.name}»: выплата GRAM отменена`); return { text: 'Выплата GRAM отменена' }; }
   function wipe() { for (const r of Object.values(st.run)) { r.scores = {}; delete r.cnt; delete r.adv; delete r.clans; delete r.day; } save(); }
 
-  return { CAT, track, list, info, clanEv, claimAdvent, treasureFound, adminView, start, stop, payRes, noPay, wipe, clanMult, feeCut, active };
+  return { CAT, track, list, info, clanEv, claimAdvent, treasureFound, adminView, start, stop, payRes, noPay, wipe, clanMult, feeCut, boostK, active };
 };

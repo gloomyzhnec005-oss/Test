@@ -44,7 +44,7 @@ window.Bag = (() => {
   const clsPlain = (it) => (it.classes || []).map((c) => (inv && inv.classNames && inv.classNames[c]) || c).join(', ');
   const clsNames = (it) => (it.classes || []).map((c) => `<img class="ui-ic" src="assets/ui/cls_${c}.webp" alt="">${String((inv && inv.classNames && inv.classNames[c]) || c).replace(/^[^\p{L}]+/u, '')}`).join(', '); // значки классов (КЛ-1) вместо эмодзи
   const cell = (it, extra = '') => `<button class="it ${extra} ${!/other/.test(extra) && !fitsHero(it) ? 'nofit' : ''} ${it.set ? 'set' : ''} ${it.rar ? 'fr-' + it.rar : ''}" data-id="${it.id}" style="--rc:${it.color}">
-      <span>${art(it)}</span>${it.dupes ? `<em title="Усилен дубликатами: +${it.dupes * 5}% к статам">★${it.dupes}</em>` : it.n > 1 ? `<em>×${it.n}</em>` : ''}${isEquipped(it) ? '<i class="eq-tag">✔ надето</i>' : ''}${it.runes && it.runes.length ? `<b>${it.runes.map(mini).join('')}</b>` : ''}${it.set ? '<s>◆</s>' : ''}</button>`;
+      <span>${art(it)}</span>${it.dupes ? `<em title="Усилен дубликатами: +${it.dupes * 5}% к статам">★${it.dupes}</em>` : it.n > 1 ? `<em>×${it.n}</em>` : ''}${isEquipped(it) ? '<i class="eq-tag">✔ надето</i>' : ''}${it.runes && it.runes.length ? `<b>${it.runes.map(mini).join('')}</b>` : ''}${it.set ? '<s>◆</s>' : ''}${it.tier > 1 && it.cat !== 'rune' ? `<small class="it-w it-w${it.tier}">${it.tier === 2 ? 'II' : 'III'}</small>` : ''}</button>`;
   function grid(items, onTap, opts = {}) {
     const box = document.createElement('div');
     box.className = 'it-grid';
@@ -177,6 +177,7 @@ window.Bag = (() => {
       else if (!fitsLevel(it)) acts.push([`🔒 Нужен ${it.reqLevel} уровень`, () => toast(`Вещь откроется на ${it.reqLevel} уровне героя`)]);
       else acts.push(['Надеть', () => run('equip', { id: it.id, slot: ctx.slot }, ctx.after)]);
     }
+    if (window.chatLinkItem) acts.push(['🔗 В чат', () => window.chatLinkItem(it)]); // ссылка на вещь в сообщении
     if (it.repairCost > 0) acts.push([`🔧 Починить · ${it.repairCost.toLocaleString('ru-RU')} 💰`, () => run('repair', { id: it.id }, ctx.after)]);
     // Заточка: цена, шанс, камень удачи (+10%) — с +4 есть риск; с +7 неудача снижает заточку на 1
     if (it.enchCost) {
@@ -434,24 +435,28 @@ window.Bag = (() => {
       const items = inv.items.filter((i) => i.rar !== 'mythic' && i.rar !== 'legendary' && i.cat !== 'bag' && !isEquipped(i) && (!first || (i.cat === first.cat && i.rar === first.rar))); // надетое и легендарное не соединяется
       const R = inv.rarities, RO = inv.rarOrder;
       box.innerHTML = `<p class="sheet-hint">Выберите 5 предметов одной категории и редкости → 1 предмет следующей редкости.
-        Из всех атрибутов пяти предметов случайно останутся 3, остальные пропадут. Базовые статы — по новой редкости (не суммируются). Надетые вещи здесь не показываются — сначала снимите их. Легендарные в мифик не соединяются — мифики только с мировых боссов, из ларцов и призыва.</p>
+        Из всех атрибутов пяти предметов случайно останутся 3, остальные пропадут. Мир новой вещи — сильный, только если из него не меньше 4 вещей из 5 (4 из II мира + 1 из I → II; 3 + 2 → I). Базовые статы — по новой редкости (не суммируются). Надетые вещи здесь не показываются — сначала снимите их. Легендарные в мифик не соединяются — мифики только с мировых боссов, из ларцов и призыва.</p>
         <div class="merge-slots">${[0, 1, 2, 3, 4].map((i) => { const it = inv.items.find((x) => x.id === [...sel][i]); return it ? cell(it) : '<button class="it empty"><span>·</span></button>'; }).join('')}
         <span class="arrow">→</span><button class="it empty res" ${first ? `style="--rc:${R[RO[RO.indexOf(first.rar) + 1]].color}"` : ''}><span>${first ? '?' : '·'}</span></button></div>
         ${[...sel].map((id) => inv.items.find((x) => x.id === id)).some((x) => x && (x.ench || x.dupes || (x.runes || []).length || x.set)) ? '<div class="ic-attr warn">⚠️ Среди выбранных есть вещь с заточкой, дубликатами (★), рунами или из комплекта — при соединении это пропадёт</div>' : ''}
         <button class="l2-btn merge-go" ${sel.size === 5 ? '' : 'disabled'}>⚒️ Соединить (${sel.size}/5)${first ? ' → ' + R[RO[RO.indexOf(first.rar) + 1]].name : ''}</button>
-        <button class="l2-btn merge-auto">⚡ Автосоединение до легендарного</button>`;
+        <div class="ic-sec">⚡ Автосоединение до легендарного</div>
+        <button class="l2-btn merge-auto" data-safe="1">⚡ Обычное — без вещей с ★ и личных</button>
+        <button class="l2-btn merge-auto">⚡ Всё — вместе с ★ и личными</button>`;
       box.append(grid(items, (it) => { if (sel.has(it.id)) sel.delete(it.id); else if (sel.size < 5) sel.add(it.id); draw(); }, { selected: sel, empty: 'Нет предметов для соединения' }));
-      box.querySelector('.merge-auto').onclick = async () => {
-        const pv = await act('mergeAuto', { preview: 1 });
+      box.querySelectorAll('.merge-auto').forEach((btn) => btn.onclick = async () => {
+        const safe = btn.dataset.safe ? 1 : 0;
+        const pv = await act('mergeAuto', { preview: 1, safe });
         if (!pv.preview) return toast(pv.error || 'Нет связи');
         const m = pv.preview.made, R2 = inv.rarities;
-        if (!pv.preview.used) return toast('Нечего соединять: нужно 5 копий одной категории и редкости (★ тоже считаются), без заточки, рун и не из комплекта');
+        if (!pv.preview.used) return toast(safe ? 'Нечего соединять: нужно 5 вещей одного слота и редкости без ★, не личных, без заточки, рун и не из комплекта' : 'Нечего соединять: нужно 5 копий одной категории и редкости (★ тоже считаются), без заточки, рун и не из комплекта');
         const list = Object.entries(m).filter(([, n]) => n).map(([k, n]) => `${R2[k].name} ×${n}`).join(', ');
-        if (!confirm(`Автосоединение до легендарного: из ${pv.preview.used} копий получится ${list}.\nДубликаты (★) тоже идут в дело — каждая звёздочка считается копией вещи.\nНадетое, заточенное, с рунами и комплектное не трогаем. Личные вещи соединяются только с личными, свободные — со свободными. Соединить?`)) return;
-        const r = await act('mergeAuto', {});
+        if (!confirm(safe ? `Обычное автосоединение: из ${pv.preview.used} вещей получится ${list}.\nВещи с ★, личные, надетое, заточенное, с рунами и комплектное не трогаем. Соединить?`
+          : `Автосоединение «всё»: из ${pv.preview.used} копий получится ${list}.\nДубликаты (★) тоже идут в дело — каждая звёздочка считается копией вещи. Личные соединяются только с личными. Надетое, заточенное, с рунами и комплектное не трогаем. Соединить?`)) return;
+        const r = await act('mergeAuto', { safe });
         toast(r.error || r.toast);
         if (!r.error) { sel.clear(); await refresh(); draw(); if (window.Sfx) Sfx.play('reward'); }
-      };
+      });
       box.querySelector('.merge-go').onclick = async () => {
         if (sel.size !== 5) return;
         const pick = inv.items.filter((i) => sel.has(i.id));

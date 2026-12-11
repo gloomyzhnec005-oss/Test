@@ -31,6 +31,7 @@ module.exports = function createEcon({ store, profiles }) {
   function item(rar, src) { if (rar === 'legendary' || rar === 'mythic') add(day().items, `${rar}:${src}`, 1); }
   function paid(kind, amount, cur) {
     const d = day(), box = cur === 'GRAM' || cur === 'TON' ? d.ton : d.stars;
+    if (cur === 'GBAL') { add(d.buys, kind, 1); return; }
     box.n += 1; box.sum = Math.round((box.sum + (Number(amount) || 0)) * 100) / 100;
     add(d.buys, kind, 1);
   }

@@ -184,7 +184,7 @@ function profileView(who) {
 }
 // До открытия (админка → Настройки → «Открытие») в лобби можно только смотреть и нажать «Напомнить»:
 // призыв героев, покупки и пополнение — только для админов и тестеров
-const PRE_OPEN_BLOCK = ['/api/gacha/', '/api/invoice', '/api/ton/quote', '/api/ton/order', '/api/gram/deposit'];
+const PRE_OPEN_BLOCK = ['/api/gacha/', '/api/invoice', '/api/ton/quote', '/api/ton/order', '/api/gram/deposit', '/api/gram/pay'];
 app.use((req, res, next) => {
   if (req.method !== 'POST' || !(S.openAt > Date.now()) || !PRE_OPEN_BLOCK.some((x) => req.path.startsWith(x))) return next();
   const { initData, guestId } = req.body || {};
@@ -429,13 +429,14 @@ app.get('/api/wiki', (req, res) => {
       gear: { pity: meta.SHOP.pity, free: meta.SHOP.freeItemSpins, freeSub: meta.SHOP.freeItemSpinsSub, gemsPerWish: meta.SHOP.gemsPerWish },
       craft: I.WORLD_CRAFT, luck: I.LUCK_STONE, upgrade: I.UPGRADE, craftSlots: I.CRAFT_SLOTS, mats: Object.fromEntries(Object.entries(I.MATS).filter(([, m]) => !m.removed).map(([k, m]) => [k, { name: m.name, icon: m.icon, kind: m.kind, desc: m.desc, buy: m.buy }])),
       runes: Object.entries(I.TEMPLATES.rune).map(([id, r]) => ({ id, name: r.name, icon: r.icon, base: r.base })),
+      sets: Object.values(I.SETS).map((s) => ({ id: s.id, cls: s.cls, tier: s.tier, name: s.name, bonus: s.bonus })), setSlots: I.SET_SLOTS, // энциклопедия → Комплекты (10.12)
       tree: I.TREE, treeMax: I.TREE_MAX, pasMax: I.PAS_MAX, pasStep: I.PAS_STEP,
       dungeons: Object.fromEntries(Object.entries(MOBX.DUNGEONS).map(([t, list]) => [t, list.map((d) => ({ name: d.name, lv: d.lv, boss: d.bossName || nm(d.boss), minis: (d.minis || []).map(nm), pool: d.pool.map(nm) }))])),
       worldBosses: Object.fromEntries(Object.entries(MOBX.WORLD_BOSSES).map(([t, w]) => [t, { lv: w.lv, list: w.list.map(nm) }])), wbTime: D.wbTimeText(),
       bossTimes: String(process.env.DUNGEON_BOSS_TIMES || '12:00,18:00,23:00'), overLv: D.OVER_LV, death: DEATH,
       trade: { fee: Trade.CFG.fee, wFee: Trade.CFG.wFee, hold: Trade.CFG.holdDays, wLevel: Trade.CFG.wLevel, wAge: Trade.CFG.wAgeDays, wMin: Trade.CFG.wMin, slots: Trade.CFG.slots, orders: meta.SHOP.passTiers.filter((t) => t.trade).map((o) => ({ name: o.name, icon: o.icon, stars: o.price, perks: o.perks })) },
       bag: meta.SHOP.bag, bagSub: meta.SHOP.bagSub, wh: meta.SHOP.wh,
-      companions: Object.entries(I.COMPANIONS).filter(([, c]) => c.art).map(([id, c]) => ({ id, name: c.name, rare: !!c.rare, price: c.price, bonus: c.bonus })),
+      companions: Object.entries(I.COMPANIONS).filter(([, c]) => c.art && !c.grant).map(([id, c]) => ({ id, name: c.name, rare: !!c.rare, price: c.price, bonus: c.bonus })),
       warPts: WAR_PTS, passDays: meta.SHOP.pass.days, passLevels: meta.SHOP.pass.levels,
     };
   }
@@ -712,6 +713,28 @@ app.post('/api/ton/status', async (req, res) => {
   res.json(ton.status(String(req.body.id || ''), who.uid));
 });
 
+// Покупка «за звёзды» с GRAM-баланса в игре (пополненные и заработанные GRAM): цена — как при оплате кошельком,
+// выдача — та же, что у счёта Telegram (onPaid с валютой GBAL). Раньше «GRAM» в окне оплаты всегда открывал кошелёк
+app.post('/api/gram/pay', (req, res) => {
+  if (!ton.enabled()) return res.status(400).json({ error: 'Оплата в GRAM выключена' });
+  const who = tonWho(req);
+  if (!who) return res.status(403).json({ error: 'Покупки доступны только в Telegram' });
+  const inv = buildInvoice(who, String(req.body.item || ''), req.body.bgId);
+  if (inv.error) return res.status(400).json({ error: inv.error });
+  const payload = inv.invoice.payload;
+  if (!isValidPayload(payload, true)) return res.status(400).json({ error: 'Эту покупку сейчас сделать нельзя' });
+  const gram = ton.tonPrice(Math.round(inv.stars / STAR_K)), nano = Math.round(gram * 1e9);
+  const pr = getProfile(who.uid);
+  const parts = Trade.spendGram(who.uid, nano, `Покупка: ${inv.invoice.title}`);
+  if (!parts) return res.status(400).json({ error: `Не хватает GRAM на балансе: нужно ${Trade.fmt(nano)}, есть ${Trade.fmt(Trade.bal(pr).total)}` });
+  const ok = onPaid(payload, { amount: gram, currency: 'GBAL', charge: 'gbal' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) });
+  if (!ok) { Trade.giveBack(who.uid, parts, `Возврат: ${inv.invoice.title}`); admin.log('pay', `${who.uid}: ${req.body.item} с баланса GRAM не выдан — GRAM возвращены`); return res.status(400).json({ error: 'Покупка не прошла — GRAM возвращены на баланс' }); }
+  admin.log('pay', `${pr.name || who.uid}: ${req.body.item} с баланса GRAM (${Trade.fmt(nano)} GRAM)`);
+  for (const p of players.values()) if (p.uid === who.uid) refreshPlayer(p);
+  saveProfiles();
+  res.json({ toast: `💠 Оплачено с баланса: ${Trade.fmt(nano)} GRAM`, bal: Trade.bal(pr).total });
+});
+
 // Проверка и зачисление оплаты (вызывается ботом)
 function isValidPayload(payload, beforePay = false) {
   const [kind, uid, id] = String(payload).split(':');
@@ -726,6 +749,13 @@ function isValidPayload(payload, beforePay = false) {
   if (kind === 'spin' || kind === 'spin10' || meta.INVOICES[kind] || kind === 'pass' || /^pass([1-9]|10)$/.test(kind)) return true;
   return kind === 'bg' && C.LOBBY_BACKGROUNDS.some((b) => b.id === id && b.price > 0);
 }
+// Вещь в ссылке чата: карточка без служебного (цены заточки, ремонта, продажи, где лежит) и без настоящего id
+function linkView(it) {
+  const v = I.itemView(it);
+  for (const k of ['enchCost', 'repairCost', 'sell', 'loc', 'trophy']) delete v[k];
+  v.id = 'ln' + Math.random().toString(36).slice(2, 10); v.link = 1;
+  return v;
+}
 function onGiftPaid(kind, toUid, fromUid, info) {
   const from = getProfile(fromUid), to = getProfile(toUid);
   if (info.charge) {
@@ -739,7 +769,7 @@ function onGiftPaid(kind, toUid, fromUid, info) {
   try { Q.track(fromUid, 'purchase', 1); } catch (e) { console.error('quest purchase', e); }
   donAdd(from, info);
   try { refPaid(from, info); } catch (e) { console.error('ref paid', e); }
-  Econ.paid(kind, info.amount, info.currency || 'XTR');
+  Econ.paid(kind, info.amount, info.currency || 'XTR'); // GBAL — только счётчик покупок (деньги уже посчитаны при пополнении)
   if (kind === 'spin') to.paidSpins += 1;
   else if (kind === 'spin10') to.paidSpins += 10;
   else meta.onPaid(kind, to);
@@ -768,9 +798,10 @@ function onPaid(payload, info = {}) {
   (pr.payments ??= []).push({ t: Date.now(), kind, id: id || undefined, amount: info.amount, cur: info.currency || 'XTR', charge: info.charge, from: info.from || undefined });
   if (pr.payments.length > 50) pr.payments.splice(0, pr.payments.length - 50);
   pr.paidOnce = true; // скидка на первую покупку израсходована
-  try { Q.track(uid, 'purchase', 1); } catch (e) { console.error('quest purchase', e); } // недельное «Покровитель»
-  if (info.currency !== 'ZBT') { donAdd(pr, info); try { refPaid(pr, info); } catch (e) { console.error('ref paid', e); } } // 10% пригласившему (с кредита ЗБТ — нет)
-  Econ.paid(kind, info.amount, info.currency || 'XTR');
+  // С баланса GRAM (GBAL): задание, вложения и реферальная доля уже учтены при списании (Trade.spend → onHouse) — второй раз не считаем
+  if (info.currency !== 'GBAL') try { Q.track(uid, 'purchase', 1); } catch (e) { console.error('quest purchase', e); } // недельное «Покровитель»
+  if (info.currency !== 'ZBT' && info.currency !== 'GBAL') { donAdd(pr, info); try { refPaid(pr, info); } catch (e) { console.error('ref paid', e); } } // 10% пригласившему (с кредита ЗБТ — нет)
+  Econ.paid(kind, info.amount, info.currency || 'XTR'); // GBAL — только счётчик покупок (деньги уже посчитаны при пополнении)
   if (kind === 'spin') pr.paidSpins += 1;
   else if (kind === 'spin10') pr.paidSpins += 10;
   else if (Trade.isOrder(kind)) { Trade.grantOrder(pr, kind); notifyUid(uid, `Покупка получена: ${meta.INVOICES[kind].title}`); }
@@ -861,6 +892,7 @@ const inPartyNear = (uid) => {
   return false;
 };
 { const track = Q.track; Q.track = (uid, type, n = 1, info) => { track(uid, type, n, info);
+  try { NY.track(uid, type, n, info || {}); } catch (e) { console.error('ny track', e); }
   try { Events.track(uid, type, n, info || {}); if (type === 'kill' && Events.active('mentor') && mentorNear(uid)) Events.track(uid, 'mentor', n); } catch (e) { console.error('events track', e); }
   if ((type === 'kill' || type === 'dungeon') && inPartyNear(uid)) track(uid, type === 'kill' ? 'partyKill' : 'partyDungeon', n, info);
   if (type === 'level') try { refLevel(uid, n); } catch (e) { console.error('ref', e); } clanTrack(uid, type, n); clanWar(uid, type, info); try { npcTrack(uid, type, n, info); } catch (e) { console.error('npcq', e); } }; } // + клановые задания, война кланов, NPC
@@ -947,7 +979,7 @@ admin.ctx.twins = () => {
 
 // Бой монстров, данжи-лабиринты, выживание и мировые боссы (server/dungeon.js)
 const D = createDungeons({
-  C, world, monsters, players, pets,
+  C, world, monsters, players, pets, ny: () => NY, // Новый год (server/newyear.js): праздничные монстры, Крампус
   push: (kind, text, filter) => Push.sendAll(kind, text, filter), maxHeroLevel: (pr) => maxHeroLevel(pr),
   notifyUid: (uid, t) => notifyUid(uid, t), companionDrop: (o, ch, rare) => companionDrop(o, ch, rare),
   wbWeek: (uid, dmg) => { try { Events.track(uid, 'wbDamage', Math.round(dmg)); } catch (e) { console.error('events wb', e); } const pr = getProfile(uid), w = Ranks.weekNo(); if (!pr.wbWeek || pr.wbWeek.w !== w) pr.wbWeek = { w, dmg: 0, n: 0 }; pr.wbWeek.dmg += Math.round(dmg); pr.wbWeek.n += 1; },
@@ -999,11 +1031,22 @@ const Blood = require('./blood')({ store, I, getProfile: (uid) => getProfile(uid
   grantGram: (uid, gram, text) => Trade.grant(uid, Math.round(gram * 1e9), 'prize', text), friends: (a, b) => pkFriends(a, b),
   log: (t) => admin.log('blood', t), alert: (t) => adminAlert(t) });
 admin.ctx.blood = Blood;
+// «Искры недели» — фонд GRAM на неделю, делится между всеми, кто играл (server/sparks.js)
+const Sparks = require('./sparks')({ store, getProfile: (uid) => getProfile(uid), notifyUid: (uid, t) => notifyUid(uid, t),
+  grantGram: (uid, gram, text) => Trade.grant(uid, Math.round(gram * 1e9), 'prize', text), friends: (a, b) => pkFriends(a, b),
+  log: (t) => admin.log('event', t), alert: (t) => adminAlert(t) });
+admin.ctx.sparks = Sparks;
 // Ивенты (server/events.js): каталог, запуск из админки, рейтинги и награды; события игры приходят через Q.track
 const Events = require('./events')({ store, I, X: MOBX, getProfile: (uid) => getProfile(uid), notifyUid: (uid, t) => notifyUid(uid, t),
   pushAll: (t) => Push.sendAll('event', t), cast: (t) => evCast({ ev: 'event', title: t }), remind: (id, t) => { Push.sendAll('remind:' + id, t); evCast({ ev: 'event', title: t }); }, clanOf: (uid) => clanOf(uid), blood: Blood,
   grantGram: (uid, gram, text) => Trade.grant(uid, Math.round(gram * 1e9), 'prize', text), alert: (t) => adminAlert(t), log: (t) => admin.log('event', t) });
 admin.ctx.events = Events;
+// Новый год (server/newyear.js): включается ивентом «🎄 Новый год»
+const NY = require('./newyear')({ store, I, X: MOBX, Events, getProfile: (uid) => getProfile(uid), notifyUid: (uid, t) => notifyUid(uid, t),
+  broadcast: (t) => evCast(typeof t === 'string' ? { text: t } : t), log: (t) => admin.log('event', t), world, monsters, D, players,
+  inZone: (zid) => [...players.values()].filter((o) => o.zone === zid && o.socket), clanOf: (uid) => clanOf(uid), pushFx: (f) => fx.push(f), friends: (a, b) => pkFriends(a, b), onComp: (uid) => { for (const o of players.values()) if (o.uid === uid) { o.cp = (getProfile(uid).comp || {}).active || null; refreshPlayer(o); markDirty(o); } } });
+admin.ctx.ny = NY;
+{ let was = null; setInterval(() => { const now = JSON.stringify(NY.pub()); if (now !== was) { if (was !== null) io.emit('ny', NY.pub()); was = now; } }, 5000).unref(); } // праздник начался/закончился — клиентам (декор, Санта)
 // «Охота за сокровищами» (server/treasure.js): сундуки в данжах, пока идёт ивент
 const Treasure = require('./treasure')({ world, players, monsters, D, Events, io, chat: (o, text) => o.socket.emit('chat', { sys: true, text }) });
 const Tower = require('./tower')({ ev: (uid, f) => Events.track(uid, 'tower', f), world, players, monsters, D, X: MOBX, store, I, getProfile: (uid) => getProfile(uid), profilesFn: () => profiles, notifyUid: (uid, t) => notifyUid(uid, t),
@@ -1398,6 +1441,8 @@ function refreshPlayer(p) {
 }
 const refreshUid = (uid) => { for (const p of players.values()) if (p.uid === uid) refreshPlayer(p); };
 // Сообщение игроку: в игре — в чат, не в игре — уведомлением от бота в Telegram (лот продан и т. п.)
+// Отчёт автобоя без игрока: бот присылает всегда (вид 'af' — вне паузы и дневного предела, server/push.js)
+const afNotify = (uid, text) => { let on = false; for (const p of players.values()) if (p.uid === uid && !p.offline) { p.socket.emit('chat', { sys: true, text }); on = true; } if (!on) Push.send(uid, 'af', text); };
 const notifyUid = (uid, text) => {
   let on = false;
   for (const p of players.values()) if (p.uid === uid) { p.socket.emit('chat', { sys: true, text }); if (!p.offline) on = true; }
@@ -1796,7 +1841,7 @@ function publicPlayer(p) {
 }
 function privateStats(p) {
   const kpr0 = getProfile(p.uid), km = kpr0.karma || 0;
-  return { karma: km, karmaTop: km ? Math.max(km, kpr0.karmaTop || 0) : 0, zc: Math.floor(kpr0.zbtCredit || 0), fx: playerEffects(p), passReady: meta.passReady(getProfile(p.uid)), level: p.char.level, xp: p.char.xp, xpNext: xpForLevel(p.char.level), ms: p.char.level >= MOBX.MAX_LEVEL ? ((m) => ({ lv: m.lv, xp: Math.floor(m.xp), need: msNeed(m.lv) }))(kpr0.mastery || { lv: 0, xp: 0 }) : null, kills: p.char.kills, deathLeft: Math.max(0, Math.ceil(((p.deathUntil || 0) - Date.now()) / 1000)), passTier: meta.passTier(getProfile(p.uid)), autofarm: !!p.autofarm, afLeft: ((a) => (a < 0 ? -1 : Math.ceil(a / 10000) * 10000))(afLeftMs(p)), // с точностью до 10 с — статы не шлются каждую секунду; −1 — без лимита
+  return { karma: km, karmaTop: km ? Math.max(km, kpr0.karmaTop || 0) : 0, zc: Math.floor(kpr0.zbtCredit || 0), fx: playerEffects(p), passReady: meta.passReady(getProfile(p.uid)), level: p.char.level, xp: p.char.xp, xpNext: xpForLevel(p.char.level), ms: p.char.level >= MOBX.MAX_LEVEL ? ((m) => ({ lv: m.lv, xp: Math.floor(m.xp), need: msNeed(m.lv) }))(kpr0.mastery || { lv: 0, xp: 0 }) : null, kills: p.char.kills, deathLeft: Math.max(0, Math.ceil(((p.deathUntil || 0) - Date.now()) / 1000)), passTier: meta.passTier(getProfile(p.uid)), autofarm: !!p.autofarm, afLeft: ((a) => (a < 0 ? -1 : Math.ceil(a / 10000) * 10000))(afLeftMs(p)), afOff: ((a) => (a < 0 ? -1 : Math.ceil(a / 60000) * 60000))(afLeftMs(p, true)), // с точностью до 10 с — статы не шлются каждую секунду; −1 — без лимита
     gold: getProfile(p.uid).gold, gems: getProfile(p.uid).gems || 0, frame: (p.look && p.look.fr) || null, unlocked: p.unlocked, hp: Math.ceil(p.hp), maxHp: p.maxHp, dmg: Math.round(p.dmg * dmgMult(p)),
     res: Math.floor(p.res), resMax: p.resMax, cd: attackCd(p),
     bonusDmg: Math.round((dmgMult(p) - 1) * 100), bonusSpd: Math.round((formOf(p).cooldown / attackCd(p) - 1) * 100), form: p.form || null,
@@ -1847,8 +1892,10 @@ function pvpHit(p, m, raw, opt) {
   if (!p.match && p.party && p.party === victim.party) return 0; // по своей группе не бьём
   let crit = opt.crit ?? false;
   if (opt.basic && p.nextCritUntil > Date.now()) { crit = true; p.nextCritUntil = 0; }
+  // Кира: уязвимые точки (пассивка) и пробитая защита («Удар в уязвимость») — и по героям
+  const nowK = Date.now(), kiraK = (m.weakSpotBy === p.id && m.weakSpotUntil > nowK ? pasScale(p, 1.5) : 1) * (m.brokenUntil > nowK ? 1.25 : 1);
   // «Добивания» по монстрам (казнь, жертва, раскол льда…) наносят здоровье цели целиком — по героям не больше 25% их здоровья
-  const dmg = opt.fixed ? Math.min(raw * (opt.reflect ? 1 : PVP_K), victim.maxHp * 0.25) /* отражение считается от уже полученного урона — без второго ×0,3 */ : raw * dmgMult(p) * (C.HERO_TUNE[p.heroId] || 1) * (0.85 + Math.random() * 0.3) * (crit ? 1.6 : 1) * PVP_K * pvpGap(p, victim)
+  const dmg = opt.fixed ? Math.min(raw * (opt.reflect ? 1 : PVP_K), victim.maxHp * 0.25) /* отражение считается от уже полученного урона — без второго ×0,3 */ : raw * dmgMult(p) * (C.HERO_TUNE[p.heroId] || 1) * (0.85 + Math.random() * 0.3) * (crit ? 1.6 : 1) * PVP_K * pvpGap(p, victim) * kiraK
     * (!opt.basic && !opt.pet && p.gear && p.gear.skill ? 1 + p.gear.skill / 100 : 1);
   pkOnHit(p, victim); // опасный данж: напал на мирного — «розовый»
   // PvP-щит: сначала урон игроков принимает он (с учётом защиты цели), потом здоровье
@@ -1888,7 +1935,7 @@ function pvpKill(victim) {
   ka.hero = killer.heroId; ka.name = killer.name; va.hero = victim.heroId; va.name = victim.name;
   const gold = farm ? 0 : 15 * (world.byId.get(zid).tier || 1);
   kp.gold += gold;
-  if (!farm) { meta.addPassXp(kp, 3); Q.track(killer.uid, 'arena'); Arena.addPoints(kp, 1); }
+  if (!farm) { meta.addPassXp(kp, 3); Q.track(killer.uid, 'arena'); Arena.addPoints(kp, 1); try { NY.arenaWin(killer, victim); } catch (e) { console.error('ny arena', e); } }
   killer.streak = (killer.streak || 0) + 1; victim.streak = 0;
   const msg = `⚔️ ${killer.name} победил ${victim.name}${delta ? ` · рейтинг +${delta} (${ka.rating})` : ' · без рейтинга (тот же соперник)'}${killer.streak >= 3 ? ` · серия ${killer.streak}!` : ''}`;
   for (const o of players.values()) if (o.zone === zid) o.socket.emit('chat', { sys: true, text: msg });
@@ -1961,7 +2008,7 @@ function damageMonster(p, m, raw, opt = {}) {
     // Монстры намного ниже уровнем дают меньше опыта
     const diff = p.char.level - (m.level || 1);
     const baseXp = m.xp * (diff > 4 ? Math.max(0.1, 1 - 0.15 * (diff - 4)) : 1);
-    const xpF = baseXp * rw.xp * xpBonusK(p), xp = Math.floor(xpF) + (Math.random() < xpF % 1 ? 1 : 0); // дробный опыт — случайным округлением
+    const xpF = baseXp * rw.xp * xpBonusK(p) * Events.boostK(), xp = Math.floor(xpF) + (Math.random() < xpF % 1 ? 1 : 0); // дробный опыт — случайным округлением
     // Золото с монстра растёт вместе с ценами мира (зелья, ремонт ×1 / ×2,2 / ×4,5): (2 + 0,1 × уровень) × множитель мира
     // × ранг (синий ×3, жёлтый ×6, полубосс ×15…). Ур. 5 — ~2–3, ур. 25 — ~10, ур. 40 — ~27, ур. 50 — ~31 за обычного.
     // Монстры намного ниже уровнем — меньше (как и опыт); бонусы золота, опасный данж — сверху
@@ -1978,7 +2025,9 @@ function damageMonster(p, m, raw, opt = {}) {
     safe('xp', () => grantXp(p, xp, gold));
     safe('karma', () => karmaWash(p, m));
     safe('share', () => shareKill(p, m, xp));
+    safe('sparks', () => { const z = world.byId.get(m.zone); Sparks.onMonsterKill(p, m, !!(z && z.pk), !!(z && z.kind === 'dungeon')); });
     safe('loot', () => dropLoot(p, m));
+    safe('ny', () => NY.onKill(p, m, world.byId.get(m.zone))); // Новый год: снежинки и подарки
     if (ps && ps.onKill) safe('passive', () => ps.onKill(skillCtx, p, Date.now(), m));
     safe('onKilled', () => D.onKilled(m, p));
     const zt = (world.byId.get(m.zone) || {}).tier;
@@ -2143,6 +2192,10 @@ function hurtPlayer(target, raw, m, now, viaVow = false) {
   if (target.hp <= 0) {
     target.hp = 0;
     target.dead = true;
+    { // кто убил — для отчёта автобоя без игрока (10.12)
+      const kp = Date.now() - (target.lastPvpAt || 0) < 8000 && players.get(target.lastPvpBy), mm = m && !m.pvpOf && C.MONSTERS[m.type];
+      target.killedBy = kp && kp !== target ? `игрок ${kp.name}` : mm ? `${mm.name}${m.level ? ` (${m.level} ур.)` : ''}` : null;
+    }
     target.cc = null; target.pdots = [];
     if (m) m.target = null;
     fx.push({ t: 'pdeath', target: target.id });
@@ -2367,14 +2420,16 @@ function afBotEnd(p, why) {
   delete pr.afRun; store.touch(p.uid);
   const mins = Math.round((Date.now() - b.at) / 60000);
   const gold = Math.max(0, (pr.gold || 0) - f.gold), kills = Math.max(0, (p.char.kills || 0) - f.kills), lv = p.char.level - f.lvl;
-  notifyUid(p.uid, `🤖 Автобой завершён (${why}) · ${mins} мин: побеждено ${kills} монстров, +${gold} 💰${lv > 0 ? `, +${lv} ур.` : ''}`);
+  // Итог — ботом всегда (вне дневного предела уведомлений) и окном при следующем входе (10.12)
+  pr.afLast = { at: Date.now(), why, mins, kills, gold, lv, zone: (world.byId.get(p.zone) || {}).name || '', hero: p.name };
+  if (why !== 'вы вернулись в игру') afNotify(p.uid, `🤖 Автобой без вас завершён: ${why} · ${mins} мин: побеждено ${kills} монстров, +${gold} 💰${lv > 0 ? `, +${lv} ур.` : ''}`);
   if (players.get(b.sock.id) === p) removePlayerG(p, b.sock);
 }
 setInterval(() => {
   const now = Date.now();
   for (const p of players.values()) {
     if (!p.afBot) continue;
-    if (p.dead) { afBotEnd(p, 'герой погиб'); continue; }
+    if (p.dead) { afBotEnd(p, p.killedBy ? `герой погиб — убил ${p.killedBy}` : 'герой погиб'); continue; }
     let r; try { r = AfBot.step(p, now); } catch (e) { console.error('afbot step', p.heroId, e); continue; } // ошибка одного бота не останавливает остальных
     if (r === 'stop') afBotEnd(p, 'герой покинул данж');
   }
@@ -2582,6 +2637,14 @@ function pkOnHit(p, victim) {
     if (!was) p.socket.emit('skillFail', (vs === 'red' ? '🩷 Вы напали на красного' : '🩷 Вы напали на мирного игрока') + ' — 60 с вы «розовый»: вас можно бить без кармы, телепорт и выход из данжа закрыты; при гибели выпадает половина сумки');
   }
 }
+// Игрок в сети: по id соединения, а если он переподключился (id сменился — старое сообщение в чате) — по нику
+function findOnline(id, name) {
+  const t = players.get(String(id || ''));
+  if (t) return t;
+  if (typeof name !== 'string' || !name) return null;
+  for (const o of players.values()) if (o.name === name && o.socket && !o.offline) return o;
+  return null;
+}
 function pkOnKill(victim) {
   const killer = Date.now() - (victim.lastPvpAt || 0) < 8000 ? players.get(victim.lastPvpBy) : null;
   if (!killer || killer === victim || !isPkZone(killer.zone)) return;
@@ -2599,6 +2662,8 @@ function pkOnKill(victim) {
     // Убийство в опасном данже не объявляется на весь мир: кто красный и где он — игроки узнают сами
   }
   try { Blood.onKill(killer, victim, vs); } catch (e) { console.error('blood kill', e); }
+  try { NY.pvpKill(killer, victim, vs); } catch (e) { console.error('ny pvp', e); }
+  try { Sparks.onPvpKill(killer, victim); } catch (e) { console.error('sparks pvp', e); }
   const lost = pkDrop(victim, vs, killer);
   victim.socket.emit('chat', { sys: true, text: lost.length ? `💀 Вас убил ${killer.name}. На землю выпало: ${lost.join(', ')}` : `💀 Вас убил ${killer.name}. На этот раз вещи уцелели` });
   if (lost.length) killer.socket.emit('chat', { sys: true, text: `⚔️ С ${victim.name} выпало на землю: ${lost.join(', ')} — 60 с подобрать можете только вы` });
@@ -2793,6 +2858,7 @@ function shareKill(killer, m, xp) {
   for (const o of partyMembers(killer)) {
     if (o === killer || o.dead || !D.groupNear(killer, o)) continue; // опыт за убийство — тем, кто в той же или соседней комнате
     grantXp(o, Math.round(base * 0.7 * xpBonusK(o)), 0, true);
+    try { const z = world.byId.get(m.zone); Sparks.onMonsterKill(o, m, !!(z && z.pk), !!(z && z.kind === 'dungeon')); } catch (e) { console.error('sparks share', e); } // союзник тоже бил — его минута боя
   }
 }
 // Добыча: обычный монстр — шанс предмета убийце; босс — 2 предмета каждому из группы рядом
@@ -2858,7 +2924,7 @@ function lootFor(o, m, tier, boss, at) {
     const luck = I.buffLuck(pr); // эликсиры удачи
     const rankK = m.rank === 'rare' ? 5 : m.rank === 'magic' ? 2.5 : 1; // усиленные и редкие роняют чаще
     const lk = MOBX.LOOT_K(o.char.level); // прокачка с 10 ур. дольше (×1,5 / ×2) — добыча за убийство во столько же раз реже, чтобы на уровень её было столько же
-    const B2 = MOBX.bal2(), pk = pkRate(o), dropK = (B2 ? 0.25 : 1) * pk * lk * afLootK(o); // новый баланс: вещей и материалов вчетверо меньше; опасный данж ×8 (автобой ×4)
+    const B2 = MOBX.bal2(), pk = pkRate(o), dropK = (B2 ? 0.25 : 1) * pk * lk * afLootK(o) * Events.boostK(); // новый баланс: вещей и материалов вчетверо меньше; опасный данж ×8 (автобой ×4)
     const rolls = m.rank === 'boss' ? (B2 ? 1 + (Math.random() < 0.5 ? 1 : 0) : 2) + (pk > 1 ? 1 : 0) : m.rank === 'mini' ? 1 + (pk > 1 ? 1 : 0) : Math.random() < Math.min(0.9, C.DROPS.chance * luck * rankK * (m.lootMult ?? 1) * S.dropMult * dropK) ? 1 : 0;
     const wt = m.rank === 'boss' ? topW(C.DROPS.boss[tier], lk) : m.rank === 'mini' ? topW(C.DROPS.mini[tier], lk) : C.DROPS.weights[tier];
     for (let i = 0; i < rolls; i++) giveLoot(o, pr, I.bindLoot(I.rollItem(tier, B2 ? dropW2(wt, m.rank) : wt, null, o.heroId)), at, boss); // 75% — под класс героя; эпик+ — личные
@@ -2886,7 +2952,7 @@ function dropW2(w, rank) {
 function companionDrop(o, chance, rare = false) {
   if (Math.random() >= chance) return;
   const pr = getProfile(o.uid), C2 = (pr.comp ??= { owned: [], active: null });
-  const pool = Object.entries(I.COMPANIONS).filter(([id, c]) => c.art && !!c.rare === rare && !C2.owned.includes(id));
+  const pool = Object.entries(I.COMPANIONS).filter(([id, c]) => c.art && !c.grant && !!c.rare === rare && !C2.owned.includes(id));
   if (!pool.length) return;
   const [id, c] = pool[Math.floor(Math.random() * pool.length)];
   C2.owned.push(id); if (!C2.active) { C2.active = id; o.cp = id; refreshPlayer(o); }
@@ -3146,8 +3212,13 @@ io.on('connection', (socket) => {
     // Вернулся к своему автобою: зона и место уже выставлены выше (и уходят в welcome); автобой — снова, если остались минуты
     if (afz && afResume.af !== false && afLeftMs(p, false) !== 0) setTimeout(() => { if (players.get(socket.id) === p && p.zone === afz.id) { setAutofarm(p, true); markDirty(p); } }, 300);
     if (pkz && resume.af && afLeftMs(p, false) !== 0) setTimeout(() => { if (players.get(socket.id) === p && p.zone === pkz.id) { setAutofarm(p, true); markDirty(p); } }, 300); // перезаход в опасном данже — автобой тоже продолжается
+    const afPr = getProfile(p.uid), afLast = afPr.afLast && Date.now() - afPr.afLast.at < 3 * 864e5 ? afPr.afLast : null; // итог автобоя без вас — окном при входе, клиент подтверждает 'afSeen' (10.12)
     socket.emit('welcome', {
+      afLast,
+      ny: NY.pub(), // Новый год: декор, Санта, кнопка
       id: socket.id,
+      myName: p.name, // свой ник — чат подсвечивает ответы мне
+      stk: NY.stickersOf(getProfile(p.uid)), // свои новогодние стикеры (лавка Крампуса)
       ver: VERSION, // версия сервера: открытая со старой версии игра после обновления перезагружается сама
       tile: C.TILE,
       zone: zoneOut(world.byId.get(p.zone) || start), // зона, где герой на самом деле (город, своё тело в опасном данже, свой автобой)
@@ -3250,8 +3321,11 @@ io.on('connection', (socket) => {
     if (hpCost && p.hp - hpCost < 1) return fail('Слишком мало здоровья');
     const range = skillRange(sk.id, p.hero);
     // Цель умения — только в прямой видимости (не через стены)
-    const seen = (m) => world.lineOfSight(p.x, p.y, m.x, m.y) && !hiddenFrom(p, m);
+    // Свой двойник (опасный данж, арена) и двойники своих (группа, команда, сторона осады) — не цель умения
+    const friendly = (m) => { if (!m.pvpOf) return false; const v = players.get(m.pvpOf); return !v || v === p || Arena.sameTeam(p, v) || Castle.sameSide(p, v) || (!p.match && p.party && p.party === v.party); };
+    const seen = (m) => world.lineOfSight(p.x, p.y, m.x, m.y) && !hiddenFrom(p, m) && !friendly(m);
     let target = monsters.get(d.targetId);
+    if (target && friendly(target)) target = null;
     // Игрок выбрал живую цель, но она дальше дальности (или за стеной) — умению с целью отказ, а не удар по другому монстру
     if (target && target.hp > 0 && NEEDS_TARGET.has(sk.id) && (Math.hypot(target.x - p.x, target.y - p.y) > range + 30 || !seen(target))) return fail('Цель слишком далеко');
     if (target && Math.hypot(target.x - p.x, target.y - p.y) > range + 30) target = null;
@@ -3354,7 +3428,13 @@ io.on('connection', (socket) => {
     }
     if (/^mail(List|Send|Quote|Read|Take|Del)$/.test(op)) { try { const r = Mail.act(p, d, (pr) => meta.bagSize(pr)); cb(r); if (r && (r.refresh || r.toast)) refreshPlayer(p); } catch (e) { console.error('mail', e); cb({ error: 'Ошибка сервера' }); } return; }
     if (/^castle(Info|Reg|Join|Test)$/.test(op)) { try { cb(Castle.act(p, d)); } catch (e) { console.error('castle', e); cb({ error: 'Ошибка сервера' }); } return; }
-    if (op === 'evList') { cb({ list: Events.list() }); return; }
+    if (op === 'evList') { const sp = Sparks.listItem(); cb({ list: sp ? [sp, ...Events.list()] : Events.list() }); return; }
+    if (op === 'afSeen') { delete getProfile(p.uid).afLast; store.touch(p.uid); cb({}); return; }
+    // Новый год (server/newyear.js): окно Санты, его действия, снежок в героя
+    if (op === 'nyInfo') { try { cb(NY.info(p)); } catch (e) { console.error('ny info', e); cb({ error: 'Ошибка сервера' }); } return; }
+    if (op === 'ny') { try { const r = NY.act(p, d || {}); if (!r.error) { markDirty(p); refreshPlayer(p); } cb(r); } catch (e) { console.error('ny act', e); cb({ error: 'Ошибка сервера' }); } return; }
+    if (op === 'nySnow') { try { cb(NY.snowball(p, players.get(String((d || {}).id || '')))); } catch (e) { console.error('ny snow', e); cb({ error: 'Ошибка сервера' }); } return; }
+    if (op === 'sparksInfo') { try { cb(Sparks.info(p)); } catch (e) { console.error('sparks info', e); cb({ error: 'Ошибка сервера' }); } return; }
     if (op === 'evInfo') { try { cb(Events.info(p, String(d.id || ''))); } catch (e) { console.error('event info', e); cb({ error: 'Ошибка сервера' }); } return; }
     if (op === 'treasure') { try { const r = Treasure.act(p, d); if (r.gone) { markDirty(p); refreshPlayer(p); } cb(r); } catch (e) { console.error('treasure', e); cb({ error: 'Ошибка сервера' }); } return; }
     if (op === 'evAdvent') { try { const r = Events.claimAdvent(p); markDirty(p); cb(r); } catch (e) { console.error('advent', e); cb({ error: 'Ошибка сервера' }); } return; }
@@ -3365,18 +3445,18 @@ io.on('connection', (socket) => {
     if (op === 'worldMap') { try { cb(worldMapView(p)); } catch (e) { console.error('worldMap', e); cb({ error: 'Ошибка сервера' }); } return; }
     const src = /^(quest|story)/.test(op) ? 'quests' : /^npc/.test(op) ? 'npc' : op;
     try {
-      const res = Econ.measure(src, getProfile(p.uid), () => (/^(quest|story)/.test(op) ? Q.handle(p, d) : op === 'npcMarks' ? NQ.marks(p, p.zone) : op === 'refInfo' ? refInfo(p) : /^npc/.test(op) ? NQ.act(p, d) : Trade.isOp(op) ? Trade.act(p, d) : meta.handle(p, d || {})));
+      const res = Econ.measure(src, getProfile(p.uid), () => (/^(quest|story)/.test(op) ? Q.handle(p, d) : op === 'npcMarks' ? { ...NQ.marks(p, p.zone), santa: NY.mark(p.uid) ? 'new' : '' } : op === 'refInfo' ? refInfo(p) : /^npc/.test(op) ? NQ.act(p, d) : Trade.isOp(op) ? Trade.act(p, d) : meta.handle(p, d || {})));
       if (op === 'itemSpin' && res && res.results) for (const x of res.results) Econ.item(x.rar, 'gearSummon');
       cb(res); markDirty(p);
     } catch (e) { console.error('act', d && d.op, e); cb({ error: 'Ошибка сервера' }); }
   });
 
-  // Группа: приглашение игрока из своей зоны, до 4 человек
+  // Группа: приглашение игрока (из профиля или по нику в чате), до 4 человек
   socket.on('party', (d = {}) => {
     const p = players.get(socket.id);
     if (!p) return;
     if (d.op === 'invite') {
-      const t = players.get(d.target);
+      const t = findOnline(d.target, d.name);
       if (!t || t === p) return socket.emit('skillFail', 'Игрок не найден');
       if (t.party) return socket.emit('skillFail', `${t.name} уже в группе`);
       let pt = partyOf(p);
@@ -3426,7 +3506,19 @@ io.on('connection', (socket) => {
     const now = Date.now();
     if (!clean || now - (p.chatAt || 0) < 700) return;
     p.chatAt = now;
+    { const st = /^\[st:(\w+)\]$/.exec(clean); if (st && NY.NY_STICKERS.includes(st[1]) && !NY.stickersOf(getProfile(p.uid)).includes(st[1])) return; } // новогодние стикеры — только купившим
     const msg = { name: p.name, text: clean, t: now, sid: socket.id, ch: 'talk' };
+    // Ссылки на вещи («🔗 В чат» в карточке вещи): в тексте [#0]…[#2], в d.items — id своих вещей.
+    // Карточку собирает сервер из вещи отправителя (подделать статы нельзя) — снимок на момент отправки
+    if (d && typeof d === 'object' && Array.isArray(d.items) && d.items.length && /\[#[0-2]\]/.test(clean)) {
+      const own = getProfile(p.uid).items || [];
+      const views = d.items.slice(0, 3).map((id) => own.find((it) => String(it.id) === String(id))).filter(Boolean).map(linkView);
+      msg.text = clean.replace(/\[#(\d)\]/g, (m0, k) => (+k < views.length ? m0 : ''));
+      if (views.length && /\[#\d\]/.test(msg.text)) msg.items = views;
+      if (!msg.text.trim()) return;
+    }
+    // Ответ на сообщение: короткая цитата (имя и начало текста) — клиент показывает её над ответом
+    if (d && typeof d === 'object' && d.re && typeof d.re.n === 'string') msg.re = { n: d.re.n.replace(/[\u0000-\u001f]/g, ' ').slice(0, 24), t: String(d.re.t || '').replace(/[\u0000-\u001f]/g, ' ').slice(0, 60) };
     if (ch === 'party') {
       if (!p.party) return socket.emit('chat', { sys: true, ch: 'party', text: 'Вы не в группе — пригласите игроков через профиль или меню «Группа»' });
       msg.ch = 'party';
@@ -3443,7 +3535,7 @@ io.on('connection', (socket) => {
       return;
     }
     if (ch === 'pm') {
-      const t = players.get(String(d.to || ''));
+      const t = findOnline(d.to, d.toName);
       if (!t) return socket.emit('chat', { sys: true, ch: 'pm', text: 'Игрок не в сети — личное сообщение не доставлено' });
       if (t === p) return;
       const pm = { ...msg, ch: 'pm', to: t.name, toId: t.id, fromId: p.id };
@@ -3529,7 +3621,15 @@ io.on('connection', (socket) => {
       p.socket = offlineSocket(socket); // сообщения (добыча, награды) копятся и придут, когда связь вернётся
       clearTimeout(p.graceTimer);
       const dz = world.byId.get(p.zone);
-      p.graceTimer = setTimeout(() => { if (players.get(socket.id) === p && p.offline) removePlayer(socket, p); }, dz && dz.kind === 'dungeon' && !dz.pk ? GRACE_DNG_MS : GRACE_MS);
+      p.graceTimer = setTimeout(() => {
+        if (players.get(socket.id) !== p || !p.offline) return;
+        if (afAway) { // вышел с автобоем, а время «без вас» на сегодня кончилось — герой стоял и ушёл в город: сказать почему (10.12)
+          const why = 'время автобоя без вас на сегодня закончилось — герой остановился и вернётся в город';
+          getProfile(p.uid).afLast = { at: Date.now(), why, mins: 0, kills: 0, gold: 0, lv: 0, zone: (world.byId.get(p.zone) || {}).name || '', hero: p.name, stopped: 1 };
+          afNotify(p.uid, `🤖 Автобой без вас не идёт: ${why}. Больше времени без вас — в сезонных орденах`);
+        }
+        removePlayer(socket, p);
+      }, dz && dz.kind === 'dungeon' && !dz.pk ? GRACE_DNG_MS : GRACE_MS);
       return;
     }
     removePlayer(socket, p);
@@ -4126,7 +4226,8 @@ admin.setWipe((keep, opt = {}) => {
   const lots = Trade.wipe(keep);
   try { Castle.wipe(keep); } catch (e) { console.error('wipe castle', e); } // казна замков — участникам, взносы за осаду — назад
   try { Arena.glWipe(); } catch (e) { console.error('wipe gram league', e); }
-  try { Blood.wipe(); } catch (e) { console.error('wipe blood', e); } // очки «Кровавого сада» — заново
+  try { Blood.wipe(); } catch (e) { console.error('wipe blood', e); }
+  try { Sparks.wipe(); } catch (e) { console.error('wipe sparks', e); } // искры недели — заново (фонд и перенос остаются) // очки «Кровавого сада» — заново
   try { Events.wipe(); } catch (e) { console.error('wipe events', e); } // очки идущих ивентов — заново // взносы GRAM-лиги недели — назад
   for (const c of Object.values(clans)) if (c.reignPool > 0 && (c.members || []).length) {
     const each = Math.floor(c.reignPool / c.members.length);

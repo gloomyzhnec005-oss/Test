@@ -233,6 +233,16 @@ const DUNGEONS = {
   ],
 };
 // Мировые боссы: в каждом городе своя арена, босс возрождается по таймеру
+// ---------- Новый год (server/newyear.js): появляются только во время праздника, вместо части обычных монстров ----------
+mob('nyThief', 'Гоблин-воришка', 'assassin', { hpK: 2.2, dmgK: 0.0001, speed: 140, flee: true, ny: true, look: { b: 'hum', skin: '#6aa040', cloth: '#c0202a', head: 'ears', wpn: 'none', sz: 0.8 } });
+mob('nySnowman', 'Злой снеговик', 'ranged', { hpK: 3, dmgK: 0.012, speed: 55, proj: 'frost', onHit: { slow: 2000 }, ny: true, look: { b: 'golem', col: '#f4f8ff', glow: '#ff8a2a', sz: 0.9 } });
+mob('nyGinger', 'Пряничный голем', 'tank', { hpK: 6, dmgK: 0.016, speed: 45, ny: true, look: { b: 'golem', col: '#b0743a', glow: '#ffffff', sz: 1.1 } });
+mob('nyFir', 'Ёлка-мимик', 'melee', { hpK: 4, dmgK: 0.016, speed: 60, ny: true, look: { b: 'tree', col: '#4a2e18', leaf: '#1f6a3a' } });
+mob('nyDeer', 'Ледяной олень', 'melee', { hpK: 3.5, dmgK: 0.015, speed: 130, ny: true, ab: { type: 'dash', mult: 1.5, range: 260, knock: 60, cd: 8000 }, look: { b: 'beast', fur: '#9ad8ff', eye: '#ffffff' } });
+mob('nyIceGolem', 'Ледяной голем', 'tank', { rank: 'mini', ny: true, ab: { type: 'aoe', r: 130, mult: 1.6, delay: 900, cd: 9000, color: 0x8ad3ff }, look: { b: 'golem', col: '#bfe8ff', glow: '#ff3a3a', sz: 1.2 } });
+mob('krampus', 'Крампус', 'melee', { rank: 'world', ny: true, ab: { type: 'aoe', r: 190, mult: 2.4, delay: 1200, cd: 8000, color: 0xff8a2a }, look: { b: 'beast', fur: '#3a2a1e', eye: '#ff8a2a', upright: true } });
+mob('nySack', 'Мешок с подарками', 'tank', { hpK: 1, still: true, ny: true, look: { b: 'ghost', col: '#c0202a', eye: '#ffd36a', sz: 0.9 } });
+
 const WORLD_BOSSES = {
   town1: { lv: 17, list: ['legion'] },
   town2: { lv: 32, list: ['devourer', 'abyssAvatar'] },

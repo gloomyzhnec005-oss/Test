@@ -19,6 +19,7 @@ const COSMETICS = {
     frost: { name: 'Ледяное сияние', color: 0x8ad3ff, price: 1200 }, life: { name: 'Сияние жизни', color: 0x6aff8a, price: 1200 },
     flame: { name: 'Огненное сияние', color: 0xff6a2a, stars: 320 }, shadow: { name: 'Теневое сияние', color: 0x9a5aff, stars: 320 },
     gold: { name: 'Золотое сияние', color: 0xffd36a, stars: 400 },
+    bloodny: { name: 'Сияние «Кровавая вьюга»', color: 0xb0123a, grant: true }, // Новый год: лавка Крампуса
   },
   frame: {
     diamond: { name: 'Алмазная рамка', price: 1800 }, legend: { name: 'Легендарная рамка', price: 2700 },
@@ -26,6 +27,8 @@ const COSMETICS = {
     pathfinder: { name: 'Рамка первопроходца', grant: true }, // новичкам за первую полную неделю входов — не продаётся
     founder: { name: 'Рамка основателя', grant: true }, // только в подарок основателям (первые 3 дня после открытия) — не продаётся
     veteran: { name: 'Рамка ветерана ЗБТ', grant: true }, // подарок участникам ЗБТ при релизе
+    newyear: { name: 'Рамка «Новогодняя»', grant: true }, // Новый год: лавка Санты и финал «Письма Санте» (server/newyear.js)
+    bloodny: { name: 'Рамка «Кровавая метель»', grant: true }, // Новый год: лавка Крампуса за кровавые снежинки
   },
 };
 // Награда за вход 7 дней подряд: день — по Москве; пропустил день — серия начинается заново, после 7-го — по кругу
@@ -346,7 +349,7 @@ module.exports = function createMeta(deps) {
   const cardReady = (pr) => !!(pr.card && pr.card.until > Date.now() && pr.card.last !== mskDayKey());
   function compView(pr) {
     const C2 = pr.comp || { owned: [], active: null };
-    return { gems: pr.gems || 0, active: C2.active || null, list: Object.entries(I.COMPANIONS).map(([id, c]) => ({ id, name: c.name, rare: c.rare, price: c.price, art: c.art, w: c.w, h: c.h,
+    return { gems: pr.gems || 0, active: C2.active || null, list: Object.entries(I.COMPANIONS).filter(([id, c]) => !c.grant || C2.owned.includes(id)).map(([id, c]) => ({ id, name: c.name, rare: c.rare, price: c.price, art: c.art, w: c.w, h: c.h,
       bonus: Object.entries(c.bonus).map(([k, v]) => `${I.ATTRS[k] ? I.ATTRS[k][0] : k} +${v}%`).join(', '), owned: C2.owned.includes(id) })) };
   }
   function cosmView(pr) {
@@ -396,7 +399,7 @@ module.exports = function createMeta(deps) {
     companions(p, d, pr) { return { comp: compView(pr) }; },
     companionBuy(p, d, pr) {
       const id = String(d.id || ''), c = Object.hasOwn(I.COMPANIONS, id) ? I.COMPANIONS[id] : null;
-      if (!c || !c.art) return { error: 'Этот спутник пока недоступен' };
+      if (!c || !c.art || c.grant) return { error: 'Этот спутник пока недоступен' };
       const C2 = (pr.comp ??= { owned: [], active: null });
       if (C2.owned.includes(id)) return { error: 'Уже есть' };
       if ((pr.gems || 0) < c.price) return { error: `Нужно ${c.price} 💎` };
@@ -600,7 +603,8 @@ module.exports = function createMeta(deps) {
       // Каждая вещь — это 1 + дубликаты (★) копий: 5 копий одной категории и редкости → 1 вещь следующей редкости.
       // Не трогаем надетое, склад, комплектные, заточенные, с рунами и тиражные
       const eq = new Set(Object.values(pr.equip || {}));
-      const ok = (i) => i.loc !== 'wh' && !eq.has(i.id) && !['bag', 'rune', 'mat'].includes(i.cat) && !I.setIdOf(i) && !(i.ench > 0) && !(i.runes && i.runes.length) && !i.ltd && !i.locked && !i.sack;
+      // d.safe — «обычное»: вещи с ★ и личные не трогаем (10.12)
+      const ok = (i) => !(d.safe && (i.dupes > 0 || i.bound)) && i.loc !== 'wh' && !eq.has(i.id) && !['bag', 'rune', 'mat'].includes(i.cat) && !I.setIdOf(i) && !(i.ench > 0) && !(i.runes && i.runes.length) && !i.ltd && !i.locked && !i.sack;
       const ORDER = ['common', 'rare', 'epic'];
       const made = { rare: 0, epic: 0, legendary: 0 }; let used = 0, stars = 0;
       if (d.preview) {
@@ -639,7 +643,7 @@ module.exports = function createMeta(deps) {
           }
         }
       }
-      if (!used) return { error: 'Нечего соединять: нужно 5 копий одной категории и редкости (★ тоже считаются), без заточки, рун и не из комплекта' };
+      if (!used) return { error: d.safe ? 'Нечего соединять: нужно 5 вещей одного слота и редкости без ★, не личных, без заточки, рун и не из комплекта' : 'Нечего соединять: нужно 5 копий одной категории и редкости (★ тоже считаются), без заточки, рун и не из комплекта' };
       refreshPlayer(p);
       const R = I.ITEM_RARITIES;
       return { toast: `Автосоединение: ${used} копий → ${Object.entries(made).filter(([, n]) => n).map(([k, n]) => `${R[k].name.toLowerCase()} ×${n}`).join(', ')}` };
@@ -1073,7 +1077,7 @@ module.exports = function createMeta(deps) {
 
     // ---------- Профиль другого игрока (тап по персонажу на карте) ----------
     inspect(p, d) {
-      const t = players.get(String(d.id || ''));
+      const t = players.get(String(d.id || '')) || (typeof d.name === 'string' && d.name ? [...players.values()].find((o) => o.name === d.name && o.socket && !o.offline) : null);
       if (!t) return { error: 'Игрок уже вышел из игры' };
       const pr = getProfile(t.uid), items = pr.items || [];
       const worn = Object.entries(pr.equip || {}).map(([slot, id]) => {

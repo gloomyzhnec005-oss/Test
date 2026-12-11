@@ -217,14 +217,14 @@ function townMap(seed, theme) {
 
   // Площадь с телепортом в центре
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const d = Math.hypot(x - cx, (y - cy) * 1.1);
+    const d = Math.hypot(x + 0.5 - cx, (y - cy) * 1.1); // центр — ось между клетками 23 и 24, как у зданий и аллеи
     if (d < 7) set(x, y, T.PLAZA, true);
   }
   // Дороги: кольцо и крест от площади
   for (let x = 2; x < W - 2; x++) { set(x, 7, T.PATH, true); set(x, 8, T.PATH, true); set(x, cy, T.PATH, true); set(x, 35, T.PATH, true); }
-  for (let y = 7; y <= 36; y++) { set(9, y, T.PATH, true); set(10, y, T.PATH, true); set(38, y, T.PATH, true); set(39, y, T.PATH, true); set(cx, y, T.PATH, true); set(cx - 1, y, T.PATH, true); }
+  for (let y = 7; y <= 36; y++) { set(9, y, T.PATH, true); set(10, y, T.PATH, true); set(37, y, T.PATH, true); set(38, y, T.PATH, true); set(cx, y, T.PATH, true); set(cx - 1, y, T.PATH, true); }
   // Площадка порталов мирового босса и опасного данжа на юге
-  for (let x = 12; x <= 28; x++) for (let y = 36; y <= 38; y++) set(x, y, T.PATH, true);
+  for (let x = 12; x <= W - 13; x++) for (let y = 36; y <= 38; y++) set(x, y, T.PATH, true); // симметрично (10.12)
   // Аллея порталов на севере
   for (let x = 4; x < W - 4; x++) for (let y = 2; y <= 6; y++) set(x, y, T.PATH, true);
 
@@ -234,65 +234,98 @@ function townMap(seed, theme) {
     for (let y = by; y < by + 3; y++) for (let x = bx; x < bx + 4; x++) set(x, y, T.WALL, true);
   }
 
-  // Природа по теме, только на свободной земле
-  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
-    const i = y * W + x;
-    if (reserved[i]) continue;
-    const n = deco(x, y), r = fine(x, y);
-    if (theme === 'green') {
-      if (n > 0.74) tiles[i] = T.WATER; // пруды
-      else if (n < 0.22 && r > 0.4) tiles[i] = T.TREE;
-      else if (r > 0.78) tiles[i] = T.FLOWERS;
-    } else if (theme === 'abyss') {
-      if (n > 0.7) tiles[i] = T.WATER; // бездна
-      else if (n < 0.2 && r > 0.5) tiles[i] = T.TREE; // мёртвые деревья
-      else if (r > 0.7) tiles[i] = T.DIRT; // пепел
-      else if (r < 0.12) tiles[i] = T.FLOWERS; // светящиеся грибы
-    } else {
-      // Небеса: реки и облачные кущи
-      const river = Math.abs(Math.sin(x * 0.35 + y * 0.12) * 4 - (y % 20) + 10);
-      if ((y < 28 && y > 10 && river < 0.9) || n > 0.78) tiles[i] = T.WATER;
-      else if (n < 0.2 && r > 0.45) tiles[i] = T.TREE; // золотые деревья
-      else if (r > 0.75) tiles[i] = T.FLOWERS;
-    }
-  }
+  // Природа и украшения — в townDeco: зеркально относительно центральной аллеи, ровными рядами (10.12)
   // Граница
   for (let x = 0; x < W; x++) { set(x, 0, T.ROCK); set(x, H - 1, T.ROCK); }
   for (let y = 0; y < H; y++) { set(0, y, T.ROCK); set(W - 1, y, T.ROCK); }
   return { tiles, deco: townDeco(tiles, reserved, W, H, cx, cy, rand, theme), spawn: { tx: cx, ty: cy + 3 } };
 }
 
-// Украшения города: четыре по углам площади и россыпь на свободной земле.
-// Крупные занимают 2×2 клетки, мелкие — одну; вокруг каждого остаётся проход, дороги и двери не трогаются.
+// Природа и украшения города (10.12 — «симметрично и аккуратно»). Всё строится на левой половине и зеркально
+// копируется на правую (клетка x ↔ W−1−x; ось — центральная аллея, по ней же стоят здания и порталы):
+// · вдоль всех дорог и площади — клумбы; · по углам перекрёстков — фонари;
+// · внутри зелёных кварталов — деревья ровной сеткой через клетку; · в середине квартала — одно крупное украшение, мелкие — на краях;
+// · по краю карты — ряд деревьев. Дороги, здания, двери и площадь не трогаются; вокруг украшений остаётся проход.
+// Своя раскладка у каждого города: где большой пруд/разлом (на оси, его переходит аллея-мост), где пара малых,
+// как растут деревья и как часто фонари
+const TOWN_LAYOUT = {
+  green: { big: [23.5, 27.5, 7.5, 1.9], small: [13.5, 17, 2.3, 1.6], trees: 'grid', lamp: 3 }, // озеро к югу от площади, пруды у площади
+  abyss: { big: [23.5, 11, 5.8, 2.6], small: [4.5, 32.5, 3.2, 1.8], trees: 'sparse', lamp: 4 }, // разлом к северу, малые — в нижних углах
+  sky: { big: [23.5, 11.5, 5.8, 2.2], small: [13.5, 25, 2.2, 2.2], trees: 'ring', lamp: 3 }, // пруд к северу от площади, круглые — в южных кварталах
+};
 function townDeco(tiles, reserved, W, H, cx, cy, rand, theme) {
-  const D = DECO[theme];
+  const D = DECO[theme], LY = TOWN_LAYOUT[theme] || TOWN_LAYOUT.green;
   if (!D) return [];
-  const out = [];
-  D.plaza.forEach((k, i) => {
-    const tx = cx + (i % 2 ? 5 : -5), ty = cy + (i < 2 ? -4 : 4);
-    tiles[ty * W + tx] = T.DECO;
-    out.push({ k, tx, ty, s: 1 });
-  });
-  const ground = (x, y) => x > 1 && y > 1 && x < W - 2 && y < H - 2 && !reserved[y * W + x] && [T.GRASS, T.FLOWERS, T.DIRT].includes(tiles[y * W + x]);
-  const far = (x, y) => out.every((o) => Math.max(Math.abs(o.tx - x), Math.abs(o.ty - y)) >= 3);
-  const place = (list, n, s) => {
-    let k = 0;
-    for (let tries = 0; tries < 3000 && k < n; tries++) {
-      const x = 2 + Math.floor(rand() * (W - 4)), y = 2 + Math.floor(rand() * (H - 4));
-      let ok = far(x, y);
-      // сами клетки — свободная земля, кольцо вокруг — любая проходимая клетка (можно дорогу)
-      for (let dy = -1; ok && dy <= s; dy++) for (let dx = -1; ok && dx <= s; dx++) {
-        const inside = dx >= 0 && dy >= 0 && dx < s && dy < s;
-        ok = inside ? ground(x + dx, y + dy) : !SOLID.has(tiles[(y + dy) * W + x + dx]);
-      }
-      if (!ok) continue;
-      for (let dy = 0; dy < s; dy++) for (let dx = 0; dx < s; dx++) tiles[(y + dy) * W + x + dx] = T.DECO;
-      out.push({ k: list[k % list.length], tx: x, ty: y, s });
-      k++;
+  const out = [], half = W / 2, mir = (x) => W - 1 - x, idx = (x, y) => y * W + x;
+  const inMap = (x, y) => x > 0 && y > 0 && x < W - 1 && y < H - 1;
+  const res = (x, y) => inMap(x, y) && reserved[idx(x, y)];
+  const road = (x, y) => res(x, y) && [T.PATH, T.PLAZA].includes(tiles[idx(x, y)]);
+  const put2 = (x, y, t) => { tiles[idx(x, y)] = t; tiles[idx(mir(x), y)] = t; };
+  const used = new Uint8Array(W * H); // клетки под украшениями и проходом вокруг них
+  const deco2 = (k, x, y, s, r) => { // украшение и его зеркальная пара; r — роль (для новогоднего декора: lamp / plaza / big / small)
+    for (const xx of [x, mir(x) - (s - 1)]) {
+      for (let dy = 0; dy < s; dy++) for (let dx = 0; dx < s; dx++) tiles[idx(xx + dx, y + dy)] = T.DECO;
+      for (let dy = -1; dy <= s; dy++) for (let dx = -1; dx <= s; dx++) if (inMap(xx + dx, y + dy)) used[idx(xx + dx, y + dy)] = 1;
+      out.push({ k, tx: xx, ty: y, s, r });
     }
   };
-  place(D.big, D.big.length, 2);
-  place(D.small, D.small.length + 3, 1);
+  const L = [], free = (x, y) => inMap(x, y) && !reserved[idx(x, y)] && tiles[idx(x, y)] === T.GRASS;
+  // 0) Вода: один большой пруд/разлом на оси и пара малых, зеркально
+  // берег: вода не касается дорог, площади и края карты — только центральной аллеи, она идёт по воде мостом
+  const shore = (x, y) => { for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const a = x + dx, b = y + dy; if (a < 2 || b < 2 || a > W - 3 || b > H - 3) return false; if (reserved[idx(a, b)] && !((a === cx - 1 || a === cx) && tiles[idx(a, b)] === T.PATH)) return false; } return true; };
+  for (const [ex, ey, rx, ry] of [LY.big, LY.small]) for (let y = 1; y < H - 1; y++) for (let x = 1; x < half; x++) {
+    if (!shore(x, y)) continue;
+    if (free(x, y) && ((x + 0.5 - ex) / rx) ** 2 + ((y + 0.5 - ey) / ry) ** 2 <= 1 || (ex > half - 1 && free(x, y) && ((mir(x) + 0.5 - ex) / rx) ** 2 + ((y + 0.5 - ey) / ry) ** 2 <= 1)) put2(x, y, T.WATER);
+  }
+  const water = (x, y) => inMap(x, y) && tiles[idx(x, y)] === T.WATER;
+  // 1) Клумбы вдоль дорог и площади (4 соседа — дорога), фонари — на клумбах в углах перекрёстков (дорога с двух сторон)
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < half; x++) {
+    if (!free(x, y)) continue;
+    const n4 = [road(x - 1, y), road(x + 1, y), road(x, y - 1), road(x, y + 1)];
+    if (!n4.some(Boolean) && ![[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => water(x + dx, y + dy))) continue; // клумбы и по берегам
+    put2(x, y, T.FLOWERS);
+    if (!n4.some(Boolean)) continue;
+    if ((n4[0] || n4[1]) && (n4[2] || n4[3]) && x !== 1 && y !== 1 && y !== H - 2) L.push([x, y]);
+  }
+  // фонари не ближе 3 клеток друг к другу
+  const lamps = [];
+  for (const [x, y] of L) if (lamps.every(([a, b]) => Math.max(Math.abs(a - x), Math.abs(b - y)) >= LY.lamp)) { lamps.push([x, y]); deco2('o_lantern', x, y, 1, 'lamp'); }
+  // 2) Площадь: две пары статуй по углам, зеркально
+  for (const [k, ty] of [[D.plaza[0], cy - 4], [D.plaza[1], cy + 4]]) { const tx = cx - 4; if (tiles[idx(tx, ty)] === T.PLAZA) deco2(k, tx, ty, 1, 'plaza'); }
+  // 3) Зелёные кварталы на левой половине: связные куски свободной земли (без клумб)
+  const inner = (x, y) => free(x, y) && x < half && tiles[idx(x, y)] === T.GRASS;
+  const seen = new Uint8Array(W * H), blocks = [];
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < half; x++) {
+    if (seen[idx(x, y)] || !inner(x, y)) continue;
+    const cells = [], q = [[x, y]]; seen[idx(x, y)] = 1;
+    while (q.length) { const [a, b] = q.pop(); cells.push([a, b]); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = a + dx, ny = b + dy; if (!seen[idx(nx, ny)] && inner(nx, ny)) { seen[idx(nx, ny)] = 1; q.push([nx, ny]); } } }
+    blocks.push(cells);
+  }
+  blocks.sort((a, b) => b.length - a.length);
+  // крупное украшение — в середине каждого квартала от 12 клеток (2×2 и проход вокруг внутри квартала)
+  let bi = 0, si = 0;
+  for (const cells of blocks) {
+    if (cells.length < 12) continue;
+    const set = new Set(cells.map(([a, b]) => idx(a, b)));
+    const mx = cells.reduce((a, c) => a + c[0], 0) / cells.length, my = cells.reduce((a, c) => a + c[1], 0) / cells.length;
+    const fits = (x, y) => { for (let dy = -1; dy <= 2; dy++) for (let dx = -1; dx <= 2; dx++) { const i = idx(x + dx, y + dy), inside = dx >= 0 && dy >= 0 && dx < 2 && dy < 2; if (inside ? !set.has(i) || used[i] : !(set.has(i) || [T.FLOWERS, T.PATH, T.PLAZA, T.GRASS].includes(tiles[i])) || tiles[i] === T.DECO) return false; } return mir(x) - 1 > x + 2; };
+    const spot = cells.filter(([a, b]) => fits(a, b)).sort((p, q) => Math.hypot(p[0] + 0.5 - mx, p[1] + 0.5 - my) - Math.hypot(q[0] + 0.5 - mx, q[1] + 0.5 - my))[0];
+    if (spot) deco2(D.big[bi++ % D.big.length], spot[0], spot[1], 2, 'big');
+    // мелкое — у края квартала, напротив дороги (первая клетка квартала у клумбы по строке середины)
+    if (cells.length >= 20 && D.small.length) {
+      const edge = cells.filter(([a, b]) => !used[idx(a, b)] && Math.round(my) === b && [[1, 0], [-1, 0]].some(([dx]) => tiles[idx(a + dx, b)] === T.FLOWERS)).sort((p, q) => p[0] - q[0])[0];
+      if (edge && mir(edge[0]) !== edge[0]) deco2(D.small[si++ % D.small.length], edge[0], edge[1], 1, 'small');
+    }
+  }
+  // 4) Деревья: ряд по краю карты и сетка через клетку внутри кварталов, не вплотную к дорогам и украшениям
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < half; x++) {
+    if (!inner(x, y) || used[idx(x, y)]) continue;
+    const edge = x === 1 || y === 1 || y === H - 2;
+    const nearDeco = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]].some(([dx, dy]) => tiles[idx(x + dx, y + dy)] === T.DECO);
+    const ring = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => tiles[idx(x + dx, y + dy)] === T.FLOWERS);
+    const lattice = LY.trees === 'grid' ? x % 2 === 0 && y % 2 === 0 : LY.trees === 'sparse' ? x % 3 === 1 && y % 3 === 1 : ring && (x + y) % 2 === 0;
+    if (edge || (lattice && !nearDeco)) put2(x, y, T.TREE);
+  }
   return out;
 }
 
@@ -318,7 +351,7 @@ function buildWorld() {
     z.abs = abs;
     z.spawn = abs(z.spawnTile.tx, z.spawnTile.ty);
     // Украшения: точка — низ картинки посередине занятых клеток
-    z.deco = (z.decoTiles || []).map((d) => ({ k: d.k, x: z.ox + (d.tx + d.s / 2) * TILE, y: z.oy + (d.ty + d.s) * TILE - 3 }));
+    z.deco = (z.decoTiles || []).map((d) => ({ k: d.k, x: z.ox + (d.tx + d.s / 2) * TILE, y: z.oy + (d.ty + d.s) * TILE - 3, ...(d.r ? { r: d.r } : {}) }));
     delete z.decoTiles;
     zones[idx] = z; byId.set(z.id, z);
     return z;
@@ -353,6 +386,12 @@ function buildWorld() {
       const pos = town.abs(tx, ty);
       objs.push({ id: `${w.id}_${k}`, kind: 'npc', npc: `${w.id}_${k}`, skin, name, x: pos.x, y: pos.y });
     }
+    // Санта (Новый год, server/newyear.js) — у Доски событий; клиент показывает его, только пока идёт праздник
+    // Рядом — Снегурочка и эльф с подарком (тоже открывают окно Санты). Картинки — assets/npc/ny_*.png (промт НГ-3)
+    for (const [npc, art, name, tx, ty] of [['santa', 'ny_santa', 'Санта', 28.3, 34.3], ['ny_maiden', 'ny_maiden', 'Снегурочка', 29.7, 34.5], ['ny_elf', 'ny_elf', 'Эльф', 27, 34.6]]) {
+      const pos = town.abs(tx, ty);
+      objs.push({ id: `${w.id}_${npc}`, kind: 'npc', npc, art, ny: true, skin: 'gideon', name, x: pos.x, y: pos.y });
+    }
     // Стража: ходит по дорогам (жители не ходят — только стражники). Позицию в каждый момент считает клиент по времени сервера — у всех одинаково, без трафика
     const A = (tx, ty) => { const q = town.abs(tx, ty); return [Math.round(q.x), Math.round(q.y)]; };
     const ring = [A(9.5, 7.5), A(38.5, 7.5), A(38.5, 35), A(9.5, 35)];
@@ -362,6 +401,9 @@ function buildWorld() {
       { id: 'g3', role: 'guard', skin: 'brendan', name: 'Стражник', route: [A(6, 5.6), A(42, 5.6)], speed: 40, phase: 0.2 }, // по дороге под порталами данжей (не по ним)
       { id: 'g4', role: 'guard', skin: 'brendan', name: 'Стражник', route: [A(9.5, 20), A(16, 20)], speed: 34, phase: 0.6 },
       { id: 'g5', role: 'guard', skin: 'brendan', name: 'Стражник', route: [A(32, 20), A(38.5, 20)], speed: 34, phase: 0.1 },
+      // Новый год: эльфы с подарками бегают по городу (клиент показывает их, только пока идёт праздник)
+      { id: 'e1', role: 'elf', ny: true, art: 'ny_elf', skin: 'gideon', name: 'Эльф', route: ring, loop: true, speed: 44, phase: 0.25 },
+      { id: 'e2', role: 'elf', ny: true, art: 'ny_elf', skin: 'gideon', name: 'Эльф', route: [A(9.5, 20), A(38.5, 20)], speed: 38, phase: 0.4 },
     ];
   });
   // Арены мировых боссов: общие для всех игроков мира

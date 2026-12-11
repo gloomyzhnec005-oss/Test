@@ -457,6 +457,7 @@ module.exports = function createDungeons(d) {
     if (!target) return false;
     if (m.clone) return cloneAct(m, target, now, dt);
     const dd = dist(m, target);
+    if (def.flee) { if (dd < 360 && m.rootUntil <= now && m.stunUntil <= now) step(m, target, -curSpeed(m, now) * dt); return true; } // гоблин-воришка (Новый год): не бьёт, убегает
     const seen = world.lineOfSight(m.x, m.y, target.x, target.y);
     // Умение — только если цель видна (не через стену)
     if (def.ab && def.ab.type !== 'form' && now >= m.abAt && dd < 420 && seen) {
@@ -671,11 +672,14 @@ module.exports = function createDungeons(d) {
     const fighters = dg.pool.filter((t) => !['summoner', 'support'].includes(MOBS[t].cls));
     const helpers = dg.pool.filter((t) => ['summoner', 'support'].includes(MOBS[t].cls));
     const hasHelper = [...r.ids].some((id) => { const m = monsters.get(id); return m && ['summoner', 'support'].includes(MOBS[m.type].cls); });
-    const t = helpers.length && !hasHelper && Math.random() < 0.2 ? helpers[Math.floor(Math.random() * helpers.length)]
+    let t = helpers.length && !hasHelper && Math.random() < 0.2 ? helpers[Math.floor(Math.random() * helpers.length)]
       : Math.random() < 0.6 ? r.type : fighters[Math.floor(Math.random() * fighters.length)] || r.type;
-    const rank = rollRank(r.depthK);
+    let rank = rollRank(r.depthK);
+    const ny = !dg.pk && d.ny && d.ny() ? d.ny().roomMob(h.z) : null; // Новый год: часть монстров — праздничные (server/newyear.js)
+    if (ny) { t = ny.type; rank = ny.rank || 'normal'; }
     const affixes = rank === 'rare' ? Object.keys(AFFIXES).sort(() => Math.random() - 0.5).slice(0, (X.bal2() ? 2 : 1) + (Math.random() < 0.5 ? 1 : 0)) : []; // новый баланс: 2–3 свойства
     const m = create(h.z, t, spawnPoint(h.z, r, heroes), r.lv, { rank, affixes, ...(dg.pk ? { hpMult: PK_MOB.hp, dmgMult: PK_MOB.dmg } : X.bal2() ? { hpMult: SAFE_MOB.hp, dmgMult: SAFE_MOB.dmg } : {}) });
+    if (ny) { m.ny = true; if (ny.ttl) m.nyGone = Date.now() + ny.ttl; }
     m.room = r.ri; // монстр «живёт» в своей комнате (агр и погоня — server/dungeon.js → canAggro/inLeash)
     r.ids.add(m.id);
     return m;
@@ -723,6 +727,8 @@ module.exports = function createDungeons(d) {
     for (const mi of h.minis) {
       if (mi.id && !monsters.has(mi.id)) { mi.id = null; mi.at = now + (mi.respawn || MINI_RESPAWN); }
       if (!mi.id && now >= mi.at) {
+        const nyMini = mi.rank !== 'boss' && !h.dg.pk && d.ny && d.ny() && d.ny().miniSwap(); // Новый год: иногда вместо полубосса — Ледяной голем
+        if (nyMini) { mi.orig ??= mi.type; mi.type = 'nyIceGolem'; } else if (mi.orig) { mi.type = mi.orig; }
         const m = mi.rank === 'boss'
           ? create(h.z, mi.type, mi.c, mi.lv, { rank: 'boss', name: mi.name, hpMult: bossHpMult(3) * PK_MOB.hp, dmgMult: PK_MOB.dmg }) // рассчитан на группу из ~3
           : create(h.z, mi.type, mi.c, mi.lv, { rank: 'mini', hpMult: MINI_K.hp * (h.dg.pk ? PK_MOB.hp : 1), dmgMult: MINI_K.dmg * (h.dg.pk ? PK_MOB.dmg : 1), xpMult: MINI_K.xp }); // полубосс данжа — втрое крепче
@@ -1034,6 +1040,20 @@ module.exports = function createDungeons(d) {
     d.broadcast({ ev: 'boss', title: `👹 Мировой босс: ${MOBS[type].name}`, text: `${world.byId.get(town).name} · портал на юге города · ${Math.round(WB_STAY / 3600e3)} ч на победу, награда — всем на почту` });
     if (d.push) d.push('wb', `👹 Мировой босс «${MOBS[type].name}» появился в мире ${world.byId.get(town).name}! Нужна команда — заходите.`, (pr) => d.maxHeroLevel(pr) >= st.cfg.lv - 5);
   }
+  // Крампус (Новый год, server/newyear.js): в логове мирового босса днём, когда обычного босса нет. Час на победу,
+  // награда — снежинки и праздничные сундуки (без вещей и без зачёта в задания мирового босса)
+  const KRAMPUS_STAY = 3600e3;
+  function spawnKrampus(town, now, again) {
+    const st = wbState[town], z = world.byId.get(`wb_${town}`);
+    const n = wbHeads(z.id, st.cfg.lv);
+    const m = create(z, 'krampus', z.abs(20, 17), st.cfg.lv, { rank: 'world', hpMult: wbHpMult(n) * 0.6, aggro: 900 });
+    m.wbPhase = 0; m.markAt = Date.now() + 20000; m.scaledFor = n; m.krampus = true;
+    st.bossId = m.id;
+    if (again) return;
+    st.spawnAt = now;
+    d.broadcast({ ev: 'boss', title: '😈 Крампус пришёл за подарками!', text: `${world.byId.get(town).name} · портал мирового босса на юге города · час на победу, награда — снежинки и праздничные сундуки` });
+    if (d.push) d.push('wb', `😈 Крампус появился в мире ${world.byId.get(town).name}! Час, чтобы отбить подарки.`, (pr) => d.maxHeroLevel(pr) >= st.cfg.lv - 5);
+  }
   // Здоровье мирового босса: рассчитано на 10 героев своего уровня; больше 10 — ещё +8% за каждого
   // Здоровье мирового босса по числу героев в логове: на 10 — полное, меньше — пропорционально (не меньше 20%),
   // больше 10 — +8% за каждого. Растёт, когда приходят новые, и не падает, когда уходят (иначе можно схитрить)
@@ -1169,6 +1189,21 @@ module.exports = function createDungeons(d) {
         zmsg(b.zone, `🐲 Из яиц вылупились драконы (${left.length})! Дракон приземлился — бейте его`);
       },
     },
+    // Крампус (Новый год): раскидывает мешки с подарками — пока мешки целы, он лечится
+    krampus: {
+      start(b, now) {
+        spawnObjs(b, 'nySack', 4, 0.02, 200, 140);
+        b.wbTask = { kind: 'sacks', end: now + 30000, healAt: now + 1000 };
+        zmsg(b.zone, '🎁 Крампус раскидал 4 мешка с подарками и лечится от них. Порвите мешки за 30 секунд!');
+      },
+      tick(b, now, t) {
+        const left = adds(b).filter((o) => o.type === 'nySack');
+        if (!left.length) return taskDone(b, now, '🎁 Мешки отбиты! Крампус оглушён и 10 секунд получает +50% урона!');
+        if (now >= t.healAt) { t.healAt = now + 1000; b.hp = Math.min(b.maxHp, b.hp + b.maxHp * 0.003 * left.length); }
+        if (now >= t.end) return taskFail(b, now, 0.03 * left.length, 1.2 * left.length, `💥 Крампус унёс мешки (${left.length}) и ударил всех цепью`);
+        b.taskText = `🎁 Мешки: ${left.length} из 4 · ${secLeft(t.end, now)} с`;
+      },
+    },
     // Титан хаоса: разломы с каждой секундой делают его сильнее и бьют тех, кто рядом
     chaosTitan: {
       start(b, now) {
@@ -1214,6 +1249,7 @@ module.exports = function createDungeons(d) {
   function rewardWorldBoss(m) {
     const town = world.byId.get(m.zone)?.town;
     const st = wbState[town];
+    if (m.krampus) { if (st) st.bossId = null; if (d.ny && d.ny()) d.ny().krampusDown(m); return; } // Крампус: своя награда, расписание вечернего босса не трогаем
     if (st) { st.bossId = null; st.nextAt = nextWbAt(Date.now() + 60000); }
     const total = Object.values(m.contrib).reduce((s, v) => s + v, 0) || 1;
     // Топ-10 по урону: редкие ресурсы (ядра мира, свитки грандмастера/легенды, камень удачи)
@@ -1296,8 +1332,15 @@ module.exports = function createDungeons(d) {
       if (!st.bossId && now >= (st.homeAt || 0)) {
         for (const o of inZone(`wb_${town}`)) { if (!o.dead) { d.moveToZone(o, town); o.socket.emit('chat', { sys: true, text: '🏰 Логово опустело — вы вернулись в город' }); } }
       }
+      // Крампус не победили за час — уходит (обычный босс вечером — по своему расписанию)
+      if (b && b.krampus && st.spawnAt && now - st.spawnAt > KRAMPUS_STAY) {
+        for (const o of monsters.values()) if (o.wbOf === b.id) monsters.delete(o.id);
+        monsters.delete(b.id); st.bossId = null; st.homeAt = now + 15000;
+        d.broadcast({ ev: 'boss', title: '😈 Крампус ушёл с подарками', text: `${world.byId.get(town).name} · не успели победить · он вернётся` });
+        continue;
+      }
       // Не победили за WB_STAY — босс уходит до следующего вечера
-      if (b && st.spawnAt && now - st.spawnAt > WB_STAY) {
+      if (b && !b.krampus && st.spawnAt && now - st.spawnAt > WB_STAY) {
         for (const o of monsters.values()) if (o.wbOf === b.id) monsters.delete(o.id);
         monsters.delete(b.id); st.bossId = null; st.nextAt = nextWbAt(now); st.homeAt = now + 15000;
         d.broadcast({ ev: 'boss', title: `👹 ${MOBS[b.type].name} ушёл`, text: `${world.byId.get(town).name} · не успели победить · вернётся завтра в ${wbTimeText()} МСК` });
@@ -1308,6 +1351,7 @@ module.exports = function createDungeons(d) {
         if (wbWarnedFor !== st.nextAt) { wbWarnedFor = st.nextAt; d.broadcast({ ev: 'boss', title: `👹 Мировые боссы — в ${wbTimeText()} МСК`, text: `Через ${Math.max(1, Math.round((st.nextAt - now) / 60000))} мин во всех мирах · порталы на юге городов · собирайте команду` }); }
       }
       if (!st.bossId && now >= st.nextAt) spawnWorldBoss(town, now);
+      else if (!st.bossId && now >= (st.homeAt || 0) && d.ny && d.ny() && d.ny().krampusDue(town, now, st.nextAt)) spawnKrampus(town, now);
       // Рейтинг урона — каждому в логове раз в секунду
       if (b && now - (st.rankAt || 0) > 1000) {
         st.rankAt = now;
@@ -1327,7 +1371,7 @@ module.exports = function createDungeons(d) {
           if (now - st.emptyAt > 60e3 && b.hp < b.maxHp) {
             for (const o of monsters.values()) if (o.wbOf === b.id) monsters.delete(o.id);
             monsters.delete(b.id); st.emptyAt = null;
-            spawnWorldBoss(town, now, b.type);
+            if (b.krampus) spawnKrampus(town, now, true); else spawnWorldBoss(town, now, b.type);
             continue;
           }
         } else st.emptyAt = null;
