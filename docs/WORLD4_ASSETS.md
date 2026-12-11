@@ -56,4 +56,9 @@
   При подключении мира: `GROUND.snow = ['grass','path','plaza','water','floor','floor2','dwall','flowers']` в `public/js/worldart.js`.
 - **Арена мирового босса:** `public/assets/world/arena/snow.webp`.
 
-**Ещё не прислано** (есть в «Содержание.txt» архива): NPC (Хальвар, Сигне, Эйнар, стражник), фоны лобби.
+- **NPC** `public/assets/npc/town4_*` (резка `tools/cut_npc.py`, размеры как у town1…3): cap (Хальвар), herb (Сигне), track (Эйнар),
+  guard_d/u/r (стражник). Город мира должен иметь id `town4` и попасть в `GameScene.NPC_ART`.
+  Портреты `portrait_town4_{cap,herb,track}.webp` — вариант 1.
+- **Фоны лобби** `public/assets/lobby/snow_1..3.jpg` (ночной город, ледяной перевал, логово змея), уже в `LOBBY.snow`.
+
+Весь арт мира IV на месте; осталось подключить мир в коде.

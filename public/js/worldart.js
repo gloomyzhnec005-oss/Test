@@ -101,6 +101,7 @@ window.WorldArt = (() => {
     green: ['assets/lobby/forest.jpg', 'assets/lobby/green_1.jpg', 'assets/lobby/green_2.jpg'],
     abyss: [1, 2, 3].map((i) => `assets/lobby/abyss_${i}.jpg`),
     sky: ['assets/lobby/sky_1.jpg'],
+    snow: [1, 2, 3].map((i) => `assets/lobby/snow_${i}.jpg`),
   };
   const lobbyBgs = (th) => LOBBY[th] || [];
   // ---------- Плавная земля ----------
