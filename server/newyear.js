@@ -4,7 +4,7 @@
 //  · снежинки ❄️ — праздничная валюта: падают с монстров данжей (не больше DAY_CAP в сутки), дают задания и подарки;
 //  · окно Санты: подарок дня, 3 задания дня, цепочка «Письмо Санте» (шаг в день, 7 шагов), лавка, подарки;
 //  · в данжах ~10% монстров — праздничные (server/mobs.js, ny: true), иногда вместо полубосса — Ледяной голем;
-//  · Крампус — в логове мирового босса раз в день, за час до мировых боссов (20:00 МСК; server/dungeon.js → spawnKrampus);
+//  · Крампус — в логове мирового босса в 13:00 МСК и за два часа до мировых боссов (19:00 МСК; server/dungeon.js → spawnKrampus);
 //  · раз в день в случайное время — «Воришка Санты» в случайном данже: кто поймает, получает сундук Санты.
 // Снежинки и прогресс привязаны к запуску праздника (st.key): новый запуск — всё с нуля.
 // Лавка открыта ещё SHOP_GRACE после конца, потом снежинки сгорают.
@@ -158,13 +158,16 @@ module.exports = function createNewYear({ store, I, X, Events, getProfile, notif
   }
 
   // ---------- Крампус ----------
-  // Пора ли Крампусу: раз в день, за час до мировых боссов (WB_TIME, по умолчанию 21:00 → Крампус в 20:00 МСК).
-  // Появляется в первые 10 минут слота (после перезапуска сервера — тоже) и уходит к приходу мировых боссов
+  // Пора ли Крампусу: два раза в день — в 13:00 МСК и за два часа до мировых боссов (WB_TIME, по умолчанию 21:00 → 19:00 МСК).
+  // Появляется в первые 10 минут слота (после перезапуска сервера — тоже), держится час и уходит не позже прихода мировых боссов
+  const KR_DAY_HOUR = 13;
   function krampusDue(town, now, wbNext) {
     if (!on()) return false;
     const h = mskHour(now), min = new Date(now + MSK).getUTCMinutes(), before = wbNext - now;
-    if (!TEST && !(before <= 3600e3 && before > 3000e3)) return false;
-    const slot = TEST ? `${dayKey(now)}_${h}_${Math.floor(min / 5)}` : `${dayKey(now)}_kr`;
+    const evening = before <= 2 * 3600e3 && before > 2 * 3600e3 - 600e3;
+    const day = h === KR_DAY_HOUR && min < 10 && before > 3600e3;
+    if (!TEST && !evening && !day) return false;
+    const slot = TEST ? `${dayKey(now)}_${h}_${Math.floor(min / 5)}` : `${dayKey(now)}_${evening ? 'ev' : 'day'}`;
     if (st.kr[town] === slot) return false;
     st.kr[town] = slot; touch();
     return true;
