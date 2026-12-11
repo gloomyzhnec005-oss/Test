@@ -68,7 +68,7 @@ function rollMats(m, tier, dungeon, luck = 1) {
     add('scrollE', 1);
     if (chance(0.2)) add('scrollL');
     if (chance(tier === 3 ? 0.05 : 0.02)) add('scrollM');
-    const sids = Object.keys(I.SETS).filter((s) => I.SETS[s].tier === tier);
+    const sids = Object.keys(I.SETS).filter((s) => I.SETS[s].tier === tier && !I.SETS[s].old);
     if (chance(0.12)) add('luckStone');
     add('dust', n(3, 6));
     if (chance(0.25)) add('skillCrystal');

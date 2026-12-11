@@ -929,6 +929,11 @@ canvas.skin { object-fit: contain; }
 .fr-epic { --fr: url(../assets/ui/frames/epic.webp); }
 .fr-legendary { --fr: url(../assets/ui/frames/legendary.webp); }
 .fr-mythic { --fr: url(../assets/ui/frames/mythic.webp); }
+/* Древний и Вечный (11.12): пока своей рамки нет — золотая, перекрашенная (бирюза / белое золото) */
+.fr-ancient { --fr: url(../assets/ui/frames/legendary.webp); }
+.fr-eternal { --fr: url(../assets/ui/frames/legendary.webp); }
+.fr-ancient::before { filter: hue-rotate(135deg) saturate(1.3) brightness(1.05); }
+.fr-eternal::before { filter: saturate(.35) brightness(1.45); }
 .it[class*="fr-"] span:has(.it-art), .pd-slot[class*="fr-"] span:has(.it-art) { padding: 9%; }
 /* Фон экрана персонажа (И-9): зал с пьедесталом; края затемнены под ячейки */
 .pd { background: linear-gradient(90deg, rgba(0,0,0,.55), transparent 28%, transparent 72%, rgba(0,0,0,.55)), #0d0a08 url(../assets/ui/hero_bg.webp) center 80% / cover no-repeat; }

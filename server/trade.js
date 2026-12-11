@@ -18,7 +18,7 @@
 const { Address } = require('@ton/core');
 
 const NANO = 1e9;
-const RAR_OK = ['epic', 'legendary', 'mythic'];
+const RAR_OK = ['epic', 'legendary', 'ancient', 'mythic', 'eternal'];
 const CFG = {
   fee: 0.20, wFee: 0.10, holdDays: 3,
   wMin: 1, wMaxDay: 50, /* живому игроку хватает с запасом, ферма ботов упирается в потолок */ wLevel: 20, wAgeDays: 7, depMin: 0.5,
@@ -27,7 +27,7 @@ const CFG = {
   // В GRAM — по курсу TON_PER_STAR (как остальные покупки)
   // Пересчёт под новые шансы призыва (эпик 30%, легендарка 3%, мифик 0,4%, гарант легендарки — 80 круток):
   // эпик ≈ 49 ⭐, легендарка ≈ 413 ⭐, мифик ≈ 3730 ⭐ → ×1.5 (выбор слота и гарантия)
-  starsK: { epic: 90, legendary: 750, mythic: 6900 }, // ×1,25: свободных вещей стало меньше — Рынок не должен быть дешевле Торгового дома
+  starsK: { epic: 90, legendary: 750, ancient: 2300, mythic: 6900, eternal: 20000 }, // древний — между легендаркой и мификом (среднее геометрическое) // ×1,25: свободных вещей стало меньше — Рынок не должен быть дешевле Торгового дома
   tierK: { 1: 1, 2: 1.3, 3: 1.6 },
   runeK: 0.4,      // руна — 40% цены вещи той же редкости
   minK: 0.5,       // минимум в Торговом доме — половина цены Рынка
@@ -195,11 +195,11 @@ module.exports = function createTrade(deps) {
 
   // ---------- Рынок (вещи игры за GRAM): полный каталог ----------
   // cat — слот, 'rune' или 'set'; cls — класс (для чьих героев вещи), tier — мир героя
-  const tplOk = (cat, tpl, cls) => { const t = I.TEMPLATES[cat] && I.TEMPLATES[cat][tpl]; return !!t && !t.setCls && (!cls || I.canWear({ cat, tpl }, I.CLASSES[cls].heroes[0])); };
+  const tplOk = (cat, tpl, cls) => { const t = I.TEMPLATES[cat] && I.TEMPLATES[cat][tpl]; return !!t && !t.setCls && I.plainTpls(cat).includes(tpl) && (!cls || I.canWear({ cat, tpl }, I.CLASSES[cls].heroes[0])); };
   function catalog(cat, cls, tier) {
     const out = [];
     const add = (c, tpl, set) => { for (const rar of RAR_OK) out.push({ key: `${c}:${tpl}:${rar}`, cat: c, tpl, rar, set, price: shopPrice(c, rar, tier, set) }); };
-    if (cat === 'set') { for (const slot of I.SET_SLOTS) add(slot, `set_${cls}`, true); }
+    if (cat === 'set') { for (const slot of I.grpSlots(tier)) add(slot, `grp_${I.groupOf(cls)}`, true); }
     else if (cat === 'rune') { for (const tpl of Object.keys(I.TEMPLATES.rune)) add('rune', tpl, false); }
     else if (isWear(cat)) { for (const tpl of Object.keys(I.TEMPLATES[cat])) if (tplOk(cat, tpl, cls)) add(cat, tpl, false); }
     return out;
@@ -273,7 +273,7 @@ module.exports = function createTrade(deps) {
     if (d.mat) { if (!matMinStars(d.mat) || !I.MATS[d.mat] || d.mat.startsWith('bp_')) return { error: 'Этот материал в Торговом доме не продаётся' }; return { mat: d.mat }; }
     const cat = String(d.cat || ''), rar = String(d.rar || ''), tier = Math.floor(Number(d.tier) || 0), set = !!d.set;
     if (!(isWear(cat) || cat === 'rune') || !RAR_OK.includes(rar) || !(tier >= 1 && tier <= 3)) return { error: 'Выберите слот, редкость (от эпической) и мир' };
-    if (set && !I.SET_SLOTS.includes(cat)) return { error: 'Комплектных вещей такого слота нет' };
+    if (set && !I.grpSlots(tier).includes(cat)) return { error: 'Комплектных вещей такого слота нет' };
     return { cat, rar, tier, set };
   }
   // ---------- Действия игрока (Bag.act с op 'gram…' / 'gm…' / 'th…') ----------
@@ -342,12 +342,12 @@ module.exports = function createTrade(deps) {
       const list = catalog(cat, cls, tier);
       return { offers: list.map((o) => ({ key: o.key, price: o.price, set: o.set, item: sample(o, tier) })), bal: bal(pr), tier, cat, cls, own,
         classes: I.CLASS_ORDER.map((c) => ({ id: c, name: I.CLASSES[c].name, icon: I.CLASSES[c].icon })),
-        set: cat === 'set' ? (() => { const S = I.SETS[`${cls}${tier}`]; return S ? { name: S.name, bonus: S.bonus } : null; })() : null };
+        set: cat === 'set' ? (() => { const S = I.SETS[`${I.groupOf(cls)}${tier}`]; return S ? { name: S.name, bonus: S.bonus } : null; })() : null };
     },
     gmBuy(p, d, pr) {
       const tier = tierOf(p), [cat, tpl, rar] = String(d.key || '').split(':');
-      const set = /^set_/.test(tpl || '');
-      const okT = I.TEMPLATES[cat] && I.TEMPLATES[cat][tpl] && RAR_OK.includes(rar) && (cat === 'rune' || isWear(cat)) && (!set || I.SET_SLOTS.includes(cat));
+      const set = /^(set|grp)_/.test(tpl || '');
+      const okT = I.TEMPLATES[cat] && I.TEMPLATES[cat][tpl] && RAR_OK.includes(rar) && (cat === 'rune' || isWear(cat)) && (!set || (/^grp_/.test(tpl) && I.grpSlots(tier).includes(cat)));
       if (!okT) return { error: 'Товар не найден' };
       if (pr.items.filter((i) => i.loc !== 'wh').length >= bagSize(pr)) return { error: 'Сумка полна — освободите место' };
       const price = shopPrice(cat, rar, tier, set);
@@ -364,7 +364,7 @@ module.exports = function createTrade(deps) {
     gmLtd(p, d, pr) {
       const L = CFG.ltd, sold = (st.ltd ??= {})[L.id] || 0, tier = tierOf(p), mine = ((pr.ltdBuys || {})[L.id]) || 0;
       return { ltd: { name: L.name, of: L.of, left: L.of - sold, perUser: L.perUser, mine, tier,
-        offers: I.WEAR_CATS.filter((c) => c !== 'bag').map((c) => ({ cat: c, price: Math.round(shopPrice(c, 'mythic', tier) * L.k), item: { ...sample({ cat: c, tpl: Object.keys(I.TEMPLATES[c]).find((k) => !I.TEMPLATES[c][k].setCls), rar: 'mythic' }, tier), name: `${I.CATEGORIES[c]} «${L.name}»` } })) } };
+        offers: I.WEAR_CATS.filter((c) => c !== 'bag').map((c) => ({ cat: c, price: Math.round(shopPrice(c, 'mythic', tier) * L.k), item: { ...sample({ cat: c, tpl: I.plainTpls(c)[0], rar: 'mythic' }, tier), name: `${I.CATEGORIES[c]} «${L.name}»` } })) } };
     },
     gmLtdBuy(p, d, pr) {
       const L = CFG.ltd, cat = String(d.cat || '');
@@ -375,7 +375,7 @@ module.exports = function createTrade(deps) {
       if ((pr.ltdBuys[L.id] || 0) >= L.perUser) return { error: `Не больше ${L.perUser} вещей тиража в одни руки` };
       if (pr.items.filter((i) => i.loc !== 'wh').length >= bagSize(pr)) return { error: 'Сумка полна — освободите место' };
       const tier = tierOf(p), price = Math.round(shopPrice(cat, 'mythic', tier) * L.k);
-      const tpls = Object.keys(I.TEMPLATES[cat]).filter((k) => !I.TEMPLATES[cat][k].setCls), cls = classOf(p.heroId);
+      const tpls = I.plainTpls(cat), cls = classOf(p.heroId);
       const fit = tpls.filter((k) => I.canWear({ cat, tpl: k }, p.heroId));
       const it = I.createItem(cat, 'mythic', tier, (fit.length ? fit : tpls)[Math.floor(Math.random() * (fit.length || tpls.length))], cls);
       it.ltd = { id: L.id, name: L.name, n: sold + 1, of: L.of };

@@ -8,25 +8,32 @@
 // работает только у героев своего класса — комплект общий для 5–6 героев, а не личный.
 // Материалы, свитки, чертежи и расходники — складываются в стопки (pr.mats), их можно продавать на рынке.
 
-const RARITY_ORDER = ['common', 'rare', 'epic', 'legendary', 'mythic'];
+// «Древний» (11.12) — между легендарным и мифическим; «Вечный» — в запасе (V мир), пока нигде не выпадает
+const RARITY_ORDER = ['common', 'rare', 'epic', 'legendary', 'ancient', 'mythic', 'eternal'];
+// Ранг редкости для расчёта силы (не номер в списке: вставка «Древнего» не должна усиливать мифики)
+const RAR_RANK = { common: 0, rare: 1, epic: 2, legendary: 3, ancient: 3.5, mythic: 4, eternal: 5 };
+// Прежняя цепочка улучшений (соединение, свитки): «Древний» и «Вечный» в неё не входят
+const NEXT_RAR = { common: 'rare', rare: 'epic', epic: 'legendary', legendary: 'mythic' };
 const ITEM_RARITIES = {
   common:    { name: 'Обычный',     color: '#b8c4d6', mult: 1,   attrs: [1, 1], sockets: 1, sell: 10 },
   rare:      { name: 'Редкий',      color: '#4da3ff', mult: 1.5, attrs: [1, 2], sockets: 1, sell: 40 },
   epic:      { name: 'Эпический',   color: '#b86bff', mult: 2.2, attrs: [2, 3], sockets: 2, sell: 150 },
   legendary: { name: 'Легендарный', color: '#ffb340', mult: 3,   attrs: [3, 3], sockets: 2, sell: 600 },
+  ancient:   { name: 'Древний',     color: '#2fe0c6', mult: 3.5, attrs: [3, 4], sockets: 3, sell: 1200 },
   mythic:    { name: 'Мифический',  color: '#ff4d6a', mult: 4,   attrs: [3, 4], sockets: 3, sell: 2500 },
+  eternal:   { name: 'Вечный',      color: '#fff1c9', mult: 5.2, attrs: [4, 5], sockets: 4, sell: 6000 },
 };
 const TIER_MULT = { 1: 1, 2: 2.2, 3: 4.5 }; // базовые статы и цены предметов мира 1 / 2 / 3
 const TIER_ATTR = { 1: 1, 2: 1.5, 3: 2.2 }; // сила случайных атрибутов
 const TIER_NAME = { 1: '', 2: ' Бездны', 3: ' Небес' };
 const DUPE_STEP = 0.05, DUPE_MAX = 10;
 // Предел звёзд по редкости (05.12): легендарка с 5 ★ (×3,75) слабее мифика без звёзд (×4) — мифик остаётся лучшей вещью
-const STAR_CAP = { common: 2, rare: 3, epic: 4, legendary: 5, mythic: 10 };
+const STAR_CAP = { common: 2, rare: 3, epic: 4, legendary: 5, ancient: 7, mythic: 10, eternal: 12 };
 const starCap = (it) => STAR_CAP[it.rar] ?? DUPE_MAX;
 // Заточка в кузнице: +1…+10, каждый уровень +4% ко всем статам вещи. До +3 — всегда успешно, дальше шанс падает;
 // неудача с +7 и выше опускает заточку на 1 (вещь не ломается). Камень удачи: +10% к шансу.
 const ENCH = { max: 10, step: 0.04, chance: [1, 1, 1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3], dropFrom: 7, luck: 0.1 };
-const ENCH_RAR = { common: 1, rare: 1.5, epic: 2, legendary: 3, mythic: 4 };
+const ENCH_RAR = { common: 1, rare: 1.5, epic: 2, legendary: 3, ancient: 3.5, mythic: 4, eternal: 5 };
 
 // Атрибуты: [название, единица, мин, макс] для обычного предмета первого мира
 const ATTRS = {
@@ -91,6 +98,8 @@ function classesFor(it) {
   if (!it) return null;
   const sc = it.tpl && it.tpl.startsWith('set_') ? it.tpl.slice(4) : null;
   if (sc && CLASSES[sc]) return [sc];
+  const gc = it.tpl && it.tpl.startsWith('grp_') ? it.tpl.slice(4) : null;
+  if (gc && SET_GROUPS[gc]) return [...SET_GROUPS[gc].classes]; // комплект группы — оба класса, без ограничений по оружию и броне
   if (it.cat === 'weapon') return CLASS_ORDER.filter((c) => CLASS_GEAR[c].weapon.includes(it.tpl));
   const t = ARMOR_TYPE[it.cat] && ARMOR_TYPE[it.cat][it.tpl];
   return t ? CLASS_ORDER.filter((c) => CLASS_GEAR[c].armor.includes(t)) : null;
@@ -100,13 +109,13 @@ const canWear = (it, heroId) => { const l = classesFor(it); return !l || l.inclu
 // Мир I — с 1 ур., II — с 15, III — с 30; редкость добавляет: редкий +2, эпический +5, легендарный +8, мифический +12.
 // Руны требований не имеют. Надетая раньше вещь выше уровня героя остаётся в слоте, но статов не даёт.
 const TIER_LEVEL = { 1: 1, 2: 15, 3: 30 };
-const RARITY_LEVEL = { common: 0, rare: 2, epic: 5, legendary: 8, mythic: 12 };
+const RARITY_LEVEL = { common: 0, rare: 2, epic: 5, legendary: 8, ancient: 10, mythic: 12, eternal: 15 };
 const reqLevel = (it) => (!it || it.cat === 'rune' ? 1 : (TIER_LEVEL[it.tier] || 1) + (RARITY_LEVEL[it.rar] || 0));
 const heroLevel = (pr, heroId) => (pr && pr.chars && pr.chars[heroId] && pr.chars[heroId].level) || 1;
 // Может ли герой носить вещь: класс и уровень (pr нужен для уровня)
 const usable = (it, heroId, pr) => canWear(it, heroId) && (!pr || heroLevel(pr, heroId) >= reqLevel(it));
 // Шаблоны категории, подходящие классу (для добычи и магазина)
-const tplsForClass = (cat, cls) => Object.keys(TEMPLATES[cat] || {}).filter((k) => !TEMPLATES[cat][k].setCls && (!cls || canWearTpl(cat, k, cls)));
+const tplsForClass = (cat, cls) => plainTpls(cat).filter((k) => !cls || canWearTpl(cat, k, cls));
 const canWearTpl = (cat, tpl, cls) => { const l = classesFor({ cat, tpl }); return !l || l.includes(cls); };
 
 // ---------- Слоты и обычные шаблоны ----------
@@ -123,7 +132,7 @@ const slotCat = (slot) => (slot === 'ring2' ? 'ring' : slot);
 const SLOTS = Object.fromEntries([...WEAR_CATS, 'bag'].map((s) => [s, s]));
 const SLOT_NAMES = { weapon: 'Оружие', helm: 'Шлем', armor: 'Доспех', cloak: 'Плащ', gloves: 'Перчатки', belt: 'Пояс', boots: 'Сапоги',
   ring: 'Кольцо', ring2: 'Второе кольцо', amulet: 'Амулет', earring: 'Серьги', bag: 'Сумка' };
-const BAG_SLOTS = { common: 5, rare: 10, epic: 20, legendary: 35, mythic: 50 }; // +ячеек инвентаря от надетой сумки
+const BAG_SLOTS = { common: 5, rare: 10, epic: 20, legendary: 35, ancient: 42, mythic: 50, eternal: 60 }; // +ячеек инвентаря от надетой сумки
 const CATEGORIES = { ...SLOT_NAMES, rune: 'Руна' };
 
 // base — статы обычного предмета первого мира. atk/hp растут с редкостью сильнее, проценты — мягче.
@@ -225,7 +234,7 @@ const TEMPLATES = {
   // Сумка: не даёт статов, добавляет места в инвентаре (BAG_SLOTS по редкости). Редкая и дорогая
   bag: {
     bag: { name: 'Сумка', icon: '🎒', base: {}, art: 'slot_bag',
-      rarNames: { common: 'Холщовая котомка', rare: 'Дорожная сумка', epic: 'Рюкзак искателя', legendary: 'Сума гномьего торговца', mythic: 'Бездонная сума' } },
+      rarNames: { common: 'Холщовая котомка', rare: 'Дорожная сумка', epic: 'Рюкзак искателя', legendary: 'Сума гномьего торговца', ancient: 'Сума древних', mythic: 'Бездонная сума', eternal: 'Вечная сума' } },
   },
   rune: {
     fury:   { name: 'Руна ярости', icon: '🔴', base: { atkP: 3 } },
@@ -309,12 +318,51 @@ for (const cls of CLASS_ORDER) {
     TEMPLATES[slot][`set_${cls}`] = { name, icon, base, setCls: cls };
   }
 }
+// Прежние классовые комплекты (24) больше не выдаются: вещи у игроков работают как раньше
+for (const sid of Object.keys(SETS)) SETS[sid].old = true;
+
+// ---------- Комплекты групп (11.12): 4 группы по 2 класса ----------
+// I мир — 3 вещи (шлем, доспех, сапоги), бонусы за 2 и 3; II мир и дальше — 5 вещей, бонусы за 2, 4 и 5.
+// Вещи комплекта носят оба класса группы, без ограничений по оружию и броне. Кольца и амулеты в комплекты не входят
+const SET_GROUPS = {
+  fighter:  { name: 'Бойцы',     classes: ['warrior', 'nature'],  kit: 'warrior',   weapon: ['Глефа', '🔱'],
+    names: ['Лесного зверя', 'Пепельного берсерка', 'Громовержца', 'Ледяного ярла'] },
+  defender: { name: 'Защитники', classes: ['knight', 'holy'],     kit: 'knight',    weapon: ['Боевой молот', '🔨'],
+    names: ['Стального обета', 'Чёрного бастиона', 'Небесного легиона', 'Северной стены'] },
+  agile:    { name: 'Ловкачи',   classes: ['rogue', 'hunter'],    kit: 'rogue',     weapon: ['Метательные клинки', '🗡️'],
+    names: ['Ночного ветра', 'Безмолвной гильдии', 'Звёздного клинка', 'Снежной рыси'] },
+  mage:     { name: 'Маги',      classes: ['elemental', 'dark'],  kit: 'elemental', weapon: ['Посох чародея', '🪄'],
+    names: ['Ученика стихий', 'Кровавого ковена', 'Архимага бурь', 'Зимней вьюги'] },
+};
+const GROUP_ORDER = Object.keys(SET_GROUPS);
+const groupOf = (cls) => GROUP_ORDER.find((g) => SET_GROUPS[g].classes.includes(cls)) || null;
+const grpSlots = (tier) => (tier === 1 ? ['helm', 'armor', 'boots'] : ['weapon', 'helm', 'armor', 'gloves', 'boots']);
+const GRP_SLOTS_ALL = ['weapon', 'helm', 'armor', 'gloves', 'boots'];
+for (const g of GROUP_ORDER) {
+  const G = SET_GROUPS[g], kit = SET_KIT[G.kit];
+  for (const slot of GRP_SLOTS_ALL) {
+    const [name, icon, base] = kit.pieces[slot];
+    TEMPLATES[slot][`grp_${g}`] = slot === 'weapon' ? { name: G.weapon[0], icon: G.weapon[1], base, setGrp: g, setCls: g } : { name, icon, base, setGrp: g, setCls: g };
+  }
+  for (const tier of [1, 2, 3]) { // IV мир — когда он появится в игре (TIER_MULT[4])
+    const id = `${g}${tier}`, b = kit.bonus, k = SET_TIER_K[tier];
+    const sc = (st) => Object.fromEntries(Object.entries(st).map(([kk, v]) => [kk, Math.round(v * k * 10) / 10]));
+    SETS[id] = { id, grp: g, classes: G.classes, tier, name: `Комплект ${G.names[tier - 1]}`, short: G.names[tier - 1], pieces: grpSlots(tier).length,
+      bonus: tier === 1 ? [[2, sc(b[0][1])], [3, sc(b[1][1])]] : [[2, sc(b[0][1])], [4, sc(b[1][1])], [5, sc(b[2][1])]] };
+  }
+}
 const setIdOf = (it) => {
   const t = TEMPLATES[it.cat] && TEMPLATES[it.cat][it.tpl];
   return t && t.setCls ? `${t.setCls}${it.tier}` : null;
 };
+// Короткий список обычных вещей (11.12): 26 видов. Прежние виды у игроков остаются, но больше не создаются
+const NEW_TPLS = {
+  weapon: ['sword', 'hammer', 'daggers', 'bow', 'staff'], helm: ['helmet', 'hood', 'circlet'], armor: ['plate', 'leather', 'robe'],
+  gloves: ['gauntlet', 'leatherGl', 'silk'], boots: ['greaves', 'stalker', 'slippers'], ring: ['ringPow', 'ringAgi', 'ringMind'],
+  amulet: ['amuFury', 'amuLife', 'amuMind'], cloak: ['battleCloak'], belt: ['leatherBelt'], earring: ['earRuby'],
+};
 // Обычные шаблоны (без комплектов) — для случайной добычи и витрин
-const plainTpls = (cat) => Object.keys(TEMPLATES[cat]).filter((k) => !TEMPLATES[cat][k].setCls);
+const plainTpls = (cat) => (NEW_TPLS[cat] || Object.keys(TEMPLATES[cat]).filter((k) => !TEMPLATES[cat][k].setCls)).filter((k) => TEMPLATES[cat][k]);
 
 // ---------- Материалы, свитки, чертежи, расходники (стопки в pr.mats) ----------
 // price — цена в лавке (если продаётся), buy — сколько даёт торговец при продаже ему.
@@ -345,10 +393,10 @@ for (const [id, s] of Object.entries(SETS)) {
 }
 // Осколки вещей: разбор эпической и лучшей вещи даёт 1 осколок её редкости и мира. Осколки личные (не продаются,
 // не передаются) — из них в кузнице куют новую вещь той же редкости любого слота и класса (SHARD_CRAFT), и она уже свободная
-const SHARD_RAR = { epic: ['shardE', 'Эпический осколок', '#b86bff', '🔮'], legendary: ['shardL', 'Легендарный осколок', '#ffb340', '🔶'], mythic: ['shardM', 'Мифический осколок', '#ff4d6a', '❤️‍🔥'] };
+const SHARD_RAR = { epic: ['shardE', 'Эпический осколок', '#b86bff', '🔮'], legendary: ['shardL', 'Легендарный осколок', '#ffb340', '🔶'], ancient: ['shardA', 'Древний осколок', '#2fe0c6', '💠'], mythic: ['shardM', 'Мифический осколок', '#ff4d6a', '❤️‍🔥'] };
 for (const [rar, [id, name, color, icon]] of Object.entries(SHARD_RAR)) {
   for (const t of [1, 2, 3]) if (!(rar === 'mythic' && t === 1)) MATS[`${id}${t}`] = { name: `${name} ${TIER_TAG[t]}`, icon, color, tier: t, kind: 'shard', rar, personal: true,
-    desc: `Остаётся от разбора ${rar === 'epic' ? 'эпической' : rar === 'legendary' ? 'легендарной' : 'мифической'} вещи мира ${TIER_TAG[t]}. В кузнице мира ${TIER_TAG[t]} из осколков куют новую вещь той же редкости — любого слота и класса, и её уже можно продать. Личный: не продаётся и не передаётся.`, price: 0, buy: 0 };
+    desc: `Остаётся от разбора ${{ epic: 'эпической', legendary: 'легендарной', ancient: 'древней' }[rar] || 'мифической'} вещи мира ${TIER_TAG[t]}. В кузнице мира ${TIER_TAG[t]} из осколков куют новую вещь той же редкости — любого слота и класса, и её уже можно продать. Личный: не продаётся и не передаётся.`, price: 0, buy: 0 };
 }
 const shardOf = (rar, t) => (SHARD_RAR[rar] && MATS[`${SHARD_RAR[rar][0]}${t}`] ? `${SHARD_RAR[rar][0]}${t}` : null); // мификов I мира не куют — их осколков нет
 // Ковка из осколков: осколки × 2 + материалы мира + золото (× мир). Успех 100%, свойства — случайные
@@ -356,6 +404,7 @@ const shardOf = (rar, t) => (SHARD_RAR[rar] && MATS[`${SHARD_RAR[rar][0]}${t}`] 
 const SHARD_CRAFT = {
   epic:      { shards: 4, ore: 24,  ess: 12, core: 0,  gold: 600 },
   legendary: { shards: 4, ore: 60,  ess: 32, core: 4,  gold: 2500 },
+  ancient:   { shards: 3, ore: 100, ess: 50, core: 6,  gold: 5000 },
   mythic:    { shards: 2, ore: 160, ess: 80, core: 10, gold: 10000 },
 };
 function shardCraftCost(rar, t) {
@@ -451,7 +500,7 @@ function rollAttr(rar, tier, exclude = []) {
   const keys = Object.keys(ATTRS).filter((k) => !exclude.includes(k) && !NO_ITEM_ATTR.has(k));
   const k = pick(keys);
   const [, , lo, hi] = ATTRS[k];
-  const r = RARITY_ORDER.indexOf(rar);
+  const r = RAR_RANK[rar] || 0;
   return { k, v: round1(rnd(lo, hi) * (1 + 0.35 * r) * TIER_ATTR[tier]) };
 }
 const rollAttrs = (rar, tier) => {
@@ -481,9 +530,10 @@ function refineItem(it) {
   it.fine = true;
   return it;
 }
+// Вещь комплекта группы этого класса (cls — класс или группа; без него — случайная группа). Слот вне комплекта мира — случайный
 function createSetItem(cls, tier, rar = 'epic', slot = null) {
-  cls = cls || pick(CLASS_ORDER);
-  return createItem(slot || pick(SET_SLOTS), rar, tier, `set_${cls}`);
+  const g = SET_GROUPS[cls] ? cls : groupOf(cls) || pick(GROUP_ORDER), slots = grpSlots(tier);
+  return createItem(slots.includes(slot) ? slot : pick(slots), rar, tier, `grp_${g}`);
 }
 
 // Случайная категория и редкость по весам
@@ -509,7 +559,7 @@ function itemStats(it) {
     // Абсолютные статы (атака, здоровье) растут сильнее, проценты — мягче
     const flat = key === 'atk' || key === 'hp';
     if (NO_ITEM_ATTR.has(key)) continue;
-    add(key, v * (flat ? ITEM_RARITIES[it.rar].mult * TIER_MULT[it.tier] : 1 + 0.5 * RARITY_ORDER.indexOf(it.rar) + 0.4 * (it.tier - 1)) * k);
+    add(key, v * (flat ? ITEM_RARITIES[it.rar].mult * TIER_MULT[it.tier] : 1 + 0.5 * (RAR_RANK[it.rar] || 0) + 0.4 * (it.tier - 1)) * k);
   }
   if (it.cat !== 'rune') for (const a of it.attrs) if (!NO_ITEM_ATTR.has(a.k)) add(a.k, a.v * (1 + DUPE_STEP * (it.dupes || 0)) * ek); // у рун старые доп. свойства не действуют
   return out;
@@ -527,7 +577,7 @@ function setState(pr, heroId) {
   const active = [];
   for (const [sid, n] of Object.entries(counts)) {
     const s = SETS[sid];
-    for (const [need, st] of s.bonus) if (n >= need && s.cls === cls) active.push({ set: sid, need, stats: st });
+    for (const [need, st] of s.bonus) if (n >= need && (s.classes ? s.classes.includes(cls) : s.cls === cls)) active.push({ set: sid, need, stats: st });
   }
   return { counts, active, cls };
 }
@@ -639,8 +689,8 @@ function mergeItems(pr, ids) {
   if (items.some((i) => i.sack)) return { error: SACK_MSG };
   const { cat, rar } = items[0];
   if (items.some((i) => i.cat !== cat || i.rar !== rar)) return { error: 'Все 5 предметов должны быть одной категории и редкости' };
-  const next = RARITY_ORDER[RARITY_ORDER.indexOf(rar) + 1];
-  if (!next) return { error: 'Мифические предметы нельзя соединить' };
+  const next = NEXT_RAR[rar];
+  if (!next) return { error: 'Предметы этой редкости нельзя соединить' };
   // Мифик соединением не получить — только с мировых боссов, из ларцов и призыва (редкость должна оставаться редкостью)
   if (next === 'mythic') return { error: 'Легендарные предметы не соединяются в мифический — мифики выпадают с мировых боссов, из ларцов и призыва' };
   for (const it of items) detach(pr, it);
@@ -666,6 +716,7 @@ function mergeItems(pr, ids) {
 // Каждая следующая звезда дороже (+30%) и труднее; камни удачи — +10% (до 3). При неудаче вещь-корм и ресурсы пропадают, звёзды остаются
 const ABSORB = {
   legendary: { ore: 60, ess: 20, dust: 2, gold: 8000, chance: [1, 0.8, 0.6, 0.45, 0.3] },
+  ancient: { ore: 100, ess: 35, core: 1, dust: 3, gold: 15000, chance: [1, 0.85, 0.7, 0.55, 0.4, 0.3, 0.2] },
   mythic: { ore: 150, ess: 50, core: 2, dust: 4, gold: 25000, chance: [1, 0.9, 0.75, 0.6, 0.5, 0.4, 0.3, 0.25, 0.2, 0.15] },
 };
 function absorbCost(it) {
@@ -698,7 +749,7 @@ const sackMat = (pr, id) => !!(pr && pr.sackOn && ((pr.sackMats || {})[id] || 0)
 // Личная руна в оружии: такое оружие не продать и не передать, пока руну не извлекут
 const boundRune = (it) => (it.runes || []).some((r) => r.bound);
 function upgradeCost(it) {
-  const next = RARITY_ORDER[RARITY_ORDER.indexOf(it.rar) + 1];
+  const next = NEXT_RAR[it.rar];
   if (!next || it.cat === 'rune') return null;
   const t = it.tier;
   if (next === 'mythic' && t < 2) return null; // мифические куются только из вещей второго и третьего мира
@@ -714,12 +765,13 @@ function setCraftCost(it, sid) {
 }
 // Разбор: материалы мира предмета
 function salvage(it, sure = false) { // sure — без случайного ядра (для показа «что выйдет»)
-  const t = it.tier, r = RARITY_ORDER.indexOf(it.rar);
-  const out = { [`ore${t}`]: [1, 3, 6, 12, 25][r] };
-  const ess = [0, 0, 3, 8, 20][r];
+  const t = it.tier, r = RAR_RANK[it.rar] || 0;
+  const out = { [`ore${t}`]: { common: 1, rare: 3, epic: 6, legendary: 12, ancient: 18, mythic: 25, eternal: 40 }[it.rar] || 1 };
+  const ess = { epic: 3, legendary: 8, ancient: 14, mythic: 20, eternal: 30 }[it.rar] || 0;
   if (ess) out[`ess${t}`] = ess;
-  if (r === 4 || (!sure && r === 3 && Math.random() < 0.3)) out[`core${t}`] = 1;
-  if (it.cat === 'rune') { out[`ess${t}`] = (out[`ess${t}`] || 0) + 1 + r; delete out[`ore${t}`]; }
+  const coreP = { legendary: 0.3, ancient: 0.6, mythic: 1, eternal: 1 }[it.rar] || 0;
+  if (coreP >= 1 || (!sure && coreP && Math.random() < coreP)) out[`core${t}`] = 1;
+  if (it.cat === 'rune') { out[`ess${t}`] = (out[`ess${t}`] || 0) + 1 + Math.floor(r); delete out[`ore${t}`]; }
   else if (it.cat !== 'bag' && shardOf(it.rar, t)) out[shardOf(it.rar, t)] = 1; // осколок для ковки новой вещи
   else if (it.cat !== 'bag' && it.rar === 'mythic') out[shardOf('legendary', t)] = 2; // мифик I мира — 2 легендарных осколка
   return out;
@@ -760,11 +812,17 @@ function repairCost(it) {
   const R = ITEM_RARITIES[it.rar] || { sell: 10 };
   return Math.max(10, Math.ceil(R.sell * (TIER_MULT[it.tier] || 1) * (100 - it.dur) / 100 * 0.3));
 }
+// Комплект для клиента: классовый (прежний) или группы
+function setView(S) {
+  const classes = S.classes || [S.cls];
+  return { id: S.id, name: S.name, cls: classes[0], classes, grp: S.grp || null, clsName: S.grp ? SET_GROUPS[S.grp].name : CLASSES[S.cls].name,
+    heroes: classes.flatMap((c) => CLASSES[c].heroes), bonus: S.bonus, pieces: S.pieces || SET_SLOTS.length, tier: S.tier, old: !!S.old };
+}
 function itemView(it) {
   const t = TEMPLATES[it.cat][it.tpl];
   const R = ITEM_RARITIES[it.rar];
   const sid = setIdOf(it);
-  const set = sid ? { id: sid, name: SETS[sid].name, cls: SETS[sid].cls, clsName: CLASSES[SETS[sid].cls].name, heroes: CLASSES[SETS[sid].cls].heroes, bonus: SETS[sid].bonus } : null;
+  const set = sid ? setView(SETS[sid]) : null;
   return {
     id: it.id, cat: it.cat, tpl: it.tpl, rar: it.rar, tier: it.tier, dupes: it.dupes || 0, loc: it.loc || 'bag',
     name: (it.ench ? `⚒+${it.ench} ` : '') + ((t.rarNames && t.rarNames[it.rar]) || t.name) + (set ? ` ${SETS[sid].short}` : TIER_NAME[it.tier]) + (it.ltd ? ` «${it.ltd.name}» #${it.ltd.n}/${it.ltd.of}` : '') + (it.dupes ? ` +${it.dupes}` : ''), ltd: it.ltd || null, icon: t.icon, color: R.color, rarName: R.name, ench: it.ench || 0,
@@ -816,9 +874,9 @@ function enchCost(it) {
 module.exports = {
   ENCH, enchCost, repairCost,
   LUCK_STONE, WORLD_CRAFT, worldRecipes, findRecipe, CRAFT_SLOTS, refineItem,
-  RARITY_ORDER, ITEM_RARITIES, TEMPLATES, ATTRS, CATEGORIES, SLOTS, SLOT_ORDER, SLOT_NAMES, SET_SLOTS, WEAR_CATS, slotCat, TIER_MULT, DUPE_MAX, DUPE_STEP,
+  RARITY_ORDER, RAR_RANK, NEXT_RAR, ITEM_RARITIES, TEMPLATES, ATTRS, CATEGORIES, SLOTS, SLOT_ORDER, SLOT_NAMES, SET_SLOTS, WEAR_CATS, slotCat, TIER_MULT, DUPE_MAX, DUPE_STEP,
   SKILL_UP, skillUpCost, absorbCost, STAR_CAP, starCap, skillMul, buffLuck, ELIXIR_OF, COMPANIONS, TREE, TREE_MAX, treeReq, treeCost, treeCostOld, TREE_RESET, PAS_MAX, PAS_STEP, pasReq, pasCost, CAPS, BUFF_LUCK,
-  CLASSES, CLASS_ORDER, classOf, SETS, setIdOf, MATS, BUFF_STATS, UPGRADE, SET_CRAFT,
+  CLASSES, CLASS_ORDER, classOf, SETS, setIdOf, SET_GROUPS, GROUP_ORDER, groupOf, grpSlots, setView, NEW_TPLS, MATS, BUFF_STATS, UPGRADE, SET_CRAFT,
   createItem, createSetItem, rollItem, rollRarity, rollAttrs, rollAttr, itemStats, gearStats, setState, findItem, addItem, detach, mergeItems,
   SACK_MSG, inSack, sackMat, boundRune, SHARD_CRAFT, shardOf, shardCraftCost, bindLoot, upgradeCost, setCraftCost, salvage, addMat, takeMats, matView, matPrice, migrate, cleanItem, itemView, plainTpls, classesFor, canWear, CLASS_GEAR, reqLevel, heroLevel, usable, BAG_SLOTS, createBag,
 };

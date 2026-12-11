@@ -432,7 +432,7 @@ app.get('/api/wiki', (req, res) => {
       gear: { pity: meta.SHOP.pity, free: meta.SHOP.freeItemSpins, freeSub: meta.SHOP.freeItemSpinsSub, gemsPerWish: meta.SHOP.gemsPerWish },
       craft: I.WORLD_CRAFT, luck: I.LUCK_STONE, upgrade: I.UPGRADE, craftSlots: I.CRAFT_SLOTS, mats: Object.fromEntries(Object.entries(I.MATS).filter(([, m]) => !m.removed).map(([k, m]) => [k, { name: m.name, icon: m.icon, kind: m.kind, desc: m.desc, buy: m.buy }])),
       runes: Object.entries(I.TEMPLATES.rune).map(([id, r]) => ({ id, name: r.name, icon: r.icon, base: r.base })),
-      sets: Object.values(I.SETS).map((s) => ({ id: s.id, cls: s.cls, tier: s.tier, name: s.name, bonus: s.bonus })), setSlots: I.SET_SLOTS, // энциклопедия → Комплекты (10.12)
+      sets: Object.values(I.SETS).filter((s) => !s.old).map((s) => ({ ...I.setView(s), slots: I.grpSlots(s.tier) })), setSlots: I.SET_SLOTS, groups: Object.fromEntries(I.GROUP_ORDER.map((g) => [g, { name: I.SET_GROUPS[g].name, classes: I.SET_GROUPS[g].classes }])), // энциклопедия → Комплекты (10.12)
       tree: I.TREE, treeMax: I.TREE_MAX, pasMax: I.PAS_MAX, pasStep: I.PAS_STEP,
       dungeons: Object.fromEntries(Object.entries(MOBX.DUNGEONS).map(([t, list]) => [t, list.map((d) => ({ name: d.name, lv: d.lv, boss: d.bossName || nm(d.boss), minis: (d.minis || []).map(nm), pool: d.pool.map(nm) }))])),
       worldBosses: Object.fromEntries(Object.entries(MOBX.WORLD_BOSSES).map(([t, w]) => [t, { lv: w.lv, list: w.list.map(nm) }])), wbTime: D.wbTimeText(),

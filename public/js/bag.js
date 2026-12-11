@@ -67,8 +67,8 @@ window.Bag = (() => {
   function setBlock(it) {
     const s = it.set;
     if (!s) return '';
-    const worn = (inv && inv.sets.counts[s.id]) || 0, mine = inv && inv.sets.cls === s.cls;
-    return `<div class="ic-sec">${crest(s.cls)} ${s.name} · ${s.clsName} · надето ${worn} / 7</div>
+    const cl = s.classes || [s.cls], worn = (inv && inv.sets.counts[s.id]) || 0, mine = inv && cl.includes(inv.sets.cls);
+    return `<div class="ic-sec">${cl.map(crest).join('')} ${s.name} · ${s.clsName} · надето ${worn} / ${s.pieces || 7}</div>
       <div class="ic-attr">Для героев: ${s.heroes.map(heroName).join(', ')}</div>
       ${mine ? '' : `<div class="ic-attr warn">Бонусы комплекта работают только у героев класса «${s.clsName}»</div>`}
       ${s.bonus.map(([n, st]) => `<div class="ic-rune ${mine && worn >= n ? 'on' : ''}">${n} предм.: ${Object.entries(st).map(([k, v]) => statLine(k, v)).join(', ')}</div>`).join('')}`;
@@ -197,7 +197,7 @@ window.Bag = (() => {
     }
     // Разбор — где угодно (в данже тоже), чтобы при полной сумке не бегать в город. Вещи мешка добычи сервер не разберёт
     if (!isEquipped(it) && it.cat !== 'bag') acts.push(['♻️ Разобрать на материалы', () => {
-      const big = ['epic', 'legendary', 'mythic'].includes(it.rar);
+      const big = ['epic', 'legendary', 'ancient', 'mythic', 'eternal'].includes(it.rar);
       if (!confirm(`Разобрать «${it.name}»?${big ? '\nВещь пропадёт безвозвратно, взамен — материалы и осколок.' : ''}`)) return;
       run('salvage', { id: it.id }, ctx.after);
     }, 'warn']);
@@ -347,8 +347,9 @@ window.Bag = (() => {
       ${sets.length ? sets.map(([sid, n]) => {
         const it = inv.items.find((i) => i.set && i.set.id === sid);
         const on = inv.sets.active.filter((a) => a.set === sid);
-        return `<div class="ic-rune ${on.length ? 'on' : ''}">${it ? crest(it.set.cls) + ' ' + it.set.name : sid} · ${n}/7 ${on.length ? '· ' + on.map((a) => `${a.need}: ${Object.entries(a.stats).map(([k, v]) => statLine(k, v)).join(', ')}`).join(' · ') : it && it.set.cls !== inv.sets.cls ? '· не ваш класс' : '· бонус с 2 вещей'}</div>`;
-      }).join('') : '<div class="ic-attr">Соберите 2, 4 или все 7 вещей комплекта своего класса — бонусы растут</div>'}`;
+        const cl = it ? it.set.classes || [it.set.cls] : [];
+        return `<div class="ic-rune ${on.length ? 'on' : ''}">${it ? cl.map(crest).join('') + ' ' + it.set.name : sid} · ${n}/${it ? it.set.pieces || 7 : 7} ${on.length ? '· ' + on.map((a) => `${a.need}: ${Object.entries(a.stats).map(([k, v]) => statLine(k, v)).join(', ')}`).join(' · ') : it && !cl.includes(inv.sets.cls) ? '· не ваш класс' : '· бонус с 2 вещей'}</div>`;
+      }).join('') : '<div class="ic-attr">Соберите вещи комплекта своей группы классов — чем больше вещей, тем сильнее бонус</div>'}`;
     return box;
   }
 
@@ -432,7 +433,7 @@ window.Bag = (() => {
     const sel = new Set();
     const draw = () => {
       const first = inv.items.find((i) => sel.has(i.id));
-      const items = inv.items.filter((i) => i.rar !== 'mythic' && i.rar !== 'legendary' && i.cat !== 'bag' && !isEquipped(i) && (!first || (i.cat === first.cat && i.rar === first.rar))); // надетое и легендарное не соединяется
+      const items = inv.items.filter((i) => !['legendary', 'ancient', 'mythic', 'eternal'].includes(i.rar) && i.cat !== 'bag' && !isEquipped(i) && (!first || (i.cat === first.cat && i.rar === first.rar))); // надетое и легендарное не соединяется
       const R = inv.rarities, RO = inv.rarOrder;
       box.innerHTML = `<p class="sheet-hint">Выберите 5 предметов одной категории и редкости → 1 предмет следующей редкости.
         Из всех атрибутов пяти предметов случайно останутся 3, остальные пропадут. Мир новой вещи — сильный, только если из него не меньше 4 вещей из 5 (4 из II мира + 1 из I → II; 3 + 2 → I). Базовые статы — по новой редкости (не суммируются). Надетые вещи здесь не показываются — сначала снимите их. Легендарные в мифик не соединяются — мифики только с мировых боссов, из ларцов и призыва.</p>

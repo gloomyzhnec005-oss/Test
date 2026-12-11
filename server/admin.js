@@ -243,9 +243,9 @@ module.exports = function createAdmin(ctx) {
         const cls = I.CLASSES[d.set] ? d.set : null;
         if (!cls) return { error: 'Выберите класс комплекта' };
         const tier = Math.round(num(d.tier, 1, 3, 1)), rar = I.ITEM_RARITIES[d.rar] ? d.rar : 'epic';
-        for (const slot of I.SET_SLOTS) ctx.meta.grant(pr, I.createSetItem(cls, tier, rar, slot));
+        for (const slot of I.grpSlots(tier)) ctx.meta.grant(pr, I.createSetItem(cls, tier, rar, slot));
         refresh();
-        return { text: `Выдан полный комплект: ${I.SETS[cls + tier].name}` };
+        return { text: `Выдан полный комплект: ${I.SETS[I.groupOf(cls) + tier].name}` };
       }
       case 'clearItems': pr.items = []; pr.equip = {}; refresh(); return { text: 'Предметы и экипировка удалены' };
       case 'sub': {

@@ -4,7 +4,7 @@
 const C = require('./config');
 const I = require('./items');
 
-const SHARE = { common: 1, rare: 1.5, epic: 2, legendary: 3, mythic: 4 };
+const SHARE = { common: 1, rare: 1.5, epic: 2, legendary: 3, ancient: 3.5, mythic: 4, eternal: 5 };
 // класс → бонус: за одну «долю», предел, как показать
 const PERKS = {
   rogue:     { key: 'gold',    per: 1,   cap: 15, icon: '💰', name: 'Золото с монстров',             fmt: (v) => `+${v}%` },

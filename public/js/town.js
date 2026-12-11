@@ -262,7 +262,7 @@ window.Town = (() => {
   }
 
   // Торговый дом: продажа между игроками за GRAM
-  const TRADE_RAR = ['epic', 'legendary', 'mythic'];
+  const TRADE_RAR = ['epic', 'legendary', 'ancient', 'mythic'];
   const tradableItem = (it) => TRADE_RAR.includes(it.rar) && (it.cat === 'rune' || Object.hasOwn(WEAR_RU, it.cat));
   async function tradeHousePanel(tab = 0) {
     const r = await Bag.act('th');
@@ -342,7 +342,7 @@ window.Town = (() => {
   const histTxt = (h) => (h && h.avg7 ? ` · ср. 7 дн. ${gfmt(h.avg7)}` : h && h.last ? ` · посл. ${gfmt(h.last)}` : '');
   // Форма заявки: материал или вещь (слот, редкость, мир, комплект), количество, цена за штуку (в пределах)
   function bidForm(r, done) {
-    const RAR = { epic: 'Эпическая', legendary: 'Легендарная', mythic: 'Мифическая' };
+    const RAR = { epic: 'Эпическая', legendary: 'Легендарная', ancient: 'Древняя', mythic: 'Мифическая', eternal: 'Вечная' };
     const box = el(`<div class="tw-form"><select data-k="kind"><option value="mat">Материалы</option><option value="item">Вещь</option></select></div>
       <div class="tw-form" data-show="mat"><select data-k="mat">${r.mats.map((m) => `<option value="${m.id}">${m.icon} ${m.name}</option>`).join('')}</select><input data-k="n" type="number" min="1" max="999" value="1" placeholder="Сколько"></div>
       <div class="tw-form" data-show="item" style="display:none"><select data-k="cat">${r.slotsList.map((c) => `<option value="${c.id}">${c.name}</option>`).join('')}</select>
@@ -980,13 +980,13 @@ window.Town = (() => {
       const q = await Bag.act('salvageMany', { ids: [...sel], quote: 1 });
       if (my !== qSeq) return;
       if (!q.quote) { foot.innerHTML = `<small>${q.error || 'Нет связи'}</small>`; return; }
-      const hasLeg = [...sel].some((id) => (items.find((i) => i.id === id) || {}).rar === 'legendary'), hasMyth = [...sel].some((id) => (items.find((i) => i.id === id) || {}).rar === 'mythic');
+      const hasLeg = [...sel].some((id) => ['legendary', 'ancient'].includes((items.find((i) => i.id === id) || {}).rar)), hasMyth = [...sel].some((id) => (items.find((i) => i.id === id) || {}).rar === 'mythic');
       foot.innerHTML = `<div><b>Выбрано: ${q.quote.n}</b> · вы получите:</div>
         <div class="salv-got">${(q.quote.icons || []).map((m) => `<div class="salv-m">${Bag.cell(m)}<small>${m.name}<br><b>×${m.n}</b></small></div>`).join('')}</div>
         ${q.quote.coreChance ? `<small>+ с шансом 30% ядро за каждую легендарную (${q.quote.coreChance})</small>` : ''}
         <button type="button" class="l2-btn wide warn" id="salvGo">♻️ Разобрать (${q.quote.n})</button>`;
       foot.querySelector('#salvGo').onclick = async () => {
-        if ((hasLeg || hasMyth) && !confirm(`Среди выбранных есть ${hasMyth ? 'мифические' : 'легендарные'} вещи. Разобрать их безвозвратно?`)) return;
+        if ((hasLeg || hasMyth) && !confirm(`Среди выбранных есть ${hasMyth ? 'мифические' : 'легендарные или древние'} вещи. Разобрать их безвозвратно?`)) return;
         const r = await Bag.act('salvageMany', { ids: [...sel] }); toast(r.error || r.toast);
         if (!r.error) box.replaceWith(await salvageBody());
       };

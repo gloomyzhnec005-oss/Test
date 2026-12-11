@@ -270,7 +270,7 @@ module.exports = function createMeta(deps) {
     if (kind === 'equip') {
       // По обычному и редкому предмету на каждый слот и два эпических на день
       // Только то, что может надеть класс героя
-      const mk = (cat, rar) => { const fit = I.TEMPLATES[cat] && Object.keys(I.TEMPLATES[cat]).filter((t) => !I.TEMPLATES[cat][t].setCls && (!cls || I.canWear({ cat, tpl: t }, I.CLASSES[cls].heroes[0]))); return I.createItem(cat, rar, tier, fit && fit.length ? fit[Math.floor(Math.random() * fit.length)] : null); };
+      const mk = (cat, rar) => { const fit = I.TEMPLATES[cat] && I.plainTpls(cat).filter((t) => !cls || I.canWear({ cat, tpl: t }, I.CLASSES[cls].heroes[0])); return I.createItem(cat, rar, tier, fit && fit.length ? fit[Math.floor(Math.random() * fit.length)] : null); };
       for (const cat of I.WEAR_CATS) for (const rar of ['common', 'rare']) list.push({ oid: list.length, item: mk(cat, rar), price: price(rar) });
       list.push({ oid: list.length, item: I.createBag('rare', tier), price: Math.round(40000 * F(tier) * (B2 ? 0.4 : 1)) }); // сумка — дорогое удовольствие
     } else if (kind === 'runes') {
@@ -614,7 +614,7 @@ module.exports = function createMeta(deps) {
         for (const r of ORDER) for (const k of Object.keys(cnt)) {
           const [cat, rr, b] = k.split(':'); if (rr !== r) continue;
           const n = Math.floor(cnt[k] / 5); if (!n) continue;
-          const nx = I.RARITY_ORDER[I.RARITY_ORDER.indexOf(r) + 1];
+          const nx = I.NEXT_RAR[r]; if (!nx) continue;
           made[nx] += n; used += n * 5; cnt[k] -= n * 5; cnt[`${cat}:${nx}:${b}`] = (cnt[`${cat}:${nx}:${b}`] || 0) + n;
         }
         return { preview: { made, used, stars } };
@@ -689,7 +689,7 @@ module.exports = function createMeta(deps) {
       if (Math.random() >= chance) return { failed: true, toast: `💥 Ковка не удалась (шанс был ${Math.round(chance * 100)}%) — материалы и золото сгорели` };
       let res;
       if (it) { it.rar = r.rar; it.attrs = I.rollAttrs(r.rar, it.tier); res = it; } // тот же предмет — следующей редкости
-      else { const out = put(pr, I.SET_SLOTS.includes(r.slot) ? I.createSetItem(I.classOf(p.heroId), r.tier, r.rar, r.slot) : I.createItem(r.slot, r.rar, r.tier, null, I.classOf(p.heroId), true)); if (out.error) return { error: out.error }; res = out.item; }
+      else { const out = put(pr, I.grpSlots(r.tier).includes(r.slot) ? I.createSetItem(I.classOf(p.heroId), r.tier, r.rar, r.slot) : I.createItem(r.slot, r.rar, r.tier, null, I.classOf(p.heroId), true)); if (out.error) return { error: out.error }; res = out.item; }
       forgePts(p, res.rar);
       refreshPlayer(p);
       return { result: I.itemView(res), toast: `⚒️ Создано: ${I.itemView(res).name} (${I.ITEM_RARITIES[res.rar].name})` };
@@ -731,7 +731,7 @@ module.exports = function createMeta(deps) {
       if (!it) return { error: 'Предмет не найден' };
       const up = I.upgradeCost(it);
       const bps = Object.keys(pr.mats || {}).filter((m) => I.MATS[m] && I.MATS[m].kind === 'blueprint' && I.MATS[m].tier === it.tier);
-      const canSet = I.SET_SLOTS.includes(it.cat) && I.RARITY_ORDER.indexOf(it.rar) >= 2 && !I.setIdOf(it);
+      const canSet = I.grpSlots(it.tier).includes(it.cat) && I.RARITY_ORDER.indexOf(it.rar) >= 2 && !I.setIdOf(it);
       const cells = (need) => Object.entries(need).map(([k, n]) => ({ ...I.matView(k, n), need: n, have: (pr.mats || {})[k] || 0 }));
       const why = !up ? (it.rar === 'mythic' ? 'Выше мифической редкости нет' : it.rar === 'legendary' && it.tier < 2 ? 'Мифические вещи куются только из вещей второго и третьего мира' : 'Эту вещь улучшить нельзя') : '';
       return { why, up: up && { ...up, cells: cells(up.need), nextName: I.ITEM_RARITIES[up.next].name, nextColor: I.ITEM_RARITIES[up.next].color, have: Object.fromEntries(Object.keys(up.need).map((k) => [k, (pr.mats || {})[k] || 0])), names: Object.fromEntries(Object.keys(up.need).map((k) => [k, matName(k, 1)])) },
@@ -753,7 +753,7 @@ module.exports = function createMeta(deps) {
       pr.gold -= up.gold;
       // Свойства вещи сохраняются и растут под новую редкость; если новой редкости положено больше — добавляется случайное (05.12;
       // раньше все свойства выпадали заново и удачные пропадали)
-      const r0 = I.RARITY_ORDER.indexOf(it.rar), r1 = I.RARITY_ORDER.indexOf(up.next), k = (1 + 0.35 * r1) / (1 + 0.35 * Math.max(0, r0));
+      const r0 = I.RAR_RANK[it.rar] || 0, r1 = I.RAR_RANK[up.next] || 0, k = (1 + 0.35 * r1) / (1 + 0.35 * Math.max(0, r0));
       it.rar = up.next;
       if (it.dupes) it.dupes = Math.floor(it.dupes / 2); // звёзды при каждом повышении редкости — пополам: дешёвые копии не дают мифик с 10 ★ (05.12)
       it.attrs = (it.attrs || []).map((a) => ({ ...a, v: Math.round(a.v * k * 10) / 10 }));
@@ -793,7 +793,7 @@ module.exports = function createMeta(deps) {
     setCraft(p, d, pr) {
       const it = I.findItem(pr, d.id), bp = I.MATS[d.bp];
       if (!it || !bp || bp.kind !== 'blueprint') return { error: 'Выберите предмет и чертёж' };
-      if (!I.SET_SLOTS.includes(it.cat)) return { error: 'В комплекты входят оружие, шлем, броня, перчатки, сапоги, кольцо и амулет' }; // пояс и сумка — нет (09.12: чертёж списывался впустую)
+      if (!I.grpSlots(it.tier).includes(it.cat)) return { error: it.tier === 1 ? 'В комплекты I мира входят шлем, броня и сапоги' : 'В комплекты входят оружие, шлем, броня, перчатки и сапоги' }; // пояс и сумка — нет (09.12: чертёж списывался впустую)
       if (it.cat === 'rune' || I.RARITY_ORDER.indexOf(it.rar) < 2) return { error: 'Нужен эпический или лучший предмет' };
       if (it.tier !== bp.tier) return { error: 'Предмет и чертёж должны быть одного мира' };
       if (I.setIdOf(it)) return { error: 'Это уже вещь комплекта' };
@@ -803,7 +803,7 @@ module.exports = function createMeta(deps) {
       if (miss.length) return { error: `Не хватает: ${miss.map(([k, n]) => matName(k, n - ((pr.mats || {})[k] || 0))).join(', ')}` };
       I.takeMats(pr, c.need);
       pr.gold -= c.gold;
-      it.tpl = `set_${I.SETS[bp.set].cls}`;
+      it.tpl = `grp_${I.SETS[bp.set].grp || I.groupOf(I.SETS[bp.set].cls)}`; // старые классовые чертежи дают вещь комплекта группы (11.12)
       forgePts(p, it.rar);
       refreshPlayer(p);
       return { result: I.itemView(it), toast: `🗺️ Создано: ${I.itemView(it).name}` };
