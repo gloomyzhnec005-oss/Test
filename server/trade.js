@@ -361,6 +361,7 @@ module.exports = function createTrade(deps) {
       const list = catalog(cat, cls, tier);
       return { offers: list.map((o) => { const st = Math.round(shopStars(o.cat, o.rar, tier) * (o.set ? CFG.setK : 1) * (deps.starK || 1)); return { key: o.key, price: o.price, stars: st <= GM_STARS_MAX ? st : 0, set: o.set, item: sample(o, tier) }; }), bal: bal(pr), tier, cat, cls, own,
         classes: I.CLASS_ORDER.map((c) => ({ id: c, name: I.CLASSES[c].name, icon: I.CLASSES[c].icon })),
+        groups: I.GROUP_ORDER.map((g) => { const G = I.SET_GROUPS[g]; return { id: g, name: G.name, cls: G.classes[0], classes: G.classes.map((c) => I.CLASSES[c].name), on: G.classes.includes(cls), own: G.classes.includes(own) }; }), // комплекты — по группам классов
         set: cat === 'set' ? (() => { const S = I.SETS[`${I.groupOf(cls)}${tier}`]; return S ? { name: S.name, bonus: S.bonus } : null; })() : null };
     },
     gmBuy(p, d, pr) {
