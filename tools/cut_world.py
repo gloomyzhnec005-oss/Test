@@ -78,10 +78,11 @@ OBJ = {
     'green': ['tree', 'goldTree', 'bush', 'stump', 'boulder', 'crystal', 'dragonStatue', 'lantern', 'fence', 'well', 'crates', 'flowers'],
     'abyss': ['tree', 'goldTree', 'bush', 'crystal', 'boulder', 'lantern', 'banner', 'chainPost', 'cage', 'bones', 'dragonStatue', 'cauldron'],
     'sky': ['tree', 'goldTree', 'bush', 'crystal', 'boulder', 'dragonStatue', 'nest', 'lantern', 'fountain', 'column', 'harp', 'floatStone'],
+    'snow': ['tree', 'goldTree', 'bush', 'crystal', 'boulder', 'dragonStatue', 'lantern', 'sled', 'totem', 'fountain', 'logs', 'runeStone'],
 }.get(theme, ['tree', 'goldTree', 'bush', 'stump', 'boulder', 'crystal', 'dragonStatue', 'lantern', 'fence', 'well', 'crates', 'flowers'])
 O = items(REGIONS['objects'])
 assert len(O) == 12, f'объектов {len(O)}, нужно 12'
-WIDTH = {'nest': 44, 'fountain': 46, 'column': 30, 'harp': 30, 'floatStone': 30, 'banner': 30, 'chainPost': 30, 'cage': 32, 'bones': 40, 'cauldron': 36, 'tree': 64, 'goldTree': 60, 'bush': 40, 'stump': 30, 'boulder': 40, 'crystal': 34, 'dragonStatue': 48, 'lantern': 22, 'fence': 44, 'well': 40, 'crates': 44, 'flowers': 36}
+WIDTH = {'nest': 44, 'fountain': 46, 'column': 30, 'harp': 30, 'floatStone': 30, 'banner': 30, 'chainPost': 30, 'cage': 32, 'bones': 40, 'cauldron': 36, 'tree': 64, 'goldTree': 60, 'bush': 40, 'stump': 30, 'boulder': 40, 'crystal': 34, 'dragonStatue': 48, 'lantern': 22, 'fence': 44, 'well': 40, 'crates': 44, 'flowers': 36, 'sled': 44, 'totem': 26, 'logs': 44, 'runeStone': 32}
 for n, img in zip(OBJ, O): fit(img, WIDTH[n]).save(f'{base}/objects/{n}.png')
 
 # ---------- Здания ----------

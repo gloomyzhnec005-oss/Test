@@ -1,0 +1,47 @@
+# IV мир «Нордхальм» (тема snow): что уже нарезано
+
+Нарезано 11.12 из присланных архивов (СН-1…СН-10, СН-21, СН-23). В коде IV мира пока нет: файлы ждут подключения.
+
+- **Город** (`public/assets/world/snow/`): `tiles.png` (16 тайлов), `objects/` 12, `buildings/` 12, `portals/` 6 + `pk.png` (кровавый портал).
+  Объекты: tree, goldTree, bush, crystal, boulder, dragonStatue, lantern, sled, totem, fountain, logs, runeStone.
+- **Материалы ковки:** `public/assets/items/mat_ore4.webp`, `mat_ess4.webp`, `mat_core4.webp` (ледяная сталь, эссенция пурги, сердце великана).
+- **Монстры** (`public/assets/mobs/<id>.png`, 4 кадра ходьбы + 3 удара). Строки для `MOB_ART`:
+
+```
+"barrowArcher": {"body": 72, "h": 80, "scale": 0.86, "w": 155}
+"barrowWarrior": {"body": 72, "h": 85, "scale": 0.86, "w": 101}
+"blizzardArcher": {"body": 72, "h": 82, "scale": 0.86, "w": 172}
+"blizzardRaider": {"body": 72, "h": 88, "scale": 0.86, "w": 101}
+"blizzardWitch": {"body": 86, "h": 91, "scale": 0.86, "w": 126}
+"frostGiant": {"body": 90, "h": 100, "scale": 0.86, "w": 107}
+"frostTreant": {"body": 84, "h": 87, "scale": 0.86, "w": 109}
+"frostTroll": {"body": 82, "h": 99, "scale": 0.86, "w": 107}
+"frozenChampion": {"body": 88, "h": 94, "scale": 0.86, "w": 111}
+"iceBat": {"body": 56, "h": 67, "scale": 0.86, "w": 153}
+"iceElemental": {"body": 76, "h": 79, "scale": 0.86, "w": 157}
+"iceKnight": {"body": 76, "h": 78, "scale": 0.86, "w": 147}
+"iceSpider": {"body": 56, "h": 60, "scale": 0.86, "w": 130}
+"iceWhelp": {"body": 86, "h": 95, "scale": 0.86, "w": 194}
+"iceWraith": {"body": 74, "h": 77, "scale": 0.86, "w": 116}
+"rimeDruid": {"body": 72, "h": 78, "scale": 0.86, "w": 112}
+"runeSmith": {"body": 74, "h": 84, "scale": 0.86, "w": 99}
+"sabretooth": {"body": 62, "h": 79, "scale": 0.86, "w": 140}
+"snowHunter": {"body": 72, "h": 75, "scale": 0.86, "w": 157}
+"snowWolf": {"body": 54, "h": 66, "scale": 0.86, "w": 150}
+"warMammoth": {"body": 92, "h": 96, "scale": 0.86, "w": 145}
+"winterPriest": {"body": 74, "h": 87, "scale": 0.86, "w": 95}
+"wyrmCultist": {"body": 72, "h": 74, "scale": 0.86, "w": 110}
+"yeti": {"body": 82, "h": 100, "scale": 0.86, "w": 111}
+```
+
+| Данж | Монстры | Полубосс |
+|---|---|---|
+| Заметённый тракт | snowWolf, blizzardRaider, blizzardArcher, yeti | warMammoth |
+| Ледяные пещеры | iceSpider, iceElemental, frostTroll, iceBat | blizzardWitch |
+| Курганы зимних королей | barrowWarrior, barrowArcher, iceWraith, winterPriest | frozenChampion |
+| Белая чаща | sabretooth, frostTreant, rimeDruid, snowHunter | warMammoth |
+| Цитадель великанов | frostGiant, iceKnight, runeSmith | frozenChampion |
+| Логово ледяного змея | wyrmCultist + старые ледяные | iceWhelp |
+
+**Ещё не прислано** (есть в «Содержание.txt» архива): боссы данжей и мировые, NPC, тайлы и двери данжей, декали,
+арена мирового босса, текстуры, фоны лобби.
