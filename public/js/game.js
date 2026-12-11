@@ -322,10 +322,57 @@ window.GameScene = class GameScene extends Phaser.Scene {
       }
       return;
     }
-    if (!this.anims.exists('cmpw_' + id)) this.anims.create({ key: 'cmpw_' + id, frames: this.anims.generateFrameNumbers(key, { start: 0, end: 3 }), frameRate: 7, repeat: -1 });
+    // Лист из 3 рядов по 4 кадра (спереди / вправо / сзади) — ходьба в разные стороны; старый лист — 1 ряд
+    const img = this.textures.get(key).getSourceImage(), rows = img && img.height >= S[1] * 3 ? 3 : 1;
+    for (const [suf, row] of [['', 0], ['_s', 1], ['_b', 2]].slice(0, rows)) {
+      if (!this.anims.exists('cmpw_' + id + suf)) this.anims.create({ key: 'cmpw_' + id + suf, frames: this.anims.generateFrameNumbers(key, { start: row * 4, end: row * 4 + 3 }), frameRate: 7, repeat: -1 });
+    }
     e.cmp = this.add.sprite(-24, 10, key).setOrigin(0.5, 1);
     e.cmp.play('cmpw_' + id);
+    e.cmpW = { id, rows, x: e.c.x - 24, y: e.c.y + 10, ox: -34, oy: 8, nextAt: 0, face: '', hx: e.c.x, hy: e.c.y };
     e.c.addAt(e.cmp, 0); // позади героя
+  }
+
+  // Спутник ходит сам по себе: бродит вокруг героя (25–60 px), иногда стоит, отстал — догоняет бегом.
+  // Мировые координаты — свои (с отставанием от героя); на экран — внутри контейнера героя
+  updateComps(dt, time) {
+    for (const e of this.players.values()) {
+      const c = e.cmp, w = e.cmpW;
+      if (!c || !w || !c.scene) continue;
+      const hx = e.c.x, hy = e.c.y;
+      const mvx = hx - w.hx, mvy = hy - w.hy, heroMoved = Math.hypot(mvx, mvy) > 0.5; w.hx = hx; w.hy = hy;
+      if (heroMoved) { w.mx = mvx; w.my = mvy; w.movedAt = time; }
+      const walking = time - (w.movedAt || -1e9) < 400;
+      // Герой пошёл, а спутник впереди — сразу новая точка (позади)
+      if (walking && w.mx !== undefined && (w.ox * w.mx + (w.oy - 10) * w.my) > 0) w.nextAt = 0;
+      // Новая точка рядом с героем: по кругу, по вертикали сплющено (вид сверху-сбоку); иногда — постоять
+      if (time >= w.nextAt) {
+        // Идёт — позади и сбоку (±70° от направления назад); стоит — где угодно вокруг
+        const back = Math.atan2(-(w.my || 0), -(w.mx || 1));
+        const a = walking ? back + (Math.random() - 0.5) * 2.4 : Math.random() * Math.PI * 2, rr = 26 + Math.random() * 34;
+        if (walking || Math.random() < 0.7) { w.ox = Math.cos(a) * rr; w.oy = 10 + Math.sin(a) * rr * 0.55; }
+        w.nextAt = time + (walking ? 2500 : 1500) + Math.random() * 3000;
+      }
+      const tx = hx + w.ox, ty = hy + w.oy;
+      let dx = tx - w.x, dy = ty - w.y; const d = Math.hypot(dx, dy);
+      if (Math.hypot(w.x - hx, w.y - hy) > 220) { w.x = tx; w.y = ty; dx = 0; dy = 0; } // телепорт, смена зоны
+      const far = Math.hypot(w.x - hx, w.y - hy - 10);
+      const spd = far > 70 ? 300 : far > 50 ? 190 : 75; // отстал — бежит, рядом — гуляет
+      const moving = d > 2;
+      if (moving) { const k = Math.min(1, spd * dt / d); w.x += dx * k; w.y += dy * k; }
+      c.x = w.x - hx; c.y = w.y - hy;
+      // Перед героем (ниже его ног) — рисуем поверх героя, за ним — позади
+      const front = c.y > 12;
+      if (front !== w.front) { w.front = front; if (front) e.c.bringToTop(c); else e.c.sendToBack(c); }
+      // Направление: 3 ряда — вперёд/вбок/назад; 1 ряд — только поворот влево-вправо
+      let face = w.face || '';
+      if (moving) {
+        if (w.rows >= 3) face = Math.abs(dy) > Math.abs(dx) * 1.2 ? (dy > 0 ? '' : '_b') : '_s';
+        if (Math.abs(dx) > 1) c.setFlipX(w.rows >= 3 ? (face === '_s' && dx < 0) : dx < 0);
+      }
+      if (face !== w.face) { w.face = face; c.play('cmpw_' + w.id + face); }
+      c.anims.timeScale = moving ? (spd > 100 ? 1.6 : 1) : 0.45; // стоит — анимация медленнее
+    }
   }
 
   // Чужой герой появился рядом — догружаем его лист, затем переодеваем всех с этим героем
@@ -1113,7 +1160,7 @@ window.GameScene = class GameScene extends Phaser.Scene {
       e.label.setText(`${p.tag ? `[${p.tag}] ` : ''}${p.name} [${p.lvl}]`); // тег клана перед именем
       // Спутник рядом с героем (виден всем)
       if ((e.cpKey || null) !== (p.cp || null)) { e.cpKey = p.cp || null; if (e.cmp) { e.cmp.destroy(); e.cmp = null; } if (p.cp) this.attachComp(e, p.cp); }
-      if (e.cmp) { const dir = p.id === this.myId && this.me ? this.me.dir : p.dir || 1; e.cmp.setFlipX(dir < 0); e.cmp.x = -dir * 24; }
+
       // Внешний вид за самоцветы: цвет имени и сияние под героем
       const nc = p.pk === 'red' ? '#ff3a3a' : p.pk === 'pink' ? '#ff7ad9' : p.nc || (p.id === this.myId ? '#ffcc4d' : '#ffffff'); // опасный данж: красный — убийца, розовый — напал
       if (e.nc !== nc) { e.nc = nc; e.label.setColor(nc); }
@@ -3497,6 +3544,7 @@ window.GameScene = class GameScene extends Phaser.Scene {
 
   update(time, delta) {
     if (this.zoneLoading) return;
+    this.updateComps(Math.min(0.1, delta / 1000), time);
     this.guideArrow(time);
     this.updateNpcs(delta / 1000);
     if (time - (this.npcMarkAt || 0) > 15000) { this.npcMarkAt = time; this.refreshNpcMarks(); }
