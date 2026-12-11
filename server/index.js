@@ -594,7 +594,8 @@ app.post('/api/invoice', async (req, res) => {
     if (no) return res.status(400).json({ error: no });
     const to = req.body && req.body.to;
     const bi = buildInvoice(w, item, bgId, to); // цена — как в настоящем счёте (для журнала оплат и вложений ЗБТ)
-    const ok = onPaid(item === 'bg' ? `bg:${w.uid}:${bgId}` : to ? `${item}:${to}:g${w.uid}` : `${item}:${w.uid}`, { amount: bi.stars || 0, currency: 'XTR', charge: 'dev' + Date.now() + Math.random() }); // тест подарка — как настоящий
+    if (bi.error) return res.status(400).json({ error: bi.error });
+    const ok = onPaid(item === 'bg' || item === 'gm' ? `${item}:${w.uid}:${bgId}` : to ? `${item}:${to}:g${w.uid}` : `${item}:${w.uid}`, { amount: bi.stars || 0, currency: 'XTR', charge: 'dev' + Date.now() + Math.random() }); // тест подарка — как настоящий
     return ok ? res.json({ devPaid: true }) : res.status(400).json({ error: 'Неизвестный товар' });
   }
   const who = resolveUid(initData, null);
@@ -625,6 +626,16 @@ function buildInvoice(who, item, bgId, to) {
     const nm = (profiles[tu].name || 'игрок').slice(0, 30);
     invoice = { title: `🎁 ${v.title} → ${nm}`.slice(0, 32), description: `Подарок для ${nm}: ${v.description}`.slice(0, 255), payload: `${item}:${tu}:g${who.uid}`, prices: [{ label: v.title, amount: v.amount }] };
     return { invoice, stars: v.amount }; // без скидки первой покупки
+  }
+  if (item === 'gm') { // Рынок за ⭐: вещь мира, в котором герой сейчас (как при покупке за GRAM). Без скидки первой покупки
+    const o = Trade.gmStarsOffer(bgId);
+    if (o.error) return o;
+    const me = [...players.values()].find((p) => p.uid === who.uid);
+    if (me && (me.zoneTier || 1) !== o.tier) return { error: 'Цены Рынка изменились — откройте его заново' };
+    const amount = Math.round(o.base * STAR_K);
+    if (amount > Trade.GM_STARS_MAX) return { error: 'Эту вещь можно купить только за GRAM' };
+    invoice = { title: `Рынок: ${o.name}`.slice(0, 32), description: `${o.name} — вещь в сумку сразу после оплаты`.slice(0, 255), payload: `gm:${who.uid}:${bgId}`, prices: [{ label: o.name.slice(0, 32), amount }] };
+    return { invoice, stars: amount };
   }
   if (/^pass([1-9]|10)$/.test(item)) { // сезонный орден: цена — разница с уже купленным
     const v = meta.passInvoice(getProfile(who.uid), +item.slice(4));
@@ -750,6 +761,7 @@ function isValidPayload(payload, beforePay = false) {
     if (pr && /^pass([1-9]|10)$/.test(kind) && meta.passTier(pr) >= +kind.slice(4)) return false;
     if (pr && /^whUp[2-5]$/.test(kind) && (pr.whLvl || 0) !== +kind[4] - 1) return false; // уровень склада — строго следующий
   }
+  if (kind === 'gm') return !Trade.gmStarsOffer(id).error;
   if (kind === 'spin' || kind === 'spin10' || meta.INVOICES[kind] || kind === 'pass' || /^pass([1-9]|10)$/.test(kind)) return true;
   return kind === 'bg' && C.LOBBY_BACKGROUNDS.some((b) => b.id === id && b.price > 0);
 }
@@ -815,6 +827,12 @@ function onPaid(payload, info = {}) {
     const t = meta.SHOP.passTiers[meta.passTier(pr) - 1];
     notifyUid(uid, `Покупка получена: ${t.icon} ${t.name}`);
     for (const p of players.values()) if (p.uid === uid) p.socket.emit('passTier', meta.passTier(pr));
+  }
+  else if (kind === 'gm') { // Рынок за ⭐: вещь в сумку (покупки кладутся сверх лимита, как и другие за Stars)
+    const it = Trade.gmMake(id);
+    if (!it) return false;
+    I.addItem(pr, it, 999, false);
+    notifyUid(uid, `Покупка получена: ${I.itemView(it).name}`); refreshUid(uid);
   }
   else if (!pr.bgs.includes(id)) pr.bgs.push(id);
   admin.log('pay', `${pr.name || uid}: оплата ${kind}${id ? ' ' + id : ''}`);

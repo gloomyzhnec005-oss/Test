@@ -194,6 +194,24 @@ module.exports = function createTrade(deps) {
     return '';
   }
 
+  // Товар Рынка существует (слот, шаблон, редкость, мир)
+  const gmOk = (cat, tpl, rar, tier) => { const set = /^(set|grp)_/.test(tpl || ''); return !!(I.TEMPLATES[cat] && I.TEMPLATES[cat][tpl] && RAR_SHOP.includes(rar) && (cat === 'rune' || isWear(cat)) && (!set || (/^grp_/.test(tpl) && I.grpSlots(tier).includes(cat)))); };
+  // Рынок за ⭐ (счёт Telegram, server/index.js): key «слот.шаблон.редкость.мир». Цена — базовые ⭐ той же вещи за GRAM
+  const GM_STARS_MAX = 10000; // больше одного счёта Telegram не выставить — такие вещи только за GRAM
+  function gmStarsOffer(key) {
+    const [cat, tpl, rar, t] = String(key || '').split('.'), tier = Number(t);
+    if (!(tier >= 1 && tier <= 3) || !gmOk(cat, tpl, rar, tier)) return { error: 'Товар не найден' };
+    const set = /^(set|grp)_/.test(tpl);
+    const it = I.createItem(cat, rar, tier, tpl);
+    return { base: shopStars(cat, rar, tier) * (set ? CFG.setK : 1), name: I.itemView(it).name, cat, tpl, rar, tier };
+  }
+  function gmMake(key) {
+    const o = gmStarsOffer(key);
+    if (o.error) return null;
+    const it = I.createItem(o.cat, o.rar, o.tier, o.tpl);
+    it.paid = 1; // куплено за деньги — при пересмотре редкостей не трогаем
+    return it;
+  }
   // ---------- Рынок (вещи игры за GRAM): полный каталог ----------
   // cat — слот, 'rune' или 'set'; cls — класс (для чьих героев вещи), tier — мир героя
   const tplOk = (cat, tpl, cls) => { const t = I.TEMPLATES[cat] && I.TEMPLATES[cat][tpl]; return !!t && !t.setCls && I.plainTpls(cat).includes(tpl) && (!cls || I.canWear({ cat, tpl }, I.CLASSES[cls].heroes[0])); };
@@ -341,15 +359,14 @@ module.exports = function createTrade(deps) {
       const cls = I.CLASSES[d.cls] ? d.cls : own;
       const cat = d.cat === 'set' || d.cat === 'rune' || isWear(d.cat) ? d.cat : 'weapon';
       const list = catalog(cat, cls, tier);
-      return { offers: list.map((o) => ({ key: o.key, price: o.price, set: o.set, item: sample(o, tier) })), bal: bal(pr), tier, cat, cls, own,
+      return { offers: list.map((o) => { const st = Math.round(shopStars(o.cat, o.rar, tier) * (o.set ? CFG.setK : 1) * (deps.starK || 1)); return { key: o.key, price: o.price, stars: st <= GM_STARS_MAX ? st : 0, set: o.set, item: sample(o, tier) }; }), bal: bal(pr), tier, cat, cls, own,
         classes: I.CLASS_ORDER.map((c) => ({ id: c, name: I.CLASSES[c].name, icon: I.CLASSES[c].icon })),
         set: cat === 'set' ? (() => { const S = I.SETS[`${I.groupOf(cls)}${tier}`]; return S ? { name: S.name, bonus: S.bonus } : null; })() : null };
     },
     gmBuy(p, d, pr) {
       const tier = tierOf(p), [cat, tpl, rar] = String(d.key || '').split(':');
       const set = /^(set|grp)_/.test(tpl || '');
-      const okT = I.TEMPLATES[cat] && I.TEMPLATES[cat][tpl] && RAR_SHOP.includes(rar) && (cat === 'rune' || isWear(cat)) && (!set || (/^grp_/.test(tpl) && I.grpSlots(tier).includes(cat)));
-      if (!okT) return { error: 'Товар не найден' };
+      if (!gmOk(cat, tpl, rar, tier)) return { error: 'Товар не найден' };
       if (pr.items.filter((i) => i.loc !== 'wh').length >= bagSize(pr)) return { error: 'Сумка полна — освободите место' };
       const price = shopPrice(cat, rar, tier, set);
       const it = I.createItem(cat, rar, tier, tpl);
@@ -742,6 +759,6 @@ module.exports = function createTrade(deps) {
     return out;
   }
   const buyLog = (uid) => { const seen = new Set(), out = []; for (const e of [...st.log.filter((x) => x.uid === uid), ...(G(getProfile(uid)).log || [])]) { const k = e.t + '|' + e.text; if (!seen.has(k)) { seen.add(k); out.push(e); } } return out; };
-  return { takeItemLots, buyLog, twinData, analytics, publicStats, wipe, spendGram, grant, take, giveBack: refundTo, houseAdd, nanoOf: (stars) => toNano(gramOf(stars)), act, isOp: (op) => Object.hasOwn(OPS, op), onDeposit, grantOrder, invoices, isOrder: (k) => Object.hasOwn(CFG.orders, k) && !CFG.orders[k].pass, adminView, adminPay, adminReject, adminAdjust, adminRefundDep, bal, migrateGoldMarket, CFG, fmt, gramOf, shopPrice, itemBounds, save };
+  return { gmStarsOffer, gmMake, GM_STARS_MAX, takeItemLots, buyLog, twinData, analytics, publicStats, wipe, spendGram, grant, take, giveBack: refundTo, houseAdd, nanoOf: (stars) => toNano(gramOf(stars)), act, isOp: (op) => Object.hasOwn(OPS, op), onDeposit, grantOrder, invoices, isOrder: (k) => Object.hasOwn(CFG.orders, k) && !CFG.orders[k].pass, adminView, adminPay, adminReject, adminAdjust, adminRefundDep, bal, migrateGoldMarket, CFG, fmt, gramOf, shopPrice, itemBounds, save };
 };
 module.exports.CFG = CFG;

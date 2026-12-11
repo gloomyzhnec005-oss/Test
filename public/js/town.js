@@ -240,7 +240,7 @@ window.Town = (() => {
     const r = await Bag.act('gmShop', { cat, cls });
     if (r.error) return toast(r.error);
     const cats = { ltd: '<img class="ui-ic" src="assets/ui/ic_limited.webp" alt="">Тираж', set: 'Комплекты', ...WEAR_RU };
-    const box = el(`${balLine(r.bal)}<p class="sheet-hint">Все вещи от эпических за GRAM — экипировка мира ${ROMAN[r.tier] || r.tier}. Выберите слот или комплект и класс героя, для которого покупаете.<br>Основные свойства — как на карточке, дополнительные выпадают случайно при покупке. Отборные вещи (свойства +25% и одно дополнительное) — только в призыве снаряжения.</p>
+    const box = el(`${balLine(r.bal)}<p class="sheet-hint">Все вещи от эпических за GRAM или ⭐ — экипировка мира ${ROMAN[r.tier] || r.tier}. Выберите слот или комплект и класс героя, для которого покупаете.<br>Основные свойства — как на карточке, дополнительные выпадают случайно при покупке. Отборные вещи (свойства +25% и одно дополнительное) — только в призыве снаряжения.</p>
       <div class="gram-cats">${Object.entries(cats).map(([k, n]) => `<button class="l2-btn ${k === r.cat ? 'on' : ''}" data-cat="${k}">${n}</button>`).join('')}</div>
       ${r.cat !== 'rune' ? `<div class="gram-cats cls">${r.classes.map((c) => `<button class="l2-btn ${c.id === r.cls ? 'on' : ''}" data-cls="${c.id}"><img class="ui-ic" src="assets/ui/cls_${c.id}.webp" alt="">${c.name}${c.id === r.own ? ' · ваш' : ''}</button>`).join('')}</div>` : ''}
       ${r.set ? `<div class="tw-banner pass"><b>${r.set.name}</b><small>${r.set.bonus.map(([n, st]) => `${n} вещи: ${Object.entries(st).map(([k, v]) => (Bag.statLine ? Bag.statLine(k, v) : `${k} +${v}`)).join(', ')}`).join('<br>')}</small></div>` : ''}`);
@@ -250,7 +250,9 @@ window.Town = (() => {
     if (!r.offers.length) box.insertAdjacentHTML('beforeend', soon('Для этого класса в этом слоте вещей нет'));
     for (const o of r.offers) {
       const extra = o.item.attrsN ? ` · +${o.item.attrsN[0]}${o.item.attrsN[1] !== o.item.attrsN[0] ? '–' + o.item.attrsN[1] : ''} случайн. свойств` : '';
-      box.append(row(o.item, o.item.name, `${o.item.rarName}${o.set ? ' · комплект' : ''}${extra}`, `${gfmt(o.price)} GRAM`, async () => {
+      box.append(row(o.item, o.item.name, `${o.item.rarName}${o.set ? ' · комплект' : ''}${extra}`, o.stars ? `${gfmt(o.price)} GRAM · ${o.stars} ⭐` : `${gfmt(o.price)} GRAM`, async () => {
+        // за ⭐ — общее окно оплаты (звёзды, баланс GRAM, кошелёк); вещь приходит в сумку после оплаты
+        if (o.stars && window.Pay) return Pay.buy('gm', { bgId: `${o.key.split(':').join('.')}.${r.tier}`, toast, onPaid: () => gramMarketPanel(r.cat, r.cls) });
         if (!(await askGram(`Купить «${o.item.name}» за ${gfmt(o.price)} GRAM?`))) return;
         const res = await Bag.act('gmBuy', { key: o.key });
         toast(res.error || res.toast);

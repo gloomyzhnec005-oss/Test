@@ -472,7 +472,7 @@ module.exports = function createAdmin(ctx) {
     const real = (x) => !x.refunded && x.cur !== 'ZBT' && x.cur !== 'GBAL' && !/^(dev|zbt)/.test(x.charge || '');
     const st = ctx.starsOf || ((x) => ((x.cur || 'XTR') === 'XTR' ? Number(x.amount) || 0 : 0));
     const inv = (ctx.meta && ctx.meta.INVOICES) || {};
-    const title = (k) => (inv[k] && inv[k].title) || k;
+    const title = (k) => (k === 'gm' ? 'Рынок за ⭐' : (inv[k] && inv[k].title) || k);
     const kinds = {}, payers = [];
     let players = 0, active = 0, all = 0;
     for (const [uid, pr] of Object.entries(ctx.profiles)) {
