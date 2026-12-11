@@ -1009,6 +1009,22 @@ if (!S.craftMig1) {
   try { const t = craftExchange(); console.log('[craft] обмен вещей:', JSON.stringify(t)); S.craftMig1 = Date.now(); admin.saveSettings(); }
   catch (e) { console.error('[craft] обмен вещей не прошёл', e); }
 }
+// Потолок цены Торгового дома снижен до ×1,5 от Рынка (11.12, один раз): лоты дороже — вернуть продавцам
+if (!S.thCap1) {
+  try {
+    const by = new Map();
+    for (const l of Trade.takeOverpriced()) { const x = by.get(l.seller) || []; x.push(l); by.set(l.seller, x); }
+    for (const [uid, L] of by) {
+      if (!profiles[uid]) continue;
+      const items = L.filter((l) => l.item).map((l) => l.item), mats = {};
+      for (const l of L) if (l.mat) mats[l.mat] = (mats[l.mat] || 0) + l.n;
+      const text = `Цена в Торговом доме теперь не выше 1,5 цены Рынка — так лоты быстрее находят покупателей. Ваши лоты дороже этого сняты (${L.length}), товары во вложении — выставьте их заново.`;
+      for (let i = 0; i === 0 || i < items.length; i += 5) Mail.system(uid, { fromName: '🏛️ Торговый дом', title: '🏛️ Лоты сняты: новая цена', text: i ? 'Продолжение вложений.' : text, items: items.slice(i, i + 5), mats: i ? {} : mats, keep: 1 });
+    }
+    console.log('[trade] сняты дорогие лоты:', [...by.values()].reduce((a, L) => a + L.length, 0), 'у', by.size, 'продавцов');
+    S.thCap1 = Date.now(); admin.saveSettings(); saveProfiles();
+  } catch (e) { console.error('[trade] снятие дорогих лотов не прошло', e); }
+}
 admin.ctx.mail = Mail; admin.ctx.notifyUid = (uid, t) => notifyUid(uid, t);
 // Опыт из письма (компенсация отката): на общий уровень аккаунта, с повышением уровней; без множителей и наград за уровень
 function mailXp(uid, n) {

@@ -32,7 +32,7 @@ const CFG = {
   tierK: { 1: 1, 2: 1.3, 3: 1.6 },
   runeK: 0.4,      // руна — 40% цены вещи той же редкости
   minK: 0.5,       // минимум в Торговом доме — половина цены Рынка
-  maxK: 20,        // максимум — в 20 раз дороже (защита от перевода денег между аккаунтами)
+  maxK: 1.5,       // максимум — в 1,5 раза дороже Рынка (было ×20: лоты стояли дороже Рынка и не продавались — 0 сделок за 30 дн. на 11.12)
   dupeK: 0.1,      // каждый дубликат +10% к минимуму
   enchK: 0.15,     // каждый уровень заточки в кузнице +15% к минимуму и максимуму
   setK: 2.5, fineK: 1.25, // вещь комплекта — в 2.5 раза дороже обычной той же редкости (сильнее и даёт бонусы комплекта)
@@ -180,7 +180,7 @@ module.exports = function createTrade(deps) {
     const k = (1 + CFG.dupeK * (it.dupes || 0)) * (it.fine ? CFG.fineK : 1) * (1 + CFG.enchK * (it.ench || 0)) * (it.ltd ? CFG.ltd.k : 1); // заточка и тираж дорожают вещь
     const base = shopPrice(it.cat, it.rar, it.tier, set) * k;
     const runes = (it.runes || []).reduce((s, r) => s + shopPrice('rune', r.rar, r.tier), 0);
-    return { min: Math.ceil((base + runes) * CFG.minK / 1e7) * 1e7, max: Math.floor((base + runes) * CFG.maxK / 1e7) * 1e7 };
+    return { market: Math.round(base + runes), min: Math.ceil((base + runes) * CFG.minK / 1e7) * 1e7, max: Math.floor((base + runes) * CFG.maxK / 1e7) * 1e7 };
   }
   function matMinStars(id) { if (typeof id !== 'string' || !Object.hasOwn(I.MATS, id)) return 0; if (id.startsWith('bp_')) { const m = I.MATS[id]; return CFG.bpMinStars * ((m && m.tier) || 1); } return CFG.matMinStars[id] || 0; }
   function matBounds(id, n) { const s = matMinStars(id) * n, min = toNano(gramOf(s)); return { min, max: min / CFG.minK * CFG.maxK }; }
@@ -758,7 +758,13 @@ module.exports = function createTrade(deps) {
     if (out.length) { st.lots = st.lots.filter((l) => !out.includes(l)); save(); }
     return out;
   }
+  // Лоты дороже нынешнего потолка цены — снять (вернуть продавцам письмом: server/index.js)
+  function takeOverpriced() {
+    const out = st.lots.filter((l) => l.price > (l.mat ? matBounds(l.mat, l.n) : itemBounds(l.item)).max);
+    if (out.length) { st.lots = st.lots.filter((l) => !out.includes(l)); save(); }
+    return out;
+  }
   const buyLog = (uid) => { const seen = new Set(), out = []; for (const e of [...st.log.filter((x) => x.uid === uid), ...(G(getProfile(uid)).log || [])]) { const k = e.t + '|' + e.text; if (!seen.has(k)) { seen.add(k); out.push(e); } } return out; };
-  return { gmStarsOffer, gmMake, GM_STARS_MAX, takeItemLots, buyLog, twinData, analytics, publicStats, wipe, spendGram, grant, take, giveBack: refundTo, houseAdd, nanoOf: (stars) => toNano(gramOf(stars)), act, isOp: (op) => Object.hasOwn(OPS, op), onDeposit, grantOrder, invoices, isOrder: (k) => Object.hasOwn(CFG.orders, k) && !CFG.orders[k].pass, adminView, adminPay, adminReject, adminAdjust, adminRefundDep, bal, migrateGoldMarket, CFG, fmt, gramOf, shopPrice, itemBounds, save };
+  return { takeOverpriced, gmStarsOffer, gmMake, GM_STARS_MAX, takeItemLots, buyLog, twinData, analytics, publicStats, wipe, spendGram, grant, take, giveBack: refundTo, houseAdd, nanoOf: (stars) => toNano(gramOf(stars)), act, isOp: (op) => Object.hasOwn(OPS, op), onDeposit, grantOrder, invoices, isOrder: (k) => Object.hasOwn(CFG.orders, k) && !CFG.orders[k].pass, adminView, adminPay, adminReject, adminAdjust, adminRefundDep, bal, migrateGoldMarket, CFG, fmt, gramOf, shopPrice, itemBounds, save };
 };
 module.exports.CFG = CFG;

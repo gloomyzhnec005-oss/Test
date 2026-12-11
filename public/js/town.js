@@ -286,7 +286,7 @@ window.Town = (() => {
     };
     const myTab = () => {
       const mine = r.lots.filter((l) => l.mine);
-      const box = el(`<p class="sheet-hint">Ваши лоты ${mine.length} / ${r.slots} · комиссия ${Math.round(r.fee * 100)}% · деньги с продажи можно вывести через 3 дня.<br>Продаются вещи и руны от эпических (с заточкой и рунами — дороже) и ценные материалы. Минимальная цена считается от цен Рынка.</p>
+      const box = el(`<p class="sheet-hint">Ваши лоты ${mine.length} / ${r.slots} · комиссия ${Math.round(r.fee * 100)}% · деньги с продажи можно вывести через 3 дня.<br>Продаются вещи и руны от эпических (с заточкой и рунами — дороже) и ценные материалы. Цена — от половины до полутора цен Рынка.</p>
         ${r.orderSave && r.orderSave.fees > 0 ? `<div class="tw-banner pass"><b>💡 Комиссия за 30 дней: ${gfmt(r.orderSave.fees)} GRAM</b><small>С Орденом Купца вы сэкономили бы ${gfmt(r.orderSave.merchant)} GRAM, с Орденом Магната — ${gfmt(r.orderSave.magnate)} GRAM. Ордена — в GRAM-кошельке.</small></div>` : ''}`);
       for (const l of mine) box.append(row(l.item, l.item.name, `за ${gfmt(l.price)} GRAM · до ${new Date(l.until).toLocaleDateString('ru-RU')}${l.away ? ` · 🏛️ ${l.away}` : ''}`, 'Снять', async () => { const res = await Bag.act('thCancel', { id: l.id }); toast(res.error || res.toast); tradeHousePanel(1); }));
       const add = document.createElement('button');
@@ -375,7 +375,7 @@ window.Town = (() => {
   function gramPriceForm(it, name, q, submit, done) {
     const min = q.min / 1e9, max = q.max / 1e9;
     const box = el(`<div class="tw-form"><input type="number" min="${min}" max="${max}" step="0.01" inputmode="decimal" value="${(Math.ceil(min * 1.5 * 100) / 100).toFixed(2)}"></div>
-      <p class="sheet-hint">Цена в GRAM: от ${gfmt(q.min)} до ${gfmt(q.max)}. После продажи вы получите цену минус комиссию.</p><button class="l2-btn wide">Выставить</button>`);
+      <p class="sheet-hint">Цена в GRAM: от ${gfmt(q.min)} до ${gfmt(q.max)}. После продажи вы получите цену минус комиссию.${q.market ? `<br>На Рынке такая вещь стоит ${gfmt(q.market)} GRAM — дешевле Рынка продаётся быстрее.` : ''}</p><button class="l2-btn wide">Выставить</button>`);
     box.prepend(row(it.cat ? it : it, name, it.rarName || '', null));
     box.querySelector('button.l2-btn.wide').onclick = async () => {
       const res = await submit(Number(box.querySelector('input').value));
