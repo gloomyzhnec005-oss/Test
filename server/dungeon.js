@@ -1333,10 +1333,10 @@ module.exports = function createDungeons(d) {
         for (const o of inZone(`wb_${town}`)) { if (!o.dead) { d.moveToZone(o, town); o.socket.emit('chat', { sys: true, text: '🏰 Логово опустело — вы вернулись в город' }); } }
       }
       // Крампус не победили за час — уходит (обычный босс вечером — по своему расписанию)
-      if (b && b.krampus && st.spawnAt && now - st.spawnAt > KRAMPUS_STAY) {
+      if (b && b.krampus && st.spawnAt && (now - st.spawnAt > KRAMPUS_STAY || now >= st.nextAt)) { // уходит не позже прихода мировых боссов
         for (const o of monsters.values()) if (o.wbOf === b.id) monsters.delete(o.id);
         monsters.delete(b.id); st.bossId = null; st.homeAt = now + 15000;
-        d.broadcast({ ev: 'boss', title: '😈 Крампус ушёл с подарками', text: `${world.byId.get(town).name} · не успели победить · он вернётся` });
+        d.broadcast({ ev: 'boss', title: '😈 Крампус ушёл с подарками', text: `${world.byId.get(town).name} · не успели победить · он вернётся завтра` });
         continue;
       }
       // Не победили за WB_STAY — босс уходит до следующего вечера
@@ -1346,7 +1346,7 @@ module.exports = function createDungeons(d) {
         d.broadcast({ ev: 'boss', title: `👹 ${MOBS[b.type].name} ушёл`, text: `${world.byId.get(town).name} · не успели победить · вернётся завтра в ${wbTimeText()} МСК` });
       }
       // Предупреждение за 15 минут (одно на все миры)
-      if (!st.bossId && !st.warned && st.nextAt - now <= WB_WARN && st.nextAt > now) {
+      if ((!st.bossId || (b && b.krampus)) && !st.warned && st.nextAt - now <= WB_WARN && st.nextAt > now) { // и пока в логове Крампус
         st.warned = true;
         if (wbWarnedFor !== st.nextAt) { wbWarnedFor = st.nextAt; d.broadcast({ ev: 'boss', title: `👹 Мировые боссы — в ${wbTimeText()} МСК`, text: `Через ${Math.max(1, Math.round((st.nextAt - now) / 60000))} мин во всех мирах · порталы на юге городов · собирайте команду` }); }
       }
