@@ -104,7 +104,7 @@ One image with exactly 12 icons arranged in a strict grid of 4 columns × 3 rows
 | # | Данж | Ресурс |
 |---|---|---|
 | 1, 2 | Заметённый тракт | Заиндевелый мех · Рог вожака |
-| 3, 4 | Ледяные пещеры | Вечный лёд · Ледяная друза |
+| 3, 4 | Ледяные пещеры | Тысячелетний лёд · Ледяная друза |
 | 5, 6 | Курганы зимних королей | Курганное серебро · Осколок короны зимнего короля |
 | 7, 8 | Белая чаща | Белая смола · Снежный цветок |
 | 9, 10 | Цитадель великанов | Великанская бронза · Обломок рунного молота |
@@ -112,7 +112,7 @@ One image with exactly 12 icons arranged in a strict grid of 4 columns × 3 rows
 ```
 1) frosted fur: a folded grey wolf pelt covered in white frost crystals;
 2) pack leader horn: a curved pale horn with blue frost patterns;
-3) eternal ice: a perfect cube of clear blue ice with a white glowing core;
+3) thousand-year ice: a perfect cube of clear blue ice with a white glowing core;
 4) ice druse: a cluster of sharp blue-white ice crystals;
 5) barrow silver: an old tarnished silver ingot with Nordic knotwork;
 6) winter king crown shard: a fragment of a silver crown with a frozen blue gem;
@@ -134,9 +134,9 @@ One image with exactly 8 cells in a strict grid of 4 columns × 2 rows, equal ce
 2) rare: blue border and blue wax seal in a corner;
 3) epic: violet border, violet wax seal, small silver corner caps;
 4) legendary: gold border, gold wax seal, gold corner caps;
-5) mythic: crimson border, crimson wax seal, gold corner caps, faint red glow;
-6) ancient: turquoise border, turquoise crystal seal, silver-turquoise corner caps, soft turquoise glow;
-7) divine: white-gold border with a faint rainbow shimmer, glowing white seal, radiant light;
+5) ancient: turquoise border, turquoise crystal seal, silver-turquoise corner caps, soft turquoise glow;
+6) mythic: crimson border, crimson wax seal, gold corner caps, faint red glow;
+7) eternal: white-gold border with a faint rainbow shimmer, glowing white seal, radiant light;
 8) leave this cell empty (only the green background).
 ```
 
