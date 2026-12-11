@@ -1278,7 +1278,7 @@
         const c = r.chain, cur = c.cur;
         const box = document.createElement('div');
         const ic = (k) => `<img class="ny-ic" src="assets/ui/ic_${k}.webp" alt="">`; // нарисованные снежинки (НГ-7, НГ-12)
-        const tabs = `<div class="ny-tabs">${[['', 'snowflake', r.fl, 'Санта'], ['blood', 'bloodFlake', r.bf, 'Крампус']].map(([k, i, n, t]) => `<button class="l2-btn${(tab || '') === k ? ' on' : ''}" data-tab="${k}"><b>${t}</b> ${ic(i)}${n}</button>`).join('')}</div>`;
+        const tabs = `<img class="ny-hero" src="assets/ui/ny_banner.webp" alt="" onerror="this.remove()"><div class="ny-tabs">${[['', 'snowflake', r.fl, 'Санта'], ['blood', 'bloodFlake', r.bf, 'Крампус']].map(([k, i, n, t]) => `<button class="l2-btn${(tab || '') === k ? ' on' : ''}" data-tab="${k}"><b>${t}</b> ${ic(i)}${n}</button>`).join('')}</div>`;
         const bItem = (x) => `<div class="tw-ev${x.ex ? ' ny-ex' : ''}"><div><b>${x.icon} ${x.name}</b><small>${x.price} 🩸${x.left !== null && !x.owned ? ` · осталось ${x.left} (${x.per})` : ''}</small></div>${x.owned && x.ex ? '<small>✔ Есть</small>' : btn('bbuy', 'Купить', r.shop && r.bf >= x.price && x.left !== 0, `data-id="${x.id}"`)}</div>`;
         if (tab === 'blood') {
           box.innerHTML = `${tabs}<div class="tw-banner pass ny-ban">${ic('bloodFlake')}<b>Кровавые снежинки: ${r.bf}</b><small>С боёв сегодня ${r.dBf} / ${r.bCap} · только за PvP</small></div>
@@ -1337,7 +1337,8 @@
         if (!r || r.error) { Town.toast((r && r.error) || 'Нет связи'); return; }
         const box = document.createElement('div');
         const when = r.live ? `Закончится через ${evLeft(r.end)}` : `Начнётся через ${evLeft(r.start)}`;
-        let html = `<p class="sheet-hint">${r.short}. ${when}.</p>${r.rules ? `<p class="sheet-hint">${r.rules}</p>` : ''}${r.age ? `<p class="sheet-hint">${r.age}${r.ageMy ? ` <b>${r.ageMy}</b>` : ''}</p>` : ''}`;
+        const nyEv = ['krampus', 'nygifts', 'snowball', 'nynight', 'nyblood'].includes(id); // праздничные ивенты — с баннером Нового года
+        let html = `${nyEv ? '<img class="ny-hero" src="assets/ui/ny_banner.webp" alt="" onerror="this.remove()">' : ''}<p class="sheet-hint">${r.short}. ${when}.</p>${r.rules ? `<p class="sheet-hint">${r.rules}</p>` : ''}${r.age ? `<p class="sheet-hint">${r.age}${r.ageMy ? ` <b>${r.ageMy}</b>` : ''}</p>` : ''}`;
         if (r.kind === 'score' || r.kind === 'max') {
           html += `<div class="pd-power"><span class="pw">Вы: <b>${r.my.toLocaleString('ru-RU')}</b> ${r.unit}</span><span>Место: ${r.rank || '—'}</span></div>
             <div class="ic-sec">Призы</div>${r.prizeRows ? r.prizeRows.map((x) => `<div class="top-row"><span>${x.p}</span><b></b><em>${x.t}</em></div>`).join('') : r.prizes.slice(0, 4).map((x, i) => `<div class="top-row"><span>${i < 3 ? i + 1 : '4–10'}</span><b></b><em>${x}</em></div>`).join('')}

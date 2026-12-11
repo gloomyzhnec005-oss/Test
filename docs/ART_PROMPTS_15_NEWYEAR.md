@@ -18,7 +18,7 @@
 | 2 | НГ-6 | Крампус — мировой босс | 1 ✅ получено |
 | 3 — красота | НГ-8 | Рамка аватара «Новогодняя» | 1 ✅ получено |
 | 3 | НГ-9 | Питомец «Снеговичок» и «Оленёнок» | 1 ✅ получено |
-| 3 | НГ-10 | Баннер праздника для окна ивента | 1 |
+| 3 | НГ-10 | Баннер праздника для окна ивента | 1 ✅ получено |
 
 Итого 10 картинок. Подписи в игре сделаю сам, рисовать их не нужно.
 
@@ -152,6 +152,7 @@ Santa with a sack of gifts and two elves on the left, a menacing horned Krampus 
 fireworks in the dark blue sky, falling snow, warm light from houses.
 Leave the upper middle third calm and darker for a title (I will add the text myself). No text, no letters, no logo, no watermark.
 ```
+Файл: `public/assets/ui/ny_banner.webp` — ✅ получено (вариант 2). Стоит вверху окна Санты и в окнах праздничных ивентов.
 
 ### НГ-11 — рамка аватара «Кровавая метель» и значок кровавой снежинки
 
@@ -232,7 +233,7 @@ The BOTTOM 20% of the image is dark, calm and simple (deep snowy shadow) — a l
 Colors: deep night blue and purple, warm gold lights, white snow, a few red accents. Falling snowflakes everywhere.
 No text, no letters, no logo, no UI, no watermark.
 ```
-Файл: `public/assets/ui/loading_ny.webp` (720×1280 или больше, вертикальный).
+Файл: `public/assets/ui/loading_ny.webp` (720×1280 или больше, вертикальный) — ✅ получено.
 
 ### НГ-16 — новогодний фон загрузки мира
 
@@ -249,6 +250,6 @@ Background: night sky with northern lights, floating islands with snowy castles,
 The BOTTOM 35% of the image is dark, calm and simple (dark snowy mist) — the world name, a tip and a loading bar go there.
 No text, no letters, no logo, no UI, no watermark.
 ```
-Файл: `public/assets/ui/loading_world_ny.webp` (941×1672 или больше, вертикальный).
+Файл: `public/assets/ui/loading_world_ny.webp` (941×1672 или больше, вертикальный) — ✅ получено.
 
 Обе заставки включаются сами, пока идёт «Новый год», и выключаются после него. Заставка загрузки игры появится со второго входа после начала праздника (при первом входе игра ещё не знает, что праздник идёт).
