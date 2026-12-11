@@ -1,4 +1,4 @@
-// Сумка героя: экипировка, предметы, карточка предмета, соединение (merge) 5 → 1.
+// Сумка героя: экипировка, предметы, карточка предмета.
 // Все действия идут на сервер: socket.emit('act', { op, ... }, ответ)
 window.Bag = (() => {
   const $ = (id) => document.getElementById(id);
@@ -201,8 +201,8 @@ window.Bag = (() => {
       if (!confirm(`Разобрать «${it.name}»?${big ? '\nВещь пропадёт безвозвратно, взамен — материалы и осколок.' : ''}`)) return;
       run('salvage', { id: it.id }, ctx.after);
     }, 'warn']);
-    // Кузница: улучшить редкость или сделать вещью комплекта — во вкладке «Улучшение» с этой вещью
-    if (ctx.town && it.cat !== 'rune' && it.cat !== 'bag') acts.push(['⚒️ Улучшить в кузнице', () => { setTimeout(() => Town.openPlace('smith', it.id), 50); }]);
+    // Кузница: звёзды (поглощение) и вещь комплекта по чертежу — во вкладке «✨ Звёзды и комплект» с этой вещью
+    if (ctx.town && it.cat !== 'rune' && it.cat !== 'bag') acts.push(['⚒️ В кузницу', () => { setTimeout(() => Town.openPlace('smith', it.id), 50); }]);
     return acts;
   }
 
@@ -427,54 +427,6 @@ window.Bag = (() => {
     draw();
     return box;
   }
-  // Соединение: 5 предметов одной категории и редкости → 1 следующей редкости, 3 случайных атрибута из пяти
-  function mergeTab() {
-    const box = document.createElement('div');
-    const sel = new Set();
-    const draw = () => {
-      const first = inv.items.find((i) => sel.has(i.id));
-      const items = inv.items.filter((i) => !['legendary', 'ancient', 'mythic', 'eternal'].includes(i.rar) && i.cat !== 'bag' && !isEquipped(i) && (!first || (i.cat === first.cat && i.rar === first.rar))); // надетое и легендарное не соединяется
-      const R = inv.rarities, RO = inv.rarOrder;
-      box.innerHTML = `<p class="sheet-hint">Выберите 5 предметов одной категории и редкости → 1 предмет следующей редкости.
-        Из всех атрибутов пяти предметов случайно останутся 3, остальные пропадут. Мир новой вещи — сильный, только если из него не меньше 4 вещей из 5 (4 из II мира + 1 из I → II; 3 + 2 → I). Базовые статы — по новой редкости (не суммируются). Надетые вещи здесь не показываются — сначала снимите их. Легендарные в мифик не соединяются — мифики только с мировых боссов, из ларцов и призыва.</p>
-        <div class="merge-slots">${[0, 1, 2, 3, 4].map((i) => { const it = inv.items.find((x) => x.id === [...sel][i]); return it ? cell(it) : '<button class="it empty"><span>·</span></button>'; }).join('')}
-        <span class="arrow">→</span><button class="it empty res" ${first ? `style="--rc:${R[RO[RO.indexOf(first.rar) + 1]].color}"` : ''}><span>${first ? '?' : '·'}</span></button></div>
-        ${[...sel].map((id) => inv.items.find((x) => x.id === id)).some((x) => x && (x.ench || x.dupes || (x.runes || []).length || x.set)) ? '<div class="ic-attr warn">⚠️ Среди выбранных есть вещь с заточкой, дубликатами (★), рунами или из комплекта — при соединении это пропадёт</div>' : ''}
-        <button class="l2-btn merge-go" ${sel.size === 5 ? '' : 'disabled'}>⚒️ Соединить (${sel.size}/5)${first ? ' → ' + R[RO[RO.indexOf(first.rar) + 1]].name : ''}</button>
-        <div class="ic-sec">⚡ Автосоединение до легендарного</div>
-        <button class="l2-btn merge-auto" data-safe="1">⚡ Обычное — без вещей с ★ и личных</button>
-        <button class="l2-btn merge-auto">⚡ Всё — вместе с ★ и личными</button>`;
-      box.append(grid(items, (it) => { if (sel.has(it.id)) sel.delete(it.id); else if (sel.size < 5) sel.add(it.id); draw(); }, { selected: sel, empty: 'Нет предметов для соединения' }));
-      box.querySelectorAll('.merge-auto').forEach((btn) => btn.onclick = async () => {
-        const safe = btn.dataset.safe ? 1 : 0;
-        const pv = await act('mergeAuto', { preview: 1, safe });
-        if (!pv.preview) return toast(pv.error || 'Нет связи');
-        const m = pv.preview.made, R2 = inv.rarities;
-        if (!pv.preview.used) return toast(safe ? 'Нечего соединять: нужно 5 вещей одного слота и редкости без ★, не личных, без заточки, рун и не из комплекта' : 'Нечего соединять: нужно 5 копий одной категории и редкости (★ тоже считаются), без заточки, рун и не из комплекта');
-        const list = Object.entries(m).filter(([, n]) => n).map(([k, n]) => `${R2[k].name} ×${n}`).join(', ');
-        if (!confirm(safe ? `Обычное автосоединение: из ${pv.preview.used} вещей получится ${list}.\nВещи с ★, личные, надетое, заточенное, с рунами и комплектное не трогаем. Соединить?`
-          : `Автосоединение «всё»: из ${pv.preview.used} копий получится ${list}.\nДубликаты (★) тоже идут в дело — каждая звёздочка считается копией вещи. Личные соединяются только с личными. Надетое, заточенное, с рунами и комплектное не трогаем. Соединить?`)) return;
-        const r = await act('mergeAuto', { safe });
-        toast(r.error || r.toast);
-        if (!r.error) { sel.clear(); await refresh(); draw(); if (window.Sfx) Sfx.play('reward'); }
-      });
-      box.querySelector('.merge-go').onclick = async () => {
-        if (sel.size !== 5) return;
-        const pick = inv.items.filter((i) => sel.has(i.id));
-        if (pick.some((i) => i.bound) && pick.some((i) => !i.bound) && !confirm('Среди выбранных есть личные вещи — новая вещь тоже будет личной: продать или передать её будет нельзя. Соединить?')) return;
-        const r = await act('merge', { ids: [...sel] });
-        if (r.error) return toast(r.error);
-        sel.clear();
-        await refresh();
-        draw();
-        card(r.result, itemActions(r.result, { after: rerender }));
-        toast(r.toast);
-      };
-    };
-    draw();
-    return box;
-  }
-
   let rerender = () => {};
   // Спутники: коллекция — картинка (первый кадр листа), бонус, выбрать / получить
   async function compTab() {
@@ -505,9 +457,9 @@ window.Bag = (() => {
     await refresh();
     if (!inv) return;
     const hero = ['hero', 'equip', 'skills', 'companions'].includes(tab);
-    const tabsList = hero ? [['Снаряжение', heroTab], ['Умения', skillsTab], ['Характеристики', statsTab], ['Спутники', compTab]] : [['Предметы', bagTab], ['Соединение 5 → 1', mergeTab]];
+    const tabsList = hero ? [['Снаряжение', heroTab], ['Умения', skillsTab], ['Характеристики', statsTab], ['Спутники', compTab]] : [['Предметы', bagTab]];
     const show = (i) => { Town.open(hero ? '🧙 Персонаж' : '🎒 Инвентарь', Town.tabs(tabsList, i), 'tall dark'); rerender = () => show(Town.lastTab()); };
-    show(tab === 'merge' || tab === 'skills' ? 1 : tab === 'companions' ? 3 : 0);
+    show(tab === 'skills' ? 1 : tab === 'companions' ? 3 : 0);
   }
 
   // Выбор предмета из сумки (для рынка, аукциона, рун)
@@ -521,7 +473,7 @@ window.Bag = (() => {
 
   return {
     init: (o) => { socket = o.socket; onChange = o.onChange || onChange; },
-    act, refresh, art, open: openBag, grid, cell, card, pick, itemActions, matActions, mergeTab, statLine, isEquipped,
+    act, refresh, art, open: openBag, grid, cell, card, pick, itemActions, matActions, statLine, isEquipped,
     inv: () => inv,
   };
 })();

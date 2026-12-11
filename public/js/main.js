@@ -1814,7 +1814,6 @@
               ['party', 'Сменить героя', 'Без выхода из игры', openHeroSwitch],
               ['party', 'Группа', 'До 4 игроков: общий опыт и добыча', openParty],
               ['friends', 'Друзья', 'Заявки, кто в игре, телепорт к другу', () => openFriends()],
-              ['smith', 'Соединение 5 → 1', 'Повысить редкость вещей', () => Bag.open('merge')],
             ]],
             ['🎁 Награды', [
               ...(window.NEWBIE && window.NEWBIE.show ? [['events', (window.NEWBIE.nb ? (window.NEWBIE.ready ? '🌱 Путь новичка 🎁' : '🌱 Путь новичка') : '🎁 Награды за уровень'), window.NEWBIE.nb ? 'Награды за 5, 10, 15 и 20 уровень' : 'Заберите награды за новые уровни', () => Town.openPlace('newbie')]] : []),

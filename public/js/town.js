@@ -1001,15 +1001,15 @@ window.Town = (() => {
     box.append(gridWrap, foot); draw(); quote();
     return box;
   }
-  // Улучшение вещи: выбрать вещь → следующая редкость (успех 100%) или вещь комплекта по чертежу
+  // Вещь в кузнице: поглощение (+1 ★) или вещь комплекта по чертежу. Повышения редкости нет (12.12)
   let upSel = null;
   async function upgradeBody(itemId) {
     const inv = await Bag.refresh();
     const items = inv.items.filter((i) => i.loc !== 'wh' && i.cat !== 'rune' && i.cat !== 'bag');
     if (itemId) upSel = itemId;
     const box = document.createElement('div');
-    box.innerHTML = '<p class="sheet-hint">Выберите вещь: поднимите её редкость (успех 100%, свойства сохраняются и усиливаются, звёзды ★ — пополам) или, если есть чертёж комплекта этого мира, сделайте её вещью комплекта. Личная вещь после улучшения остаётся личной.</p>';
-    if (!items.length) { box.insertAdjacentHTML('beforeend', soon('Нет вещей для улучшения')); return box; }
+    box.innerHTML = '<p class="sheet-hint">Выберите вещь: легендарная и лучше может поглотить такую же вещь (+1 ★), а с чертежом комплекта этого мира вещь станет комплектной. Редкость вещи здесь не меняется.</p>';
+    if (!items.length) { box.insertAdjacentHTML('beforeend', soon('Нет подходящих вещей')); return box; }
     let it = items.find((i) => i.id === upSel);
     if (!it) { it = items.find((i) => Bag.isEquipped(i)) || items[0]; upSel = it.id; }
     const reload = async () => box.replaceWith(await upgradeBody());
@@ -1019,13 +1019,10 @@ window.Town = (() => {
     const panel = document.createElement('div');
     if (r.error) panel.innerHTML = soon(r.error);
     else {
-      const up = r.up;
-      panel.innerHTML = `<div class="sh-row"><div class="up-head"><div class="up-cell">${Bag.cell(it)}</div><div><b style="color:${it.color}">${it.name}</b><small>${it.rarName}</small></div></div>
-        ${up ? `<div class="ic-sec">⬆️ → <b style="color:${up.nextColor}">${up.nextName}</b> · успех 100%</div><div class="cr-need">${need(up.cells, up.gold)}</div>
-          <button type="button" class="l2-btn wide" data-up="1" ${up.cells.every((m) => m.have >= m.need) && inv.gold >= up.gold ? '' : 'disabled'}>⬆️ Улучшить до «${up.nextName}»</button>` : `<p class="sheet-hint">${r.why}</p>`}</div>
+      panel.innerHTML = `<div class="sh-row"><div class="up-head"><div class="up-cell">${Bag.cell(it)}</div><div><b style="color:${it.color}">${it.name}</b><small>${it.rarName}</small></div></div></div>
         ${(r.sets || []).map((s, i) => `<div class="sh-row"><div class="ic-sec">🗺️ ${s.name} · слот, редкость и свойства сохранятся</div><div class="cr-need">${need(s.cells, s.gold)}</div>
           <button type="button" class="l2-btn wide" data-set="${i}" ${s.cells.every((m) => m.have >= m.need) && inv.gold >= s.gold ? '' : 'disabled'}>🗺️ Сделать вещью комплекта</button></div>`).join('')}
-        ${(r.sets || []).length ? '' : `<p class="sheet-hint">🗺️ Вещью комплекта по чертежу становятся оружие, шлем, броня, перчатки, сапоги, кольцо и амулет — эпические и лучше, чертёж того же мира. Подробнее — энциклопедия → «Снаряжение»</p>`}
+        ${(r.sets || []).length ? '' : `<p class="sheet-hint">🗺️ Вещью комплекта по чертежу становятся эпические и лучшие вещи слотов комплекта: в I мире — шлем, броня и сапоги, со II мира — ещё оружие и перчатки. Чертёж — того же мира. Подробнее — энциклопедия → «Снаряжение»</p>`}
         ${r.absorb ? `<div class="sh-row"><div class="ic-sec">✨ Поглощение: +1 ★ (сейчас ${it.dupes || 0} из ${r.absorb.cap}) · успех <b class="ab-ch">${Math.round(r.absorb.chance * 100)}%</b></div>
           <p class="sheet-hint">Вещь поглощает другую вещь того же слота и той же редкости — любого вида. Отданная вещь исчезает (вместе с заточкой). При неудаче вещь и ресурсы пропадают, звёзды остаются. Каждая следующая звезда дороже.</p>
           ${r.absorb.foods.length ? `<div class="ab-foods"></div><div class="cr-need">${need(r.absorb.cells, r.absorb.gold)}</div>
@@ -1042,9 +1039,9 @@ window.Town = (() => {
         draw();
       }
       panel.onclick = async (e) => {
-        const b = e.target.closest('button[data-up], button[data-set], button[data-ab]'); if (!b || b.disabled) return;
+        const b = e.target.closest('button[data-set], button[data-ab]'); if (!b || b.disabled) return;
         if (b.dataset.ab && !confirm('Отдать выбранную вещь? Она исчезнет. При успехе эта вещь получит +1 ★, при неудаче пропадут вещь и ресурсы')) return;
-        const res = b.dataset.ab ? await Bag.act('absorb', { id: it.id, food, stones }) : b.dataset.up ? await Bag.act('upgrade', { id: it.id }) : await Bag.act('setCraft', { id: it.id, bp: r.sets[+b.dataset.set].bp });
+        const res = b.dataset.ab ? await Bag.act('absorb', { id: it.id, food, stones }) : await Bag.act('setCraft', { id: it.id, bp: r.sets[+b.dataset.set].bp });
         toast(res.error || res.toast);
         if (!res.error && !res.fail && window.Sfx) Sfx.play('reward');
         reload();
@@ -1103,8 +1100,8 @@ window.Town = (() => {
     return box;
   }
   function smithPanel(itemId) {
-    // Из карточки вещи «⚒️ Улучшить» — сразу вкладка улучшения с этой вещью
-    open('🔨 Кузница', tabs([['⬆️ Улучшение', () => upgradeBody(itemId)], ['Реликвии', () => craftBody(ctx.zone.tier)], ['🔮 Из осколков', shardBody], ['Соединение 5 → 1', () => Bag.mergeTab()], ['Разбор', () => salvageBody()], ['🔧 Ремонт', repairBody], ['Лавка кузнеца', () => shopList('smith')]]));
+    // Из карточки вещи «⚒️ В кузницу» — сразу вкладка «Звёзды и комплект» с этой вещью
+    open('🔨 Кузница', tabs([['✨ Звёзды и комплект', () => upgradeBody(itemId)], ['Реликвии', () => craftBody(ctx.zone.tier)], ['🔮 Из осколков', shardBody], ['Разбор', () => salvageBody()], ['🔧 Ремонт', repairBody], ['Лавка кузнеца', () => shopList('smith')]]));
   }
 
   // ---------- Путь новичка: награды за уровни забираются кнопкой ----------
