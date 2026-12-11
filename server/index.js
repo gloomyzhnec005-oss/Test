@@ -167,6 +167,7 @@ app.use('/admin/api', admin.router);
 app.use(express.json({ limit: '16kb' }));
 app.use((req, res, next) => (req.body && badArg(req.body) ? res.status(400).json({ error: 'Неверный запрос' }) : next()));
 // Профиль игрока для лобби: полученные герои, их прогресс, крутки гачи, фоны
+const NY_BG = 'ice'; // фон лобби на время «Нового года»
 function profileView(who) {
   const pr = getProfile(who.uid);
   const chars = {};
@@ -174,9 +175,11 @@ function profileView(who) {
     const ch = getChar(who.uid, id);
     chars[id] = { ...ch, xpNext: xpForLevel(ch.level), ...statsFor(id, ch.level, pr), dupes: pr.heroDupes[id] || 0, unlocked: unlockedSkills(pr, id) };
   }
-  const bgs = C.LOBBY_BACKGROUNDS.filter((b) => b.price === 0 || pr.bgs.includes(b.id)).map((b) => b.id);
+  // Новый год: «Ледяная цитадель» — бесплатно и основным фоном лобби, пока идёт праздник
+  const nyBg = NY_BG && NY.on() ? { id: NY_BG, until: NY.pub().end || 0 } : null;
+  const bgs = C.LOBBY_BACKGROUNDS.filter((b) => b.price === 0 || pr.bgs.includes(b.id) || (nyBg && b.id === nyBg.id)).map((b) => b.id);
   return {
-    name: pr.nick || who.name, nick: pr.nick || null, nickAt: pr.nickAt || 0, nickCost: nickCost(pr), uid: who.uid, tgId: who.tg ? who.uid.slice(2) : null, heroes: pr.heroes, chars, bgs,
+    name: pr.nick || who.name, nick: pr.nick || null, nickAt: pr.nickAt || 0, nickCost: nickCost(pr), uid: who.uid, tgId: who.tg ? who.uid.slice(2) : null, heroes: pr.heroes, chars, bgs, nyBg: nyBg && !pr.bgs.includes(nyBg.id) ? nyBg : nyBg ? { ...nyBg, owned: 1 } : null,
     isAdmin: !!who.tg && admin.isAdminUid(who.uid),
     freeSpin: !pr.freeSpinUsed || FREE_SPINS || S.freeSpins, paidSpins: pr.paidSpins, spinPrice: C.GACHA.spinPrice, gold: pr.gold, dupeMax: C.GACHA.heroDupeMax,
     wish: Wish.view(pr), spin10Price: C.GACHA.spin10Price,
@@ -640,6 +643,7 @@ function buildInvoice(who, item, bgId, to) {
   } else {
     const bg = C.LOBBY_BACKGROUNDS.find((b) => b.id === bgId && b.price > 0);
     if (!bg) return { error: 'Неизвестный фон' };
+    if (bg.id === NY_BG && NY.on()) return { error: 'Этот фон бесплатный, пока идёт Новый год' };
     invoice = { title: `Фон лобби «${bg.name}»`, description: 'Новый фон для лобби выбора героя',
       payload: `bg:${who.uid}:${bg.id}`, prices: [{ label: bg.name, amount: bg.price }] };
   }
