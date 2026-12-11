@@ -530,6 +530,23 @@ function refineItem(it) {
   it.fine = true;
   return it;
 }
+// Обмен под новую ковку (11.12): старая вещь — на ступень ниже, по трудозатратам новой ковки.
+// Мифик III мира — древний. Купленные за GRAM (paid) и тиражные не трогаем; руны и сумки — тоже.
+// Свойства пересчитываются как при улучшении, только вниз; заточка, звёзды и руны сохраняются (лишние руны — наружу)
+const DOWN_RAR = { epic: 'rare', legendary: 'epic', mythic: 'legendary' };
+function downgradeItem(it) {
+  if (!it || it.cat === 'rune' || it.cat === 'bag' || it.paid || it.ltd || it.craftMig) return null;
+  const to = it.rar === 'mythic' && it.tier >= 3 ? 'ancient' : DOWN_RAR[it.rar];
+  if (!to || !ITEM_RARITIES[to]) return null;
+  const k = (1 + 0.35 * RAR_RANK[to]) / (1 + 0.35 * RAR_RANK[it.rar]);
+  for (const a of it.attrs || []) a.v = round1(a.v * k);
+  const from = it.rar, cap = ITEM_RARITIES[to].sockets;
+  it.rar = to; it.craftMig = 1;
+  const extra = Array.isArray(it.runes) && it.runes.length > cap ? it.runes.splice(cap) : [];
+  return { from, to, extra };
+}
+// Название вещи без заточки и звёзд — чтобы узнать купленную вещь по записи в журнале GRAM
+const baseName = (s) => String(s || '').replace(/^⚒\+\d+\s+/, '').replace(/\s+\+\d+$/, '').trim();
 // Вещь комплекта группы этого класса (cls — класс или группа; без него — случайная группа). Слот вне комплекта мира — случайный
 function createSetItem(cls, tier, rar = 'epic', slot = null) {
   const g = SET_GROUPS[cls] ? cls : groupOf(cls) || pick(GROUP_ORDER), slots = grpSlots(tier);
@@ -876,7 +893,7 @@ module.exports = {
   LUCK_STONE, WORLD_CRAFT, worldRecipes, findRecipe, CRAFT_SLOTS, refineItem,
   RARITY_ORDER, RAR_RANK, NEXT_RAR, ITEM_RARITIES, TEMPLATES, ATTRS, CATEGORIES, SLOTS, SLOT_ORDER, SLOT_NAMES, SET_SLOTS, WEAR_CATS, slotCat, TIER_MULT, DUPE_MAX, DUPE_STEP,
   SKILL_UP, skillUpCost, absorbCost, STAR_CAP, starCap, skillMul, buffLuck, ELIXIR_OF, COMPANIONS, TREE, TREE_MAX, treeReq, treeCost, treeCostOld, TREE_RESET, PAS_MAX, PAS_STEP, pasReq, pasCost, CAPS, BUFF_LUCK,
-  CLASSES, CLASS_ORDER, classOf, SETS, setIdOf, SET_GROUPS, GROUP_ORDER, groupOf, grpSlots, setView, NEW_TPLS, MATS, BUFF_STATS, UPGRADE, SET_CRAFT,
+  CLASSES, CLASS_ORDER, classOf, SETS, setIdOf, downgradeItem, baseName, SET_GROUPS, GROUP_ORDER, groupOf, grpSlots, setView, NEW_TPLS, MATS, BUFF_STATS, UPGRADE, SET_CRAFT,
   createItem, createSetItem, rollItem, rollRarity, rollAttrs, rollAttr, itemStats, gearStats, setState, findItem, addItem, detach, mergeItems,
   SACK_MSG, inSack, sackMat, boundRune, SHARD_CRAFT, shardOf, shardCraftCost, bindLoot, upgradeCost, setCraftCost, salvage, addMat, takeMats, matView, matPrice, migrate, cleanItem, itemView, plainTpls, classesFor, canWear, CLASS_GEAR, reqLevel, heroLevel, usable, BAG_SLOTS, createBag,
 };

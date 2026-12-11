@@ -352,6 +352,7 @@ module.exports = function createTrade(deps) {
       if (pr.items.filter((i) => i.loc !== 'wh').length >= bagSize(pr)) return { error: 'Сумка полна — освободите место' };
       const price = shopPrice(cat, rar, tier, set);
       const it = I.createItem(cat, rar, tier, tpl);
+      it.paid = 1; // куплено за GRAM — при пересмотре редкостей не трогаем
       const name = I.itemView(it).name;
       const paid = spend(p.uid, price, 'shop', `Рынок: ${name}`);
       if (!paid) return { error: `Нужно ${fmt(price)} GRAM — пополните баланс`, needGram: true };
@@ -456,7 +457,7 @@ module.exports = function createTrade(deps) {
       if (deps.quest) try { deps.quest(p.uid, 'trade', 1); deps.quest(l.seller, 'trade', 1); } catch { /* задание — не главное */ } // «Честная сделка» — обоим
       note(l.seller, 'fee', -fee, `Комиссия Торгового дома: ${name}`);
       onHouse(p.uid, l.price, fee, lotCity(l)); // доход игры — комиссия; город — для казны его замка
-      if (l.mat) I.addMat(pr, l.mat, l.n); else { l.item.loc = 'bag'; I.addItem(pr, l.item, bagSize(pr), false); }
+      if (l.mat) I.addMat(pr, l.mat, l.n); else { l.item.loc = 'bag'; l.item.paid = 1; I.addItem(pr, l.item, bagSize(pr), false); }
       notifyUid(l.seller, `Торговый дом: продано «${name}» за ${fmt(l.price)} GRAM — вам ${fmt(income)} GRAM, к выводу через ${CFG.holdDays} дня`);
       save();
       return { toast: `Куплено: ${name}`, refresh: true };
@@ -514,7 +515,7 @@ module.exports = function createTrade(deps) {
         if (isEquipped(pr, it.id)) return { error: 'Сначала снимите предмет' };
         name = I.itemView(it).name;
         // Покупателю — в сумку, если полна — на склад (заявку он создал заранее, отказываться от сделки нельзя)
-        give = () => { pr.items = pr.items.filter((i) => i !== it); const full = bpr.items.filter((i) => i.loc !== 'wh').length >= bagSize(bpr); it.loc = full ? 'wh' : 'bag'; bpr.items.push(it); };
+        give = () => { pr.items = pr.items.filter((i) => i !== it); const full = bpr.items.filter((i) => i.loc !== 'wh').length >= bagSize(bpr); it.loc = full ? 'wh' : 'bag'; it.paid = 1; bpr.items.push(it); };
       }
       const pay = b.price * q;
       if (!takeParts(b.parts, pay)) return { error: 'Ошибка заявки — попробуйте позже' };
@@ -733,6 +734,13 @@ module.exports = function createTrade(deps) {
       wallets: Object.fromEntries(Object.entries(wallets).map(([a, u]) => [a, [...u]])),
       wait: st.wd.filter((w) => w.status === 'wait').map((w) => ({ id: w.id, uid: w.uid, name: w.name, gram: Math.round(w.net / NANO * 100) / 100, address: w.address, at: w.at })) };
   }
-  return { twinData, analytics, publicStats, wipe, spendGram, grant, take, giveBack: refundTo, houseAdd, nanoOf: (stars) => toNano(gramOf(stars)), act, isOp: (op) => Object.hasOwn(OPS, op), onDeposit, grantOrder, invoices, isOrder: (k) => Object.hasOwn(CFG.orders, k) && !CFG.orders[k].pass, adminView, adminPay, adminReject, adminAdjust, adminRefundDep, bal, migrateGoldMarket, CFG, fmt, gramOf, shopPrice, itemBounds, save };
+  // Обмен под новую ковку: снять лоты с вещами, которые меняются (вернуть продавцу письмом), и журнал покупок игрока
+  function takeItemLots(pred) {
+    const out = st.lots.filter((l) => !l.mat && l.item && pred(l.item));
+    if (out.length) { st.lots = st.lots.filter((l) => !out.includes(l)); save(); }
+    return out;
+  }
+  const buyLog = (uid) => { const seen = new Set(), out = []; for (const e of [...st.log.filter((x) => x.uid === uid), ...(G(getProfile(uid)).log || [])]) { const k = e.t + '|' + e.text; if (!seen.has(k)) { seen.add(k); out.push(e); } } return out; };
+  return { takeItemLots, buyLog, twinData, analytics, publicStats, wipe, spendGram, grant, take, giveBack: refundTo, houseAdd, nanoOf: (stars) => toNano(gramOf(stars)), act, isOp: (op) => Object.hasOwn(OPS, op), onDeposit, grantOrder, invoices, isOrder: (k) => Object.hasOwn(CFG.orders, k) && !CFG.orders[k].pass, adminView, adminPay, adminReject, adminAdjust, adminRefundDep, bal, migrateGoldMarket, CFG, fmt, gramOf, shopPrice, itemBounds, save };
 };
 module.exports.CFG = CFG;

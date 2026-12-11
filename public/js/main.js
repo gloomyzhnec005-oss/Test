@@ -1113,7 +1113,7 @@
           const has = (m) => m.items.length || m.mats.length || m.gold || m.gems || m.xp || m.spins || m.itemSpins || (m.heroes || []).length;
           body.innerHTML = r.mail.length ? r.mail.map((m) => `<div class="tw-ev mail ${m.read ? '' : 'new'} ${m.sys ? 'sys' : ''}" data-id="${m.id}"><div>
               <b>${m.sys ? '🎁' : m.read ? '✉️' : '📩'} ${esc(m.title || m.from)}</b><small>${m.title ? esc(m.from) + ' · ' : ''}${new Date(m.at).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</small>
-              ${m.text ? `<p class="mail-text">${esc(m.text)}</p>` : ''}
+              ${m.text ? `<p class="mail-text">${String(m.text).split('\n').map((l) => `<span>${esc(l)}</span>`).join('<br>')}</p>` : ''}
               ${has(m) ? `<div class="mail-att">${m.gold ? `<span class="wm-c">💰 ${m.gold.toLocaleString('ru-RU')}</span>` : ''}${m.gems ? `<span class="wm-c">💎 ${m.gems}</span>` : ''}${m.xp ? `<span class="wm-c">✨ ${m.xp.toLocaleString('ru-RU')} опыта</span>` : ''}${m.spins ? `<span class="wm-c">🔮 ${m.spins} призыв.</span>` : ''}${m.itemSpins ? `<span class="wm-c">🎰 ${m.itemSpins} круток вещей</span>` : ''}${(m.heroes || []).map((h) => `<span class="wm-c">🦸 ${esc(h)}</span>`).join('')}${m.mats.map((x) => `<span class="wm-c">${x.icon} ${esc(x.name)} ×${x.n}</span>`).join('')}${m.items.map((it) => Bag.cell(it, 'other')).join('')}</div>` : m.got ? '<small class="ok">✓ Забрано</small>' : ''}
             </div><div class="btn-row">${has(m) && !m.got ? '<button class="l2-btn sm" data-op="mailTake">📦 Забрать</button>' : ''}<button class="l2-btn sm" data-op="mailDel">🗑</button></div></div>`).join('')
             : '<div class="tw-soon">Писем нет</div>';

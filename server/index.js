@@ -940,6 +940,57 @@ const Mail = require('./mail')({ I, Trade, getProfile: (uid) => getProfile(uid),
   nickUid: (v) => { const u = nickOwner.get(nickKey(v)); if (u) return u; const low = String(v).toLowerCase(); return [...players.values()].filter((o) => !o.bot && o.name.toLowerCase() === low).map((o) => o.uid)[0] || null; },
   nameOf: (uid) => (profiles[uid] && (profiles[uid].nick || profiles[uid].name)) || 'игрок' }); // старые отдельные торговые ордена — только чтобы зачесть уже начатые оплаты (теперь это ступени сезонных орденов)
 admin.ctx.trade = Trade;
+
+// ---------- Обмен под новую ковку (11.12, один раз) ----------
+// Новые вещи куются по чертежам и выпадают в разы реже. Старые вещи опускаем на ступень по трудозатратам:
+// мифик → легендарный (III мир — древний), легендарный → эпический, эпический → редкий. Заточка, звёзды и руны остаются.
+// Купленные за GRAM (Рынок, Торговый дом, заявки — по журналу GRAM) и тиражные — без изменений. Игроку — письмо
+function craftExchange() {
+  const RN = { mythic: 'Мифические', legendary: 'Легендарные', epic: 'Эпические' }, TO = { legendary: 'легендарные', epic: 'эпические', rare: 'редкие', ancient: 'древние' };
+  const paidName = (t) => { // «Рынок: X» · «Торговый дом: X у продавца» · «Куплено по заявке: X у продавца за N GRAM»
+    t = String(t || '');
+    if (t.startsWith('Рынок: ')) return t.slice(7);
+    for (const p of ['Торговый дом: ', 'Куплено по заявке: ']) if (t.startsWith(p) && !t.startsWith('Торговый дом: продано')) { const r = t.slice(p.length), i = r.lastIndexOf(' у '); return i > 0 ? r.slice(0, i) : null; }
+    return null;
+  };
+  const total = { players: 0, items: 0, lots: 0, kept: 0 };
+  const byUid = new Map(); // uid → { rows: {from>to: n}, runes: [] }
+  const touch = (uid, r) => { const x = byUid.get(uid) || { rows: {}, runes: [], lots: [] }; byUid.set(uid, x); if (r) { const k = `${r.from}>${r.to}`; x.rows[k] = (x.rows[k] || 0) + 1; x.runes.push(...r.extra); total.items++; } return x; };
+  // Лоты Торгового дома с такими вещами — снять и вернуть продавцу (цена лота была за прежнюю редкость)
+  for (const l of Trade.takeItemLots((it) => !it.paid && !it.ltd && !!({ epic: 1, legendary: 1, mythic: 1 })[it.rar] && it.cat !== 'rune' && it.cat !== 'bag')) {
+    const r = I.downgradeItem(l.item); const x = touch(l.seller, r); x.lots.push(l.item); total.lots++;
+  }
+  for (const [uid, pr] of Object.entries(profiles)) {
+    if (!pr || !Array.isArray(pr.items)) continue;
+    // Купленные за GRAM: по записи в журнале — одна вещь с таким названием на одну покупку
+    let names = [];
+    try { names = Trade.buyLog(uid).filter((e) => e.kind === 'shop' || e.kind === 'buy').map((e) => paidName(e.text)).filter(Boolean).map(I.baseName); } catch { /* журнала нет */ }
+    const all = [...pr.items, ...(pr.mail || []).flatMap((m) => m.items || [])];
+    for (const nm of names) {
+      const it = all.find((i) => !i.paid && I.baseName(I.itemView(i).name) === nm && ({ epic: 1, legendary: 1, mythic: 1 })[i.rar]);
+      if (it) { it.paid = 1; total.kept++; }
+    }
+    for (const it of all) { const r = I.downgradeItem(it); if (r) touch(uid, r); }
+  }
+  for (const [uid, x] of byUid) {
+    if (!profiles[uid]) continue;
+    total.players++;
+    const lines = Object.entries(x.rows).map(([k, n]) => { const [a, b] = k.split('>'); return `• ${RN[a] || a} → ${TO[b] || b}: ${n} шт.`; });
+    const text = ['Вещи теперь куются по чертежам и выпадают намного реже, поэтому ценятся выше. Ваши вещи стали на ступень ниже — по силе они равны новым вещам, которые добываются так же долго.', ...lines,
+      'Заточка, звёзды и руны сохранены. Вещи, купленные за GRAM, не изменились.',
+      ...(x.runes.length ? [`Руны, которым не хватило гнёзд (${x.runes.length}), — во вложении.`] : []),
+      ...(x.lots.length ? [`Лоты Торгового дома с этими вещами сняты (${x.lots.length}), вещи — во вложении.`] : [])].join('\n');
+    const items = [...x.runes, ...x.lots];
+    // В письме не больше 5 вложений удобно забирать — режем на несколько писем
+    for (let i = 0; i === 0 || i < items.length; i += 5) Mail.system(uid, { fromName: '🎖️ Команда Mystic Horizon', title: '⚒️ Новая ковка: обмен вещей', text: i ? 'Продолжение вложений.' : text, items: items.slice(i, i + 5), keep: 1 });
+  }
+  saveProfiles();
+  return total;
+}
+if (!S.craftMig1) {
+  try { const t = craftExchange(); console.log('[craft] обмен вещей:', JSON.stringify(t)); S.craftMig1 = Date.now(); admin.saveSettings(); }
+  catch (e) { console.error('[craft] обмен вещей не прошёл', e); }
+}
 admin.ctx.mail = Mail; admin.ctx.notifyUid = (uid, t) => notifyUid(uid, t);
 // Опыт из письма (компенсация отката): на общий уровень аккаунта, с повышением уровней; без множителей и наград за уровень
 function mailXp(uid, n) {
