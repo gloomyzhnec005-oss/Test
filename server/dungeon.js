@@ -1046,7 +1046,7 @@ module.exports = function createDungeons(d) {
   function spawnKrampus(town, now, again) {
     const st = wbState[town], z = world.byId.get(`wb_${town}`);
     const n = wbHeads(z.id, st.cfg.lv);
-    const m = create(z, 'krampus', z.abs(20, 17), st.cfg.lv, { rank: 'world', hpMult: wbHpMult(n) * 0.6, aggro: 900 });
+    const m = create(z, 'krampus', z.abs(20, 17), st.cfg.lv, { rank: 'world', hpMult: wbHpMult(n) * 1.4, aggro: 900 });
     m.wbPhase = 0; m.markAt = Date.now() + 20000; m.scaledFor = n; m.krampus = true;
     st.bossId = m.id;
     if (again) return;
