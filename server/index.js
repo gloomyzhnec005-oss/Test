@@ -3400,6 +3400,15 @@ io.on('connection', (socket) => {
       // Выхода из логова нет — пускаем, только пока босс жив
       const st = D.wbState[z.id];
       if (!st || !st.bossId) return socket.emit('skillFail', `Мирового босса нет · ${D.worldBossInfo(z.id)}`);
+      // Крампус — только для героев своего мира: от «уровень босса − 5» до порога следующего мира (у каждого героя — один Крампус)
+      const boss = monsters.get(st.bossId);
+      if (boss && boss.krampus) {
+        const next = Object.values(MOBX.WORLD_BOSSES).map((w) => w.lv - 5).filter((lv) => lv > need).sort((a, b) => a - b)[0];
+        if (next && p.char.level >= next) {
+          const home = Object.entries(MOBX.WORLD_BOSSES).filter(([, w]) => p.char.level >= w.lv - 5).pop();
+          return socket.emit('skillFail', `😈 Этот Крампус — для героев ${need}–${next - 1} уровня. Ваш — в мире ${(world.byId.get(home[0]) || {}).name || ''}`);
+        }
+      }
     }
     moveToZone(p, to);
     const nz = world.byId.get(to);
