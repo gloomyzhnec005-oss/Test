@@ -184,7 +184,7 @@ function profileView(who) {
 }
 // До открытия (админка → Настройки → «Открытие») в лобби можно только смотреть и нажать «Напомнить»:
 // призыв героев, покупки и пополнение — только для админов и тестеров
-const PRE_OPEN_BLOCK = ['/api/gacha/', '/api/invoice', '/api/ton/quote', '/api/ton/order', '/api/gram/deposit'];
+const PRE_OPEN_BLOCK = ['/api/gacha/', '/api/invoice', '/api/ton/quote', '/api/ton/order', '/api/gram/deposit', '/api/gram/pay'];
 app.use((req, res, next) => {
   if (req.method !== 'POST' || !(S.openAt > Date.now()) || !PRE_OPEN_BLOCK.some((x) => req.path.startsWith(x))) return next();
   const { initData, guestId } = req.body || {};
@@ -713,6 +713,28 @@ app.post('/api/ton/status', async (req, res) => {
   res.json(ton.status(String(req.body.id || ''), who.uid));
 });
 
+// Покупка «за звёзды» с GRAM-баланса в игре (пополненные и заработанные GRAM): цена — как при оплате кошельком,
+// выдача — та же, что у счёта Telegram (onPaid с валютой GBAL). Раньше «GRAM» в окне оплаты всегда открывал кошелёк
+app.post('/api/gram/pay', (req, res) => {
+  if (!ton.enabled()) return res.status(400).json({ error: 'Оплата в GRAM выключена' });
+  const who = tonWho(req);
+  if (!who) return res.status(403).json({ error: 'Покупки доступны только в Telegram' });
+  const inv = buildInvoice(who, String(req.body.item || ''), req.body.bgId);
+  if (inv.error) return res.status(400).json({ error: inv.error });
+  const payload = inv.invoice.payload;
+  if (!isValidPayload(payload, true)) return res.status(400).json({ error: 'Эту покупку сейчас сделать нельзя' });
+  const gram = ton.tonPrice(Math.round(inv.stars / STAR_K)), nano = Math.round(gram * 1e9);
+  const pr = getProfile(who.uid);
+  const parts = Trade.spendGram(who.uid, nano, `Покупка: ${inv.invoice.title}`);
+  if (!parts) return res.status(400).json({ error: `Не хватает GRAM на балансе: нужно ${Trade.fmt(nano)}, есть ${Trade.fmt(Trade.bal(pr).total)}` });
+  const ok = onPaid(payload, { amount: gram, currency: 'GBAL', charge: 'gbal' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) });
+  if (!ok) { Trade.giveBack(who.uid, parts, `Возврат: ${inv.invoice.title}`); admin.log('pay', `${who.uid}: ${req.body.item} с баланса GRAM не выдан — GRAM возвращены`); return res.status(400).json({ error: 'Покупка не прошла — GRAM возвращены на баланс' }); }
+  admin.log('pay', `${pr.name || who.uid}: ${req.body.item} с баланса GRAM (${Trade.fmt(nano)} GRAM)`);
+  for (const p of players.values()) if (p.uid === who.uid) refreshPlayer(p);
+  saveProfiles();
+  res.json({ toast: `💠 Оплачено с баланса: ${Trade.fmt(nano)} GRAM`, bal: Trade.bal(pr).total });
+});
+
 // Проверка и зачисление оплаты (вызывается ботом)
 function isValidPayload(payload, beforePay = false) {
   const [kind, uid, id] = String(payload).split(':');
@@ -740,7 +762,7 @@ function onGiftPaid(kind, toUid, fromUid, info) {
   try { Q.track(fromUid, 'purchase', 1); } catch (e) { console.error('quest purchase', e); }
   donAdd(from, info);
   try { refPaid(from, info); } catch (e) { console.error('ref paid', e); }
-  Econ.paid(kind, info.amount, info.currency || 'XTR');
+  Econ.paid(kind, info.amount, info.currency || 'XTR'); // GBAL — только счётчик покупок (деньги уже посчитаны при пополнении)
   if (kind === 'spin') to.paidSpins += 1;
   else if (kind === 'spin10') to.paidSpins += 10;
   else meta.onPaid(kind, to);
@@ -769,9 +791,10 @@ function onPaid(payload, info = {}) {
   (pr.payments ??= []).push({ t: Date.now(), kind, id: id || undefined, amount: info.amount, cur: info.currency || 'XTR', charge: info.charge, from: info.from || undefined });
   if (pr.payments.length > 50) pr.payments.splice(0, pr.payments.length - 50);
   pr.paidOnce = true; // скидка на первую покупку израсходована
-  try { Q.track(uid, 'purchase', 1); } catch (e) { console.error('quest purchase', e); } // недельное «Покровитель»
-  if (info.currency !== 'ZBT') { donAdd(pr, info); try { refPaid(pr, info); } catch (e) { console.error('ref paid', e); } } // 10% пригласившему (с кредита ЗБТ — нет)
-  Econ.paid(kind, info.amount, info.currency || 'XTR');
+  // С баланса GRAM (GBAL): задание, вложения и реферальная доля уже учтены при списании (Trade.spend → onHouse) — второй раз не считаем
+  if (info.currency !== 'GBAL') try { Q.track(uid, 'purchase', 1); } catch (e) { console.error('quest purchase', e); } // недельное «Покровитель»
+  if (info.currency !== 'ZBT' && info.currency !== 'GBAL') { donAdd(pr, info); try { refPaid(pr, info); } catch (e) { console.error('ref paid', e); } } // 10% пригласившему (с кредита ЗБТ — нет)
+  Econ.paid(kind, info.amount, info.currency || 'XTR'); // GBAL — только счётчик покупок (деньги уже посчитаны при пополнении)
   if (kind === 'spin') pr.paidSpins += 1;
   else if (kind === 'spin10') pr.paidSpins += 10;
   else if (Trade.isOrder(kind)) { Trade.grantOrder(pr, kind); notifyUid(uid, `Покупка получена: ${meta.INVOICES[kind].title}`); }
@@ -3291,8 +3314,11 @@ io.on('connection', (socket) => {
     if (hpCost && p.hp - hpCost < 1) return fail('Слишком мало здоровья');
     const range = skillRange(sk.id, p.hero);
     // Цель умения — только в прямой видимости (не через стены)
-    const seen = (m) => world.lineOfSight(p.x, p.y, m.x, m.y) && !hiddenFrom(p, m);
+    // Свой двойник (опасный данж, арена) и двойники своих (группа, команда, сторона осады) — не цель умения
+    const friendly = (m) => { if (!m.pvpOf) return false; const v = players.get(m.pvpOf); return !v || v === p || Arena.sameTeam(p, v) || Castle.sameSide(p, v) || (!p.match && p.party && p.party === v.party); };
+    const seen = (m) => world.lineOfSight(p.x, p.y, m.x, m.y) && !hiddenFrom(p, m) && !friendly(m);
     let target = monsters.get(d.targetId);
+    if (target && friendly(target)) target = null;
     // Игрок выбрал живую цель, но она дальше дальности (или за стеной) — умению с целью отказ, а не удар по другому монстру
     if (target && target.hp > 0 && NEEDS_TARGET.has(sk.id) && (Math.hypot(target.x - p.x, target.y - p.y) > range + 30 || !seen(target))) return fail('Цель слишком далеко');
     if (target && Math.hypot(target.x - p.x, target.y - p.y) > range + 30) target = null;

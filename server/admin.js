@@ -469,7 +469,7 @@ module.exports = function createAdmin(ctx) {
   // Аналитика: кто платит реальными деньгами (Stars, TON, пополнения GRAM), что покупают, как живёт Торговый дом
   r.post('/analytics', act((d) => {
     const days = Math.max(1, Math.min(365, Math.floor(Number(d.days) || 30))), since = Date.now() - days * 864e5;
-    const real = (x) => !x.refunded && x.cur !== 'ZBT' && !/^(dev|zbt)/.test(x.charge || '');
+    const real = (x) => !x.refunded && x.cur !== 'ZBT' && x.cur !== 'GBAL' && !/^(dev|zbt)/.test(x.charge || '');
     const st = ctx.starsOf || ((x) => ((x.cur || 'XTR') === 'XTR' ? Number(x.amount) || 0 : 0));
     const inv = (ctx.meta && ctx.meta.INVOICES) || {};
     const title = (k) => (inv[k] && inv[k].title) || k;

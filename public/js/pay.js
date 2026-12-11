@@ -97,10 +97,18 @@ window.Pay = (() => {
       m.innerHTML = `<div class="pay-box"><b class="pay-title"></b><small>Выберите способ оплаты</small>
         ${cr > 0 ? `<button class="l2-btn pay-opt zbt" data-m="zbt" ${cr < stars ? 'disabled' : ''}>🎟️ Кредит ЗБТ · ${stars} ⭐ <small>(осталось ${cr})</small></button>` : ''}
         <button class="l2-btn pay-opt" data-m="stars">⭐ Telegram Stars · ${stars}</button>
-        ${ton ? `<button class="l2-btn pay-opt ton" data-m="ton">💎 GRAM · ${ton} <small>выгоднее</small></button>` : ''}
+        ${ton && !giftTo ? `<button class="l2-btn pay-opt ton" data-m="bal" disabled>💠 С баланса GRAM · ${ton} <small class="pay-bal">…</small></button>` : ''}
+        ${ton ? `<button class="l2-btn pay-opt ton" data-m="ton">💎 GRAM из кошелька · ${ton} <small>выгоднее</small></button>` : ''}
         <div class="pay-wallet hidden"><span></span><button data-m="switch">Сменить кошелёк</button></div>
         <button class="pay-cancel" data-m="">Отмена</button></div>`;
       m.querySelector('.pay-title').textContent = title;
+      // Баланс GRAM в игре: хватает — можно оплатить без кошелька
+      if (ton) api('/api/gram/check', {}).then(({ ok, data }) => {
+        const b = m.querySelector('[data-m="bal"]'); if (!b || !ok || !data) return;
+        const have = (data.total || 0) / 1e9;
+        b.querySelector('.pay-bal').textContent = `(на балансе ${have.toLocaleString('ru-RU', { maximumFractionDigits: 2 })})`;
+        b.disabled = have + 1e-9 < Number(ton);
+      }).catch(() => {});
       // Уже подключённый кошелёк: показываем, каким будет оплата, и даём сменить (иначе TON Connect всегда берёт прошлый)
       tonInit().then(() => {
         const w = walletLabel();
@@ -144,6 +152,10 @@ window.Pay = (() => {
       const r = await new Promise((ok) => window.gameScene ? window.gameScene.net.emit('act', { op: 'zbtPay', item, bgId }, ok) : ok({ error: 'Войдите в игру, чтобы оплатить кредитом ЗБТ' }));
       if (r.credit !== undefined) window.ZBT_CREDIT = r.credit;
       toast(r.error || r.toast); if (!r.error && onPaid) onPaid(); return;
+    }
+    if (how === 'bal') {
+      const { ok, data } = await api('/api/gram/pay', { item, bgId });
+      toast(ok ? data.toast : data.error || 'Оплата не прошла'); if (ok && onPaid) onPaid(); return;
     }
     if (how === 'stars') return payStars(item, bgId, onPaid, toast);
     if (how === 'ton') return payTon(item, bgId, onPaid, toast);
