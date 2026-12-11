@@ -75,25 +75,25 @@ module.exports = {
     chance: 0.042, // ×0,7 (было 0,06): вещи с обычных монстров реже — ради их ценности; боссы и материалы — как были
     weights: {
       1: { common: 72, rare: 23, epic: 4.5, legendary: 0.25, mythic: 0.01 },
-      2: { common: 52, rare: 35, epic: 11.5, legendary: 1.1, mythic: 0.08 },
-      3: { common: 33, rare: 42, epic: 21, legendary: 2.6, mythic: 0.25 },
+      2: { common: 52, rare: 35, epic: 11.57, legendary: 1.1, mythic: 0.01 }, // мифик как в мире I (11.12)
+      3: { common: 33, rare: 42, epic: 21.24, legendary: 2.6, mythic: 0.01 }, // мифик как в мире I (11.12)
     },
     // Полубоссы (1 вещь, через 15 мин после гибели): чуть лучше обычных монстров, но не как босс
     mini: {
       1: { rare: 88.9, epic: 10, legendary: 1, mythic: 0.1 }, // мир I: эпик 20 → 10%, легендарка 1,8 → 1% (ценность вещей)
-      2: { rare: 62, epic: 32, legendary: 5.5, mythic: 0.4 },
-      3: { rare: 45, epic: 45, legendary: 9, mythic: 1 },
+      2: { rare: 62, epic: 32.3, legendary: 5.5, mythic: 0.1 }, // мифик как в мире I (11.12)
+      3: { rare: 45, epic: 45.9, legendary: 9, mythic: 0.1 }, // мифик как в мире I (11.12)
     },
     // Мировые боссы (раз в день, вещи свободные — их можно продать): легендарки и мифики примерно вдвое реже, чем у боссов данжей
     world: {
       1: { rare: 66, epic: 31, legendary: 2.8, mythic: 0.2 },
-      2: { rare: 50, epic: 44, legendary: 5.3, mythic: 0.7 },
-      3: { rare: 35, epic: 55, legendary: 8.5, mythic: 1.5 },
+      2: { rare: 50, epic: 44.5, legendary: 5.3, mythic: 0.2 }, // мифик как в мире I (11.12)
+      3: { rare: 35, epic: 56.3, legendary: 8.5, mythic: 0.2 }, // мифик как в мире I (11.12)
     },
     boss: {
       1: { rare: 81.6, epic: 15, legendary: 3, mythic: 0.4 }, // мир I: эпик 25 → 15%, легендарка 4,6 → 3%
-      2: { rare: 50, epic: 38, legendary: 10.5, mythic: 1.5 },
-      3: { rare: 32, epic: 46, legendary: 18.5, mythic: 3.5 },
+      2: { rare: 50, epic: 39.1, legendary: 10.5, mythic: 0.4 }, // мифик как в мире I (11.12)
+      3: { rare: 32, epic: 49.1, legendary: 18.5, mythic: 0.4 }, // мифик как в мире I (11.12)
     },
   },
 
