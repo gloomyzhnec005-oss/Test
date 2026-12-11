@@ -1641,7 +1641,7 @@ const dmgMult = (p, now = Date.now()) => {
 };
 const attackCd = (p, now = Date.now()) => {
   const ps = passiveOf(p);
-  const speed = (p.frenzyUntil > now ? 1.5 : 1) * (p.pactUntil > now && p.pactType === 'wind' ? 1.4 : 1) * (p.blessUntil > now ? 1.2 : 1) * (p.songUntil > now ? 1 + 0.1 * (p.songPw || 1) : 1) * (p.hasteUntil > now ? 1.25 : 1) * (ps && ps.speedMult ? pasScale(p, ps.speedMult(p)) : 1) * (1 + ((p.gear && p.gear.aspd) || 0) / 100);
+  const speed = (p.frenzyUntil > now ? 1.5 : 1) * (p.pactUntil > now && p.pactType === 'wind' ? 1.4 : 1) * (p.blessUntil > now ? 1.2 : 1) * (p.songUntil > now ? 1 + 0.1 * (p.songPw || 1) : 1) * (p.hasteUntil > now ? 1.25 : 1) * (p.potions && p.potions.blizzard > now ? 1.08 : 1) * (ps && ps.speedMult ? pasScale(p, ps.speedMult(p)) : 1) * (1 + ((p.gear && p.gear.aspd) || 0) / 100);
   return Math.round(formOf(p).cooldown / speed * (p.stoneArmorUntil > now ? 1.3 : 1)); // каменная броня Эмета замедляет
 };
 
