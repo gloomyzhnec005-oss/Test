@@ -165,7 +165,7 @@ small crimson snowflakes, two curved dark horns at the top (Krampus), a cracked 
 Square image, 1024×1024, the frame centered and filling the square like the reference.
 Flat solid pure magenta #FF00FF background and center, no shadow, no text, no watermark.
 ```
-Файл рамки: `public/assets/ui/ava/bloodny.webp`.
+Файл рамки: `public/assets/ui/ava/bloodny.webp` — ✅ получено.
 
 Значок (как НГ-7, образец `public/assets/items/mat_chestSet.webp`):
 ```
