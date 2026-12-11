@@ -370,9 +370,13 @@ const SKILLS = {
     if (!t) return 'Нет цели рядом';
     ctx.pushFx({ t: 'skill', s: 'poisonBlade', from: p.id, x: t.x, y: t.y });
     t.slowUntil = Math.max(t.slowUntil || 0, now + 6000);
+    // По герою (двойник в опасном данже, на арене) общее замедление обрезается до 2,5 с — яду Киры даём 4 с
     t.poisonUntil = now + 6000;
-    t.dots = (t.dots || []).concat({ until: now + 6000, dps: p.dmg * 0.45, by: p.id });
-    ctx.damageMonster(p, t, p.dmg);
+    t.dots = (t.dots || []).concat({ until: now + 6000, dps: p.dmg * 0.6, by: p.id });
+    ctx.damageMonster(p, t, p.dmg * 1.3);
+    // (только если удар прошёл: своих по группе/команде не замедляем)
+    const v = t.pvpOf && ctx.players.get(t.pvpOf);
+    if (v && v !== p && v.lastPvpBy === p.id && v.lastPvpAt >= now) { v.slowUntil = Math.max(v.slowUntil || 0, now + 4000); v.dirty = true; }
     return null;
   },
 
@@ -1900,7 +1904,8 @@ const PASSIVES = {
       if (now < (p.nextWeakScan || 0)) return;
       p.nextWeakScan = now + 6000;
       const near = [...ctx.monsters.values()]
-        .map((m) => [m, Math.hypot(m.x - p.x, m.y - p.y)]).filter(([, d]) => d < 250)
+        .filter((m) => m.pvpOf !== p.id && !m.still) // свой двойник (опасный данж, арена) не занимает место цели
+        .map((m) => [m, Math.hypot(m.x - p.x, m.y - p.y)]).filter(([m, d]) => d < 250 && m.zone === p.zone)
         .sort((a, b) => a[1] - b[1]).slice(0, 3);
       for (const [m] of near) { m.weakSpotBy = p.id; m.weakSpotUntil = now + 4000; }
       if (near.length) ctx.pushFx({ t: 'skill', s: 'weakSpots', from: p.id, x: p.x, y: p.y, quiet: true, ids: near.map(([m]) => m.id) });
