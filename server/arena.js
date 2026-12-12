@@ -399,8 +399,10 @@ module.exports = function createArena(d) {
     // Общая арена: урон и здоровье подравнены — каждый бьёт как средний боец по среднему бойцу
     const D0 = kind === 'all' ? median(list.map((p) => p.dmg)) : 0, H0 = kind === 'all' ? median(list.map((p) => p.maxHp)) : 0;
     list.forEach((p, i) => {
-      p.royBack = world.byId.get(p.zone)?.kind === 'town' ? p.zone : `town${Math.min(3, (world.byId.get(p.zone) || {}).tier || 1)}`;
-      if (!world.byId.get(p.royBack)) p.royBack = 'town1';
+      // После арены — в город, где был игрок; из данжа, логова, башни — в город мира этого места
+      const z0 = world.byId.get(p.zone) || {};
+      p.royBack = z0.kind === 'town' ? z0.id : z0.town || `town${Math.min(3, z0.tier || 1)}`;
+      if (world.byId.get(p.royBack)?.kind !== 'town') p.royBack = 'town1';
       p.match = m.id; p.team = i; p.matchZone = z.id;
       p.royN = kind === 'all' ? { d: D0 / Math.max(1, p.dmg), h: p.maxHp / Math.max(1, H0) } : null;
       leave(p);
