@@ -14,7 +14,7 @@ module.exports = function createTower(dep) {
   const dayKey = () => msk().toISOString().slice(0, 10);
   const weekKey = (t = Date.now()) => { const d = msk(t); const day = (d.getUTCDay() + 6) % 7; d.setUTCDate(d.getUTCDate() - day); return d.toISOString().slice(0, 10); };
   const my = (pr) => { const t = (pr.tower ??= { max: 0, wk: null, wkBest: 0, day: null, tries: 0 }); if (t.wk !== weekKey()) { t.wk = weekKey(); t.wkBest = 0; } if (t.day !== dayKey()) { t.day = dayKey(); t.tries = 0; } return t; };
-  const townFor = (lv) => (lv < 16 ? 'town1' : lv < 31 ? 'town2' : 'town3');
+  const townFor = (lv) => (lv < 16 ? 'town1' : lv < 31 ? 'town2' : lv < 46 ? 'town3' : 'town4');
 
   function spawnFloor(R) {
     const z = R.z, f = R.floor, lv = Math.min(60, 3 + f), over = f > 57 ? Math.pow(1.07, f - 57) : 1;

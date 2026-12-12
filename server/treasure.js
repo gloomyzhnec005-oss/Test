@@ -9,7 +9,7 @@ module.exports = function createTreasure({ world, players, monsters, D, Events, 
   const LIFE = 25 * 60e3;                 // не нашли за 25 мин — исчезает
   const HOLD = 3000, NEAR = 80, MIN_LVL = 5;
   const chests = new Map();               // id → { id, zone, x, y, tier, gold, until }
-  const nextAt = { 1: 0, 2: 0, 3: 0 };
+  const nextAt = { 1: 0, 2: 0, 3: 0, 4: 0 };
   let seq = 1;
   const homeTier = (lvl) => (lvl >= 30 ? 3 : lvl >= 15 ? 2 : 1);
   const listFor = (zid) => [...chests.values()].filter((c) => c.zone === zid).map((c) => ({ id: c.id, x: c.x, y: c.y, gold: c.gold, tier: c.tier }));
@@ -74,7 +74,7 @@ module.exports = function createTreasure({ world, players, monsters, D, Events, 
       const now = Date.now();
       for (const c of [...chests.values()]) if (now > c.until || !Events.active('treasure')) drop(c);
       if (!Events.active('treasure')) return;
-      for (const t of [1, 2, 3]) {
+      for (const t of [1, 2, 3, 4]) {
         const n = [...chests.values()].filter((c) => c.tier === t).length;
         if (n < PER_WORLD && now >= nextAt[t]) { spawn(t, now); nextAt[t] = now + GAP[0] + Math.random() * (GAP[1] - GAP[0]); }
       }

@@ -8,7 +8,7 @@ const dayKey = () => new Date(Date.now() + MSK).toISOString().slice(0, 10);
 
 module.exports = function createNpcQuests({ X, I, getProfile, grantXp, refreshPlayer, notifyUid, save }) {
   const xpAt = (L) => Math.round(X.XP_NEED(Math.max(1, L)) * (X.bal2() ? 0.06 : 0.12)); // ~12% уровня за поручение (новый баланс — 6%)
-  const TOWN_TIER = { town1: 1, town2: 2, town3: 3 };
+  const TOWN_TIER = { town1: 1, town2: 2, town3: 3, town4: 4 };
   const mobName = (id) => (X.MOBS[id] ? X.MOBS[id].name : id);
 
   // ---------- Поручители и цепочки ----------
@@ -40,6 +40,9 @@ module.exports = function createNpcQuests({ X, I, getProfile, grantXp, refreshPl
       town3: { cap: ['Серафина', 'Небесная цитадель держится на клятве стражей. Помоги нам удержать облачные рубежи.'],
         herb: ['Лиора', 'Звёздная пыль и небесное серебро питают мой сад. Без них цветы цитадели увянут.'],
         track: ['Аэрин', 'Грифоны и драконы небес — достойная добыча. Посмотрим, сможешь ли ты угнаться за мной.'] },
+      town4: { cap: ['Хальвар', 'Зима здесь не кончается. Великаны и змей с севера проверяют стены каждую ночь — встань с нами на стену.'],
+        herb: ['Сигне', 'Ледяная сталь и эссенция пурги согревают кузни Нордхальма. Принеси их — и я не останусь в долгу.'],
+        track: ['Эйнар', 'Йети, мамонты, ледяные змеи — север растит крупную дичь. Пойдёшь со мной на охоту?'] },
     }[town];
     GIVERS[`${town}_cap`] = { id: `${town}_cap`, town, skin: 'valerian', name: 'Капитан стражи', title: P.cap[0], hello: P.cap[1], chain: [] };
     GIVERS[`${town}_herb`] = { id: `${town}_herb`, town, skin: 'nimue', name: 'Травница', title: P.herb[0], hello: P.herb[1], chain: [] };

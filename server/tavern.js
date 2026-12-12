@@ -42,7 +42,7 @@ module.exports = function createTavern(d) {
     return (ok.length ? ok : all.slice(0, 1)).slice(-3);
   }
   const goldPer = (lvl, tier) => (2 + 0.1 * lvl) * (I.TIER_MULT[tier] || I.TIER_MULT[3] * 2);
-  const bpRoll = (tier, p) => { const r = I.BP_RAR[Math.min(3, tier)]; const bp = r && I.rollBlueprint(Math.min(3, tier), r[0], false, I.classOf(p.heroId)); return bp && I.MATS[bp] ? bp : null; };
+  const bpRoll = (tier, p) => { const r = I.BP_RAR[Math.min(4, tier)]; const bp = r && I.rollBlueprint(Math.min(4, tier), r[0], false, I.classOf(p.heroId)); return bp && I.MATS[bp] ? bp : null; };
   const resOk = (id) => (I.MATS[id] ? id : null);
   function makeContracts(p) {
     const lvl = p.char.level, list = dgFor(lvl), out = [];

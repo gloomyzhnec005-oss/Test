@@ -3776,7 +3776,7 @@ window.GameScene = class GameScene extends Phaser.Scene {
 };
 // Цвета тумана по мирам: base — плотная дымка (скрывает неразведанное), cloud — светлые клубы поверх
 // Города с нарисованными NPC: id → версия картинок (заменили картинки — увеличьте)
-window.GameScene.NPC_ART = { town1: 1, town2: 1, town3: 1 };
+window.GameScene.NPC_ART = { town1: 1, town2: 1, town3: 1, town4: 1 };
 // Новый год: нарисованный декор (assets/world/ny/, промт НГ-1) и где он стоит на площади (клетки города, масштаб)
 window.GameScene.NY_DECO = ['fir', 'snowman', 'gifts', 'sleigh', 'lamp', 'cane', 'iceDeer', 'arch', 'stall', 'bench', 'bigGift', 'fort', 'sign', 'bonfire', 'firs', 'well'];
 // Новогодний декор города: [картинка, клетка x, клетка y (низ), масштаб, ставить ровно тут]. Все три города устроены одинаково

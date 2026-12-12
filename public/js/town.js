@@ -4,8 +4,8 @@ window.Town = (() => {
   const $ = (id) => document.getElementById(id);
   let ctx = {}; // { socket, zone, towns, hero, heroes, skillUnlock, onGacha, api, tg }
   let lastTabIdx = 0;
-  const TIER_LABEL = { 1: 'Ассортимент мира I', 2: 'Ассортимент мира II (продвинутый)', 3: 'Ассортимент мира III (небесный)' };
-  const ROMAN = ['', 'I', 'II', 'III'];
+  const TIER_LABEL = { 1: 'Ассортимент мира I', 2: 'Ассортимент мира II (продвинутый)', 3: 'Ассортимент мира III (небесный)', 4: 'Ассортимент мира IV (северный)' };
+  const ROMAN = ['', 'I', 'II', 'III', 'IV'];
 
   // Нарисованные значки мест в заголовке окна (по эмодзи в начале названия)
   const TITLE_ART = { '📚': 'trainer', '📦': 'warehouse', '⚔️': 'equip', '🧪': 'alchemy', '🔨': 'smith', '💠': 'smith', '🍺': 'runes', '🛠️': 'alchemy', '📖': 'trainer', '🏛️': 'auction', '🏪': 'market',
@@ -1053,7 +1053,7 @@ window.Town = (() => {
   }
 
   // ---------- Кузница: ковка по чертежам (12.12). Слева — что получится, справа — всё нужное: есть — светится, нет — тусклый ----------
-  const WORLD_IN = { 1: 'Эльдмире', 2: 'Морграте', 3: 'Аэлионе' };
+  const WORLD_IN = { 1: 'Эльдмире', 2: 'Морграте', 3: 'Аэлионе', 4: 'Нордхальме' };
   let crStones = 0, bpPick = null; // камни удачи к ковке, выбранный чертёж
   async function bpBody(pickId) {
     const box = document.createElement('div');

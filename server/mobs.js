@@ -12,7 +12,7 @@ const PH = (L) => 140 * (1 + 0.12 * (L - 1)) * (1 + 0.022 * (L - 1));
 const XP_LEVEL = (L) => Math.round(40 * Math.pow(L, 1.6)); // как xpForLevel на сервере
 // обычных убийств на уровень: первые уровни короче (5-й уровень — ~15 минут, 10-й — ~час), дальше 200 + 12·L
 const KILLS_PER_LEVEL = (L) => Math.min(200 + 12 * L, 40 + 28 * L);
-const MAX_LEVEL = 50; // с IV миром (вход с 45 ур., docs/WORLD4_ASSETS.md) — 60
+const MAX_LEVEL = 60; // с IV миром (вход с 45 ур., 13.12); было 50
 // Опыт на уровень героя: с 15-го уровня растёт быстрее, чем опыт с монстров (к 30-му — ×3,5),
 // поэтому дальние уровни идут дольше, а золото с монстров (оно считается от их опыта) не меняется.
 const LEVEL_SLOW = (L) => (L < 15 ? 1 : Math.min(3.5, 1 + 2.5 * (L - 15) / 15));
@@ -187,11 +187,47 @@ mob('gorgonBoss', 'Горгона', 'mage', { rank: 'boss', range: 200, proj: 'v
 mob('phoenix', 'Феникс', 'mage', { rank: 'boss', fire: true, fly: true, noclip: true, revive: 0.5, range: 200, proj: 'fireball', ab: { type: 'aoe', r: 150, mult: 1.6, delay: 1000, cd: 8000, color: 0xffa020, dot: { dot: 0.01, ms: 2 * TURN, kind: 'burn' } }, look: { b: 'bird', col: '#ff6a1a', face: '#ffd03a', fire: true } });
 mob('cerberus', 'Цербер', 'melee', { rank: 'boss', fire: true, speed: 95, ab: { type: 'multi', n: 3, mult: 0.9, cd: 6000 }, look: { b: 'dog3', fur: '#3a2a2a', eye: '#ff6a1a' } });
 mob('chaosLord', 'Повелитель хаоса', 'mage', { rank: 'boss', range: 210, proj: 'illusion', ab: { type: 'chaos', cd: TURN, big: true }, look: { b: 'hum', skin: '#c8a8e8', cloth: '#3a0a4a', head: 'bigHorns', wpn: 'staff', gem: '#ff6ad8', wings: '#2a0a3a' } });
+// ---------- IV мир «Нордхальм» (13.12): снежные монстры, картинки — public/assets/mobs/<id>.png ----------
+mob('snowWolf', 'Снежный волк', 'melee', { speed: 135, pack: 1.3, ab: { type: 'dash', mult: 1.4, range: 240, cd: 8000 }, look: { b: 'beast', fur: '#e8f0f8', eye: '#8ad3ff' } });
+mob('blizzardRaider', 'Налётчик пурги', 'melee', { dmgK: 0.0189, ab: { type: 'spin', r: 85, mult: 1.3, cd: 7000 }, look: { b: 'hum', skin: '#d8c0a8', cloth: '#5a6a7a', head: 'helm', wpn: 'axe' } });
+mob('blizzardArcher', 'Лучник пурги', 'ranged', { proj: 'frost', onHit: { slow: 2500 }, ab: { type: 'multi', n: 3, mult: 0.7, cd: 7000 }, look: { b: 'hum', skin: '#d8c0a8', cloth: '#5a6a7a', head: 'hood', wpn: 'bow' } });
+mob('yeti', 'Йети', 'tank', { hpK: 8, speed: 50, ab: { type: 'aoe', r: 120, mult: 1.5, delay: 900, cd: 9000, color: 0xbfe8ff, slow: 3000 }, look: { b: 'beast', fur: '#f4f8ff', eye: '#5aa0ff', upright: true, sz: 1.2 } });
+mob('iceSpider', 'Ледяной паук', 'assassin', { onHit: { slow: 2000 }, look: { b: 'spider', col: '#a8d8f0', eye: '#ffffff' } });
+mob('iceElemental', 'Ледяной элементаль', 'mage', { proj: 'frost', ab: { type: 'aoe', r: 140, mult: 1.2, delay: 1000, cd: 9000, color: 0x8ad3ff, slow: 3000 }, look: { b: 'ghost', col: '#bfe8ff', eye: '#ffffff' } });
+mob('frostTroll', 'Морозный тролль', 'tank', { hpK: 8.5, speed: 45, regen: 0.004, freezeOnHit: TURN / 2, look: { b: 'hum', skin: '#8ab0c8', cloth: '#3a4a5a', head: 'tusks', wpn: 'club', sz: 1.3 } });
+mob('iceBat', 'Ледяная летучая мышь', 'assassin', { fly: true, noclip: true, speed: 140, lifesteal: 0.2, look: { b: 'bird', col: '#8ad3ff', face: '#ffffff' } });
+mob('barrowWarrior', 'Курганный воин', 'melee', { undead: true, revive: 0.4, ab: { type: 'stunHit', mult: 1.5, ms: TURN / 2, cd: 8000 }, look: { b: 'hum', skin: '#c8d8e0', cloth: '#3a4a5a', head: 'skull', wpn: 'sword', bones: true } });
+mob('barrowArcher', 'Курганный лучник', 'ranged', { undead: true, pierce: 0.3, proj: 'bolt', look: { b: 'hum', skin: '#c8d8e0', cloth: '#3a4a5a', head: 'skull', wpn: 'bow', bones: true } });
+mob('iceWraith', 'Ледяной призрак', 'assassin', { undead: true, noclip: true, stealth: true, backstab: 2, look: { b: 'ghost', col: '#bfe8ff', eye: '#5aa0ff' } });
+mob('winterPriest', 'Жрец зимы', 'support', { ab: { type: 'shieldAlly', frac: 0.25, r: 220, cd: 9000 }, look: { b: 'hum', skin: '#e8e0f0', cloth: '#5a7a9a', head: 'hood', wpn: 'staff', gem: '#8ad3ff' } });
+mob('sabretooth', 'Саблезуб', 'assassin', { speed: 130, crit: 0.25, onHit: { dot: 0.01, ms: 3 * TURN, kind: 'bleed' }, look: { b: 'beast', fur: '#d8c8a8', eye: '#ffde3a', sz: 1.1 } });
+mob('frostTreant', 'Морозный древень', 'tank', { speed: 35, regen: 0.005, ab: { type: 'trap', ms: TURN, heal: 0.08, range: 200, cd: 9000 }, look: { b: 'tree', col: '#5a6a7a', leaf: '#dfefff' } });
+mob('rimeDruid', 'Друид инея', 'support', { ab: { type: 'heal', frac: 0.2, r: 220, cd: 6000 }, look: { b: 'hum', skin: '#c8a880', cloth: '#5a7a8a', head: 'antlers', wpn: 'staff', gem: '#bfe8ff' } });
+mob('snowHunter', 'Снежный охотник', 'ranged', { speed: 110, kite: true, ab: { type: 'trap', ms: TURN / 2, cd: 9000 }, look: { b: 'hum', skin: '#d8c0a8', cloth: '#e8f0f8', head: 'hood', wpn: 'bow' } });
+mob('frostGiant', 'Морозный великан', 'tank', { hpK: 9, speed: 40, ab: { type: 'aoe', r: 170, mult: 1.3, delay: 1100, cd: 10000, color: 0xbfe8ff, cc: 'stun', ms: TURN / 2 }, look: { b: 'hum', skin: '#9ab8d0', cloth: '#4a5a6a', head: 'none', wpn: 'club', sz: 1.5 } });
+mob('iceKnight', 'Ледяной рыцарь', 'tank', { taken: 0.85, lifesteal: 0.15, ab: { type: 'selfDef', mult: 0.5, ms: 2 * TURN, cd: 9000 }, look: { b: 'hum', skin: '#a8d8f0', cloth: '#5a7a9a', head: 'helm', wpn: 'greatsword' } });
+mob('runeSmith', 'Рунный кузнец', 'support', { ab: { type: 'buff', stat: 'atk', mult: 1.2, r: 220, ms: 8000, cd: 10000 }, look: { b: 'hum', skin: '#c8a888', cloth: '#4a3a2a', head: 'none', wpn: 'hammer' } });
+mob('wyrmCultist', 'Культист змея', 'mage', { proj: 'frost', ab: { type: 'curse', ms: 3 * TURN, cd: 10000 }, look: { b: 'hum', skin: '#c8d8e0', cloth: '#2a4a6a', head: 'hood', wpn: 'staff', gem: '#5aa0ff' } });
+// полубоссы
+mob('warMammoth', 'Боевой мамонт', 'tank', { rank: 'mini', speed: 55, ab: { type: 'dash', mult: 1.8, range: 300, knock: 100, cd: 8000 }, look: { b: 'beast', fur: '#7a5a3a', eye: '#ffffff', sz: 1.5 } });
+mob('blizzardWitch', 'Ведьма пурги', 'mage', { rank: 'mini', range: 200, proj: 'frost', ab: { type: 'aoe', r: 180, mult: 1.2, delay: 1000, cd: 9000, color: 0x8ad3ff, cc: 'root', ms: TURN } , look: { b: 'hum', skin: '#e8e0f0', cloth: '#3a5a7a', head: 'hood', wpn: 'staff', gem: '#bfe8ff' } });
+mob('frozenChampion', 'Замёрзший чемпион', 'melee', { rank: 'mini', undead: true, execute: { below: 0.25, mult: 3 }, freezeOnHit: TURN / 2, look: { b: 'hum', skin: '#a8d8f0', cloth: '#3a4a5a', head: 'helm', wpn: 'greatsword' } });
+mob('iceWhelp', 'Ледяной змеёныш', 'melee', { rank: 'mini', fly: true, noclip: true, ab: { type: 'cone', r: 170, mult: 1.6, delay: 800, cd: 7000, color: 0x8ad3ff, slow: 3000 }, look: { b: 'dragon', col: '#8ad3ff', belly: '#ffffff' } });
+// боссы данжей
+mob('yetiChief', 'Вожак йети', 'tank', { rank: 'boss', enrage: { below: 0.4, mult: 1.5 }, ab: { type: 'aoe', r: 220, mult: 1.8, delay: 1200, cd: 8000, color: 0xbfe8ff, cc: 'stun', ms: TURN / 2 }, look: { b: 'beast', fur: '#f4f8ff', eye: '#ff3a3a', upright: true, sz: 1.5 } });
+mob('crystalBrood', 'Хрустальная матка', 'summoner', { rank: 'boss', range: 0, ab: { type: 'summon', mob: 'iceSpider', n: 3, cap: 8, cd: 11000 }, look: { b: 'spider', col: '#bfe8ff', eye: '#5aa0ff', sz: 1.6 } });
+mob('winterKing', 'Зимний король', 'melee', { rank: 'boss', undead: true, aura: { atk: 1.2, r: 260, only: 'undead' }, ab: { type: 'summon', mob: 'skeleton', n: 3, cap: 6, cd: 13000 }, look: { b: 'hum', skin: '#c8d8e0', cloth: '#2a3a5a', head: 'crown', wpn: 'greatsword', bones: true } });
+mob('rimeAncient', 'Древень инея', 'tank', { rank: 'boss', speed: 30, regenTurn: 0.03, ab: { type: 'aoe', r: 420, mult: 0.8, delay: 1300, cd: 11000, color: 0xbfe8ff, cc: 'root', ms: TURN }, look: { b: 'tree', col: '#4a5a6a', leaf: '#ffffff', sz: 1.6 } });
+mob('giantJarl', 'Ярл великанов', 'melee', { rank: 'boss', ab: { type: 'dash', mult: 2, range: 320, knock: 110, cd: 7000 }, enrage: { below: 0.3, mult: 1.6 }, look: { b: 'hum', skin: '#9ab8d0', cloth: '#5a3a2a', head: 'helm', wpn: 'bigaxe', sz: 1.6 } });
+mob('iceWyrm', 'Ледяной змей', 'melee', { rank: 'boss', fly: true, noclip: true, ab: { type: 'aoe', r: 230, mult: 2, delay: 1300, cd: 8000, color: 0x8ad3ff, slow: 4000 }, look: { b: 'dragon', col: '#5aa0d0', belly: '#ffffff' } });
 // ---------- МИРОВЫЕ БОССЫ ----------
 mob('legion', 'Проклятый легион', 'melee', { rank: 'world', undead: true, legion: { n: 3, cd: 5000 }, enrage: { below: 0.5, mult: 1.5, allies: true }, ab: { type: 'aoe', r: 200, mult: 2.6, delay: 1200, cd: 8000, color: 0x5fffb0 }, look: { b: 'blob', col: '#3a4a3a', glow: '#5fffb0' } });
 mob('devourer', 'Пожиратель миров', 'tank', { rank: 'world', harvest: 0.2, devour: true, ab: { type: 'aoe', r: 220, mult: 2.8, delay: 1200, cd: 8000, color: 0x8a2a5a }, look: { b: 'kraken', col: '#2a0a1a', maw: true } });
 mob('eternalDragon', 'Вечный дракон', 'melee', { rank: 'world', fly: true, noclip: true, eternity: 3 * TURN, ab: { type: 'aoe', r: 240, mult: 3, delay: 1200, cd: 7000, color: 0xffffff }, look: { b: 'dragon', col: '#2a6a8a', belly: '#bfe8ff' } });
 mob('abyssAvatar', 'Аватар бездны', 'mage', { rank: 'world', range: 220, proj: 'dark', mirror: true, ab: { type: 'aoe', r: 150, mult: 2.8, delay: 1000, cd: 9000, color: 0xb06aff, onTarget: true }, look: { b: 'ghost', col: '#1a0a2a', eye: '#b06aff', sz: 1.4 } });
+mob('blizzardColossus', 'Колосс бурана', 'tank', { rank: 'world', freezeOnHit: TURN / 2, ab: { type: 'aoe', r: 240, mult: 2.8, delay: 1200, cd: 8000, color: 0xbfe8ff }, look: { b: 'golem', col: '#bfe8ff', glow: '#ffffff' } });
+mob('winterQueen', 'Владычица вечной зимы', 'mage', { rank: 'world', range: 230, proj: 'frost', ab: { type: 'aoe', r: 160, mult: 2.8, delay: 1000, cd: 9000, color: 0x8ad3ff, onTarget: true, slow: 4000 }, look: { b: 'hum', skin: '#e8f0f8', cloth: '#5a8ab0', head: 'crown', wpn: 'staff', gem: '#bfe8ff', sz: 1.4 } });
+mob('wbPillar', 'Ледяной столб', 'tank', { hpK: 1, still: true, look: { b: 'golem', col: '#dfefff', glow: '#8ad3ff', sz: 0.8 } });
 mob('chaosTitan', 'Титан хаоса', 'tank', { rank: 'world', phases: 5 * TURN, ab: { type: 'chaos', cd: TURN * 1.5, big: true }, look: { b: 'golem', col: '#4a1a5a', glow: '#ff6ad8' } });
 // ---------- МИНЬОНЫ (призываются умениями) ----------
 mob('wolf', 'Волк', 'minion', { rank: 'summon', speed: 120, look: { b: 'beast', fur: '#8d8d8d', eye: '#ff3030', sz: 0.85 } });
@@ -207,7 +243,7 @@ for (const def of Object.values(M)) { def.boss = def.rank === 'boss' || def.rank
 // Классы для подсказок
 const CLASS_NAMES = { melee: 'ближний бой', ranged: 'дальний бой', mage: 'маг', tank: 'танк', assassin: 'ассасин', summoner: 'призыватель', support: 'поддержка', minion: 'миньон' };
 
-// ---------- Данжи: 3 города × 6 порталов ----------
+// ---------- Данжи: 4 города × 6 порталов ----------
 // lv — диапазон уровней монстров (вход с lv[0] − 2), pool — обычные монстры, minis — полубоссы, boss — босс в конце
 const DUNGEONS = {
   town1: [
@@ -234,6 +270,15 @@ const DUNGEONS = {
     { name: 'Звёздные острова', lv: [40, 43], pool: ['phantomAssassin', 'nightBlade', 'temptress', 'bloodReaper', 'shadow', 'darkPriest'], minis: ['skeletonKing', 'orcChief'], boss: 'cerberus', bossName: 'Звёздный Цербер' },
     { name: 'Трон небесного дракона', lv: [43, 45], pool: ['iceColossus', 'crystalGuardian', 'pyromancer', 'cryomancer', 'cursedKnight', 'minotaur'], minis: ['dragonWhelp', 'vampireLord'], boss: 'ancientDragon', bossName: 'Небесный дракон' },
   ],
+  // IV мир «Нордхальм» (вход с 45 ур., потолок 60)
+  town4: [
+    { name: 'Заметённый тракт', lv: [45, 48], pool: ['snowWolf', 'blizzardRaider', 'blizzardArcher', 'yeti'], minis: ['warMammoth'], boss: 'yetiChief' },
+    { name: 'Ледяные пещеры', lv: [48, 50], pool: ['iceSpider', 'iceElemental', 'frostTroll', 'iceBat'], minis: ['blizzardWitch'], boss: 'crystalBrood' },
+    { name: 'Курганы зимних королей', lv: [50, 53], pool: ['barrowWarrior', 'barrowArcher', 'iceWraith', 'winterPriest'], minis: ['frozenChampion'], boss: 'winterKing' },
+    { name: 'Белая чаща', lv: [53, 55], pool: ['sabretooth', 'frostTreant', 'rimeDruid', 'snowHunter'], minis: ['warMammoth'], boss: 'rimeAncient' },
+    { name: 'Цитадель великанов', lv: [55, 58], pool: ['frostGiant', 'iceKnight', 'runeSmith', 'blizzardRaider'], minis: ['frozenChampion'], boss: 'giantJarl' },
+    { name: 'Логово ледяного змея', lv: [58, 60], pool: ['wyrmCultist', 'iceElemental', 'iceWraith', 'frostGiant', 'iceKnight'], minis: ['iceWhelp', 'blizzardWitch'], boss: 'iceWyrm' },
+  ],
 };
 // Мировые боссы: в каждом городе своя арена, босс возрождается по таймеру
 // ---------- Новый год (server/newyear.js): появляются только во время праздника, вместо части обычных монстров ----------
@@ -250,6 +295,7 @@ const WORLD_BOSSES = {
   town1: { lv: 17, list: ['legion'] },
   town2: { lv: 32, list: ['devourer', 'abyssAvatar'] },
   town3: { lv: 47, list: ['eternalDragon', 'chaosTitan'] },
+  town4: { lv: 62, list: ['blizzardColossus', 'winterQueen'] },
 };
 const WORLD_BOSS_RESPAWN = 20 * 60000;
 
@@ -286,7 +332,8 @@ const pkOf = (town, name, lv, maxLv) => {
 const PK_DUNGEONS = {
   town1: pkOf('town1', 'Долина проклятых костей', [9, 16], 25),
   town2: pkOf('town2', 'Поле гнева Бездны', [24, 33], 40),
-  town3: pkOf('town3', 'Брань мёртвых небес', [40, 50], 0),
+  town3: pkOf('town3', 'Брань мёртвых небес', [40, 50], 56),
+  town4: pkOf('town4', 'Ледяное побоище', [55, 62], 0),
 };
 
 module.exports = { PK_DUNGEONS, MOBS: M, CLASS, CLASS_NAMES, RANK, AFFIXES, DUNGEONS, WORLD_BOSSES, WORLD_BOSS_RESPAWN, TURN, PD, PH, XP_LEVEL, XP_NEED, XP_NEED_OLD, LOOT_K, KILLS_PER_LEVEL, MAX_LEVEL, statsAt, setBal2, bal2 };

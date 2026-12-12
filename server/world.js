@@ -45,6 +45,8 @@ const DECO = {
     dungeon: ['crystalSpire', 'obelisk', 'angelStatue', 'chest', 'banner', 'nest2'],
     boss: ['shrine', 'ruins'],
   },
+  // IV мир: своих украшений (deco/) пока нет — город украшают объекты (objects/), в данжах — общая обстановка
+  snow: { plaza: [], big: [], small: [], dungeon: [], boss: [] },
 };
 
 // Обстановка данжей (public/assets/world/props/<имя>.png, ключ с приставкой p_) — общая для миров, подбор по теме
@@ -52,8 +54,9 @@ const PROPS = {
   green: ['p_barrel', 'p_crates', 'p_bones', 'p_candles', 'p_brazier', 'p_brokenPillar', 'p_statue', 'p_cage', 'p_sarcophagus'],
   abyss: ['p_bones', 'p_candles', 'p_brazier', 'p_brokenPillar', 'p_cage', 'p_crystal', 'p_demonAltar'],
   sky: ['p_crystal', 'p_statue', 'p_brokenPillar', 'p_candles', 'p_brazier', 'p_barrel', 'p_crates'],
+  snow: ['p_bones', 'p_statue', 'p_brokenPillar', 'p_brazier', 'p_barrel', 'p_crates', 'p_crystal'],
 };
-const BOSS_ALTAR = { green: 'p_sarcophagus', abyss: 'p_demonAltar', sky: 'p_crystal' };
+const BOSS_ALTAR = { green: 'p_sarcophagus', abyss: 'p_demonAltar', sky: 'p_crystal', snow: 'p_sarcophagus' };
 
 // Простой value-noise
 function makeNoise(rand, cell, W, H) {
@@ -156,7 +159,7 @@ function mazeMap(seed, theme, minis, opt = {}) {
     [[boss.x0 + 1, boss.y0 + 1], [boss.x1 - 1, boss.y0 + 1]].forEach(([x, y], i) => {
       if (tiles[y * W + x] === T.DECO) return;
       set(x, y, T.DECO);
-      deco.push({ k: D.boss[i % D.boss.length], tx: x, ty: y, s: 1 });
+      if (D.boss.length) deco.push({ k: D.boss[i % D.boss.length], tx: x, ty: y, s: 1 });
     });
     const ax = boss.cx, ay = boss.y0;
     if (rock(ax, ay - 1) && tiles[ay * W + ax] !== T.DECO) put(BOSS_ALTAR[theme], ax, ay);
@@ -252,6 +255,7 @@ const TOWN_LAYOUT = {
   green: { big: [23.5, 27.5, 7.5, 1.9], small: [13.5, 17, 2.3, 1.6], trees: 'grid', lamp: 3 }, // озеро к югу от площади, пруды у площади
   abyss: { big: [23.5, 11, 5.8, 2.6], small: [4.5, 32.5, 3.2, 1.8], trees: 'sparse', lamp: 4 }, // разлом к северу, малые — в нижних углах
   sky: { big: [23.5, 11.5, 5.8, 2.2], small: [13.5, 25, 2.2, 2.2], trees: 'ring', lamp: 3 }, // пруд к северу от площади, круглые — в южных кварталах
+  snow: { big: [23.5, 27.5, 6.5, 1.9], small: [13.5, 17, 2.3, 1.6], trees: 'grid', lamp: 3 }, // замёрзшее озеро к югу от площади
 };
 function townDeco(tiles, reserved, W, H, cx, cy, rand, theme) {
   const D = DECO[theme], LY = TOWN_LAYOUT[theme] || TOWN_LAYOUT.green;
@@ -291,7 +295,7 @@ function townDeco(tiles, reserved, W, H, cx, cy, rand, theme) {
   const lamps = [];
   for (const [x, y] of L) if (lamps.every(([a, b]) => Math.max(Math.abs(a - x), Math.abs(b - y)) >= LY.lamp)) { lamps.push([x, y]); deco2('o_lantern', x, y, 1, 'lamp'); }
   // 2) Площадь: две пары статуй по углам, зеркально
-  for (const [k, ty] of [[D.plaza[0], cy - 4], [D.plaza[1], cy + 4]]) { const tx = cx - 4; if (tiles[idx(tx, ty)] === T.PLAZA) deco2(k, tx, ty, 1, 'plaza'); }
+  for (const [k, ty] of [[D.plaza[0], cy - 4], [D.plaza[1], cy + 4]]) { const tx = cx - 4; if (k && tiles[idx(tx, ty)] === T.PLAZA) deco2(k, tx, ty, 1, 'plaza'); }
   // 3) Зелёные кварталы на левой половине: связные куски свободной земли (без клумб)
   const inner = (x, y) => free(x, y) && x < half && tiles[idx(x, y)] === T.GRASS;
   const seen = new Uint8Array(W * H), blocks = [];
@@ -310,7 +314,7 @@ function townDeco(tiles, reserved, W, H, cx, cy, rand, theme) {
     const mx = cells.reduce((a, c) => a + c[0], 0) / cells.length, my = cells.reduce((a, c) => a + c[1], 0) / cells.length;
     const fits = (x, y) => { for (let dy = -1; dy <= 2; dy++) for (let dx = -1; dx <= 2; dx++) { const i = idx(x + dx, y + dy), inside = dx >= 0 && dy >= 0 && dx < 2 && dy < 2; if (inside ? !set.has(i) || used[i] : !(set.has(i) || [T.FLOWERS, T.PATH, T.PLAZA, T.GRASS].includes(tiles[i])) || tiles[i] === T.DECO) return false; } return mir(x) - 1 > x + 2; };
     const spot = cells.filter(([a, b]) => fits(a, b)).sort((p, q) => Math.hypot(p[0] + 0.5 - mx, p[1] + 0.5 - my) - Math.hypot(q[0] + 0.5 - mx, q[1] + 0.5 - my))[0];
-    if (spot) deco2(D.big[bi++ % D.big.length], spot[0], spot[1], 2, 'big');
+    if (spot && D.big.length) deco2(D.big[bi++ % D.big.length], spot[0], spot[1], 2, 'big');
     // мелкое — у края квартала, напротив дороги (первая клетка квартала у клумбы по строке середины)
     if (cells.length >= 20 && D.small.length) {
       const edge = cells.filter(([a, b]) => !used[idx(a, b)] && Math.round(my) === b && [[1, 0], [-1, 0]].some(([dx]) => tiles[idx(a + dx, b)] === T.FLOWERS)).sort((p, q) => p[0] - q[0])[0];
@@ -335,7 +339,9 @@ const WORLDS = [
 },
   { id: 'town2', minLevel: 15, name: 'Морграт', sub: 'Город над Бездной', theme: 'abyss', tier: 2, level: '15–30',
 },
-  { id: 'town3', minLevel: 30, name: 'Аэлион', sub: 'Небесная цитадель', theme: 'sky', tier: 3, level: '30+',
+  { id: 'town3', minLevel: 30, name: 'Аэлион', sub: 'Небесная цитадель', theme: 'sky', tier: 3, level: '30–45',
+},
+  { id: 'town4', minLevel: 45, name: 'Нордхальм', sub: 'Край вечной зимы', theme: 'snow', tier: 4, level: '45–60',
 },
 ];
 function buildWorld() {
@@ -519,6 +525,7 @@ function buildWorld() {
   // Замки (осада кланов, server/castle.js): двор 36×44 — внизу лагерь нападающих, посередине стена с воротами (проход 6 клеток),
   // наверху двор защитников и кристалл замка. Колонны — укрытия. Вход только во время осады, из окна «Осада замков»
   WORLDS.forEach((w) => {
+    if (w.tier > 3) return; // замка IV мира пока нет: нет картинки двора и кристалла (castle/snow.webp, castleCrystal4)
     const W = 36, H = 44, tiles = new Array(W * H).fill(T.PLAZA);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       if (y > 30) tiles[y * W + x] = T.DIRT; // лагерь нападающих

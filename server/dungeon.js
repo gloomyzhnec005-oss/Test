@@ -906,7 +906,7 @@ module.exports = function createDungeons(d) {
 
   // ---------- Данж выживания: волны из монстров этого мира ----------
   const survivals = new Map();
-  const TOWN_LV = { town1: [1, 15], town2: [15, 30], town3: [30, 45] };
+  const TOWN_LV = { town1: [1, 15], town2: [15, 30], town3: [30, 45], town4: [45, 60] };
   // ---------- Испытание дня: выживание с особым условием, награда — раз в день по достигнутой волне ----------
   const TRIAL_MODS = {
     swift: { name: 'Стремительные', desc: 'Монстры на 35% быстрее', apply: (m) => { m.speed = Math.round(m.speed * 1.35); } },
@@ -1218,6 +1218,58 @@ module.exports = function createDungeons(d) {
         if (now >= t.healAt) { t.healAt = now + 1000; b.hp = Math.min(b.maxHp, b.hp + b.maxHp * 0.003 * left.length); }
         if (now >= t.end) return taskFail(b, now, 0.03 * left.length, 1.2 * left.length, `💥 Крампус унёс мешки (${left.length}) и ударил всех цепью`);
         b.taskText = `🎁 Мешки: ${left.length} из 4 · ${secLeft(t.end, now)} с`;
+      },
+    },
+    // Колосс бурана (IV мир): ледяные столбы держат щит (урон −90%), пурга каждые 3 с бьёт всех и замедляет
+    blizzardColossus: {
+      start(b, now) {
+        spawnObjs(b, 'wbPillar', 4, 0.015, 200, 140);
+        b.wbShield = true; b.wbTask = { kind: 'pillars', end: now + 30000, pulseAt: now + 3000 };
+        zmsg(b.zone, '🌨️ Колосс поднял 4 ледяных столба и закрылся щитом бурана (урон −90%)! Разбейте столбы за 30 секунд — пурга бьёт всех');
+      },
+      tick(b, now, t) {
+        const left = adds(b).filter((o) => o.type === 'wbPillar');
+        if (!left.length) return taskDone(b, now, '🌨️ Столбы разбиты! Щит бурана пал — Колосс оглушён и 10 секунд получает +50% урона!');
+        if (now >= t.pulseAt) {
+          t.pulseAt = now + 3000;
+          for (const p of inZone(b.zone)) if (!p.dead) { hit(b, p, 0.15 * left.length, now); p.slowUntil = now + 2500; d.markDirty(p); }
+        }
+        if (now >= t.end) return taskFail(b, now, 0.03 * left.length, 1.5 * left.length, `💥 Буран набрал силу: столбы (${left.length}) взорвались ледяной бурей — Колосс восстановил силы`);
+        b.taskText = `🌨️ Ледяные столбы: ${left.length} из 4 · ${secLeft(t.end, now)} с`;
+      },
+    },
+    // Владычица вечной зимы (IV мир): поднимается над ареной (неуязвима), сыплет ледяные копья и зовёт стражей —
+    // ледяных рыцарей. Не убили за 25 с — стражи остаются, Владычица лечится и бьёт всех
+    winterQueen: {
+      start(b, now) {
+        const z = world.byId.get(b.zone), c = z.abs(20, 17);
+        for (let i = 0; i < 3; i++) {
+          const a = (i / 3) * Math.PI * 2;
+          const g = create(z, 'iceKnight', { x: c.x + Math.cos(a) * 180, y: c.y + Math.sin(a) * 120 }, b.level, { rank: 'mini', lootMult: 0, hpMult: 0.5 });
+          if (g) g.wbOf = b.id;
+        }
+        b.wbImmune = true; b.still = true; b.wbAir = true;
+        b.wbTask = { kind: 'guards', end: now + 25000, rainAt: now + 1500 };
+        zmsg(b.zone, '❄️ Владычица поднялась над ареной — её не достать! Победите 3 ледяных стражей за 25 секунд и уворачивайтесь от ледяных копий');
+      },
+      tick(b, now, t) {
+        const left = adds(b).filter((o) => o.type === 'iceKnight');
+        if (now >= t.rainAt) {
+          t.rainAt = now + 1500;
+          const alive = inZone(b.zone).filter((p) => !p.dead);
+          for (let i = 0; i < Math.min(3, alive.length); i++) {
+            const p = alive[Math.floor(Math.random() * alive.length)];
+            telegraph(b, p.x, p.y, 80, 1400, 0x8ad3ff, (o) => { hit(b, o, 1.6, Date.now()); o.slowUntil = Date.now() + 2000; }, 'Ледяное копьё');
+          }
+        }
+        if (!left.length) { b.wbAir = false; return taskDone(b, now, '❄️ Стражи пали! Владычица спустилась — она оглушена и 10 секунд получает +50% урона!'); }
+        if (now < t.end) { b.taskText = `❄️ Ледяные стражи: ${left.length} из 3 · ${secLeft(t.end, now)} с`; return; }
+        b.wbAir = false;
+        for (const o of left) o.wbOf = null; // стражи остаются на арене
+        b.wbTask = null; b.wbImmune = false; b.still = false;
+        b.hp = Math.min(b.maxHp, b.hp + b.maxHp * 0.05);
+        for (const p of inZone(b.zone)) if (!p.dead) hit(b, p, 1.5, now);
+        zmsg(b.zone, `💥 Стражи (${left.length}) устояли: Владычица восстановила 5% здоровья и ударила всех. Добейте стражей!`);
       },
     },
     // Титан хаоса: разломы с каждой секундой делают его сильнее и бьют тех, кто рядом
