@@ -26,7 +26,7 @@ const DEFS = {
     ['w_dungeon', '🏰', 'Знаток подземелий', 'Победите 15 полубоссов или боссов данжей', 'dungeon', 15, null, { gold: 1600, gems: 80, mats: { core: 2 }, passXp: 70 }],
     ['w_survival', '💀', 'Несломленный', 'Дойдите до 10-й волны в данже выживания', 'survival', 10, null, { gold: 700, gems: 80, mats: { chestWander: 1 }, passXp: 50 }],
     ['w_party', '🛡️', 'Плечом к плечу', 'Победите 300 монстров в группе (союзник рядом, в той же локации)', 'partyKill', 300, null, { gold: 1800, gems: 60, mats: { ess: 15 }, passXp: 60 }],
-    ['w_partyDg', '⚔️', 'Братство подземелий', 'Победите 5 полубоссов или боссов данжей в группе', 'partyDungeon', 5, null, { gold: 2200, gems: 80, itemSpins: 1, mats: { core: 1 }, passXp: 70 }],
+    ['w_partyDg', '⚔️', 'Братство подземелий', 'Победите 5 полубоссов или боссов данжей в группе', 'partyDungeon', 5, null, { gold: 2200, gems: 80, mats: { core: 1 }, passXp: 70 }],
     ['w_trade', '⚖️', 'Честная сделка', 'Купите или продайте вещь в Торговом доме', 'trade', 1, null, { gold: 1000, gems: 30, passXp: 30 }],
     ['w_patron', '💎', 'Покровитель Mystic Horizon', 'Совершите любую покупку за Stars или GRAM (магазин, Рынок, Торговый дом, ордена)', 'purchase', 1, null, { gold: 1500, gems: 60, itemSpins: 2, passXp: 40 }],
     ['w_world', '🐉', 'Победитель исполина', 'Победите мирового босса 2 раза', 'world', 2, null, { gold: 2200, gems: 80, itemSpins: 2, passXp: 80 }],

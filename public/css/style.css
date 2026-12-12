@@ -545,10 +545,6 @@ input, select, textarea { font-size: 16px !important; }
 .top-row b { font-weight: normal; color: #ffe9b0; }
 .top-row small { color: #a8987a; }
 .top-row em { font-style: normal; color: #d4a63c; text-align: right; }
-.ad-overlay { position: absolute; inset: 0; z-index: 30; background: #000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: #fff; }
-.ad-overlay div { font-size: 26px; }
-.ad-overlay small { color: #999; }
-.ad-overlay b { font-size: 40px; font-weight: normal; color: #ffd36a; }
 .party-frame { position: absolute; left: 8px; top: calc(118px + env(safe-area-inset-top)); font-size: 11px; display: flex; flex-direction: column; gap: 3px; pointer-events: none !important; }
 .party-frame div { background: rgba(10,14,22,.72); border-radius: 6px; padding: 3px 7px; color: #c8f0a0; }
 .party-frame div small { color: #8a9aa8; }

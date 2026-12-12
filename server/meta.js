@@ -75,7 +75,6 @@ const SHOP = {
   autofarmOffMin: { 0: 60, 1: 120, 2: 180, 3: 300, 4: 480, 5: 600, 6: 780, 7: 960, 8: 1080, 9: 1200, 10: -1 }, // минут автобоя без игрока (вышел из игры) в день, отдельный запас; с Золотого ордена
   passXpGold: { 0: 0, 1: 0.05, 2: 0.08, 3: 0.12, 4: 0.2, 5: 0.2, 6: 0.2, 7: 0.22, 8: 0.24, 9: 0.27, 10: 0.3 }, // новый баланс: прокачка в десятки раз дольше — +30% было бы слишком сильно // бонус к опыту и золоту в бою по ордену (не складывается — берётся свой)
   sub: { price: 250, days: 30, xpBonus: 0.15, goldBonus: 0.15 },
-  ads: { perDay: 5, cooldownMs: 30000 },
   arena: { perDay: 5, perDaySub: 8 },
 };
 // Веса редкостей в призыве предметов (обычных нет)
@@ -1014,22 +1013,9 @@ module.exports = function createMeta(deps) {
       return { toast: `Награда: ${msg}` };
     },
 
-    // ---------- Реклама (заглушка: подключите сеть, например Adsgram, в public/js/town.js → showAd) ----------
-    ad(p, d, pr) {
-      return { error: 'Реклама отключена' }; // рекламы в игре нет
-      // eslint-disable-next-line no-unreachable
-      if (pr.adDay !== dayKey()) { pr.adDay = dayKey(); pr.adCount = 0; }
-      if (pr.adCount >= SHOP.ads.perDay) return { error: 'На сегодня реклама закончилась' };
-      if (Date.now() - (pr.adAt || 0) < SHOP.ads.cooldownMs) return { error: 'Подождите немного' };
-      pr.adAt = Date.now(); pr.adCount += 1;
-      const msg = reward(pr, pr.adCount % 5 === 0 ? { itemSpins: 1 } : { gold: 150 * tierOf(p) }, tierOf(p));
-      addPassXp(pr, 10);
-      return { toast: `Награда за просмотр: ${msg}`, left: SHOP.ads.perDay - pr.adCount };
-    },
     shopInfo(p, d, pr) {
-      if (pr.adDay !== dayKey()) { pr.adDay = dayKey(); pr.adCount = 0; }
       return { firstBuy: !pr.paidOnce, sub: isSub(pr) ? pr.subUntil : 0, subPrice: SHOP.sub.price, passTier: passTier(pr), passTiers: SHOP.passTiers,
-        itemSpin: SHOP.itemSpin, gemPacks: Object.entries(SHOP.gems).map(([id, g]) => ({ id, ...g, x2: !(pr.gemFirst || {})[id] })), gems: pr.gems || 0, adsLeft: SHOP.ads.perDay - pr.adCount, gold: pr.gold,
+        itemSpin: SHOP.itemSpin, gemPacks: Object.entries(SHOP.gems).map(([id, g]) => ({ id, ...g, x2: !(pr.gemFirst || {})[id] })), gems: pr.gems || 0, gold: pr.gold,
         chests: Object.entries(CHESTS).filter(([, c]) => !c.special).map(([k, c]) => ({ id: k, title: c.title, desc: c.description, amount: c.amount, bag: !!c.bag, elixir: !!c.elixir })),
         starter: canBuy('starter', pr) ? null : { left: starterFrom(pr) + STARTER_MS - Date.now(), amount: CHESTS.starter.amount, desc: CHESTS.starter.description },
         card: { amount: CHESTS.card30.amount, desc: CHESTS.card30.description, until: pr.card && pr.card.until > Date.now() ? pr.card.until : 0, ready: cardReady(pr) } };

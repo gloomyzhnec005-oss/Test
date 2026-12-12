@@ -649,24 +649,6 @@ window.Town = (() => {
     if (cc) cc.onclick = async () => { const r = await Bag.act('cardClaim'); toast(r.error || r.toast); if (window.Sfx) Sfx.play(r.error ? 'error' : 'reward'); storePanel(); };
     open('💎 Магазин', box);
   }
-  // Реклама: здесь подключается рекламная сеть Telegram Mini Apps (например, Adsgram: AdController.show()).
-  // Пока — заглушка с таймером; награду начисляет сервер (op 'ad', лимит в день).
-  function showAd(after) {
-    const ov = $('adOverlay');
-    ov.classList.remove('hidden');
-    let left = 15;
-    ov.querySelector('b').textContent = left;
-    const tm = setInterval(async () => {
-      ov.querySelector('b').textContent = --left;
-      if (left > 0) return;
-      clearInterval(tm);
-      ov.classList.add('hidden');
-      const r = await Bag.act('ad');
-      toast(r.error || r.toast);
-      if (after) after();
-    }, 1000);
-  }
-
   // ---------- Рейтинг арены (только просмотр; бои — в доме арены) ----------
   async function rankPanel() {
     const [{ arena: a }, info] = await Promise.all([Bag.act('arena'), new Promise((res) => ctx.socket.emit('arena', { op: 'info' }, res))]);
