@@ -205,7 +205,7 @@ module.exports = function createTrade(deps) {
   const GM_STARS_MAX = 10000; // больше одного счёта Telegram не выставить — такие вещи только за GRAM
   function gmStarsOffer(key) {
     const [cat, tpl, rar, t] = String(key || '').split('.'), tier = Number(t);
-    if (!(tier >= 1 && tier <= 3) || !gmOk(cat, tpl, rar, tier)) return { error: 'Товар не найден' };
+    if (!(tier >= 1 && tier <= 4) || !gmOk(cat, tpl, rar, tier)) return { error: 'Товар не найден' };
     const set = /^(set|grp)_/.test(tpl);
     const it = I.createItem(cat, rar, tier, tpl);
     return { base: shopStars(cat, rar, tier) * (set ? CFG.setK : 1), name: I.itemView(it).name, cat, tpl, rar, tier };
