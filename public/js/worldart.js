@@ -8,6 +8,7 @@ window.WorldArt = (() => {
     green: ['tree', 'goldTree', 'bush', 'stump', 'boulder', 'crystal', 'dragonStatue', 'lantern', 'fence', 'well', 'crates', 'flowers'],
     abyss: ['tree', 'goldTree', 'bush', 'crystal', 'boulder', 'lantern', 'banner', 'chainPost', 'cage', 'bones', 'dragonStatue', 'cauldron'],
     sky: ['tree', 'goldTree', 'bush', 'crystal', 'boulder', 'dragonStatue', 'nest', 'lantern', 'fountain', 'column', 'harp', 'floatStone'],
+    snow: ['tree', 'goldTree', 'bush', 'crystal', 'boulder', 'dragonStatue', 'lantern', 'sled', 'totem', 'fountain', 'logs', 'runeStone'],
   };
   const PORTALS = ['teleport', 'arch', 'boss', 'exit', 'sign', 'chest', 'pk']; // pk — врата опасного данжа
   // Украшения (assets/world/<тема>/deco/): какие где стоят — решает сервер (server/world.js, DECO)
@@ -17,13 +18,13 @@ window.WorldArt = (() => {
     abyss: ['bloodSpire', 'gargoyle', 'firePit', 'dragonDark', 'chest', 'banner', 'stall', 'signpost', 'bloodPortal', 'reaperStatue', 'ritualCircle', 'soulWell', 'cageArena', 'bloodPillar'],
     sky: ['chapel', 'angelStatue', 'fountain2', 'dragonGold', 'chest', 'banner', 'stall', 'signpost', 'shrine', 'doveFountain', 'ruins', 'crystalSpire', 'nest2', 'bench', 'obelisk', 'cart'],
   };
-  const THEMES = { green: true, abyss: true, sky: true };
+  const THEMES = { green: true, abyss: true, sky: true, snow: true };
   // Свои бесшовные текстуры земли (assets/world/<тема>/ground/<имя>.png, любой размер) заменяют тайл 32×32 —
   // повтор квадратов исчезает. Номер тайла → имя файла; в GROUND — какие файлы у мира уже есть
   const GROUND_NAMES = { 2: 'tree', 0: 'grass', 15: 'grass', 10: 'grass2', 11: 'moss', 17: 'floor2', 1: 'water', 3: 'path', 4: 'flowers', 5: 'dirt', 6: 'rock', 7: 'wall', 8: 'plaza', 12: 'ruins', 13: 'floor', 14: 'dwall' };
   // Версия текстур земли: поменяли картинку — увеличьте число, иначе телефон покажет старую из кеша
   const GROUND_V = { sky: 2 };
-  const GROUND = { green: ['grass', 'path', 'plaza', 'water', 'floor', 'floor2', 'dwall'], abyss: ['grass', 'path', 'plaza', 'water', 'floor', 'floor2', 'dwall'], sky: ['grass', 'path', 'plaza', 'water', 'floor', 'floor2', 'dwall', 'flowers'] };
+  const GROUND = { green: ['grass', 'path', 'plaza', 'water', 'floor', 'floor2', 'dwall'], abyss: ['grass', 'path', 'plaza', 'water', 'floor', 'floor2', 'dwall'], sky: ['grass', 'path', 'plaza', 'water', 'floor', 'floor2', 'dwall', 'flowers'], snow: ['grass', 'path', 'plaza', 'water', 'floor', 'floor2', 'dwall', 'flowers'] };
   // Пятна на полу данжей (assets/world/<тема>/dungeon/): решётки, кровь, руны, кости — с мягкими краями
   const DUN_DECALS = ['bones', 'grate', 'blood', 'rune'];
   // Нет своего файла — берём близкий: варианты травы, цветы и клетки под деревьями — трава, земля — дорога, скалы — стена данжа
@@ -79,7 +80,7 @@ window.WorldArt = (() => {
     scene.load.image('castle_' + th, `assets/world/castle/${th}.webp`);
     return true;
   }
-  const SIDE_GATES = ['green', 'abyss', 'sky']; // миры, для которых уже нарисованы боковые ворота (assets/world/gates/<мир>_side_<состояние>.webp)
+  const SIDE_GATES = ['green', 'abyss', 'sky', 'snow']; // миры, для которых уже нарисованы боковые ворота (assets/world/gates/<мир>_side_<состояние>.webp)
   const has = (th) => !!THEMES[th];
   const hash = (x, y) => (((x * 73856093) ^ (y * 19349663)) >>> 0) % 100;
   // Тайл для отрисовки: разнообразие травы в городе, свои пол и стены в данжах (столкновения не меняются)

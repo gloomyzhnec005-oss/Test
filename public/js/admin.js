@@ -833,7 +833,7 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
       <div class="card"><h3>🗂 Каталог ивентов</h3>${idle.map((e) => `<div class="row ev-cat" data-id="${e.id}"><span class="grow"><b>${e.icon} ${esc(e.name)}</b>${e.soon ? ' <span class="tag">в разработке</span>' : ''}<br><small class="muted">${esc(e.short)}</small></span>
         ${e.soon ? '' : `<label>дней <input type="number" class="evDays" min="1" max="31" value="${e.days}" style="width:56px"></label>
           <input type="datetime-local" class="evAt" title="Пусто — сразу. Время МСК">
-          ${e.id === 'hunt' ? '<select class="evTier"><option value="1">мир I</option><option value="2">мир II</option><option value="3">мир III</option></select>' : ''}
+          ${e.id === 'hunt' ? '<select class="evTier"><option value="1">мир I</option><option value="2">мир II</option><option value="3">мир III</option><option value="4">мир IV</option></select>' : ''}
           ${e.gramDefault ? `<label><input type="checkbox" class="evGram"> фонд ${e.gramFund} GRAM</label>` : ''}
           <button class="btn small primary" data-start="${e.id}">Запустить</button>`}</div>`).join('')}
         <p class="muted">Время начала — московское; пусто — начнётся сразу. Фонд GRAM: топ-10 получает GRAM после вашего подтверждения здесь же.</p></div>

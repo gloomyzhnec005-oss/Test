@@ -23,9 +23,9 @@ const ITEM_RARITIES = {
   mythic:    { name: 'Мифический',  color: '#ff4d6a', mult: 4,   attrs: [3, 4], sockets: 3, sell: 2500 },
   eternal:   { name: 'Вечный',      color: '#fff1c9', mult: 5.2, attrs: [4, 5], sockets: 4, sell: 6000 },
 };
-const TIER_MULT = { 1: 1, 2: 2.2, 3: 4.5 }; // базовые статы и цены предметов мира 1 / 2 / 3
-const TIER_ATTR = { 1: 1, 2: 1.5, 3: 2.2 }; // сила случайных атрибутов
-const TIER_NAME = { 1: '', 2: ' Бездны', 3: ' Небес' };
+const TIER_MULT = { 1: 1, 2: 2.2, 3: 4.5, 4: 9 }; // базовые статы и цены предметов мира 1 / 2 / 3 / 4
+const TIER_ATTR = { 1: 1, 2: 1.5, 3: 2.2, 4: 3.2 }; // сила случайных атрибутов
+const TIER_NAME = { 1: '', 2: ' Бездны', 3: ' Небес', 4: ' Севера' };
 const DUPE_STEP = 0.05, DUPE_MAX = 10;
 // Предел звёзд по редкости (05.12): легендарка с 5 ★ (×3,75) слабее мифика без звёзд (×4) — мифик остаётся лучшей вещью
 const STAR_CAP = { common: 2, rare: 3, epic: 4, legendary: 5, ancient: 7, mythic: 10, eternal: 12 };
@@ -106,9 +106,9 @@ function classesFor(it) {
 }
 const canWear = (it, heroId) => { const l = classesFor(it); return !l || l.includes(classOf(heroId)); };
 // ---------- Требуемый уровень героя: мир вещи + редкость ----------
-// Мир I — с 1 ур., II — с 15, III — с 30; редкость добавляет: редкий +2, эпический +5, легендарный +8, мифический +12.
+// Мир I — с 1 ур., II — с 15, III — с 30, IV — с 45; редкость добавляет: редкий +2, эпический +5, легендарный +8, мифический +12.
 // Руны требований не имеют. Надетая раньше вещь выше уровня героя остаётся в слоте, но статов не даёт.
-const TIER_LEVEL = { 1: 1, 2: 15, 3: 30 };
+const TIER_LEVEL = { 1: 1, 2: 15, 3: 30, 4: 45 };
 const RARITY_LEVEL = { common: 0, rare: 2, epic: 5, legendary: 8, ancient: 10, mythic: 12, eternal: 15 };
 const reqLevel = (it) => (!it || it.cat === 'rune' ? 1 : (TIER_LEVEL[it.tier] || 1) + (RARITY_LEVEL[it.rar] || 0));
 const heroLevel = (pr, heroId) => (pr && pr.chars && pr.chars[heroId] && pr.chars[heroId].level) || 1;
@@ -303,7 +303,7 @@ const SET_KIT = {
     bonus: [[2, { hpP: 8 }], [4, { cdr: 8 }], [7, { skill: 20, def: 8, hpP: 12 }]],
   },
 };
-const SET_TIER_K = { 1: 1, 2: 1.3, 3: 1.6 };
+const SET_TIER_K = { 1: 1, 2: 1.3, 3: 1.6, 4: 1.9 };
 const SETS = {}; // id → { id, cls, tier, name, bonus }
 for (const cls of CLASS_ORDER) {
   const kit = SET_KIT[cls];
@@ -344,7 +344,7 @@ for (const g of GROUP_ORDER) {
     const [name, icon, base] = kit.pieces[slot];
     TEMPLATES[slot][`grp_${g}`] = slot === 'weapon' ? { name: G.weapon[0], icon: G.weapon[1], base, setGrp: g, setCls: g } : { name, icon, base, setGrp: g, setCls: g };
   }
-  for (const tier of [1, 2, 3]) { // IV мир — когда он появится в игре (TIER_MULT[4])
+  for (const tier of [1, 2, 3, 4]) {
     const id = `${g}${tier}`, b = kit.bonus, k = SET_TIER_K[tier];
     const sc = (st) => Object.fromEntries(Object.entries(st).map(([kk, v]) => [kk, Math.round(v * k * 10) / 10]));
     SETS[id] = { id, grp: g, classes: G.classes, tier, name: `Комплект ${G.names[tier - 1]}`, short: G.names[tier - 1], pieces: grpSlots(tier).length,
@@ -367,14 +367,14 @@ const plainTpls = (cat) => (NEW_TPLS[cat] || Object.keys(TEMPLATES[cat]).filter(
 // ---------- Материалы, свитки, чертежи, расходники (стопки в pr.mats) ----------
 // price — цена в лавке (если продаётся), buy — сколько даёт торговец при продаже ему.
 const MATS = {};
-const TIER_TAG = { 1: 'I', 2: 'II', 3: 'III' };
+const TIER_TAG = { 1: 'I', 2: 'II', 3: 'III', 4: 'IV' };
 const MAT_DEFS = [
-  ['ore', ['Железная руда', 'Обсидиановый слиток', 'Небесное серебро'], ['⛏️', '🪨', '🥈'], '#c8b89a', 'Материал ковки мира {t}. Падает с монстров мира {t}.', 25, 5],
-  ['ess', ['Пыль духов', 'Эссенция Бездны', 'Звёздная пыль'], ['✨', '🟣', '🌟'], '#8ad3ff', 'Магический материал мира {t}. Падает с монстров мира {t}, чаще с усиленных и редких.', 60, 12],
-  ['core', ['Сердце леса', 'Демоническое сердце', 'Драконья чешуя'], ['💚', '❤️‍🔥', '🐉'], '#ffb340', 'Редкий материал мира {t}: полубоссы, боссы и мировые боссы. В лавках не продаётся.', 0, 300],
+  ['ore', ['Железная руда', 'Обсидиановый слиток', 'Небесное серебро', 'Ледяная сталь'], ['⛏️', '🪨', '🥈', '🧊'], '#c8b89a', 'Материал ковки мира {t}. Падает с монстров мира {t}.', 25, 5],
+  ['ess', ['Пыль духов', 'Эссенция Бездны', 'Звёздная пыль', 'Эссенция пурги'], ['✨', '🟣', '🌟', '❄️'], '#8ad3ff', 'Магический материал мира {t}. Падает с монстров мира {t}, чаще с усиленных и редких.', 60, 12],
+  ['core', ['Сердце леса', 'Демоническое сердце', 'Драконья чешуя', 'Сердце великана'], ['💚', '❤️‍🔥', '🐉', '💙'], '#ffb340', 'Редкий материал мира {t}: полубоссы, боссы и мировые боссы. В лавках не продаётся.', 0, 300],
 ];
 for (const [base, names, icons, color, desc, price, buy] of MAT_DEFS) {
-  for (const t of [1, 2, 3]) {
+  for (const t of [1, 2, 3, 4]) {
     MATS[`${base}${t}`] = { name: names[t - 1], icon: icons[t - 1], color, tier: t, kind: 'mat', desc: desc.replaceAll('{t}', TIER_TAG[t]),
       price: price ? Math.round(price * TIER_MULT[t]) : 0, buy: Math.round(buy * TIER_MULT[t]) };
   }
@@ -395,7 +395,7 @@ for (const [id, s] of Object.entries(SETS)) {
 // не передаются) — из них в кузнице куют новую вещь той же редкости любого слота и класса (SHARD_CRAFT), и она уже свободная
 const SHARD_RAR = { epic: ['shardE', 'Эпический осколок', '#b86bff', '🔮'], legendary: ['shardL', 'Легендарный осколок', '#ffb340', '🔶'], ancient: ['shardA', 'Древний осколок', '#2fe0c6', '💠'], mythic: ['shardM', 'Мифический осколок', '#ff4d6a', '❤️‍🔥'] };
 for (const [rar, [id, name, color, icon]] of Object.entries(SHARD_RAR)) {
-  for (const t of [1, 2, 3]) if (!(rar === 'mythic' && t === 1)) MATS[`${id}${t}`] = { name: `${name} ${TIER_TAG[t]}`, icon, color, tier: t, kind: 'shard', rar, personal: true,
+  for (const t of [1, 2, 3, 4]) if (!(rar === 'mythic' && t === 1)) MATS[`${id}${t}`] = { name: `${name} ${TIER_TAG[t]}`, icon, color, tier: t, kind: 'shard', rar, personal: true,
     desc: `Остаётся от разбора ${{ epic: 'эпической', legendary: 'легендарной', ancient: 'древней' }[rar] || 'мифической'} вещи мира ${TIER_TAG[t]}. В кузнице мира ${TIER_TAG[t]} из осколков куют новую вещь той же редкости — любого слота и класса, и её уже можно продать. Личный: не продаётся и не передаётся.`, price: 0, buy: 0 };
 }
 const shardOf = (rar, t) => (SHARD_RAR[rar] && MATS[`${SHARD_RAR[rar][0]}${t}`] ? `${SHARD_RAR[rar][0]}${t}` : null); // мификов I мира не куют — их осколков нет
@@ -409,7 +409,7 @@ const SHARD_CRAFT = {
 };
 function shardCraftCost(rar, t) {
   const c = SHARD_CRAFT[rar];
-  if (!c || ![1, 2, 3].includes(t) || (rar === 'mythic' && t < 2)) return null; // мифики — только во втором и третьем мире
+  if (!c || ![1, 2, 3, 4].includes(t) || (rar === 'mythic' && t < 2)) return null; // мифики — со второго мира
   const need = { [shardOf(rar, t)]: c.shards, [`ore${t}`]: c.ore, [`ess${t}`]: c.ess };
   if (c.core) need[`core${t}`] = c.core;
   return { need, gold: Math.round(c.gold * TIER_MULT[t]) };
@@ -426,11 +426,14 @@ const DG_RES = {
     ['Проклятое железо', '⚙️', 'Печать демона', '🔴'], ['Осколок души', '👻', 'Глаз Бездны', '👁️'], ['Пепельная чешуя', '🌑', 'Коготь древнего дракона', '🐲']],
   3: [['Облачный пух', '☁️', 'Перо феникса', '🪶'], ['Ветряной камень', '🌀', 'Осколок нимба', '😇'], ['Хрустальная друза', '💎', 'Глаз горгоны', '🐍'],
     ['Грозовое стекло', '⚡', 'Осколок короны хаоса', '👑'], ['Ночной шёлк', '🧵', 'Звёздный клык', '⭐'], ['Небесный янтарь', '🟡', 'Глаз небесного дракона', '🔵']],
+  4: [['Мёрзлая хвоя', '🌲', 'Клык вожака йети', '🦷'], ['Пещерный лёд', '🧊', 'Хрустальное яйцо', '🥚'], ['Курганное серебро', '🪙', 'Корона зимнего короля', '👑'],
+    ['Белая кора', '🪵', 'Сердцевина древня', '🌳'], ['Рунная плита', '🪨', 'Печать ярла', '🔱'], ['Змеиная чешуя', '🔹', 'Глаз ледяного змея', '🔵']],
 };
 const DG_NAMES = {
   1: ['Гоблинская опушка', 'Волчья чаща', 'Старое кладбище', 'Орочий лагерь', 'Дикие холмы', 'Логово дракончика'],
   2: ['Пепельные топи', 'Клыки Бездны', 'Склепы теней', 'Крепость падших', 'Разлом душ', 'Гнездо пепельного змея'],
   3: ['Облачные луга', 'Ветреные утёсы', 'Хрустальные руины', 'Бастион бурь', 'Звёздные острова', 'Трон небесного дракона'],
+  4: ['Заметённый тракт', 'Ледяные пещеры', 'Курганы зимних королей', 'Белая чаща', 'Цитадель великанов', 'Логово ледяного змея'],
 };
 const resId = (t, i, rare = false) => `dr${rare ? 'r' : ''}${t}_${i}`;
 for (const [t, list] of Object.entries(DG_RES)) {
@@ -441,7 +444,7 @@ for (const [t, list] of Object.entries(DG_RES)) {
   });
 }
 // Какие редкости куются по чертежам в каком мире
-const BP_RAR = { 1: ['common', 'rare'], 2: ['epic', 'legendary'], 3: ['ancient'] };
+const BP_RAR = { 1: ['common', 'rare'], 2: ['epic', 'legendary'], 3: ['ancient'], 4: ['mythic'] };
 const BP_TIER = { common: 1, rare: 1, epic: 2, legendary: 2, ancient: 3, mythic: 4 };
 // Рецепт по редкости: видов ресурсов, штук обычного, штук редкого, золото (× цены мира), шанс
 const BP_RECIPE = {
@@ -463,10 +466,10 @@ function bpItems(t) {
   return out;
 }
 const RAR_GEN = { common: 'обычной', rare: 'редкой', epic: 'эпической', legendary: 'легендарной', ancient: 'древней', mythic: 'мифической' };
-for (const t of [1, 2, 3]) for (const rar of BP_RAR[t]) for (const b of bpItems(t)) {
+for (const t of [1, 2, 3, 4]) for (const rar of BP_RAR[t]) for (const b of bpItems(t)) {
   const T = TEMPLATES[b.cat][b.tpl];
   MATS[bpId(b.cat, b.tpl, rar)] = { name: `Чертёж: ${T.name}`, icon: '📜', color: ITEM_RARITIES[rar].color, tier: t, kind: 'bp', cat: b.cat, tpl: b.tpl, rar, set: b.set,
-    desc: `По нему в кузнице мира ${TIER_TAG[t]} куют ${RAR_GEN[rar]} вещь «${T.name}». При неудаче чертёж остаётся.`, price: 0, buy: Math.round({ common: 20, rare: 80, epic: 300, legendary: 1200, ancient: 3000 }[rar] * TIER_MULT[t]) };
+    desc: `По нему в кузнице мира ${TIER_TAG[t]} куют ${RAR_GEN[rar]} вещь «${T.name}». При неудаче чертёж остаётся.`, price: 0, buy: Math.round({ common: 20, rare: 80, epic: 300, legendary: 1200, ancient: 3000, mythic: 6000 }[rar] * TIER_MULT[t]) };
 }
 const BP_LIST = Object.keys(MATS).filter((k) => MATS[k].kind === 'bp');
 // Случайный чертёж мира: rar — редкость, set — вещь комплекта, cls — 50% под класс героя
@@ -956,7 +959,7 @@ const WORLD_CRAFT = {
   3: { title: 'Небесная наковальня Аэлиона', from: 'epic', to: 'legendary', mats: { ore3: 40, ess3: 20, core3: 2, scrollL: 2 }, gold: 4000, chance: 0.4,
     relic: { rar: 'mythic', mats: { ore3: 120, ess3: 60, core3: 10, scrollM: 1 }, gold: 20000, chance: 0.25 } },
 };
-const RECIPE_PREFIX = { 1: 'Эльдмирская ковка', 2: 'Закалка Бездны', 3: 'Небесная ковка' };
+const RECIPE_PREFIX = { 1: 'Эльдмирская ковка', 2: 'Закалка Бездны', 3: 'Небесная ковка', 4: 'Северная ковка' };
 // Все рецепты мира tier: id → { kind, slot, needItem, mats, gold, rar }
 function worldRecipes(tier) {
   const W = WORLD_CRAFT[tier];

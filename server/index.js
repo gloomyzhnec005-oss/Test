@@ -1000,9 +1000,14 @@ function craftExchange() {
     let names = [];
     try { names = Trade.buyLog(uid).filter((e) => e.kind === 'shop' || e.kind === 'buy').map((e) => paidName(e.text)).filter(Boolean).map(I.baseName); } catch { /* журнала нет */ }
     const all = [...pr.items, ...(pr.mail || []).flatMap((m) => m.items || [])];
-    for (const nm of names) {
-      const it = all.find((i) => !i.paid && I.baseName(I.itemView(i).name) === nm && ({ epic: 1, legendary: 1, mythic: 1 })[i.rar]);
-      if (it) { it.paid = 1; total.kept++; }
+    if (names.length) { // название каждой вещи — один раз (itemView тяжёлый; иначе при большой сумке и длинном журнале запуск шёл минутами)
+      const pool = new Map();
+      for (const i of all) {
+        if (i.paid || !({ epic: 1, legendary: 1, mythic: 1 })[i.rar]) continue;
+        let nm; try { nm = I.baseName(I.itemView(i).name); } catch { continue; }
+        const q = pool.get(nm) || []; q.push(i); pool.set(nm, q);
+      }
+      for (const nm of names) { const q = pool.get(nm); const it = q && q.shift(); if (it) { it.paid = 1; total.kept++; } }
     }
     for (const it of all) { const r = I.downgradeItem(it); if (r) touch(uid, r); }
   }
@@ -1016,7 +1021,7 @@ function craftExchange() {
       ...(x.lots.length ? [`Лоты Торгового дома с этими вещами сняты (${x.lots.length}), вещи — во вложении.`] : [])].join('\n');
     const items = [...x.runes, ...x.lots];
     // В письме не больше 5 вложений удобно забирать — режем на несколько писем
-    for (let i = 0; i === 0 || i < items.length; i += 5) Mail.system(uid, { fromName: '🎖️ Команда Mystic Horizon', title: '⚒️ Новая ковка: обмен вещей', text: i ? 'Продолжение вложений.' : text, items: items.slice(i, i + 5), keep: 1 });
+    for (let i = 0; i === 0 || i < items.length; i += 5) Mail.system(uid, { fromName: '🎖️ Команда Mystic Horizon', title: '⚒️ Новая ковка: обмен вещей', text: i ? 'Продолжение вложений.' : text, items: items.slice(i, i + 5), keep: 1, noSave: 1 });
   }
   saveProfiles();
   return total;
@@ -1035,7 +1040,7 @@ if (!S.thCap1) {
       const items = L.filter((l) => l.item).map((l) => l.item), mats = {};
       for (const l of L) if (l.mat) mats[l.mat] = (mats[l.mat] || 0) + l.n;
       const text = `Цена в Торговом доме теперь не выше 1,5 цены Рынка — так лоты быстрее находят покупателей. Ваши лоты дороже этого сняты (${L.length}), товары во вложении — выставьте их заново.`;
-      for (let i = 0; i === 0 || i < items.length; i += 5) Mail.system(uid, { fromName: '🏛️ Торговый дом', title: '🏛️ Лоты сняты: новая цена', text: i ? 'Продолжение вложений.' : text, items: items.slice(i, i + 5), mats: i ? {} : mats, keep: 1 });
+      for (let i = 0; i === 0 || i < items.length; i += 5) Mail.system(uid, { fromName: '🏛️ Торговый дом', title: '🏛️ Лоты сняты: новая цена', text: i ? 'Продолжение вложений.' : text, items: items.slice(i, i + 5), mats: i ? {} : mats, keep: 1, noSave: 1 });
     }
     console.log('[trade] сняты дорогие лоты:', [...by.values()].reduce((a, L) => a + L.length, 0), 'у', by.size, 'продавцов');
     S.thCap1 = Date.now(); admin.saveSettings(); saveProfiles();
@@ -1091,7 +1096,7 @@ function craftTransition() {
     if (!lines.length) continue;
     total.players++;
     Mail.system(uid, { fromName: '🎖️ Команда Mystic Horizon', title: '⚒️ Новая ковка: ваши свитки и чертежи',
-      text: ['Свитков больше нет: вещи куются по чертежам (кузница → «📜 Ковка»). Замена — во вложении:', ...lines].join('\n'), mats: out, keep: 1 });
+      text: ['Свитков больше нет: вещи куются по чертежам (кузница → «📜 Ковка»). Замена — во вложении:', ...lines].join('\n'), mats: out, keep: 1, noSave: 1 });
   }
   saveProfiles();
   return total;
@@ -2072,7 +2077,7 @@ const PVP_K = 0.3; // урон героев рассчитан на монстр
 // Разница в снаряжении в PvP сглажена: урон по игроку × (сила цели / сила атакующего)^0,25, в пределах 0,6…1,6.
 // Сильный всё равно выигрывает (впятеро сильнее — ~в 2,2 раза быстрее), но слабый успевает ответить. Сила = урон × здоровье
 const pvpGap = (a, v) => Math.min(1.15, Math.max(0.85, ((v.dmg * v.maxHp) / Math.max(1, a.dmg * a.maxHp)) ** 0.25)); // было 0,6–1,6: сила героя должна решать (слабому — лишь небольшая поправка)
-const PVP_LEVELS = { town1: [1, 20], town2: [15, 35], town3: [30, 99] };
+const PVP_LEVELS = { town1: [1, 20], town2: [15, 35], town3: [30, 50], town4: [45, 99] };
 let pvpSeq = 9e6;
 function pvpSync(now) {
   for (const p of players.values()) {

@@ -13,7 +13,7 @@ const MODES = {
   clone: { name: 'Бой с клоном', solo: true, time: 120000, perDay: 5 },
   champion: { name: 'Тень чемпиона', solo: true, time: 150000, perDay: 3 },
 };
-const LEVELS = { town1: [1, 20], town2: [15, 35], town3: [30, 99] };
+const LEVELS = { town1: [1, 20], town2: [15, 35], town3: [30, 50], town4: [45, 99] };
 // Турнир недели: очки за бои на арене (победа в дуэли или командах — 3, поражение — 1, победа в свободной схватке — 1).
 // В понедельник 00:00 UTC тройка лидеров прошлой недели получает награды
 const PAIR_MAX = 3; // рейтинговых боёв в день с одним и тем же соперником
@@ -319,10 +319,10 @@ module.exports = function createArena(d) {
   const royKey = (kind, at) => `${kind}:${at}`;
   // Мир игрока для арены «по мирам»: город мира, где он сейчас; если уровень не подходит — по уровню
   const royTown = (p) => {
-    const z = world.byId.get(p.zone), tier = (z && z.tier) || 1, t = `town${Math.min(3, tier)}`;
+    const z = world.byId.get(p.zone), tier = (z && z.tier) || 1, t = `town${Math.min(4, tier)}`;
     const [lo, hi] = LEVELS[t] || [1, 99];
     if (p.char.level >= lo && p.char.level <= hi) return t;
-    return p.char.level >= 30 ? 'town3' : p.char.level >= 15 ? 'town2' : 'town1';
+    return p.char.level >= 45 ? 'town4' : p.char.level >= 30 ? 'town3' : p.char.level >= 15 ? 'town2' : 'town1';
   };
   function royReg(p, kind, on) {
     if (!ROY.at[kind]) return { error: 'Нет такой арены' };
@@ -401,7 +401,7 @@ module.exports = function createArena(d) {
     list.forEach((p, i) => {
       // После арены — в город, где был игрок; из данжа, логова, башни — в город мира этого места
       const z0 = world.byId.get(p.zone) || {};
-      p.royBack = z0.kind === 'town' ? z0.id : z0.town || `town${Math.min(3, z0.tier || 1)}`;
+      p.royBack = z0.kind === 'town' ? z0.id : z0.town || `town${Math.min(4, z0.tier || 1)}`;
       if (world.byId.get(p.royBack)?.kind !== 'town') p.royBack = 'town1';
       p.match = m.id; p.team = i; p.matchZone = z.id;
       p.royN = kind === 'all' ? { d: D0 / Math.max(1, p.dmg), h: p.maxHp / Math.max(1, H0) } : null;

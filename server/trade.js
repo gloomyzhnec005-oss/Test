@@ -29,7 +29,7 @@ const CFG = {
   // Пересчёт под новые шансы призыва (эпик 30%, легендарка 3%, мифик 0,4%, гарант легендарки — 80 круток):
   // эпик ≈ 49 ⭐, легендарка ≈ 413 ⭐, мифик ≈ 3730 ⭐ → ×1.5 (выбор слота и гарантия)
   starsK: { epic: 90, legendary: 750, ancient: 2300, mythic: 6900, eternal: 20000 }, // древний — между легендаркой и мификом (среднее геометрическое) // ×1,25: свободных вещей стало меньше — Рынок не должен быть дешевле Торгового дома
-  tierK: { 1: 1, 2: 1.3, 3: 1.6 },
+  tierK: { 1: 1, 2: 1.3, 3: 1.6, 4: 1.9 },
   runeK: 0.4,      // руна — 40% цены вещи той же редкости
   minK: 0.5,       // минимум в Торговом доме — половина цены Рынка
   maxK: 1.5,       // максимум — в 1,5 раза дороже Рынка (было ×20: лоты стояли дороже Рынка и не продавались — 0 сделок за 30 дн. на 11.12)
@@ -37,11 +37,11 @@ const CFG = {
   enchK: 0.15,     // каждый уровень заточки в кузнице +15% к минимуму и максимуму
   setK: 2.5, fineK: 1.25, // вещь комплекта — в 2.5 раза дороже обычной той же редкости (сильнее и даёт бонусы комплекта)
   // Материалы, которые можно продавать, и их минимальная цена за штуку в ⭐ (дальше — по курсу)
-  matMinStars: { core1: 20, core2: 30, core3: 45, luckStone: 30, skillCrystal: 60, dust: 10, chestWander: 8, bpBox: 15,
+  matMinStars: { core1: 20, core2: 30, core3: 45, core4: 65, luckStone: 30, skillCrystal: 60, dust: 10, chestWander: 8, bpBox: 15,
     kitSmith: 25, chestSet: 50, chestLegend: 75, elxXp2: 25, elxGold2: 25, elxLuck2: 30, elxHero: 35, elxTitan: 30 },
   bpMinStars: 40, // чертёж старого комплекта: × мир
   // Новая ковка (12.12): чертёж вещи — по редкости (вещь комплекта ×1,5), ресурс данжа — обычный / редкий (× мир: 1 / 1,5 / 2)
-  bpiStars: { common: 3, rare: 8, epic: 25, legendary: 200, ancient: 600 }, bpiSetK: 1.5, resStars: [2, 8], resTierK: { 1: 1, 2: 1.5, 3: 2 },
+  bpiStars: { common: 3, rare: 8, epic: 25, legendary: 200, ancient: 600, mythic: 1800 }, bpiSetK: 1.5, resStars: [2, 8], resTierK: { 1: 1, 2: 1.5, 3: 2, 4: 2.5 },
   // Лимитированный тираж сезона: мифические вещи с номером (#N/of), +10% к статам, только на Рынке и пока не кончились,
   // не больше perUser в одни руки; дальше — только перепродажа в Торговом доме (цена ×k к обычной мифической)
   ltd: { id: 's1', name: 'Первый Рассвет', of: 100, perUser: 3, k: 1.5 },
@@ -205,7 +205,7 @@ module.exports = function createTrade(deps) {
   const GM_STARS_MAX = 10000; // больше одного счёта Telegram не выставить — такие вещи только за GRAM
   function gmStarsOffer(key) {
     const [cat, tpl, rar, t] = String(key || '').split('.'), tier = Number(t);
-    if (!(tier >= 1 && tier <= 3) || !gmOk(cat, tpl, rar, tier)) return { error: 'Товар не найден' };
+    if (!(tier >= 1 && tier <= 4) || !gmOk(cat, tpl, rar, tier)) return { error: 'Товар не найден' };
     const set = /^(set|grp)_/.test(tpl);
     const it = I.createItem(cat, rar, tier, tpl);
     return { base: shopStars(cat, rar, tier) * (set ? CFG.setK : 1), name: I.itemView(it).name, cat, tpl, rar, tier };
@@ -296,7 +296,7 @@ module.exports = function createTrade(deps) {
   function parseBid(d) {
     if (d.mat) { if (!matMinStars(d.mat) || !I.MATS[d.mat] || d.mat.startsWith('bp_')) return { error: 'Этот материал в Торговом доме не продаётся' }; return { mat: d.mat }; } // заявки — и на чертежи, и на ресурсы данжей
     const cat = String(d.cat || ''), rar = String(d.rar || ''), tier = Math.floor(Number(d.tier) || 0), set = !!d.set;
-    if (!(isWear(cat) || cat === 'rune') || !RAR_SHOP.includes(rar) || !(tier >= 1 && tier <= 3)) return { error: 'Выберите слот, редкость (от эпической) и мир' };
+    if (!(isWear(cat) || cat === 'rune') || !RAR_SHOP.includes(rar) || !(tier >= 1 && tier <= 4)) return { error: 'Выберите слот, редкость (от эпической) и мир' };
     if (set && !I.grpSlots(tier).includes(cat)) return { error: 'Комплектных вещей такого слота нет' };
     return { cat, rar, tier, set };
   }

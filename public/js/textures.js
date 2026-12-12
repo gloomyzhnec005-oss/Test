@@ -36,6 +36,9 @@ window.Gfx = (() => {
     sky: { grass: ['#e8f0ff', '#ffffff', '#d0e0f8'], water: ['#7ac8ff', '#d8f0ff'], trunk: '#c8a060', crown: ['#ffd84a', '#ffe88a', '#e8b830'],
       path: ['#f4eee0', '#e8dcc0', '#fffaf0'], flowers: ['#ffd84a', '#ffb0d8', '#ffffff', '#8ad8ff'], dirt: ['#d8e4f4', '#c8d8ec', '#e8f0fa'],
       rock: ['#c8d8f0', '#ffffff', '#f0f6ff'], plaza: ['#fffaf0', '#f0e6d0', '#ffffff'] },
+    snow: { grass: ['#eef4fa', '#ffffff', '#dfe8f2'], water: ['#9ac8e8', '#d8ecf8'], trunk: '#5a4030', crown: ['#2f5a48', '#3a6a58', '#24483a'],
+      path: ['#c8ccd4', '#b8bcc8', '#d8dce4'], flowers: ['#ffffff', '#8ad3ff', '#ff6a6a', '#bfe8ff'], dirt: ['#9aa4b0', '#8a94a0', '#aab4c0'],
+      rock: ['#4a5a6a', '#8a9aaa', '#c8d8e8'], plaza: ['#dfe6ee', '#cfd8e2', '#eef2f6'] },
   };
   function tileset(theme = 'green') {
     const P = THEMES[theme] || THEMES.green;

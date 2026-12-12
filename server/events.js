@@ -276,7 +276,7 @@ module.exports = function createEvents({ store, getProfile, I, X, notifyUid, pus
     const r = { start: at, end: at + days * 864e5, scores: {} };
     if (E.gram && d.gram) r.gram = E.gram.slice();
     if (id === 'hunt') {
-      const tier = [1, 2, 3].includes(+d.tier) ? +d.tier : 1;
+      const tier = [1, 2, 3, 4].includes(+d.tier) ? +d.tier : 1;
       r.plan = huntPlan(tier, days); r.target = r.plan[0].target; r.targetName = r.plan[0].targetName;
     }
     st.run[id] = r; save();
@@ -293,7 +293,7 @@ module.exports = function createEvents({ store, getProfile, I, X, notifyUid, pus
       const dg = dgs[i % dgs.length];
       const own = dg.pool.filter((m) => cnt[m] === 1 && !used.has(m)), any = dg.pool.filter((m) => !used.has(m));
       const list = own.length ? own : any.length ? any : dg.pool, m = list[Math.floor(Math.random() * list.length)];
-      plan.push({ target: m, targetName: `${(X.MOBS[m] || {}).name || m} · ${dg.name} (мир ${['I', 'II', 'III'][tier - 1]})` }); used.add(m);
+      plan.push({ target: m, targetName: `${(X.MOBS[m] || {}).name || m} · ${dg.name} (мир ${['I', 'II', 'III', 'IV'][tier - 1]})` }); used.add(m);
     }
     return plan;
   }
