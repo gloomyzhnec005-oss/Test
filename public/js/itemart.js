@@ -26,9 +26,13 @@ for (const c of SET_ART) {
   for (const s of ['weapon', 'helm', 'armor', 'gloves', 'boots', 'ring', 'amulet']) window.ITEM_ART.push(`${s}_set_${c}`);
   window.ITEM_ART.push('crest_' + c);
 }
-// Мир II (Морграт): свои картинки <слот>_<вид>_t2 (в bag.js берутся раньше общих)
+// Свои картинки миров II–IV (Морграт, Аэлион, Северный мир): <слот>_<вид>_t<мир> (в bag.js берутся раньше общих)
 for (const k of ['weapon_sword', 'weapon_hammer', 'weapon_daggers', 'weapon_bow', 'weapon_staff', 'armor_plate', 'armor_leather', 'armor_robe',
   'helm_helmet', 'helm_hood', 'helm_circlet', 'gloves_gauntlet', 'gloves_leatherGl', 'gloves_silk', 'boots_greaves', 'boots_stalker', 'boots_slippers',
-  'ring_ringPow', 'ring_ringAgi', 'ring_ringMind', 'amulet_amuFury', 'amulet_amuLife', 'amulet_amuMind', 'cloak_battleCloak', 'belt_leatherBelt', 'earring_earRuby']) window.ITEM_ART.push(k + '_t2');
+  'ring_ringPow', 'ring_ringAgi', 'ring_ringMind', 'amulet_amuFury', 'amulet_amuLife', 'amulet_amuMind', 'cloak_battleCloak', 'belt_leatherBelt', 'earring_earRuby']) for (const t of [2, 3, 4]) window.ITEM_ART.push(k + '_t' + t);
 // Групповые комплекты: шлем, доспех, сапоги — мир I (общая) и мир II (_t2)
-for (const g of ['fighter', 'defender', 'agile', 'mage']) for (const s of ['helm', 'armor', 'boots']) window.ITEM_ART.push(`${s}_grp_${g}`, `${s}_grp_${g}_t2`);
+// мир IV — все 5 вещей (_t4). Мир III — пока картинки мира I
+for (const g of ['fighter', 'defender', 'agile', 'mage']) {
+  for (const s of ['helm', 'armor', 'boots']) window.ITEM_ART.push(`${s}_grp_${g}`, `${s}_grp_${g}_t2`);
+  for (const s of ['weapon', 'helm', 'armor', 'gloves', 'boots']) window.ITEM_ART.push(`${s}_grp_${g}_t4`);
+}
