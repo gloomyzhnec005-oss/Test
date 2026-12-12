@@ -4,8 +4,11 @@
 город `town4` (server/world.js), данжи, мировые боссы и опасный данж (server/mobs.js), механики мировых боссов (server/dungeon.js),
 предметы, комплекты, материалы и ресурсы IV мира (server/items.js, loot.js, trade.js), задания NPC и сюжет (npcq.js, quests.js).
 
-**Ещё не нарисовано:** свои украшения города (`snow/deco/` — сейчас город украшают только объекты), двор замка `castle/snow.webp`
-и кристалл `castleCrystal4` (поэтому замка IV мира пока нет). Музыка города — `music/nordhalm.mp3` (прислана 13.12).
+**Дорисовано 13.12** (СН-32, СН-35, СН-41): 16 украшений города `snow/deco/` (chapel, warriorStatue, iceFountain, dragonIce,
+chest, banner, stall, signpost, shrine, bonfire, ruins, crystalSpire, tuskArch, bench, obelisk, cart — списки в `DECO.snow`,
+server/world.js и public/js/worldart.js), двор замка `castle/snow.webp` (своя сетка непроходимых клеток — колонны и частоколы
+посередине стоят иначе, чем у трёх других дворов) и кристалл `mobs/castleCrystal4.png` (4 кадра). Замок Нордхальма включён:
+`TOWNS` и `crystal.town4 = 65` в server/castle.js. Музыка города — `music/nordhalm.mp3` (прислана 13.12).
 
 **Решения владельца (13.12):** вход в город IV мира — с **45 уровня** (`minLevel: 45` в `WORLDS`, server/world.js).
 Вместе с IV миром потолок уровня — **60** (`MAX_LEVEL` в server/mobs.js); уровни 50–59 в 2,5 раза длиннее (`XP_HI` там же —

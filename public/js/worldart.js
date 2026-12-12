@@ -17,6 +17,7 @@ window.WorldArt = (() => {
       ...['spiritTree', 'orbTree', 'crystalFountain', 'crystalCluster', 'chest', 'banner', 'stall', 'signpost', 'crystalArch', 'reaperStatue', 'runeCircle', 'crystalGrove', 'runeStone'].map((k) => 'forest_' + k)],
     abyss: ['bloodSpire', 'gargoyle', 'firePit', 'dragonDark', 'chest', 'banner', 'stall', 'signpost', 'bloodPortal', 'reaperStatue', 'ritualCircle', 'soulWell', 'cageArena', 'bloodPillar'],
     sky: ['chapel', 'angelStatue', 'fountain2', 'dragonGold', 'chest', 'banner', 'stall', 'signpost', 'shrine', 'doveFountain', 'ruins', 'crystalSpire', 'nest2', 'bench', 'obelisk', 'cart'],
+    snow: ['chapel', 'warriorStatue', 'iceFountain', 'dragonIce', 'chest', 'banner', 'stall', 'signpost', 'shrine', 'bonfire', 'ruins', 'crystalSpire', 'tuskArch', 'bench', 'obelisk', 'cart'],
   };
   const THEMES = { green: true, abyss: true, sky: true, snow: true };
   // Свои бесшовные текстуры земли (assets/world/<тема>/ground/<имя>.png, любой размер) заменяют тайл 32×32 —

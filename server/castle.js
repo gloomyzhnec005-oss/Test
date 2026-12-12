@@ -1,6 +1,6 @@
-// Осада замков: по замку в каждом мире (Эльдмир, Морграт, Аэлион). Один клан держит не больше одного замка.
+// Осада замков: по замку в каждом мире (Эльдмир, Морграт, Аэлион, Нордхальм). Один клан держит не больше одного замка.
 //
-// Расписание: каждую субботу в 20:00 МСК, все три замка одновременно. Заявки — до 19:55 субботы, взнос в GRAM
+// Расписание: каждую субботу в 20:00 МСК, все четыре замка одновременно. Заявки — до 19:55 субботы, взнос в GRAM
 // (SIEGE.feeStars ⭐ по курсу) платит глава клана; заявку на замок, который клан уже держит, подавать не нужно — он защищается.
 // Нападающие кланы идут по очереди (в порядке заявок), у каждого — свой «ход» SIEGE.slotMin минут:
 //  • первая минута — сбор (кристалл неуязвим), дальше бой;
@@ -16,8 +16,8 @@
 module.exports = function createCastle(dep) {
   const { world, players, monsters, D, MOBX, store, Trade, getProfile, clansFn, clanOf, saveClans, moveToZone, notifyUid, evCast, markDirty, profilesFn } = dep;
   const SIEGE = { feeStars: 150, slotMin: 12, prepMs: 60e3, lives: 3, respawnMs: 10e3, maxAtk: 5, keep: 0.15, regCloseMin: 5, minMembers: 3, minLevel: 10,
-    crystal: { town1: 18, town2: 33, town3: 50 }, guards: 6 };
-  const TOWNS = ['town1', 'town2', 'town3'];
+    crystal: { town1: 18, town2: 33, town3: 50, town4: 65 }, guards: 6 };
+  const TOWNS = ['town1', 'town2', 'town3', 'town4'];
   const st = store.readJSON('castles.json', null) || {};
   for (const t of TOWNS) st[t] ??= { owner: null, since: 0, pool: 0, reg: [], log: [] };
   let saveTm = null;
