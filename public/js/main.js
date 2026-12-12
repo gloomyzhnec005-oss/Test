@@ -1581,6 +1581,17 @@
         b.textContent = `⚔️ ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')} · ${d.me.map(bar).join(', ')} ⟷ ${d.foe.map(bar).join(', ')}`;
         b.classList.remove('hidden');
       });
+      // Арена на выбывание: раунд, живые, сколько ещё выбудет, время раунда
+      socket.on('royale', (d) => {
+        const b = $('waveBadge');
+        if (!d) { b.classList.add('hidden'); delete b.dataset.m; return; }
+        if (!b.dataset.m) { b.dataset.m = 1; Town.close(); }
+        const t = Math.ceil(d.left / 1000);
+        b.textContent = d.pre ? `🏟️ Раунд ${d.round}/${d.rounds} через ${t} с · живых ${d.alive}/${d.n} · выбудет ${d.need}`
+          : `🏟️ Раунд ${d.round}/${d.rounds} · живых ${d.alive}/${d.n} · выбудет ещё ${d.need} · ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')} · ⚔️ ${d.kills}`;
+        b.classList.toggle('warn', t <= 30);
+        b.classList.remove('hidden');
+      });
       socket.on('matchEnd', (d) => {
         hudToast(d.draw ? '🤝 Ничья' : d.win ? '🏆 Победа!' : '💀 Поражение');
         if (window.Sfx) Sfx.play(d.win ? 'reward' : 'death');

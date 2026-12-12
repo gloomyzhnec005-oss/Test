@@ -550,10 +550,10 @@ function buildWorld() {
     return z;
   };
   // Арена матча (дуэль, команды, клон): отдельная копия на каждый бой
-  const addPvpInstance = (townId) => {
+  const addPvpInstance = (townId, size = 24) => { // size — сторона карты в клетках (арена на выбывание — больше, по числу бойцов)
     const town = byId.get(townId);
     const z = add({ id: `pvpi${instSeq++}`, kind: 'pvp', inst: true, name: 'Арена', sub: `${town.name} · бой`, theme: town.theme, tier: town.tier,
-      w: 24, h: 24, tiles: arenaTiles(24, 24), spawnTile: { tx: 12, ty: 12 }, town: townId, objs: [] });
+      w: size, h: size, tiles: arenaTiles(size, size), spawnTile: { tx: size >> 1, ty: size >> 1 }, town: townId, objs: [] });
     return z;
   };
   const removeZone = (z) => { byId.delete(z.id); if (zones[z.idx] === z) zones[z.idx] = null; };
