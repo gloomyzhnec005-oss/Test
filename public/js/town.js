@@ -8,13 +8,13 @@ window.Town = (() => {
   const ROMAN = ['', 'I', 'II', 'III'];
 
   // Нарисованные значки мест в заголовке окна (по эмодзи в начале названия)
-  const TITLE_ART = { '📚': 'trainer', '📦': 'warehouse', '⚔️': 'equip', '🧪': 'alchemy', '🔨': 'smith', '💠': 'runes', '🍺': 'runes', '🛠️': 'alchemy', '📖': 'trainer', '🏛️': 'auction', '🏪': 'market',
+  const TITLE_ART = { '📚': 'trainer', '📦': 'warehouse', '⚔️': 'equip', '🧪': 'alchemy', '🔨': 'smith', '💠': 'smith', '🍺': 'runes', '🛠️': 'alchemy', '📖': 'trainer', '🏛️': 'auction', '🏪': 'market',
     '📜': 'events', '🎰': 'gacha', '🌀': 'teleport', '🏟️': 'arena', '💀': 'survival', '🎟️': 'pass', '💎': 'store', '👥': 'party', '🛡️': 'clan' };
   // Нарисованный знак ордена сезона (assets/ui/order_<id>.webp), эмодзи — если картинки нет
   const orderIc = (t, sz = '') => (t ? `<img class="order-img ${sz}" src="assets/ui/order_${t.id}.webp" alt="${t.icon}" onerror="this.replaceWith(this.alt)">` : '');
   const placeImg = (id) => `<img class="place-ic" src="assets/ui/place_${id}.webp" alt="">`;
   const NAV_TITLE = { '⚔️ Игра': 'play', '⚙️ Настройки': 'more', '🧙 Персонаж': 'hero', '🎒 Инвентарь': 'bag' };
-  const PANEL_BG = { '🏟️': 'arena', '💀': 'survival', '🔨': 'smith', '🏛️': 'auction', '📦': 'warehouse', '⚔️': 'equip', '🧪': 'alchemy', '💠': 'runes', '🍺': 'runes', '🛠️': 'alchemy', '📖': 'trainer', '📜': 'quests', '🎰': 'gacha', '🌀': 'teleport', '💎': 'store', '🛡️': 'clan', '🎟️': 'pass' };
+  const PANEL_BG = { '🏟️': 'arena', '💀': 'survival', '🔨': 'smith', '🏛️': 'auction', '📦': 'warehouse', '⚔️': 'equip', '🧪': 'alchemy', '💠': 'runes', '🍺': 'tavern', '🛠️': 'alchemy', '📖': 'trainer', '📜': 'quests', '🎰': 'gacha', '🌀': 'teleport', '💎': 'store', '🛡️': 'clan', '🎟️': 'pass' };
   function open(title, body, cls = '') {
     const em = Object.keys(TITLE_ART).find((e) => title.startsWith(e + ' '));
     if (NAV_TITLE[title]) $('sheetTitle').innerHTML = `<img class="place-ic" src="assets/ui/nav_${NAV_TITLE[title]}.webp" alt="">` + title.slice(title.indexOf(' ') + 1);
@@ -290,7 +290,12 @@ window.Town = (() => {
       if (!B.list.some((x) => !x.mine)) tl.innerHTML = '<small>Вызовов нет — бросьте свой.</small>';
       return box;
     };
-    open('🍺 Таверна', tabs([['📋 Контракты', cons], ['👂 Слухи', rumors], ['🎲 Кости', dice], ['👊 Драка', brawl]], tab));
+    // Картинка раздела над содержимым вкладки (assets/ui/act_*.webp)
+    const pic = (ic, fn) => async () => { const v = await fn(), w = document.createElement('div'); w.append(el(`<img class="tav-ic" src="assets/ui/act_${ic}.webp" alt="">`)); if (typeof v === 'string') w.insertAdjacentHTML('beforeend', v); else if (v) w.append(v); return w; };
+    const LINES = ['Садись, путник! Кружка за счёт заведения — шучу, за твой.', 'Слышал свежий слух? Спроси — расскажу.', 'В драке сила не важна — важна смекалка.', 'Кости честные, клянусь бородой!'];
+    const wrap = el(`<div class="tav-head"><img src="assets/ui/tavern_keeper.webp" alt=""><div><b>Трактирщик</b><small>${LINES[Math.floor(Math.random() * LINES.length)]}</small></div></div>`);
+    wrap.append(tabs([['📋 Контракты', pic('contract', cons)], ['👂 Слухи', rumors], ['🎲 Кости', pic('dice', dice)], ['👊 Драка', pic('brawl', brawl)]], tab));
+    open('🍺 Таверна', wrap);
   }
 
   // Окно драки: обновляется по событию 'brawl' с сервера
@@ -301,7 +306,7 @@ window.Town = (() => {
     if (brId !== v.id + ':' + v.turn) { brId = v.id + ':' + v.turn; brSel = { atk: [], def: [] }; }
     clearInterval(brTm);
     const hp = (x) => `<div class="br-hp"><b class="notr"></b><i style="width:${x.hp}%"></i><em>${x.hp}</em></div>`;
-    const box = el(`<div class="br-top">${hp(v.me)}${hp(v.foe)}</div>
+    const box = el(`<div class="br-fighters"><img src="assets/ui/brawl_human.webp" alt=""><span>VS</span><img src="assets/ui/brawl_orc.webp" alt=""></div><div class="br-top">${hp(v.me)}${hp(v.foe)}</div>
       <p class="sheet-hint">Ставка: ${v.stake} · ход ${v.turn} / ${v.max} · <b class="br-left"></b></p>
       <div class="br-last"></div><div class="br-grid"></div><div class="br-act"></div>`);
     const nm = box.querySelectorAll('.br-hp b'); nm[0].textContent = v.me.name; nm[1].textContent = v.foe.name;
@@ -1330,7 +1335,8 @@ window.Town = (() => {
       again(i);
     };
     const scrollBuy = () => buyStars('profScroll', () => again(0));
-    const card = (b, btn) => `<div class="nb-step ${b.soon ? 'done' : ''}"><div class="nb-txt"><b>${b.icon ? b.icon + ' ' : ''}${b.name}${b.soon ? ' · скоро' : ''}</b><small>${b.desc}</small></div>${btn || ''}</div>`;
+    const PROF_PIC = { gath: 1, craft: 1, myst: 1 }; // картинки профессий: assets/ui/act_<id>.webp
+    const card = (b, btn) => `<div class="nb-step ${b.soon ? 'done' : ''}">${PROF_PIC[b.id] ? `<img class="act-ic" src="assets/ui/act_${b.id}.webp" alt="">` : ''}<div class="nb-txt"><b>${b.icon ? b.icon + ' ' : ''}${b.name}${b.soon ? ' · скоро' : ''}</b><small>${b.desc}</small></div>${btn || ''}</div>`;
     // Профессия: выбор, уровень, бонусы, ветки, задание дня
     const mine = () => {
       if (!P) {
@@ -1344,7 +1350,7 @@ window.Town = (() => {
         return box;
       }
       const pct = P.need ? Math.min(100, Math.floor((P.xp / P.need) * 100)) : 100;
-      const box = el(`<div class="pass-head"><b>${P.icon} ${P.title} · ${P.lv} уровень ремесла</b><small>${P.need ? `Опыт: ${P.xp.toLocaleString('ru-RU')} / ${P.need.toLocaleString('ru-RU')}` : 'Высший уровень'}</small><div class="br-hp" style="height:10px;margin-top:4px"><i style="width:${pct}%"></i></div></div>
+      const box = el(`<div class="pass-head">${PROF_PIC[P.id] ? `<img class="act-ic big" src="assets/ui/act_${P.id}.webp" alt="">` : ''}<b>${P.icon} ${P.title} · ${P.lv} уровень ремесла</b><small>${P.need ? `Опыт: ${P.xp.toLocaleString('ru-RU')} / ${P.need.toLocaleString('ru-RU')}` : 'Высший уровень'}</small><div class="br-hp" style="height:10px;margin-top:4px"><i style="width:${pct}%"></i></div></div>
         <div class="ic-sec">Сейчас</div><div class="tw-banner items">${P.effects.map((e) => `<small>• ${e}</small>`).join('') || '<small>Бонусы появятся с 5 уровня ремесла</small>'}</div>
         ${P.next.length ? `<div class="ic-sec">На ${P.nextLv} уровне</div><div class="tw-banner">${P.next.map((e) => `<small>• ${e}</small>`).join('')}</div>` : ''}
         <div class="pf-pick"></div><div class="ic-sec">Задание дня</div><div class="pf-dq"></div><div class="pf-more"></div>`);

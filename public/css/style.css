@@ -1795,3 +1795,16 @@ canvas.skin { object-fit: contain; }
 .ord-l { display: block; margin: 8px 0 2px; font-size: 14px; }
 .ord-c { display: block; margin: 0 0 6px 22px; color: #b39b6e; font-size: 12px; }
 .ord-m, .ord-s { width: 100%; box-sizing: border-box; padding: 8px; margin-bottom: 8px; background: #1d1710; color: #f0e2c0; border: 1px solid #5a4528; border-radius: 6px; font-size: 14px; }
+
+/* Таверна и Дом ремёсел: картинки (13.12) */
+.sheet-card.l2-panel.bg-tavern { background-image: linear-gradient(180deg, rgba(10,8,6,.4), rgba(10,8,6,.8) 40%, rgba(10,8,6,.93)), url(../assets/ui/bg_tavern.webp); }
+.tav-head { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; }
+.tav-head img { width: 84px; height: auto; flex: none; filter: drop-shadow(0 2px 4px #000a); }
+.tav-head b { display: block; color: #f0d79a; }
+.tav-head small { color: #d8c49a; font-style: italic; }
+.tav-ic { display: block; width: 64px; height: 64px; margin: 2px auto 6px; filter: drop-shadow(0 2px 4px #000a); }
+.act-ic { width: 44px; height: 44px; flex: none; margin-right: 8px; }
+.act-ic.big { float: left; width: 56px; height: 56px; }
+.br-fighters { display: flex; align-items: flex-end; justify-content: center; gap: 14px; margin-bottom: 4px; }
+.br-fighters img { height: 96px; width: auto; filter: drop-shadow(0 3px 4px #000a); }
+.br-fighters span { font-weight: 700; color: #ffcf5a; font-size: 20px; padding-bottom: 30px; text-shadow: 0 2px 3px #000; }
