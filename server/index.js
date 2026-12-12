@@ -430,6 +430,7 @@ app.get('/api/wiki', (req, res) => {
       itemRar: I.ITEM_RARITIES, rarOrder: I.RARITY_ORDER, drops: MOBX.bal2() ? { ...C.DROPS, chance: C.DROPS.chance * 0.25, weights: Object.fromEntries(Object.entries(C.DROPS.weights).map(([t, w]) => [t, dropW2(w, 'normal')])) } : C.DROPS, bal2: MOBX.bal2(), slots: I.SLOT_NAMES, attrs: I.ATTRS, caps: I.CAPS,
       wish: { rates: Wish.RATES, soft: Wish.SOFT, hard: Wish.HARD, legEvery: Wish.LEG_EVERY, gemsPerWish: Wish.GEMS_PER_WISH, dupeMax: C.GACHA.heroDupeMax },
       gear: { pity: meta.SHOP.pity, free: meta.SHOP.freeItemSpins, freeSub: meta.SHOP.freeItemSpinsSub, gemsPerWish: meta.SHOP.gemsPerWish },
+      bp: { recipe: I.BP_RECIPE, rar: I.BP_RAR, drop: Loot.BP_DROP, k: Loot.DROP_K, res: Loot.RES_P, dg: I.DG_NAMES, items: I.DG_RES },
       craft: I.WORLD_CRAFT, luck: I.LUCK_STONE, upgrade: I.UPGRADE, craftSlots: I.CRAFT_SLOTS, mats: Object.fromEntries(Object.entries(I.MATS).filter(([, m]) => !m.removed).map(([k, m]) => [k, { name: m.name, icon: m.icon, kind: m.kind, desc: m.desc, buy: m.buy }])),
       runes: Object.entries(I.TEMPLATES.rune).map(([id, r]) => ({ id, name: r.name, icon: r.icon, base: r.base })),
       sets: Object.values(I.SETS).filter((s) => !s.old).map((s) => ({ ...I.setView(s), slots: I.grpSlots(s.tier) })), setSlots: I.SET_SLOTS, groups: Object.fromEntries(I.GROUP_ORDER.map((g) => [g, { name: I.SET_GROUPS[g].name, classes: I.SET_GROUPS[g].classes }])), // энциклопедия → Комплекты (10.12)
