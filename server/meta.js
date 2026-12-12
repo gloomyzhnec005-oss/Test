@@ -956,14 +956,13 @@ module.exports = function createMeta(deps) {
         const hi = I.RARITY_ORDER.indexOf(rar) >= 3;
         const setPiece = hi ? Math.random() < 0.5 : I.RARITY_ORDER.indexOf(rar) >= 2 && Math.random() < 0.25;
         const cls = hi ? feat.cls : Math.random() < 0.5 ? I.classOf(p.heroId) : null;
-        // Новая ковка (12.12): вместо вещи — чертёж той же редкости (мир — по редкости; мифическая → древний чертёж III мира) и все ресурсы данжей к нему
+        // Новая ковка (12.12): вместо вещи — только чертёж той же редкости (мир — по редкости, одинаково для всех; мифическая → древний чертёж III мира).
+        // Ресурсы к нему — из данжей (решение 12.12: печать не должна заменять походы в данжи)
         const bRar = rar === 'mythic' ? 'ancient' : rar, bt = I.BP_TIER[bRar] || 1;
         const bp = I.rollBlueprint(bt, bRar, setPiece, cls || I.classOf(p.heroId), !!cls && hi);
         if (!bp) continue;
         I.addMat(pr, bp, 1);
-        const res = Object.entries(I.bpRecipe(bp).need).filter(([k]) => I.MATS[k].kind === 'res');
-        for (const [k, n2] of res) I.addMat(pr, k, n2);
-        results.push({ ...I.matView(bp, 1, bt), rar: bRar, bp: true, res: res.map(([k, n2]) => matName(k, n2)).join(', ') });
+        results.push({ ...I.matView(bp, 1, bt), rar: bRar, bp: true });
       }
       addPassXp(pr, 5 * n);
       refreshPlayer(p);
