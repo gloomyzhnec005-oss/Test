@@ -3392,7 +3392,7 @@ io.on('connection', (socket) => {
     p.joinedAt = Date.now();
     // Вход в мир — в городе, где герой был последним (из данжа — в город этого данжа); уровня не хватает — в стартовом
     const start = ((t) => (t && t.kind === 'town' && char.level >= ((world.towns.find((w) => w.id === t.id) || {}).minLevel || 1) ? t : null))(world.byId.get(prj.lastTown)) || world.byId.get('town1');
-    p.zone = start.id; p.zoneTier = 1; socket.join('z:' + start.id);
+    p.zone = start.id; p.zoneTier = start.tier || 1; socket.join('z:' + start.id);
     p.x = start.spawn.x + (Math.random() - 0.5) * 64; p.y = start.spawn.y + (Math.random() - 0.5) * 32;
     // Красный (карма) или розовое тело в опасном данже — вход обратно туда же, а не в город
     const pkz = resume ? world.byId.get(resume.zone) : null;

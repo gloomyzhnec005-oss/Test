@@ -246,8 +246,8 @@ module.exports = function createNewYear({ store, I, X, Events, getProfile, notif
   // Лавка Санты (цены — docs/NEW_YEAR_PLAN.md; сверены с ценами подарков: сундук ≈ 2 дня заданий не даёт больше, чем обычный вход)
   const SHOP = {
     frame: { icon: '🖼️', name: 'Рамка аватара «Новогодняя»', price: 300, limit: 1, r: { frame: 1 } },
-    nysnow: { icon: '⛄', name: 'Спутник «Снеговичок» (опыт +5%) — только в этот Новый год', price: 350, limit: 1, ex: true, r: { pet: 'nysnow' } },
-    nyfawn: { icon: '🦌', name: 'Спутник «Оленёнок» (золото +5%) — только в этот Новый год', price: 350, limit: 1, ex: true, r: { pet: 'nyfawn' } },
+    nysnow: { icon: '⛄', name: 'Спутник «Снеговичок» (опыт +5%) — только в этот Новый год', price: 1750, limit: 1, ex: true, r: { pet: 'nysnow' } },
+    nyfawn: { icon: '🦌', name: 'Спутник «Оленёнок» (золото +5%) — только в этот Новый год', price: 1750, limit: 1, ex: true, r: { pet: 'nyfawn' } },
     chest: { icon: '🎁', name: 'Праздничный сундук (эликсиры, свитки, пыль, печать — одно случайное)', price: 80, day: 10, r: { chest: 1 } },
     elxXp2: { icon: '📗', name: 'Великий эликсир опыта', price: 60, day: 5, r: { mats: { elxXp2: 1 } } },
     itemSpin: { icon: '🎟️', name: 'Печать снаряжения', price: 150, limit: 3, r: { itemSpins: 1 } },
