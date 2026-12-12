@@ -10,14 +10,14 @@ module.exports = function createEvents({ store, getProfile, I, X, notifyUid, pus
   const GRAM51 = [15, 10, 5, 3, 3, 3, 3, 3, 3, 3];
   const GRAM50 = [15, 10, 5, ...Array(7).fill(3), ...Array(10).fill(2), ...Array(10).fill(1.5), ...Array(20).fill(0.7)]; // 100 GRAM на 50 мест
   const CAT = {
-    hunt: { icon: '🐺', name: 'Охота недели', days: 7, kind: 'score', unit: 'очков', gems: [300, 200, 150, 80, 80, 80, 80, 80, 80, 80], top3: { scrollL: 1 }, min: 10,
+    hunt: { icon: '🐺', name: 'Охота недели', days: 7, kind: 'score', unit: 'очков', gems: [300, 200, 150, 80, 80, 80, 80, 80, 80, 80], top3: { bpBox: 1 }, min: 10,
       short: 'Каждый день — новый монстр в другом данже. Чем больше убьёте, тем выше место',
       rules: (r) => { const c = huntNow(r), nx = huntNow(r, 1); return `Сегодня: ${c.targetName || 'монстр дня'}. 1 очко за каждого убитого. Цель меняется каждый день в 00:00 МСК${nx && nx.targetName && nx !== c ? ` · завтра: ${nx.targetName}` : ''}.`; } },
     royal: { icon: '👑', name: 'Королевская кровь', days: 7, kind: 'score', unit: 'урона', gems: GEMS10, gram: GRAM51, min: 1000,
       short: 'Наносите урон мировым боссам — рейтинг по сумме за неделю', rules: () => 'Считается весь урон по мировым боссам за время ивента.' },
     tower: { icon: '🗼', name: 'Штурм башни', days: 7, kind: 'max', unit: 'этаж', gems: GEMS10, gram: GRAM51, min: 5,
       short: 'Поднимитесь как можно выше в Бесконечной башне', rules: () => 'Считается лучший этаж за время ивента (3 попытки в день, как обычно).' },
-    waves: { icon: '🌊', name: 'Волна за волной', days: 7, kind: 'max', unit: 'волна', gems: [300, 200, 150, 80, 80, 80, 80, 80, 80, 80], top3: { scrollE: 2 }, min: 5,
+    waves: { icon: '🌊', name: 'Волна за волной', days: 7, kind: 'max', unit: 'волна', gems: [300, 200, 150, 80, 80, 80, 80, 80, 80, 80], top3: { chestWander: 2 }, min: 5,
       short: 'Лучшая волна в данже выживания', rules: () => 'Считается лучшая волна в выживании своего мира (сильнее мира больше чем на 3 уровня — не в счёт).' },
     undead: { icon: '💀', name: 'Ночь нежити', days: 2, kind: 'soon', short: 'Призрачные монстры по вечерам, особая добыча и лавка обмена', rules: () => '' },
     treasure: { icon: '🗝️', name: 'Охота за сокровищами', days: 7, kind: 'score', unit: 'очков', gems: GEMS10, gram: GRAM50, min: 3,
@@ -57,7 +57,7 @@ module.exports = function createEvents({ store, getProfile, I, X, notifyUid, pus
       rules: () => 'Пока идёт ивент — опыт и шанс добычи с монстров ×2.' },
     blood: { icon: '🩸', name: 'Кровавый сад', days: 7, kind: 'blood', short: 'Убийства в опасных данжах · приз GRAM', rules: () => 'Свой недельный рейтинг (с понедельника): подробности — в окне ивента.' },
   };
-  const ADVENT = [{ gems: 30 }, { mats: { potHp2: 3 } }, { gold: 3000 }, { mats: { dust: 3 } }, { gems: 50 }, { mats: { scrollE: 1 } }, { itemSpins: 1 },
+  const ADVENT = [{ gems: 30 }, { mats: { potHp2: 3 } }, { gold: 3000 }, { mats: { dust: 3 } }, { gems: 50 }, { mats: { chestWander: 1 } }, { itemSpins: 1 },
     { gems: 30 }, { mats: { luckStone: 1 } }, { gold: 5000 }, { mats: { dust: 5 } }, { gems: 60 }, { mats: { elxXp2: 1 } }, { heroSpins: 1 }];
   const AUTO_PAY = 3 * 36e5; // GRAM ивента уходят сами через 3 ч после конца, если админ не нажал «Не платить» (10.12)
   const AGE = 864e5, ADVENT_BUY = 50;

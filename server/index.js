@@ -436,7 +436,7 @@ app.get('/api/wiki', (req, res) => {
       tree: I.TREE, treeMax: I.TREE_MAX, pasMax: I.PAS_MAX, pasStep: I.PAS_STEP,
       dungeons: Object.fromEntries(Object.entries(MOBX.DUNGEONS).map(([t, list]) => [t, list.map((d) => ({ name: d.name, lv: d.lv, boss: d.bossName || nm(d.boss), minis: (d.minis || []).map(nm), pool: d.pool.map(nm) }))])),
       worldBosses: Object.fromEntries(Object.entries(MOBX.WORLD_BOSSES).map(([t, w]) => [t, { lv: w.lv, list: w.list.map(nm) }])), wbTime: D.wbTimeText(),
-      bossTimes: String(process.env.DUNGEON_BOSS_TIMES || '12:00,18:00,23:00'), overLv: D.OVER_LV, death: DEATH,
+      bossTimes: String(process.env.DUNGEON_BOSS_TIMES || '12:00,18:00,23:00'), overLv: D.OVER_LV, hcap: D.HCAP, death: DEATH,
       trade: { fee: Trade.CFG.fee, wFee: Trade.CFG.wFee, hold: Trade.CFG.holdDays, wLevel: Trade.CFG.wLevel, wAge: Trade.CFG.wAgeDays, wMin: Trade.CFG.wMin, slots: Trade.CFG.slots, orders: meta.SHOP.passTiers.filter((t) => t.trade).map((o) => ({ name: o.name, icon: o.icon, stars: o.price, perks: o.perks })) },
       bag: meta.SHOP.bag, bagSub: meta.SHOP.bagSub, wh: meta.SHOP.wh,
       companions: Object.entries(I.COMPANIONS).filter(([, c]) => c.art && !c.grant).map(([id, c]) => ({ id, name: c.name, rare: !!c.rare, price: c.price, bonus: c.bonus })),
@@ -2253,7 +2253,8 @@ function hurtPlayer(target, raw, m, now, viaVow = false) {
     * (target.pactUntil > now && target.pactType === 'stone' ? 0.6 : 1)
     * (target.blessUntil > now ? 0.8 : 1) * (target.holyAuraUntil > now ? target.holyAuraMult : 1) * (ps && ps.dmgTakenMult ? (!m && inPvp(target) ? Math.max(0.7, pasScaleTaken(target, ps.dmgTakenMult(target))) : pasScaleTaken(target, ps.dmgTakenMult(target))) : 1) // от игроков пассивка снижает урон не больше чем на 30%
     * (1 - ((target.gear && target.gear.def) || 0) / 100 * (1 - ((m && m._pierce) || 0))) // защита с экипировки (бронебойные игнорируют часть)
-    * (m && target.hero.fireImmune && C.MONSTERS[m.type] && C.MONSTERS[m.type].fire ? 0.3 : 1); // Кальдеро не боится огня
+    * (m && target.hero.fireImmune && C.MONSTERS[m.type] && C.MONSTERS[m.type].fire ? 0.3 : 1) // Кальдеро не боится огня
+    * (m && m.zone ? D.overTaken(target, m) : 1); // гандикап: сильный герой в слабом данже (12.12)
   // Обет защиты (Брендан): 40% урона союзника принимает на себя защитник, остальное союзнику −20%
   const guardian = !viaVow && target.vowUntil > now ? players.get(target.vowBy) : null;
   if (guardian && !guardian.dead && Math.hypot(guardian.x - target.x, guardian.y - target.y) < 400) {
@@ -2882,7 +2883,7 @@ setInterval(() => { const now = Date.now(); for (const [id, g] of groundLoot) if
 // При гибели в данже из мешка выпадает: белый — 30%, розовый — 50%, красный — всё (сверх обычных правил для сумки).
 // Чужое из мешка, подобранное с земли, — личное для подобравшего. Вышел из данжа — мешок «вынесен», добыча обычная
 const SACK_DROP = { white: 0.3, pink: 0.5, red: 1 };
-const SACK_MAT_KINDS = new Set(['mat', 'scroll', 'blueprint', 'shard']); // зелья и эликсиры в мешок не идут
+const SACK_MAT_KINDS = new Set(['mat', 'scroll', 'blueprint', 'shard', 'res', 'bp']); // зелья и эликсиры в мешок не идут
 function sackInfo(pr) {
   if (!pr.sackOn) return null;
   const items = (pr.items || []).filter((i) => i.sack).length;
@@ -3025,19 +3026,17 @@ function lootFor(o, m, tier, boss, at) {
     const pr = getProfile(o.uid);
     meta.addPassXp(pr, m.rank === 'boss' ? 20 : m.rank === 'mini' ? 8 : m.rank === 'rare' ? 2 : m.rank === 'magic' ? 1 : Math.random() < 0.12 ? 1 : 0); // орден — на ~3–4 недели обычной игры, а не на пару вечеров
     const luck = I.buffLuck(pr); // эликсиры удачи
-    const rankK = m.rank === 'rare' ? 5 : m.rank === 'magic' ? 2.5 : 1; // усиленные и редкие роняют чаще
     const lk = MOBX.LOOT_K(o.char.level); // прокачка с 10 ур. дольше (×1,5 / ×2) — добыча за убийство во столько же раз реже, чтобы на уровень её было столько же
     const B2 = MOBX.bal2(), pk = pkRate(o), dropK = (B2 ? 0.25 : 1) * pk * lk * afLootK(o) * Events.boostK(); // новый баланс: вещей и материалов вчетверо меньше; опасный данж ×8 (автобой ×4)
-    const rolls = m.rank === 'boss' ? (B2 ? 1 + (Math.random() < 0.5 ? 1 : 0) : 2) + (pk > 1 ? 1 : 0) : m.rank === 'mini' ? 1 + (pk > 1 ? 1 : 0) : Math.random() < Math.min(0.9, C.DROPS.chance * luck * rankK * (m.lootMult ?? 1) * S.dropMult * dropK) ? 1 : 0;
-    const wt = m.rank === 'boss' ? topW(C.DROPS.boss[tier], lk) : m.rank === 'mini' ? topW(C.DROPS.mini[tier], lk) : C.DROPS.weights[tier];
-    for (let i = 0; i < rolls; i++) giveLoot(o, pr, I.bindLoot(I.rollItem(tier, B2 ? dropW2(wt, m.rank) : wt, null, o.heroId)), at, boss); // 75% — под класс героя; эпик+ — личные
+    // Готовые вещи с монстров больше не падают (новая ковка, 12.12): только редко с боссов — их даёт Loot.rollMats
     // Сумки — редкость: босс 3% (эпическая), полубосс 1% (редкая, 20% — эпическая)
     if (boss && Math.random() < (m.rank === 'boss' ? 0.03 : 0.01) * luck) giveLoot(o, pr, I.createBag(m.rank === 'boss' || Math.random() < 0.2 ? 'epic' : 'rare', tier), at, boss);
     // Материалы, свитки, чертежи и вещи комплектов данжа (server/loot.js)
     const z = world.byId.get(m.zone);
-    const dungeon = z && z.kind === 'dungeon' ? { sets: Loot.dungeonSets(z.tier, z.dgIndex) } : null;
+    const dungeon = z && z.kind === 'dungeon' ? { index: z.dgIndex } : null;
     if (m.rank === 'boss') companionDrop(o, 0.005);
-    const drop = Loot.rollMats(m, tier, dungeon, luck * (m.lootMult ?? 1) * S.dropMult * dropK);
+    const newK = pk * lk * afLootK(o) * Events.boostK() * luck * (m.lootMult ?? 1) * S.dropMult; // новая добыча — без старого «÷4» баланса
+    const drop = Loot.rollMats(m, tier, dungeon, luck * (m.lootMult ?? 1) * S.dropMult * dropK, I.classOf(o.heroId), newK);
     giveMats(o, pr, drop.mats, at);
     for (const it of drop.items) giveLoot(o, pr, I.bindLoot(it), at, boss);
   }
@@ -3073,7 +3072,7 @@ function giveMats(o, pr, mats, at) {
     const M = I.MATS[id];
     if (!M) { console.error('giveMats: неизвестный материал', id); continue; }
     names.push(`${M.icon}${n > 1 ? '×' + n : ''}`);
-    if (['scroll', 'blueprint'].includes(M.kind) || id.startsWith('core')) o.socket.emit('chat', { sys: true, text: `Добыча: ${M.icon} ${M.name}${n > 1 ? ' ×' + n : ''}` });
+    if (['scroll', 'blueprint', 'bp'].includes(M.kind) || M.rareRes || id.startsWith('core')) o.socket.emit('chat', { sys: true, text: `Добыча: ${M.icon} ${M.name}${n > 1 ? ' ×' + n : ''}` });
   }
   if (names.length && at) fx.push({ t: 'loot', x: at.x, y: at.y + 12, to: o.id, name: names.join(' '), color: '#e8d49a' });
   if (inPk && names.length) sackSend(o);

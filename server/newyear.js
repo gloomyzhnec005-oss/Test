@@ -224,7 +224,7 @@ module.exports = function createNewYear({ store, I, X, Events, getProfile, notif
   // ---------- Награды ----------
   const CHEST = [ // праздничный сундук: одно случайное
     [22, { mats: { potHp2: 3 } }], [18, { mats: { elxXp: 1 } }], [14, { mats: { dust: 2 } }], [12, { gold: 1500 }],
-    [10, { mats: { scrollE: 1 } }], [8, { mats: { elxGold: 1 } }], [8, { mats: { luckStone: 1 } }], [5, { itemSpins: 1 }], [3, { mats: { elxXp2: 1 } }],
+    [10, { mats: { chestWander: 1 } }], [8, { mats: { elxGold: 1 } }], [8, { mats: { luckStone: 1 } }], [5, { itemSpins: 1 }], [3, { mats: { elxXp2: 1 } }],
   ];
   const GIFT = [[40, { gold: 400 }], [25, { mats: { potHp2: 2 } }], [15, { mats: { dust: 1 } }], [10, { mats: { elxXp: 1 } }], [10, { fl: 5 }]];
   const roll = (list) => { let r = Math.random() * list.reduce((a, [w]) => a + w, 0); for (const [w, v] of list) if ((r -= w) <= 0) return v; return list[0][1]; };
@@ -404,7 +404,7 @@ module.exports = function createNewYear({ store, I, X, Events, getProfile, notif
   // Лавка Крампуса — за кровавые снежинки. Главное — праздничные вещи, которых после Нового года не достать
   // (спутник, сияние, рамка, титул, стикеры); ресурсы — дороже, чем у Санты за обычные снежинки.
   const KCHEST = [[22, { mats: { potHp2: 3 } }], [16, { mats: { elxFury: 1 } }], [16, { mats: { elxVamp: 1 } }], [14, { mats: { elxAtk: 1 } }], [12, { mats: { dust: 2 } }],
-    [10, { mats: { scrollE: 1 } }], [6, { mats: { luckStone: 1 } }], [4, { mats: { scrollL: 1 } }]];
+    [10, { mats: { chestWander: 1 } }], [6, { mats: { luckStone: 1 } }], [4, { mats: { bpBox: 1 } }]];
   const NY_STICKERS = ['ny_krampus', 'ny_santa', 'ny_snowman'];
   const TITLE = 'Гроза Крампуса';
   const BSHOP = {
@@ -416,7 +416,7 @@ module.exports = function createNewYear({ store, I, X, Events, getProfile, notif
     kchest: { icon: '🎁', name: 'Сундук Крампуса (эликсиры ярости и вампира, зелья, пыль, свитки — одно случайное)', price: 60, day: 3, r: { kchest: 1 } },
     elxFury: { icon: '🔥', name: 'Эликсир ярости', price: 40, day: 2, r: { mats: { elxFury: 1 } } },
     elxVamp: { icon: '🧛', name: 'Эликсир вампира', price: 40, day: 2, r: { mats: { elxVamp: 1 } } },
-    scrollL: { icon: '📜', name: 'Свиток грандмастера', price: 300, limit: 1, r: { mats: { scrollL: 1 } } },
+    scrollL: { icon: '📜', name: 'Свёрток с чертежом', price: 300, limit: 1, r: { mats: { bpBox: 1 } } },
     toFl: { icon: '❄️', name: 'Обмен на 25 обычных снежинок', price: 20, day: 3, r: { fl: 25 } },
   };
   const owns = (pr, id) => { const r = BSHOP[id].r; const C = pr.cosm || {}, P = pr.comp || {};

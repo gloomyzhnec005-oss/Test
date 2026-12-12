@@ -416,6 +416,89 @@ function shardCraftCost(rar, t) {
 }
 // Камень удачи: +10% к шансу ковки за штуку, до 3 камней на одну ковку (сгорает и при удаче, и при неудаче)
 const LUCK_STONE = { per: 0.1, max: 3, cap: 0.95 };
+
+// ---------- Новая ковка (12.12): ресурсы данжей, чертежи вещей, постоянные рецепты ----------
+// Ресурсы данжей: по 2 на данж (обычный — со всех монстров данжа, редкий — с полубосса и босса). Падают только в своём данже
+const DG_RES = {
+  1: [['Гоблинская медь', '🟢', 'Тотем шамана', '🗿'], ['Клык варга', '🦷', 'Перо грифона', '🪶'], ['Могильный прах', '⚱️', 'Осколок короны скелета', '👑'],
+    ['Орочья сталь', '🔩', 'Бивень вождя', '🦴'], ['Рунный камень', '🪨', 'Осколок титана', '🌋'], ['Драконья скорлупа', '🥚', 'Пламенная чешуйка', '🔥']],
+  2: [['Болотная смола', '🟤', 'Чернила кракена', '🦑'], ['Адский рог', '😈', 'Звено цепи цербера', '⛓️'], ['Теневой саван', '🌫️', 'Филактерия лича', '💀'],
+    ['Проклятое железо', '⚙️', 'Печать демона', '🔴'], ['Осколок души', '👻', 'Глаз Бездны', '👁️'], ['Пепельная чешуя', '🌑', 'Коготь древнего дракона', '🐲']],
+  3: [['Облачный пух', '☁️', 'Перо феникса', '🪶'], ['Ветряной камень', '🌀', 'Осколок нимба', '😇'], ['Хрустальная друза', '💎', 'Глаз горгоны', '🐍'],
+    ['Грозовое стекло', '⚡', 'Осколок короны хаоса', '👑'], ['Ночной шёлк', '🧵', 'Звёздный клык', '⭐'], ['Небесный янтарь', '🟡', 'Глаз небесного дракона', '🔵']],
+};
+const DG_NAMES = {
+  1: ['Гоблинская опушка', 'Волчья чаща', 'Старое кладбище', 'Орочий лагерь', 'Дикие холмы', 'Логово дракончика'],
+  2: ['Пепельные топи', 'Клыки Бездны', 'Склепы теней', 'Крепость падших', 'Разлом душ', 'Гнездо пепельного змея'],
+  3: ['Облачные луга', 'Ветреные утёсы', 'Хрустальные руины', 'Бастион бурь', 'Звёздные острова', 'Трон небесного дракона'],
+};
+const resId = (t, i, rare = false) => `dr${rare ? 'r' : ''}${t}_${i}`;
+for (const [t, list] of Object.entries(DG_RES)) {
+  list.forEach(([n1, i1, n2, i2], i) => {
+    const dg = DG_NAMES[t][i];
+    MATS[resId(+t, i)] = { name: n1, icon: i1, color: '#9ad0a0', tier: +t, kind: 'res', dg: i, desc: `Ресурс для ковки по чертежам. Падает со всех монстров данжа «${dg}».`, price: 0, buy: Math.round(15 * TIER_MULT[t]) };
+    MATS[resId(+t, i, true)] = { name: n2, icon: i2, color: '#ffb340', tier: +t, kind: 'res', dg: i, rareRes: true, desc: `Редкий ресурс для ковки по чертежам. Падает с полубосса и босса данжа «${dg}».`, price: 0, buy: Math.round(120 * TIER_MULT[t]) };
+  });
+}
+// Какие редкости куются по чертежам в каком мире
+const BP_RAR = { 1: ['common', 'rare'], 2: ['epic', 'legendary'], 3: ['ancient'] };
+const BP_TIER = { common: 1, rare: 1, epic: 2, legendary: 2, ancient: 3, mythic: 4 };
+// Рецепт по редкости: видов ресурсов, штук обычного, штук редкого, золото (× цены мира), шанс
+const BP_RECIPE = {
+  common:    { kinds: 4, n: 3,  r: 0, gold: 100,   chance: 1 },
+  rare:      { kinds: 5, n: 5,  r: 0, gold: 400,   chance: 0.9 },
+  epic:      { kinds: 6, n: 8,  r: 1, gold: 1500,  chance: 0.75 },
+  legendary: { kinds: 7, n: 12, r: 2, gold: 5000,  chance: 0.6 },
+  ancient:   { kinds: 8, n: 15, r: 2, gold: 9000,  chance: 0.5 },
+  mythic:    { kinds: 9, n: 20, r: 3, gold: 20000, chance: 0.4 },
+};
+// Осколок в рецепте: от разбора вещи на ступень ниже (легендарная — эпический осколок II мира и т. д.)
+const BP_SHARD = { legendary: 'shardE2', ancient: 'shardL2', mythic: 'shardA3' };
+const bpId = (cat, tpl, rar) => `bpi_${cat}_${tpl}_${rar}`;
+// Вещи мира для чертежей: 26 обычных видов + вещи комплектов 4 групп (I мир — 3 слота, II+ — 5)
+function bpItems(t) {
+  const out = [];
+  for (const [cat, tpls] of Object.entries(NEW_TPLS)) for (const tpl of tpls) if (TEMPLATES[cat][tpl]) out.push({ cat, tpl, set: false });
+  for (const g of GROUP_ORDER) for (const slot of grpSlots(t)) out.push({ cat: slot, tpl: `grp_${g}`, set: true, grp: g });
+  return out;
+}
+const RAR_GEN = { common: 'обычной', rare: 'редкой', epic: 'эпической', legendary: 'легендарной', ancient: 'древней', mythic: 'мифической' };
+for (const t of [1, 2, 3]) for (const rar of BP_RAR[t]) for (const b of bpItems(t)) {
+  const T = TEMPLATES[b.cat][b.tpl];
+  MATS[bpId(b.cat, b.tpl, rar)] = { name: `Чертёж: ${T.name}`, icon: '📜', color: ITEM_RARITIES[rar].color, tier: t, kind: 'bp', cat: b.cat, tpl: b.tpl, rar, set: b.set,
+    desc: `По нему в кузнице мира ${TIER_TAG[t]} куют ${RAR_GEN[rar]} вещь «${T.name}». При неудаче чертёж остаётся.`, price: 0, buy: Math.round({ common: 20, rare: 80, epic: 300, legendary: 1200, ancient: 3000 }[rar] * TIER_MULT[t]) };
+}
+const BP_LIST = Object.keys(MATS).filter((k) => MATS[k].kind === 'bp');
+// Случайный чертёж мира: rar — редкость, set — вещь комплекта, cls — 50% под класс героя
+function rollBlueprint(t, rar, set = false, cls = null, strict = false) {
+  let list = BP_LIST.filter((k) => MATS[k].tier === t && MATS[k].rar === rar && MATS[k].set === set);
+  if (cls && (strict || Math.random() < 0.5)) {
+    const mine = list.filter((k) => (set ? TEMPLATES[MATS[k].cat][MATS[k].tpl].setGrp === groupOf(cls) : canWearTpl(MATS[k].cat, MATS[k].tpl, cls)));
+    if (mine.length) list = mine;
+  }
+  return list.length ? pick(list) : null;
+}
+// Постоянный рецепт чертежа: состав выбирается «случайно», но всегда один и тот же для этой вещи (зерно — id чертежа)
+const seeded = (s) => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); return ((h ^= h >>> 16) >>> 0) / 4294967296; }; };
+const BP_CACHE = new Map();
+function bpRecipe(id) {
+  if (BP_CACHE.has(id)) return BP_CACHE.get(id);
+  const B = MATS[id];
+  if (!B || B.kind !== 'bp') return null;
+  const R = BP_RECIPE[B.rar], t = B.tier, rnd = seeded(id);
+  const take = (arr, k) => { const a = [...arr], out = []; while (out.length < k && a.length) out.push(a.splice(Math.floor(rnd() * a.length), 1)[0]); return out; };
+  const need = { [`ore${t}`]: R.n, [`ess${t}`]: R.n };
+  let kinds = R.kinds + (B.set ? 1 : 0) - 2;
+  if (R.r && ['legendary', 'ancient', 'mythic'].includes(B.rar)) { need[`core${t}`] = R.r; if (MATS[BP_SHARD[B.rar]]) need[BP_SHARD[B.rar]] = 1; kinds -= 2; }
+  const own = [0, 1, 2, 3, 4, 5];
+  if (B.rar === 'epic' || B.rar === 'ancient' || B.rar === 'mythic') { const [i] = take(own, 1); need[resId(t, i, true)] = R.r; kinds--; } // редкий ресурс своего мира
+  const low = B.rar === 'ancient' || B.rar === 'mythic' ? 2 : RAR_RANK[B.rar] >= 2 ? 1 : 0; // ресурсы младших миров
+  for (let k = 0; k < low && kinds > 0; k++) { const lt = t - 1 - (k % Math.max(1, t - 1)); if (lt >= 1 && DG_RES[lt]) { need[resId(lt, Math.floor(rnd() * 6))] = R.n; kinds--; } }
+  for (const i of take(own.filter((i) => !need[resId(t, i)]), kinds)) need[resId(t, i)] = R.n;
+  const r = { id, need, gold: Math.round(R.gold * TIER_MULT[t]), chance: R.chance, tier: t, rar: B.rar, cat: B.cat, tpl: B.tpl, set: B.set };
+  BP_CACHE.set(id, r);
+  return r;
+}
 // Улучшение умений героя (server/meta.js → skillUp): только с полубоссов, боссов и мировых боссов, в лавках не продаются
 MATS.dust = { name: 'Волшебная пыль', icon: '✨', color: '#c99bff', kind: 'mat', desc: 'Улучшение умений героя. Падает с полубоссов (редко), боссов данжей и мировых боссов. В лавках не продаётся.', price: 0, buy: 300 };
 MATS.skillCrystal = { name: 'Кристалл мастерства', icon: '💠', color: '#ff7ad9', kind: 'mat', desc: 'Нужен, чтобы поднять умение на 10, 20, 30 и 40 уровень. Редко падает с боссов данжей и мировых боссов.', price: 0, buy: 1500 };
@@ -448,9 +531,12 @@ Object.assign(MATS, {
   elxTitan: { name: 'Эликсир титана', icon: '🗿', color: '#c8b89a', kind: 'elixir', buff: 'titan', mins: 60, desc: '+15% защиты, +25% здоровья и 2% вампиризма на 1 час.', price: 0, buy: 0 },
   tpScroll: { name: 'Свиток возвращения', icon: '🌀', color: '#5fd1c8', kind: 'scrollTp', desc: 'Мгновенно переносит в город текущего мира.', price: 60, buy: 10 },
   // Платные ларцы (Telegram Stars) — открываются в сумке, мир берётся по месту открытия
-  kitSmith: { name: 'Сундук кузнеца', icon: '🧰', color: '#ffd36a', kind: 'chest', desc: '45 руды, 23 эссенции и 3 свитка мастера мира, где вы его открыли.', price: 0, buy: 0 },
-  chestSet: { name: 'Ларец комплекта', icon: '🎁', color: '#ffb340', kind: 'chest', desc: 'Вещь комплекта вашего класса мира, где вы открыли ларец: эпическая, 15% легендарная, 1,5% мифическая.', price: 0, buy: 0 },
-  chestLegend: { name: 'Ларец грандмастера', icon: '👑', color: '#ff4d6a', kind: 'chest', desc: '3 свитка грандмастера и 2 редких материала мира, где вы его открыли.', price: 0, buy: 0 },
+  kitSmith: { name: 'Сундук кузнеца', icon: '🧰', color: '#ffd36a', kind: 'chest', desc: '45 руды, 23 эссенции, 10 ресурсов данжей и 1 редкий ресурс мира, где вы его открыли.', price: 0, buy: 0 },
+  chestSet: { name: 'Ларец мастера', icon: '🎁', color: '#ffb340', kind: 'chest', desc: 'Чертёж вещи комплекта вашего класса и ресурсы данжей к нему — мира, где вы открыли ларец. Младшая редкость мира, 15% — старшая.', price: 0, buy: 0 },
+  chestLegend: { name: 'Ларец грандмастера', icon: '👑', color: '#ff4d6a', kind: 'chest', desc: 'Чертёж старшей редкости, 3 редких ресурса данжей и 2 редких материала мира, где вы его открыли.', price: 0, buy: 0 },
+  // Новая ковка (12.12): награды вместо свитков — открываются в сумке, мир берётся по месту открытия
+  chestWander: { name: 'Ларец странника', icon: '🧳', color: '#9ad0a0', kind: 'chest', desc: '5 ресурсов данжей мира, где вы его открыли; с шансом 25% — ещё редкий ресурс.', price: 0, buy: 0 },
+  bpBox: { name: 'Свёрток с чертежом', icon: '📜', color: '#ffd36a', kind: 'chest', desc: 'Случайный чертёж вещи мира, где вы его открыли: младшей редкости (70%) или старшей (30%).', price: 0, buy: 0 },
 });
 // Бонусы эликсиров (добавляются к статам экипировки, пока действуют)
 const BUFF_STATS = { atk: { atkP: 10 }, def: { def: 8, hpP: 10 }, agi: { aspd: 10, crit: 5 }, mind: { skill: 12, cdr: 5 },
@@ -893,6 +979,7 @@ module.exports = {
   LUCK_STONE, WORLD_CRAFT, worldRecipes, findRecipe, CRAFT_SLOTS, refineItem,
   RARITY_ORDER, RAR_RANK, NEXT_RAR, ITEM_RARITIES, TEMPLATES, ATTRS, CATEGORIES, SLOTS, SLOT_ORDER, SLOT_NAMES, SET_SLOTS, WEAR_CATS, slotCat, TIER_MULT, DUPE_MAX, DUPE_STEP,
   SKILL_UP, skillUpCost, absorbCost, STAR_CAP, starCap, skillMul, buffLuck, ELIXIR_OF, COMPANIONS, TREE, TREE_MAX, treeReq, treeCost, treeCostOld, TREE_RESET, PAS_MAX, PAS_STEP, pasReq, pasCost, CAPS, BUFF_LUCK,
+  DG_RES, DG_NAMES, resId, BP_RAR, BP_TIER, BP_RECIPE, BP_LIST, bpId, bpItems, rollBlueprint, bpRecipe,
   CLASSES, CLASS_ORDER, classOf, SETS, setIdOf, downgradeItem, baseName, SET_GROUPS, GROUP_ORDER, groupOf, grpSlots, setView, NEW_TPLS, MATS, BUFF_STATS, UPGRADE, SET_CRAFT,
   createItem, createSetItem, rollItem, rollRarity, rollAttrs, rollAttr, itemStats, gearStats, setState, findItem, addItem, detach, mergeItems,
   SACK_MSG, inSack, sackMat, boundRune, SHARD_CRAFT, shardOf, shardCraftCost, bindLoot, upgradeCost, setCraftCost, salvage, addMat, takeMats, matView, matPrice, migrate, cleanItem, itemView, plainTpls, classesFor, canWear, CLASS_GEAR, reqLevel, heroLevel, usable, BAG_SLOTS, createBag,

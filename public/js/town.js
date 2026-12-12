@@ -486,9 +486,9 @@ window.Town = (() => {
       </div>
       <div class="tw-banner hero"><b>🔮 Призыв героев</b><small>Избранный недели и Зал героев · мифический герой гарантирован не позже 80-го призыва</small><button class="l2-btn" id="twHeroSpin">Открыть призыв</button></div>
       <div class="tw-banner items"><b>🎁 Призыв снаряжения</b>
-        <small>Комплект недели: <b>${inv.gearBanner.name}</b> — половина легендарных и мифических вещей из него · экипировка мира ${ROMAN[ctx.zone.tier]}<br>
-        эпический и выше — не реже раза в 10 призывов<br>
-        <b class="ok">Отборные вещи: свойства на 25% сильнее и одно дополнительное — в лавке таких нет</b><br>
+        <small><b class="ok">Чертёж вещи и все ресурсы данжей к нему</b> — выковать её можно в кузнице мира чертежа<br>
+        Редкие — I мир, эпические и легендарные — II, высшие — древние III мира<br>
+        Комплект недели: <b>${inv.gearBanner.name}</b> — половина легендарных чертежей и лучше · эпический и выше — не реже раза в 10 призывов<br>
         Гарант легендарного: <b>${inv.pity} / ${inv.pityMax}</b></small>
         <div class="btn-row"><button class="l2-btn" data-n="1">Призвать ×1</button><button class="l2-btn" data-n="10">×10</button></div>
         <div class="btn-row"><button class="l2-btn" data-buy="ispin">+1 · ${Pay.price(Pay.prices().ispin || 23)}</button><button class="l2-btn" data-buy="ispin10">+10 · ${Pay.price(Pay.prices().ispin10 || 203)}</button></div></div>`);
@@ -496,7 +496,7 @@ window.Town = (() => {
     box.querySelectorAll('[data-n]').forEach((b) => { b.onclick = async () => {
       const r = await Bag.act('itemSpin', { n: +b.dataset.n });
       if (r.error) return toast(r.needPayment ? 'Нет круток — купите за Stars' : r.error);
-      const res = el(`<p class="sheet-hint">Результат призыва · ⇧ — дубликат усилил ваш предмет</p>`);
+      const res = el(`<p class="sheet-hint">Результат призыва: чертежи и ресурсы — в сумке, ковка — в кузнице</p>`);
       res.append(Bag.grid(r.results, (it) => Bag.card(it)));
       // Карты лежат рубашкой вверх и переворачиваются от худшей к лучшей; перед легендарной — пауза и вспышка
       const RO = Bag.inv().rarOrder;
@@ -511,7 +511,7 @@ window.Town = (() => {
       });
       const again = document.createElement('button'); again.className = 'l2-btn wide'; again.textContent = 'Назад к алтарю'; again.onclick = gachaPanel;
       res.append(again);
-      open('🎁 Призыв предметов', res);
+      open('🎁 Призыв снаряжения', res);
     }; });
     box.querySelectorAll('[data-buy]').forEach((b) => { b.onclick = () => buyStars(b.dataset.buy, gachaPanel); });
     open('🎰 Алтарь призыва', box);

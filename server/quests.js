@@ -24,7 +24,7 @@ const DEFS = {
     ['w_kill', '⚔️', 'Крестовый поход', 'Победите 1200 монстров в любых мирах', 'kill', 1200, null, { gold: 1600, gems: 80, mats: { ess: 20 }, passXp: 60 }],
     ['w_boss', '👑', 'Гроза боссов', 'Победите 7 боссов данжей', 'boss', 7, null, { gold: 1400, gems: 80, itemSpins: 1, passXp: 60 }],
     ['w_dungeon', '🏰', 'Знаток подземелий', 'Победите 15 полубоссов или боссов данжей', 'dungeon', 15, null, { gold: 1600, gems: 80, mats: { core: 2 }, passXp: 70 }],
-    ['w_survival', '💀', 'Несломленный', 'Дойдите до 10-й волны в данже выживания', 'survival', 10, null, { gold: 700, gems: 80, mats: { scrollE: 1 }, passXp: 50 }],
+    ['w_survival', '💀', 'Несломленный', 'Дойдите до 10-й волны в данже выживания', 'survival', 10, null, { gold: 700, gems: 80, mats: { chestWander: 1 }, passXp: 50 }],
     ['w_party', '🛡️', 'Плечом к плечу', 'Победите 300 монстров в группе (союзник рядом, в той же локации)', 'partyKill', 300, null, { gold: 1800, gems: 60, mats: { ess: 15 }, passXp: 60 }],
     ['w_partyDg', '⚔️', 'Братство подземелий', 'Победите 5 полубоссов или боссов данжей в группе', 'partyDungeon', 5, null, { gold: 2200, gems: 80, itemSpins: 1, mats: { core: 1 }, passXp: 70 }],
     ['w_trade', '⚖️', 'Честная сделка', 'Купите или продайте вещь в Торговом доме', 'trade', 1, null, { gold: 1000, gems: 30, passXp: 30 }],
@@ -32,7 +32,7 @@ const DEFS = {
     ['w_world', '🐉', 'Победитель исполина', 'Победите мирового босса 2 раза', 'world', 2, null, { gold: 2200, gems: 80, itemSpins: 2, passXp: 80 }],
   ],
   monthly: [
-    ['m_points', '🏆', 'Герой месяца', 'Наберите 1200 очков событий: 10 за ежедневное задание, 40 за еженедельное', 'points', 1200, null, { gold: 5000, gems: 400, itemSpins: 3, mats: { scrollL: 1 }, passXp: 200 }],
+    ['m_points', '🏆', 'Герой месяца', 'Наберите 1200 очков событий: 10 за ежедневное задание, 40 за еженедельное', 'points', 1200, null, { gold: 5000, gems: 400, itemSpins: 3, mats: { bpBox: 1 }, passXp: 200 }],
     ['m_dungeon', '🗝️', 'Хозяин лабиринтов', 'Победите 60 полубоссов или боссов данжей', 'dungeon', 60, null, { gold: 4000, gems: 400, mats: { core: 4 }, passXp: 150 }],
     ['m_heroes', '🧙', 'Коллекционер', 'Соберите 15 разных героев', 'heroes', 15, null, { gold: 2000, gems: 400, itemSpins: 2, passXp: 120 }],
   ],
@@ -69,7 +69,7 @@ const NOVICE = [
   ['n2', '🌱', 'Путь новичка · день 2', 'Купите что-нибудь в лавке города (зелья — у алхимика)', 'buy', 1, null, { gold: 200, gems: 40 }],
   ['n3', '🌱', 'Путь новичка · день 3', 'Победите 5 сильных монстров — синие и жёлтые имена', 'elite', 5, null, { gold: 300, gems: 50, mats: { ess: 5 } }],
   ['n4', '🌱', 'Путь новичка · день 4', 'Проведите бой на PvP-арене (можно с клоном) — дом арены в городе', 'arena', 1, null, { gold: 300, gems: 50 }],
-  ['n5', '🌱', 'Путь новичка · день 5', 'Победите полубосса в данже (вместе — легче)', 'dungeon', 1, null, { gold: 400, gems: 60, mats: { scrollE: 1 } }],
+  ['n5', '🌱', 'Путь новичка · день 5', 'Победите полубосса в данже (вместе — легче)', 'dungeon', 1, null, { gold: 400, gems: 60, mats: { chestWander: 1 } }],
   ['n6', '🌱', 'Путь новичка · день 6', 'Сделайте призыв героя или снаряжения', 'summon', 1, null, { gold: 300, gems: 80 }],
   ['n7', '🌱', 'Путь новичка · день 7', 'Победите 20 монстров в группе (союзник рядом)', 'partyKill', 20, null, { gold: 600, gems: 160, itemSpins: 1 }],
 ];
@@ -179,7 +179,7 @@ module.exports = function createQuests(deps) {
     if (r.gold) parts.push(`💰 ${qGold(r.gold, tier)}`);
     if (r.gems) parts.push(`💎 ${r.gems}`);
     if (r.itemSpins) parts.push(`🎁 ×${r.itemSpins}`);
-    if (r.mats) parts.push(...Object.entries(r.mats).map(([k, n]) => `${{ ore: '⛏️', ess: '✨', core: '💠', scrollE: '📜', scrollL: '📜' }[k] || '📦'} ×${n}`));
+    if (r.mats) parts.push(...Object.entries(r.mats).map(([k, n]) => `${{ ore: '⛏️', ess: '✨', core: '💠', chestWander: '🧳', bpBox: '📜' }[k] || '📦'} ×${n}`));
     if (r.passXp) parts.push(`🎟️ +${r.passXp}`);
     return parts.join(' · ');
   }

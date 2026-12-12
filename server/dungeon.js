@@ -848,17 +848,29 @@ module.exports = function createDungeons(d) {
   // Награда за полубосса и босса — всем с вкладом от 3% здоровья
   // Порог силы: герой выше 15 уровня (может уйти во второй город) и выше верхнего уровня данжа больше чем на OVER_LV — по боссу и полубоссам этого данжа бьёт ×0,2 и без добычи
   // Герои до FREE_LV уровня — всегда полный урон и награда в любом данже (помогают новичкам с боссами первых данжей)
-  const OVER_LV = 5, OVER_DMG = 0.2, FREE_LV = 15;
+  const OVER_LV = 5, FREE_LV = 15;
   const overLevel = (p, h) => !!(h && p.char && p.char.level > Math.max(FREE_LV, h.dg.lv[1] + OVER_LV));
-  // Множитель урона героя по монстру (вызывается из боя): 1 — как обычно, OVER_DMG — если герой перерос данж
-  const overFor = (p, m) => !!(m.hall && (m.boss || m.mini) && overLevel(p, halls.get(m.hall)));
-  function overDmg(p, m) {
-    if (!m.hall || !(m.boss || m.mini)) return 1;
-    const h = halls.get(m.hall);
-    if (!overLevel(p, h)) return 1;
-    if (!(p.overWarn ??= {})[m.id]) { p.overWarn[m.id] = 1; p.socket.emit('skillFail', `Вы слишком сильны для этого данжа (ур. ${h.dg.lv[0]}–${h.dg.lv[1]}): урон по боссу ×${OVER_DMG}, добычи не будет`); }
-    return OVER_DMG;
+  // Гандикап (новая ковка, 12.12): герой выше потолка данжа больше чем на HCAP — для НЕГО монстр как будто на HK ближе
+  // к его уровню (бьёт слабее, получает больше). Самих монстров и других игроков это не меняет, добыча — как у всех
+  const HCAP = 2, HK = 0.6;
+  function handicap(p, m) {
+    const z = world.byId.get(m.zone), dg = z && z.kind === 'dungeon' && z.dg;
+    if (!dg || dg.pk || !p.char || !dg.lv) return null;
+    const P = p.char.level, L = m.level || dg.lv[1];
+    if (P <= dg.lv[1] + HCAP || P <= L) return null;
+    const L2 = L + HK * (P - L);
+    return { out: X.PD(L) / X.PD(L2), in: X.PH(L2) / X.PH(L), lv: Math.round(L2) };
   }
+  const overFor = () => false; // добыча с боссов — всем (раньше переросшим данж её не было)
+  // Множитель урона героя по монстру (вызывается из боя)
+  function overDmg(p, m) {
+    const h = handicap(p, m);
+    if (!h) return 1;
+    if ((p.overWarn ??= {}).z !== m.zone) { p.overWarn = { z: m.zone }; p.socket.emit('skillFail', `Вы сильнее этого данжа: монстры для вас — как ${h.lv} уровня`); }
+    return h.out;
+  }
+  // Множитель урона монстра по герою
+  const overTaken = (p, m) => { const h = m && handicap(p, m); return h ? h.in : 1; };
   function rewardHallBoss(m) {
     const h = halls.get(m.hall);
     if (!h || !m.contrib) return;
@@ -869,10 +881,9 @@ module.exports = function createDungeons(d) {
       if ((part < 0.01 && stayed < 20) || p.zone !== m.zone) continue;
       const pr = d.getProfile(p.uid);
       // Задания (NPC, ежедневные, недельные) засчитываются всегда — даже если герой перерос данж
-      const over = overLevel(p, h); // герой намного сильнее данжа — только малая доля золота, без добычи и без очков войны кланов
+      const over = overLevel(p, h); // герой намного сильнее данжа — задания засчитываются, но без очков войны кланов
       d.quest(p.uid, 'dungeon', 1, { zone: m.zone, rank: m.rank, over });
       if (boss) d.quest(p.uid, 'boss', 1, { zone: m.zone, over });
-      if (over) { const g = Math.round((boss ? 60 : 20) * h.dg.lv[1] * 0.2); pr.gold += g; p.socket.emit('chat', { sys: true, text: `${boss ? '🏆 Босс' : '⭐ Полубосс'} повержен. Вы слишком сильны для этого данжа (ур. ${p.char.level} > ${h.dg.lv[1] + OVER_LV}) — только +${g} 💰, без добычи. Ищите данжи своего уровня.` }); d.markDirty(p); continue; }
       const gold = Math.round((boss ? 60 : 20) * h.dg.lv[1] * (0.6 + Math.min(1, Math.max(part, 0.1) * 3) * 0.4));
       pr.gold += gold;
       d.addPassXp(pr, boss ? 25 : 10);
@@ -881,8 +892,11 @@ module.exports = function createDungeons(d) {
       const first = boss && !h.dg.pk && !pr.dungeonClears[key];
       if (boss) pr.dungeonClears[key] = (pr.dungeonClears[key] || 0) + 1;
       p.socket.emit('chat', { sys: true, text: `${boss ? '🏆 Босс' : '⭐ Полубосс'} «${m.name || MOBS[m.type].name}» повержен! Ваш вклад ${Math.round(part * 100)}% · +${gold} 💰${first ? ' · первая победа над боссом данжа' : ''}` });
-      if (boss) d.giveLoot(p, pr, d.bindLoot(d.rollItem(h.z.tier, d.bossW(C.DROPS.boss[h.z.tier], p), null, p.heroId)), m, true);
-      if (first) { d.giveLoot(p, pr, d.bindLoot(d.rollItem(h.z.tier, C.DROPS.boss[h.z.tier], null, p.heroId)), p, true); pr.gems = (pr.gems || 0) + 100; p.socket.emit('chat', { sys: true, text: '💎 Первая победа над боссом данжа: +100 самоцветов' }); }
+      // Готовой вещи за босса больше нет (новая ковка, 12.12): добыча — из сундука (чертежи, ресурсы данжа, редко вещь)
+      if (first) { // первая победа: чертёж мира данжа и самоцветы
+        const bp = I.rollBlueprint(h.z.tier, I.BP_RAR[h.z.tier][0], false, I.classOf(p.heroId));
+        if (bp) I.addMat(pr, bp, 1);
+        pr.gems = (pr.gems || 0) + 100; p.socket.emit('chat', { sys: true, text: `💎 Первая победа над боссом данжа: +100 самоцветов${bp ? ` и ${I.MATS[bp].icon} ${I.MATS[bp].name}` : ''}` }); }
       d.markDirty(p);
     }
     if (boss && !h.dg.pk) d.broadcast({ ev: 'boss', title: `🏆 ${m.name || MOBS[m.type].name} повержен`, text: `Данж «${h.dg.name}» · следующий босс в ${hhmm(nextBossAt(Date.now() + 60000))}` });
@@ -943,9 +957,9 @@ module.exports = function createDungeons(d) {
     }
     const gold = Math.round(8 * (s.lv + 4) * (W * (W + 1) / 2) * (X.bal2() ? 0.25 : 1) * k);
     const mats = { [`ore${t}`]: Math.round(W * k), [`ess${t}`]: Math.round(Math.floor(W / 2) * k) };
-    if (W >= 10) mats.scrollE = Math.round((W >= 20 ? 2 : 1) * k);
+    if (W >= 10) mats.chestWander = Math.round((W >= 20 ? 2 : 1) * k);
     if (W >= 20) mats[`core${t}`] = Math.round(k);
-    if (W >= 30) mats.scrollL = 1;
+    if (W >= 30) mats.bpBox = 1;
     for (const [m, n] of Object.entries(mats)) if (n > 0) I.addMat(pr, m, n);
     let xp = 0;
     if (o && d.grantXp) { xp = Math.round(d.xpForLevel(o.char.level) * 0.01 * W * k); d.grantXp(o, xp, 0, true); }
@@ -1008,7 +1022,9 @@ module.exports = function createDungeons(d) {
       pr.survivalBest = Math.max(pr.survivalBest || 0, s.wave);
       d.quest(o.uid, 'survival', s.wave, { town: s.z.town, strong: tooStrong(s, o.uid) }); // сильнее мира — ивент «Волна за волной» не засчитывает
       o.socket.emit('chat', { sys: true, text: `Волна ${s.wave} пройдена! +${gold} 💰 · рекорд: ${pr.survivalBest}` });
-      if (s.wave % 10 === 0 || Math.random() < 0.1) d.giveLoot(o, pr, d.bindLoot(d.rollItem(z.tier, s.wave % 10 === 0 ? C.DROPS.boss[z.tier] : C.DROPS.weights[z.tier], null, o.heroId)), o);
+      // Каждая 10-я волна — чертёж мира, иначе 10% — ресурс данжа этого мира (вещей больше нет: новая ковка, 12.12)
+      if (s.wave % 10 === 0) { const bp = I.rollBlueprint(z.tier, I.BP_RAR[z.tier][0], false, I.classOf(o.heroId)); if (bp) d.giveMats(o, pr, { [bp]: 1 }, o); }
+      else if (Math.random() < 0.1) d.giveMats(o, pr, { [I.resId(z.tier, Math.floor(Math.random() * 6))]: 1 }, o);
       d.markDirty(o);
     }
   }
@@ -1255,7 +1271,9 @@ module.exports = function createDungeons(d) {
     // Топ-10 по урону: редкие ресурсы (ядра мира, свитки грандмастера/легенды, камень удачи)
     const top = Object.entries(m.contrib).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([uid]) => uid);
     const core = `core${m.tier}`;
-    const TOP_MATS = (place) => (place === 1 ? { [core]: 4, scrollM: 1, luckStone: 2, dust: 12, skillCrystal: 2 } : place <= 3 ? { [core]: 3, scrollL: 1, luckStone: 1, dust: 8, skillCrystal: 1 } : { [core]: 2, scrollL: place <= 5 ? 1 : 0, luckStone: 1, dust: 4 });
+    // Топ по урону: вместо свитков (12.12) — чертёж мира (1 место — старшей редкости, 2–3 — младшей) или редкий ресурс данжа (4–5)
+    const bpTop = (hi) => { const R = I.BP_RAR[m.tier] || I.BP_RAR[1]; const bp = I.rollBlueprint(m.tier, hi ? R[R.length - 1] : R[0]); return bp ? { [bp]: 1 } : {}; };
+    const TOP_MATS = (place) => (place === 1 ? { [core]: 4, ...bpTop(true), luckStone: 2, dust: 12, skillCrystal: 2 } : place <= 3 ? { [core]: 3, ...bpTop(false), luckStone: 1, dust: 8, skillCrystal: 1 } : { [core]: 2, ...(place <= 5 ? { [I.resId(m.tier, Math.floor(Math.random() * 6), true)]: 1 } : {}), luckStone: 1, dust: 4 });
     for (const uid of Object.keys(m.contrib)) if (d.quest) { d.quest(uid, 'world', 1, { town }); d.quest(uid, 'worldPart', 1, { town }); } // победа засчитывается всем участникам: задания, сюжет, кланы, ивенты; worldPart — задания у NPC
     // Рейтинг недели «Мировые боссы»: урон всех участников (server/index.js → рейтинги)
     if (d.wbWeek) for (const [uid, dmg] of Object.entries(m.contrib)) d.wbWeek(uid, dmg);
@@ -1270,17 +1288,17 @@ module.exports = function createDungeons(d) {
       const place = top.indexOf(uid) + 1, share = Math.round((dmg / total) * 100);
       const gold = Math.round(400 * m.tier * (0.5 + Math.min(1, part * 4)));
       const items = [];
-      for (let i = 0; i < 2 + (part > 0.15 ? 1 : 0); i++) items.push(d.rollItem(m.tier, C.DROPS.world[m.tier], null, heroId)); // вещи свободные — шансы ниже, чем у боссов данжей
       // 3% — легендарная сумка, из них каждая 6-я — мифическая «Бездонная сума»
       if (d.createBag && Math.random() < 0.03) items.push(d.createBag(Math.random() < 0.15 ? 'mythic' : 'legendary', m.tier));
       const mats = {};
       const addM = (o) => { for (const [k, n] of Object.entries(o || {})) if (n > 0 && I.MATS[k]) mats[k] = (mats[k] || 0) + n; };
-      addM(d.rollMats({ rank: 'world' }, m.tier, null).mats); // материалы, свитки и чертёж
+      const wd = d.rollMats({ rank: 'world' }, m.tier, null, 1, I.classOf(heroId)); // материалы, ресурсы данжей, чертежи, редко — вещь
+      addM(wd.mats); items.push(...wd.items.map((it) => d.bindLoot(it)));
       if (place) addM(TOP_MATS(place));
       d.addPassXp(pr, 40);
       if (p && d.companionDrop) { d.companionDrop(p, 0.01); d.companionDrop(p, 0.002, true); } // спутник — сразу (обычный 1%, редкий 0,2%)
       const lines = [`Ваш вклад: ${share}% урона${place ? ` · ${place} место${place <= 3 ? ' ' + ['🥇', '🥈', '🥉'][place - 1] : ''}` : ''}.`,
-        place ? `За место в топ-10 — редкие ресурсы (ядра мира, свитки, камни удачи).` : 'Попадите в топ-10 по урону — получите ещё и редкие ресурсы.',
+        place ? `За место в топ-10 — редкие ресурсы (ядра мира, чертежи, камни удачи).` : 'Попадите в топ-10 по урону — получите ещё и редкие ресурсы.',
         'Заберите награду кнопкой «Забрать».'];
       if (d.mail) d.mail(uid, { fromName: `👹 ${bossName}`, title: `Награда за мирового босса`, text: lines.join('\n'), items, mats, gold });
       if (p) { p.socket.emit('chat', { sys: true, ev: 'mail', text: `📬 Награда за «${bossName}» — на почте: ${gold} 💰, ${items.length} вещи и ресурсы${place ? ` · ${place} место по урону` : ''}. Меню → Почта` }); d.markDirty(p); }
@@ -1384,6 +1402,6 @@ module.exports = function createDungeons(d) {
 
   return {
     create, act, melee, meleeRange, canAggro, inLeash, curSpeed, takenMult, onHurt, preventDeath, onKilled, onMonsterHp,
-    groupNear, startDungeon, startPk, startSurvival, trialInfo, summonHallBosses, worldBossInfo, ccActive, ccPlayer, tickPlayer, halls, hallInfo, survivals, wbState, overDmg, overFor, OVER_LV, nextWbAt, wbTimeText,
+    groupNear, startDungeon, startPk, startSurvival, trialInfo, summonHallBosses, worldBossInfo, ccActive, ccPlayer, tickPlayer, halls, hallInfo, survivals, wbState, overDmg, overFor, overTaken, HCAP, OVER_LV, nextWbAt, wbTimeText,
   };
 };
