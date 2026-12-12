@@ -3509,7 +3509,7 @@ window.GameScene = class GameScene extends Phaser.Scene {
   guideArrow(time) {
     const me = this.me, step = window.storyStep, z = this.zone;
     if (!me || !z || !step || (me.data && me.data.lvl >= 15 && !['s13', 's14'].includes(step)) || !Settings.get('hints')) { if (this.guide) { this.guide.setVisible(false); this.guideTxt.setVisible(false); } return; }
-    const TOWN = { s1: ['portal1', 'К порталу I'], s2: ['portal1', 'В данж'], s4: ['alchemy', 'В лавку эликсиров'], s5: ['portal2', 'В данж'], s6: ['gacha', 'К алтарю призыва'],
+    const TOWN = { s1: ['portal1', 'К порталу I'], s2: ['portal1', 'В данж'], s4: ['equip', 'В лавку припасов'], s5: ['portal2', 'В данж'], s6: ['gacha', 'К алтарю призыва'],
       s7: ['portal2', 'В данж'], s9: ['arena', 'На арену'], s10: ['portal2', 'В данж за полубоссом'], s11: ['portal3', 'В данж'], s12: ['portal3', 'В данж за боссом'],
       s13: ['portal5', 'В данж'], s14: ['teleport', 'К телепорту → Морграт'], s17: ['teleport', 'К телепорту → Аэлион'] };
     const MOB = { s2: (m) => m.rk === 'normal' || !m.rk, s5: () => true, s7: (m) => m.rk === 'magic' || m.rk === 'rare', s10: (m) => m.rk === 'mini', s11: () => true, s12: (m) => m.rk === 'boss', s13: () => true };

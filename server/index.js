@@ -924,6 +924,7 @@ const inPartyNear = (uid) => {
   if (type === 'level') try { refLevel(uid, n); } catch (e) { console.error('ref', e); } clanTrack(uid, type, n); clanWar(uid, type, info); try { npcTrack(uid, type, n, info); } catch (e) { console.error('npcq', e); } try { Tavern.track(uid, type, n, info || {}); } catch (e) { console.error('tavern track', e); } }; } // + клановые задания, война кланов, NPC
 // Мета-игра: предметы, рынок, аукцион, батл-пасс, подписка, арена (server/meta.js)
 const meta = createMeta({
+  get prof() { return typeof Craft === 'undefined' ? null : Craft; }, // профессии (server/craft.js)
   relAt: () => S.zbtReleased || S.releaseAt || 0, // сезон орденов — от релиза
   newbie: (pr) => isNewbie(pr), newbieItem: (p, pr, rar) => newbieItem(p, pr, rar), newbieView: (p, pr) => newbieView(p, pr), newbieClaim: (p, pr, l, id) => (id ? lvPendClaim(p, pr, id) : newbieClaim(p, pr, l)), // подарок новичку за первую неделю входов
   quest: (...a) => Q.track(...a),
@@ -1211,6 +1212,11 @@ const Arena = require('./arena')({
   store, notifyUid: (uid, t) => notifyUid(uid, t), broadcast: (t) => evCast(typeof t === 'string' ? { text: t } : t), save: () => saveProfiles(),
   heroResult: (heroId, win) => { try { Econ.hero(heroId, (h) => { if (win) h.aw += 1; else h.al += 1; }); } catch { /* статистика */ } },
   get gram() { return Trade; }, // GRAM-лига турнира: взносы и призы
+});
+// Профессии и Дом ремёсел (server/craft.js)
+const Craft = require('./craft')({
+  I, players, store, Econ, getProfile: (uid) => getProfile(uid), profiles: () => profiles, save: () => saveProfiles(),
+  refresh: (p) => refreshPlayer(p), broadcast: (t) => evCast({ text: t }), scrollPrice: () => (meta.INVOICES.profScroll || {}).amount || 0,
 });
 // Таверна (server/tavern.js): контракты дня, слухи об именных монстрах, кости на золото, кулачная драка
 const Tavern = require('./tavern')({
@@ -3105,6 +3111,7 @@ function lootFor(o, m, tier, boss, at) {
     if (m.rank === 'boss') companionDrop(o, 0.005);
     const newK = pk * lk * afLootK(o) * Events.boostK() * luck * (m.lootMult ?? 1) * S.dropMult; // новая добыча — без старого «÷4» баланса
     const drop = Loot.rollMats(m, tier, dungeon, luck * (m.lootMult ?? 1) * S.dropMult * dropK, I.classOf(o.heroId), newK);
+    try { Craft.loot(o, pr, drop.mats, m, !!dungeon); } catch (e) { console.error('craft loot', e); } // Добытчик: больше ресурсов, опыт ремесла
     giveMats(o, pr, drop.mats, at);
     for (const it of drop.items) giveLoot(o, pr, I.bindLoot(it), at, boss);
   }
@@ -3761,6 +3768,11 @@ io.on('connection', (socket) => {
     cb(Arena.info(p));
   });
 
+  socket.on('craft', (d = {}, cb) => {
+    const p = players.get(socket.id);
+    if (!p || typeof cb !== 'function') return;
+    try { cb(Craft.act(p, String(d.op || ''), d)); } catch (e) { console.error('craft', e); cb({ error: 'Ошибка Дома ремёсел' }); }
+  });
   socket.on('tavern', (d = {}, cb) => {
     const p = players.get(socket.id);
     if (!p || typeof cb !== 'function') return;

@@ -8,13 +8,13 @@ window.Town = (() => {
   const ROMAN = ['', 'I', 'II', 'III'];
 
   // Нарисованные значки мест в заголовке окна (по эмодзи в начале названия)
-  const TITLE_ART = { '📚': 'trainer', '📦': 'warehouse', '⚔️': 'equip', '🧪': 'alchemy', '🔨': 'smith', '💠': 'runes', '🍺': 'runes', '📖': 'trainer', '🏛️': 'auction', '🏪': 'market',
+  const TITLE_ART = { '📚': 'trainer', '📦': 'warehouse', '⚔️': 'equip', '🧪': 'alchemy', '🔨': 'smith', '💠': 'runes', '🍺': 'runes', '🛠️': 'alchemy', '📖': 'trainer', '🏛️': 'auction', '🏪': 'market',
     '📜': 'events', '🎰': 'gacha', '🌀': 'teleport', '🏟️': 'arena', '💀': 'survival', '🎟️': 'pass', '💎': 'store', '👥': 'party', '🛡️': 'clan' };
   // Нарисованный знак ордена сезона (assets/ui/order_<id>.webp), эмодзи — если картинки нет
   const orderIc = (t, sz = '') => (t ? `<img class="order-img ${sz}" src="assets/ui/order_${t.id}.webp" alt="${t.icon}" onerror="this.replaceWith(this.alt)">` : '');
   const placeImg = (id) => `<img class="place-ic" src="assets/ui/place_${id}.webp" alt="">`;
   const NAV_TITLE = { '⚔️ Игра': 'play', '⚙️ Настройки': 'more', '🧙 Персонаж': 'hero', '🎒 Инвентарь': 'bag' };
-  const PANEL_BG = { '🏟️': 'arena', '💀': 'survival', '🔨': 'smith', '🏛️': 'auction', '📦': 'warehouse', '⚔️': 'equip', '🧪': 'alchemy', '💠': 'runes', '🍺': 'runes', '📖': 'trainer', '📜': 'quests', '🎰': 'gacha', '🌀': 'teleport', '💎': 'store', '🛡️': 'clan', '🎟️': 'pass' };
+  const PANEL_BG = { '🏟️': 'arena', '💀': 'survival', '🔨': 'smith', '🏛️': 'auction', '📦': 'warehouse', '⚔️': 'equip', '🧪': 'alchemy', '💠': 'runes', '🍺': 'runes', '🛠️': 'alchemy', '📖': 'trainer', '📜': 'quests', '🎰': 'gacha', '🌀': 'teleport', '💎': 'store', '🛡️': 'clan', '🎟️': 'pass' };
   function open(title, body, cls = '') {
     const em = Object.keys(TITLE_ART).find((e) => title.startsWith(e + ' '));
     if (NAV_TITLE[title]) $('sheetTitle').innerHTML = `<img class="place-ic" src="assets/ui/nav_${NAV_TITLE[title]}.webp" alt="">` + title.slice(title.indexOf(' ') + 1);
@@ -132,14 +132,16 @@ window.Town = (() => {
     }
     return wrap;
   }
-  async function shopPanel(kind, title) {
+  async function shopPanel(kind, title, tab = 0) {
     const sellTab = async () => {
       const inv = await Bag.refresh();
       const box = el('<p class="sheet-hint">Продажа торговцу — тап по предмету. Дороже можно продать игрокам на рынке и аукционе.</p>');
       box.append(Bag.grid(inv.mats, (m) => Bag.card(m, Bag.matActions(m, () => shopPanel(kind, title))), { empty: 'Ресурсов нет', keepOrder: true }));
       return box;
     };
-    open(title, tabs([['Купить', () => shopList(kind)], ['Продать', sellTab], ['Возврат', refundTab]]));
+    // 13.12: лавка алхимика закрыта (на её месте Дом ремёсел) — зелья и эликсиры во вкладке «Припасы» лавки снаряжения
+    const buyTabs = kind === 'equip' ? [['Снаряжение', () => shopList('equip')], ['🧪 Припасы', () => shopList('alchemy')]] : [['Купить', () => shopList(kind)]];
+    open(title, tabs([...buyTabs, ['Продать', sellTab], ['Возврат', refundTab]], tab));
   }
 
   // ---------- Склад ----------
@@ -1312,13 +1314,120 @@ window.Town = (() => {
     open(`📜 ${v.name}`, box);
   }
 
+  // ---------- Дом ремёсел (на месте лавки алхимика): профессии, ветки, задание дня, копии чертежей, мастера ----------
+  const cft = (op, x = {}) => new Promise((res) => ctx.socket.emit('craft', { op, ...x }, res));
+  async function craftPanel(tab = 0) {
+    const R = await cft('info');
+    if (!R || R.error) return toast((R && R.error) || 'Нет связи');
+    const P = R.prof, again = (i = 0) => craftPanel(i);
+    const doIt = async (op, x, i) => {
+      let r = await cft(op, x);
+      if (r && r.confirm) { if (!confirm(r.confirm)) return; r = await cft(op, { ...x, sure: 1 }); }
+      if (!r) return toast('Нет связи');
+      if (r.error) { if (window.Sfx) Sfx.play('error'); toast(r.error); if (r.needScroll) scrollBuy(); return; }
+      if (r.toast) toast(r.toast);
+      if (window.Sfx) Sfx.play('reward');
+      again(i);
+    };
+    const scrollBuy = () => buyStars('profScroll', () => again(0));
+    const card = (b, btn) => `<div class="nb-step ${b.soon ? 'done' : ''}"><div class="nb-txt"><b>${b.icon ? b.icon + ' ' : ''}${b.name}${b.soon ? ' · скоро' : ''}</b><small>${b.desc}</small></div>${btn || ''}</div>`;
+    // Профессия: выбор, уровень, бонусы, ветки, задание дня
+    const mine = () => {
+      if (!P) {
+        const box = el(`<p class="sheet-hint">Выберите профессию — одну на весь аккаунт. 100 уровней ремесла, на 30 и 60 уровне — выбор ветки. Каждые 5 уровней ремесло сильнее.</p>`);
+        for (const x of R.profs) {
+          const row = el(card(x, x.soon ? '' : '<button class="l2-btn nb-go">Выбрать</button>')).firstElementChild;
+          row.querySelector('small').insertAdjacentHTML('beforeend', x.b30.length ? `<br>30 ур.: ${x.b30.map((b) => `${b.name}${b.soon ? ' (скоро)' : ''}`).join(' / ')}` : '');
+          const b = row.querySelector('button'); if (b) b.onclick = () => doIt('pick', { id: x.id }, 0);
+          box.append(row);
+        }
+        return box;
+      }
+      const pct = P.need ? Math.min(100, Math.floor((P.xp / P.need) * 100)) : 100;
+      const box = el(`<div class="pass-head"><b>${P.icon} ${P.title} · ${P.lv} уровень ремесла</b><small>${P.need ? `Опыт: ${P.xp.toLocaleString('ru-RU')} / ${P.need.toLocaleString('ru-RU')}` : 'Высший уровень'}</small><div class="br-hp" style="height:10px;margin-top:4px"><i style="width:${pct}%"></i></div></div>
+        <div class="ic-sec">Сейчас</div><div class="tw-banner items">${P.effects.map((e) => `<small>• ${e}</small>`).join('') || '<small>Бонусы появятся с 5 уровня ремесла</small>'}</div>
+        ${P.next.length ? `<div class="ic-sec">На ${P.nextLv} уровне</div><div class="tw-banner">${P.next.map((e) => `<small>• ${e}</small>`).join('')}</div>` : ''}
+        <div class="pf-pick"></div><div class="ic-sec">Задание дня</div><div class="pf-dq"></div><div class="pf-more"></div>`);
+      // Выбор ветки
+      const pk = box.querySelector('.pf-pick');
+      for (const [at, list, cur] of [[30, P.pick30, P.b30], [60, P.pick60, P.b60]]) {
+        if (!list) continue;
+        pk.insertAdjacentHTML('beforeend', `<div class="ic-sec">Ветка ${at} уровня${cur ? '' : ' — выберите'}</div>`);
+        for (const b of list) {
+          const on = b.id === cur;
+          const row = el(card(b, on ? '<span class="ok">✓</span>' : b.soon ? '' : `<button class="l2-btn nb-go">${cur ? '📜 Сменить' : 'Выбрать'}</button>`)).firstElementChild;
+          const bt = row.querySelector('button'); if (bt) bt.onclick = () => doIt('branch', { id: b.id }, 0);
+          pk.append(row);
+        }
+      }
+      // Задание дня
+      const q = P.daily, dq = box.querySelector('.pf-dq');
+      if (q) {
+        const row = el(`<div class="nb-step ${q.claimed ? 'done' : q.prog >= q.goal ? 'ready' : ''}"><div class="nb-txt"><b>${q.text}</b><small>${q.prog} / ${q.goal} · награда: ${q.reward.gold.toLocaleString('ru-RU')} 💰 и ${q.reward.xp.toLocaleString('ru-RU')} опыта ремесла</small></div>
+          ${q.claimed ? '<span class="ok">✓</span>' : q.prog >= q.goal ? '<button class="l2-btn nb-go">Забрать</button>' : ''}</div>`).firstElementChild;
+        const b = row.querySelector('button'); if (b) b.onclick = () => doIt('claim', {}, 0);
+        dq.append(row);
+      }
+      // Свиток и смена профессии
+      const more = box.querySelector('.pf-more');
+      more.insertAdjacentHTML('beforeend', `<div class="tw-banner items"><b>📜 Свиток перемены пути · у вас: ${R.scrolls}</b><small>Сменить уже выбранную ветку 30 или 60 уровня, сохранив уровень ремесла.</small><button class="l2-btn pf-scroll">${R.scrollPrice ? Pay.price(R.scrollPrice) : 'Купить'}</button></div>
+        <button class="l2-btn wide pf-change">Сменить профессию (уровень начнётся с 1)</button>`);
+      more.querySelector('.pf-scroll').onclick = scrollBuy;
+      more.querySelector('.pf-change').onclick = () => {
+        const w = el('<p class="sheet-hint">Новая профессия начнётся с 1 уровня ремесла.</p>');
+        for (const x of R.profs.filter((x) => x.id !== P.id)) {
+          const row = el(card(x, x.soon ? '' : '<button class="l2-btn nb-go">Выбрать</button>')).firstElementChild;
+          const b = row.querySelector('button'); if (b) b.onclick = () => doIt('pick', { id: x.id }, 0);
+          w.append(row);
+        }
+        const back = el('<button class="l2-btn wide">← Назад</button>').firstElementChild; back.onclick = () => again(0); w.append(back);
+        open('🛠️ Дом ремёсел', w);
+      };
+      return box;
+    };
+    // Чертёжник: копии своих чертежей
+    const copies = async () => {
+      const C = await cft('copyList');
+      const box = el(`<p class="sheet-hint">Копии ваших чертежей: сегодня ${C.used || 0} / ${C.max || 0}. Чертёж остаётся у вас, копия — в сумку. Копию можно продать или отдать мастеру.${C.up ? ` Шанс, что копия выйдет старшей редкости мира: ${C.up}%.` : ''}</p>`);
+      if (!C.list.length) box.insertAdjacentHTML('beforeend', soon('Нет чертежей — они падают с монстров данжей'));
+      for (const b of C.list) {
+        const row = el(`<div class="nb-step ${b.why ? 'done' : ''}"><div class="nb-txt"><b style="color:${b.color}">${b.name}</b><small>${b.why || `${b.gold.toLocaleString('ru-RU')} 💰 · ${b.mats.map((m) => `${m.icon} ${m.name} ${m.have}/${m.need}`).join(', ')}`}</small></div>${b.why ? '' : '<button class="l2-btn nb-go">Копия</button>'}</div>`).firstElementChild;
+        const bt = row.querySelector('button'); if (bt) bt.onclick = () => doIt('copy', { id: b.id }, 1);
+        box.append(row);
+      }
+      return box;
+    };
+    // Лучшие мастера и Зал славы
+    const masters = async () => {
+      const T = await cft('top');
+      const box = document.createElement('div');
+      for (const x of R.profs.filter((x) => !x.soon)) {
+        const list = T.top[x.id] || [];
+        box.insertAdjacentHTML('beforeend', `<div class="ic-sec">${x.icon} ${x.name}</div>`);
+        if (!list.length) { box.insertAdjacentHTML('beforeend', '<small>Пока никого — станьте первым!</small>'); continue; }
+        const t = el(`<div class="tour-top">${list.map((m, i) => `<div class="top-row"><span>${i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1}</span><b class="notr"></b><small>${m.t}</small><em>${m.lv}</em></div>`).join('')}</div>`).firstElementChild;
+        t.querySelectorAll('b').forEach((b, i) => { b.textContent = list[i].name; });
+        box.append(t);
+      }
+      box.insertAdjacentHTML('beforeend', '<div class="ic-sec">🏆 Зал славы — первые на сервере</div>');
+      if (!T.fame.length) box.insertAdjacentHTML('beforeend', '<small>Пока пусто: первый, кто дойдёт до 30, 60 и 100 уровня ремесла, останется здесь навсегда.</small>');
+      for (const f of T.fame) { const r = el('<div class="top-row"><span>🏆</span><b class="notr"></b><small></small></div>').firstElementChild; r.querySelector('b').textContent = f.name; r.querySelector('small').textContent = f.what; box.append(r); }
+      return box;
+    };
+    const list = [['🛠️ Моё ремесло', mine]];
+    if (P && P.copies) list.push(['📜 Копии чертежей', copies]);
+    list.push(['🏆 Мастера', masters]);
+    open('🛠️ Дом ремёсел', tabs(list, Math.min(tab, list.length - 1)));
+  }
+
   const PANELS = {
     looks: looksPanel,
     login: loginPanel,
     newbie: newbiePanel,
     warehouse: warehousePanel,
-    equip: () => shopPanel('equip', '⚔️ Оружие и доспехи'),
-    alchemy: () => shopPanel('alchemy', '🧪 Эликсиры и свитки'),
+    equip: () => shopPanel('equip', '⚔️ Снаряжение и припасы'),
+    alchemy: craftPanel,
+    supplies: () => shopPanel('equip', '⚔️ Снаряжение и припасы', 1),
     smith: smithPanel,
     runes: tavernPanel,
     runeWork: runesPanel,
@@ -1341,7 +1450,7 @@ window.Town = (() => {
     placeImg,
     openPlace: (id, arg) => { if (!PANELS[id]) return; Promise.resolve().then(() => PANELS[id](arg)).catch((e) => { console.error(id, e); toast('Не удалось открыть — попробуйте ещё раз'); }); },
     openSalvage: async () => open('♻️ Разбор вещей', await salvageBody()), // из сумки — где угодно
-    open, close, tabs, toast, brawlView, openNpc: (id) => npcPanel(id).catch((e) => { console.error('npc', e); toast('Не удалось открыть — попробуйте ещё раз'); }),
+    open, close, tabs, toast, brawlView, craftPanel, openNpc: (id) => npcPanel(id).catch((e) => { console.error('npc', e); toast('Не удалось открыть — попробуйте ещё раз'); }),
     lastTab: () => lastTabIdx,
     heroes: () => ctx.heroes,
     skillUnlock: () => ctx.skillUnlock,

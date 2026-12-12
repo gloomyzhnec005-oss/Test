@@ -536,6 +536,8 @@ Object.assign(MATS, {
   chestLegend: { name: 'Ларец грандмастера', icon: '👑', color: '#ff4d6a', kind: 'chest', desc: 'Чертёж старшей редкости, 3 редких ресурса данжей и 2 редких материала мира, где вы его открыли.', price: 0, buy: 0 },
   // Новая ковка (12.12): награды вместо свитков — открываются в сумке, мир берётся по месту открытия
   chestWander: { name: 'Ларец странника', icon: '🧳', color: '#9ad0a0', kind: 'chest', desc: '5 ресурсов данжей мира, где вы его открыли; с шансом 25% — ещё редкий ресурс.', price: 0, buy: 0 },
+  // Профессии (13.12): смена выбранной ветки с сохранением уровня ремесла (Дом ремёсел), за ⭐ или GRAM
+  profScroll: { name: 'Свиток перемены пути', icon: '📜', color: '#ff4d6a', kind: 'scroll', personal: true, desc: 'Позволяет сменить ветку профессии, выбранную на 30 или 60 уровне ремесла, сохранив уровень. Используется в Доме ремёсел.', price: 0, buy: 0 },
   bpBox: { name: 'Свёрток с чертежом', icon: '📜', color: '#ffd36a', kind: 'chest', desc: 'Случайный чертёж вещи мира, где вы его открыли: младшей редкости (70%) или старшей (30%).', price: 0, buy: 0 },
 });
 // Бонусы эликсиров (добавляются к статам экипировки, пока действуют)
@@ -656,7 +658,7 @@ function rollItem(tier, weights, cat = null, heroId = null) {
 function itemStats(it) {
   const t = TEMPLATES[it.cat][it.tpl];
   const ek = 1 + ENCH.step * (it.ench || 0); // заточка
-  const k = (1 + DUPE_STEP * (it.dupes || 0)) * (t.setCls ? 1.2 : 1) * ek * (it.ltd ? 1.1 : 1); // лимитированная — +10%
+  const k = (1 + DUPE_STEP * (it.dupes || 0)) * (t.setCls ? 1.2 : 1) * ek * (it.ltd ? 1.1 : 1) * (1 + (it.mw || 0) / 100); // лимитированная — +10%; «работа мастера» (Оружейник/Бронник) — +mw%
   const out = {};
   const add = (key, v) => { out[key] = round1((out[key] || 0) + v); };
   for (const [key, v] of Object.entries(t.base)) {
@@ -937,7 +939,7 @@ function itemView(it) {
     classes: classesFor(it), // какие классы могут носить (null — все)
     reqLevel: reqLevel(it), // с какого уровня героя можно надеть
     armor: ARMOR_TYPE[it.cat] && ARMOR_TYPE[it.cat][it.tpl] ? ARMOR_NAMES[ARMOR_TYPE[it.cat][it.tpl]] : null,
-    dur: it.dur ?? null, bound: !!it.bound, loot: !!it.loot, smith: it.smith || null, trophy: (it.trophy || 0) > Date.now() ? it.trophy : 0, repairCost: repairCost(it), // прочность (новый баланс) и привязка мифических
+    dur: it.dur ?? null, bound: !!it.bound, loot: !!it.loot, smith: it.smith || null, mw: it.mw || 0, trophy: (it.trophy || 0) > Date.now() ? it.trophy : 0, repairCost: repairCost(it), // прочность (новый баланс) и привязка мифических
     runes: (it.runes || []).map(itemView), sell: Math.round(R.sell * TIER_MULT[it.tier] * (1 + 0.2 * (it.dupes || 0)) * (set ? 1.5 : 1) * (it.cat === 'bag' ? 4 : 1)),
   };
 }

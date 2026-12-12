@@ -1,0 +1,336 @@
+// Профессии и Дом ремёсел (13.12): на месте лавки алхимика. У героя одна профессия (на аккаунт), 100 уровней.
+//   На 30 и 60 уровне — выбор ветки из двух. Каждые 5 уровней (ступень) главный эффект растёт.
+//   Добытчик → Старатель (Рудокоп / Искатель) или Травник (откроется вместе с Мистиком).
+//   Мастер → Кузнец (Оружейник / Бронник) или Чертёжник (Копировщик / Конструктор).
+//   Мистик — следующей частью (алхимия, руны, свитки).
+// Опыт ремесла: Добытчику — за монстров данжей, остальным — половина этого («опыт в походах»); Мастеру ещё за ковку, заточку,
+// звёзды, разбор и копии чертежей; всем — задание дня.
+// Сменить профессию — бесплатно, но уровень с 1. Сменить ветку с сохранением уровня — «Свиток перемены пути» (за ⭐ или GRAM).
+const MSK = 3 * 36e5;
+const dayKey = () => new Date(Date.now() + MSK).toISOString().slice(0, 10);
+
+const PROF = {
+  gath: { name: 'Добытчик', icon: '⛏️', desc: 'Больше руды, эссенции и ресурсов данжей с монстров.', b30: ['miner', 'herb'] },
+  craft: { name: 'Мастер', icon: '⚒️', desc: 'Куёт по чертежам дешевле и с большим шансом, чем обычный кузнец.', b30: ['smith', 'draft'] },
+  myst: { name: 'Мистик', icon: '✨', desc: 'Зелья, эликсиры, руны и свитки.', soon: true, b30: [] },
+};
+// k — во сколько раз больше опыта нужно на уровень с 30-го (ценнее ветка — дольше качать)
+const BR = {
+  miner: { name: 'Старатель', of: 'gath', k: 1, desc: 'Ещё больше ресурсов с монстров и больше руды и эссенции при разборе вещей.', b60: ['digger', 'seeker'] },
+  herb: { name: 'Травник', of: 'gath', k: 1, soon: true, desc: 'Травы и реагенты для зелий. Откроется вместе с Мистиком.', b60: [] },
+  smith: { name: 'Кузнец', of: 'craft', k: 1.15, desc: 'Шанс ковки ещё выше, при неудаче сгорает четверть ресурсов, а не половина.', b60: ['wpn', 'arm'] },
+  draft: { name: 'Чертёжник', of: 'craft', k: 1.15, desc: 'Делает копии своих чертежей: обычных и редких с 30 уровня, эпических с 45, легендарных с 60, древних с 75.', b60: ['copy', 'constr'] },
+  digger: { name: 'Рудокоп', of: 'miner', desc: 'Ещё больше руды, эссенции и ресурсов данжей.' },
+  seeker: { name: 'Искатель', of: 'miner', desc: 'Чаще редкие ресурсы данжей и ядра.' },
+  wpn: { name: 'Оружейник', of: 'smith', desc: 'Выкованное оружие — «работа мастера»: сильнее обычного.' },
+  arm: { name: 'Бронник', of: 'smith', desc: 'Выкованные доспехи и украшения — «работа мастера»: сильнее обычных.' },
+  copy: { name: 'Копировщик', of: 'draft', desc: 'Вдвое больше копий в день и дешевле.' },
+  constr: { name: 'Конструктор', of: 'draft', desc: 'Копирует чертежи комплектов; копия может выйти старшей редкости мира.' },
+};
+const MAX = 100;
+// Опыт на уровень: 10 × L^1,5; с 60 — ×1,5, с 80 — ×2,5; с 30 — × множитель ветки
+const need = (pf) => { const L = pf.lv; return Math.round(10 * L ** 1.5 * (L >= 80 ? 2.5 : L >= 60 ? 1.5 : 1) * (L >= 30 && BR[pf.b30] ? BR[pf.b30].k : 1)); };
+const step = (pf) => Math.floor(pf.lv / 5);
+// Опыт Добытчика за монстра данжа по рангу и множитель мира
+const KILL_XP = { normal: 1, summon: 0, magic: 3, rare: 6, mini: 15, boss: 30 };
+const TIER_XP = { 1: 1, 2: 1.5, 3: 2, 4: 2.5 };
+// Опыт Мастера за ковку по редкости
+const CRAFT_XP = { common: 150, rare: 400, epic: 1000, legendary: 2500, ancient: 5000, mythic: 8000 };
+// Чертёжник: с какого уровня копирует какую редкость
+const COPY_LV = { common: 30, rare: 30, epic: 45, legendary: 60, ancient: 75, mythic: 101 };
+const UP_RAR = { common: 'rare', epic: 'legendary' }; // Конструктор: копия может выйти старшей редкостью мира
+// Задания дня: тип, цель, текст
+const DAILY = {
+  gath: [['res', 25], ['elite', 15], ['mini', 3]],
+  craft: [['ench', 5], ['elite', 15], ['mini', 3]], // задания, выполнимые без чертежей
+};
+const DQ_TEXT = {
+  res: (n) => `Добудьте ${n} ресурсов данжей`, elite: (n) => `Победите ${n} синих или жёлтых монстров в данжах`,
+  mini: (n) => `Победите ${n} полубоссов`, ench: (n) => `Сделайте ${n} попыток заточки`, none: () => '',
+};
+const SCROLL = 'profScroll';
+
+module.exports = function createCraft(d) {
+  const { I, players } = d;
+  const st = d.store.readJSON('craft.json', null) || {};
+  st.fame ??= {}; // ключ (gath30, miner60, digger100…) → { name, at }
+  const saveSt = () => { try { d.store.writeJSON('craft.json', st); } catch (e) { console.error('craft save', e.message); } };
+  const pfOf = (pr) => (pr && pr.prof && PROF[pr.prof.id] ? pr.prof : null);
+  const finalKey = (pf) => pf.b60 || pf.b30 || pf.id;
+  const title = (pf) => (pf ? (BR[pf.b60] || BR[pf.b30] || PROF[pf.id]).name : '');
+  const has = (pf, b) => !!pf && (pf.id === b || pf.b30 === b || pf.b60 === b);
+  const online = (uid) => [...players.values()].filter((o) => o.uid === uid && !o.offline);
+  const chat = (uid, text) => { for (const o of online(uid)) o.socket.emit('chat', { sys: true, keep: true, text }); };
+  const fmt = (n) => Math.round(n).toLocaleString('ru-RU');
+
+  // ---------- Опыт и уровни ----------
+  function gain(uid, pr, n) {
+    const pf = pfOf(pr);
+    if (!pf || !(n > 0) || pf.lv >= MAX) return;
+    pf.xp = (pf.xp || 0) + n;
+    let up = 0;
+    while (pf.lv < MAX && pf.xp >= need(pf)) {
+      if ((pf.lv === 30 && !pf.b30) || (pf.lv === 60 && !pf.b60)) { pf.xp = Math.min(pf.xp, need(pf)); break; } // сначала выбрать ветку
+      pf.xp -= need(pf); pf.lv++; up++;
+      for (const L of [30, 60, 100]) if (pf.lv === L) fameMark(uid, pr, L === 30 ? pf.id : L === 60 ? pf.b30 : finalKey(pf), L);
+    }
+    if (pf.lv >= MAX) pf.xp = 0;
+    if (up) {
+      const s = pf.lv % 5 === 0 ? ' Ремесло стало сильнее!' : '';
+      const pick = (pf.lv === 30 && !pf.b30) || (pf.lv === 60 && !pf.b60) ? ' Выберите ветку в Доме ремёсел.' : '';
+      chat(uid, `🛠️ ${title(pf)}: ${pf.lv} уровень ремесла.${s}${pick}`);
+    }
+  }
+  // Первые на сервере: 30 уровень профессии, 60 — ветки, 100 — конечной ветки
+  function fameMark(uid, pr, key, L) {
+    const k = key + L;
+    if (!key || st.fame[k]) return;
+    st.fame[k] = { name: pr.name || 'Герой', at: Date.now() };
+    saveSt();
+    const nm = (BR[key] || PROF[key] || {}).name || key;
+    d.broadcast(`🏆 ${pr.name || 'Герой'} — первый на сервере: ${nm}, ${L} уровень ремесла!`);
+  }
+
+  // ---------- Задание дня ----------
+  function daily(pf) {
+    if (!pf.dq || pf.dq.day !== dayKey()) {
+      const list = DAILY[pf.id] || [];
+      const [type, goal] = list[Math.floor(Math.random() * list.length)] || ['none', 1];
+      pf.dq = { day: dayKey(), type, goal, prog: 0, text: DQ_TEXT[type](goal), claimed: false };
+    }
+    return pf.dq;
+  }
+  function ev(uid, pr, type, n = 1) {
+    const pf = pfOf(pr);
+    if (!pf || !pf.dq || pf.dq.day !== dayKey() || pf.dq.type !== type || pf.dq.prog >= pf.dq.goal) return;
+    pf.dq.prog = Math.min(pf.dq.goal, pf.dq.prog + n);
+    if (pf.dq.prog >= pf.dq.goal) chat(uid, `🛠️ Задание дня выполнено: ${pf.dq.text}. Награда — в Доме ремёсел`);
+  }
+  const dqReward = (pf) => ({ xp: Math.round(need(pf) * 0.3), gold: 200 + 20 * pf.lv });
+  function claim(p) {
+    const pr = d.getProfile(p.uid), pf = pfOf(pr);
+    if (!pf) return { error: 'Сначала выберите профессию' };
+    const q = daily(pf);
+    if (q.claimed) return { error: 'Награда уже получена — новое задание завтра' };
+    if (q.prog < q.goal) return { error: 'Задание ещё не выполнено' };
+    q.claimed = true;
+    const r = dqReward(pf);
+    pr.gold += r.gold; d.Econ.gold('craft', r.gold);
+    gain(p.uid, pr, r.xp);
+    d.refresh(p); d.save();
+    return { toast: `🛠️ Награда: ${fmt(r.gold)} 💰 и ${fmt(r.xp)} опыта ремесла` };
+  }
+
+  // ---------- Добытчик: больше ресурсов с монстров (server/index.js → lootFor) ----------
+  const COMMON = (id, M) => M && ((M.kind === 'res' && !M.rareRes) || /^(ore|ess)\d$/.test(id));
+  const RARE = (id, M) => M && ((M.kind === 'res' && M.rareRes) || /^core\d$/.test(id));
+  function bonusPct(pf) {
+    const s = step(pf), out = { common: 0, rare: 0 };
+    if (!pf || pf.id !== 'gath') return out;
+    out.common = 0.8 * s;
+    if (pf.b30 === 'miner') out.common += 0.8 * s;
+    if (pf.b60 === 'digger') out.common += 0.8 * s;
+    if (pf.b60 === 'seeker') out.rare = 1.5 * s;
+    return out;
+  }
+  const roundRnd = (x) => Math.floor(x) + (Math.random() < x % 1 ? 1 : 0);
+  // mats — добыча одного убийства (меняется на месте); m — монстр; dungeon — убит в данже
+  function loot(o, pr, mats, m, dungeon) {
+    const pf = pfOf(pr);
+    if (!pf) return;
+    if (dungeon) { // опыт в походах: Добытчику полный, остальным половина
+      const xp = (KILL_XP[m.rank || 'normal'] || 0) * (TIER_XP[m.tier || 1] || 1) * (o.autofarm ? 0.6 : 1) * (pf.id === 'gath' ? 1 : 0.5);
+      if (xp) gain(o.uid, pr, roundRnd(xp));
+      if (m.rank === 'magic' || m.rank === 'rare') ev(o.uid, pr, 'elite');
+      if (m.rank === 'mini') ev(o.uid, pr, 'mini');
+    }
+    if (pf.id === 'gath') {
+      const b = bonusPct(pf);
+      for (const [id, n] of Object.entries(mats)) {
+        const M = I.MATS[id], pct = COMMON(id, M) ? b.common : RARE(id, M) ? b.rare : 0;
+        const add = pct ? roundRnd((n * pct) / 100) : 0;
+        if (add) mats[id] = n + add;
+      }
+      const res = Object.entries(mats).filter(([id]) => (I.MATS[id] || {}).kind === 'res').reduce((s, [, n]) => s + n, 0);
+      if (res) ev(o.uid, pr, 'res', res);
+    }
+  }
+
+  // ---------- Мастер: ковка, заточка, звёзды, разбор (server/meta.js) ----------
+  // Ковка по чертежу: скидка на золото, прибавка к шансу, доля сгорающих ресурсов, «работа мастера»
+  function forgeMods(pr, r) {
+    const pf = pfOf(pr), s = pf && pf.id === 'craft' ? step(pf) : 0;
+    const mods = { goldK: 1, chance: 0, lose: 0.5, mw: 0 };
+    if (!s) return mods;
+    mods.goldK = 1 - 0.01 * s;
+    mods.chance = 0.005 * s + (pf.b30 === 'smith' ? 0.0025 * s : 0);
+    if (pf.b30 === 'smith') mods.lose = 0.25;
+    if ((pf.b60 === 'wpn' && r.cat === 'weapon') || (pf.b60 === 'arm' && r.cat !== 'weapon')) mods.mw = 0.5 * s;
+    return mods;
+  }
+  function onForge(p, pr, r, ok) {
+    const pf = pfOf(pr);
+    if (!pf || pf.id !== 'craft') return;
+    gain(p.uid, pr, Math.round((CRAFT_XP[r.rar] || 60) * (ok ? 1 : 0.3)));
+    if (ok) ev(p.uid, pr, 'bp');
+  }
+  function onEnchant(p, pr, it) {
+    const pf = pfOf(pr);
+    if (!pf || pf.id !== 'craft') return;
+    gain(p.uid, pr, 10 * (it.tier || 1)); ev(p.uid, pr, 'ench');
+  }
+  function onAbsorb(p, pr, it) {
+    const pf = pfOf(pr);
+    if (pf && pf.id === 'craft') gain(p.uid, pr, 100 * (it.tier || 1));
+  }
+  // Разбор: Старатель получает больше руды и эссенции (out меняется на месте); Мастеру — опыт и задание
+  function onSalvage(p, pr, out, it) {
+    const pf = pfOf(pr);
+    if (!pf) return;
+    if (pf.b30 === 'miner') { const pct = 2 * step(pf); for (const k of Object.keys(out)) if (/^(ore|ess)\d$/.test(k)) out[k] += roundRnd((out[k] * pct) / 100); }
+    if (pf.id === 'craft') { gain(p.uid, pr, 3 * ((I.RAR_RANK || {})[it.rar] || 0) + 3); ev(p.uid, pr, 'salv'); }
+  }
+
+  // ---------- Чертёжник: копии своих чертежей ----------
+  const copiesMax = (pf) => (pf.b30 !== 'draft' ? 0 : (1 + Math.floor((pf.lv - 30) / 15)) * (pf.b60 === 'copy' ? 2 : 1));
+  const copiesUsed = (pf) => (pf.cp && pf.cp.day === dayKey() ? pf.cp.n : 0);
+  function copyCost(pf, id) {
+    const r = I.bpRecipe(id), B = I.MATS[id];
+    const mats = {};
+    for (const [k, n] of Object.entries(r.need)) if (/^(ore|ess)\d$/.test(k)) mats[k] = n;
+    const k = pf.b60 === 'copy' ? 0.4 : 0.6;
+    return { gold: Math.round(r.gold * k), mats, lv: COPY_LV[B.rar] || 101, set: !!B.set };
+  }
+  function copyList(p) {
+    const pr = d.getProfile(p.uid), pf = pfOf(pr), M = pr.mats || {};
+    if (!pf || pf.b30 !== 'draft') return { list: [] };
+    const list = Object.keys(M).filter((k) => M[k] > 0 && I.MATS[k] && I.MATS[k].kind === 'bp').map((id) => {
+      const B = I.MATS[id], c = copyCost(pf, id);
+      const why = pf.lv < c.lv ? `С ${c.lv} уровня ремесла` : c.set && pf.b60 !== 'constr' ? 'Комплекты копирует Конструктор' : '';
+      return { id, name: B.name, rar: B.rar, color: B.color, tier: B.tier, set: B.set, have: M[id], gold: c.gold, why,
+        mats: Object.entries(c.mats).map(([k, n]) => ({ ...I.matView(k, n), need: n, have: M[k] || 0 })) };
+    }).sort((a, b) => !!a.why - !!b.why || b.tier - a.tier);
+    return { list, used: copiesUsed(pf), max: copiesMax(pf), up: pf.b60 === 'constr' ? step(pf) : 0 };
+  }
+  function copy(p, id) {
+    const pr = d.getProfile(p.uid), pf = pfOf(pr), M = pr.mats || {};
+    if (!pf || pf.b30 !== 'draft') return { error: 'Копии делает Чертёжник' };
+    const B = I.MATS[id];
+    if (!B || B.kind !== 'bp' || !(M[id] > 0)) return { error: 'Нет такого чертежа' };
+    const c = copyCost(pf, id);
+    if (pf.lv < c.lv) return { error: `Этот чертёж копируют с ${c.lv} уровня ремесла` };
+    if (c.set && pf.b60 !== 'constr') return { error: 'Чертежи комплектов копирует Конструктор' };
+    if (copiesUsed(pf) >= copiesMax(pf)) return { error: 'Копии на сегодня закончились — завтра будут новые' };
+    if (pr.gold < c.gold) return { error: `Нужно ${fmt(c.gold)} 💰` };
+    const miss = Object.entries(c.mats).filter(([k, n]) => (M[k] || 0) < n);
+    if (miss.length) return { error: `Не хватает: ${miss.map(([k, n]) => `${I.MATS[k].name} ×${n - (M[k] || 0)}`).join(', ')}` };
+    pr.gold -= c.gold; d.Econ.gold('craft', -c.gold);
+    I.takeMats(pr, c.mats);
+    let out = id;
+    if (pf.b60 === 'constr' && UP_RAR[B.rar] && Math.random() < 0.01 * step(pf)) {
+      const up = I.bpId(B.cat, B.tpl, UP_RAR[B.rar]);
+      if (I.MATS[up]) out = up;
+    }
+    I.addMat(pr, out, 1);
+    pf.cp = { day: dayKey(), n: copiesUsed(pf) + 1 };
+    gain(p.uid, pr, Math.round((CRAFT_XP[B.rar] || 60) * 0.5));
+    d.refresh(p); d.save();
+    return { toast: out !== id ? `📜 Удача! Копия вышла лучше: ${I.MATS[out].name}` : `📜 Готова копия: ${B.name}` };
+  }
+
+  // ---------- Выбор профессии и веток ----------
+  function pick(p, id, sure) {
+    const pr = d.getProfile(p.uid), pf = pfOf(pr);
+    if (!PROF[id]) return { error: 'Нет такой профессии' };
+    if (PROF[id].soon) return { error: 'Эта профессия скоро откроется' };
+    if (pf && pf.id === id) return { error: 'Это уже ваша профессия' };
+    if (pf && pf.lv > 1 && !sure) return { confirm: `Сменить профессию? «${PROF[pf.id].name}» ${pf.lv} уровня пропадёт, новая начнётся с 1 уровня.` };
+    pr.prof = { id, lv: 1, xp: 0, b30: null, b60: null };
+    daily(pr.prof);
+    d.save();
+    return { toast: `${PROF[id].icon} Ваша профессия — ${PROF[id].name}!` };
+  }
+  function branch(p, id, useScroll) {
+    const pr = d.getProfile(p.uid), pf = pfOf(pr), B = BR[id];
+    if (!pf || !B) return { error: 'Нет такой ветки' };
+    if (B.soon) return { error: 'Эта ветка скоро откроется' };
+    const at = PROF[B.of] ? 30 : 60;
+    if (at === 30 ? !PROF[pf.id].b30.includes(id) : !(BR[pf.b30] && BR[pf.b30].b60.includes(id))) return { error: 'Эта ветка не для вашей профессии' };
+    if (pf.lv < at) return { error: `Ветку выбирают на ${at} уровне ремесла` };
+    const cur = at === 30 ? pf.b30 : pf.b60;
+    if (cur === id) return { error: 'Эта ветка уже выбрана' };
+    if (cur) { // смена выбранной ветки — только свитком
+      if (!((pr.mats || {})[SCROLL] > 0)) return { error: 'Сменить ветку можно Свитком перемены пути', needScroll: true };
+      if (!useScroll) return { confirm: `Потратить Свиток перемены пути и сменить «${BR[cur].name}» на «${B.name}»? Уровень ремесла сохранится.` };
+      I.takeMats(pr, { [SCROLL]: 1 });
+    }
+    if (at === 30) { pf.b30 = id; if (pf.b60 && !B.b60.includes(pf.b60)) pf.b60 = null; } else pf.b60 = id;
+    gain(p.uid, pr, 1); // уровень мог упереться в выбор ветки — продолжить
+    d.save();
+    return { toast: `🛠️ Ваша ветка — ${B.name}!${at === 30 && pf.lv >= 60 && !pf.b60 ? ' Выберите ветку 60 уровня.' : ''}` };
+  }
+
+  // ---------- Рейтинг мастеров ----------
+  let topCache = null, topAt = 0;
+  function top() {
+    if (topCache && Date.now() - topAt < 60e3) return topCache;
+    const by = { gath: [], craft: [] };
+    for (const [uid, pr] of Object.entries(d.profiles())) {
+      const pf = pfOf(pr);
+      if (pf && by[pf.id]) by[pf.id].push({ uid, name: pr.name || 'Герой', lv: pf.lv, xp: Math.floor(pf.xp || 0), t: title(pf) });
+    }
+    for (const k of Object.keys(by)) by[k] = by[k].sort((a, b) => b.lv - a.lv || b.xp - a.xp).slice(0, 10).map(({ uid, ...x }) => x);
+    topCache = by; topAt = Date.now();
+    return by;
+  }
+
+  // ---------- Окно ----------
+  const effects = (pf) => {
+    if (!pf) return [];
+    const s = step(pf), out = [];
+    if (pf.id === 'gath') {
+      const b = bonusPct(pf);
+      out.push(`+${+b.common.toFixed(1)}% руды, эссенции и ресурсов данжей с монстров`);
+      if (b.rare) out.push(`+${+b.rare.toFixed(1)}% редких ресурсов данжей и ядер`);
+      if (pf.b30 === 'miner') out.push(`+${2 * s}% руды и эссенции при разборе вещей`);
+    } else if (pf.id === 'craft') {
+      const m = forgeMods({ prof: pf }, { cat: '' });
+      out.push(`Ковка по чертежам: −${s}% золота, +${+(m.chance * 100).toFixed(2)}% к шансу`);
+      if (pf.b30 === 'smith') out.push('При неудачной ковке сгорает четверть ресурсов, а не половина');
+      if (pf.b60 === 'wpn') out.push(`Выкованное оружие сильнее на ${+(0.5 * s).toFixed(1)}%`);
+      if (pf.b60 === 'arm') out.push(`Выкованные доспехи и украшения сильнее на ${+(0.5 * s).toFixed(1)}%`);
+      if (pf.b30 === 'draft') out.push(`Копий чертежей в день: ${copiesMax(pf)}`);
+      if (pf.b60 === 'constr') out.push(`Шанс, что копия выйдет старшей редкости мира: ${s}%`);
+    }
+    return out;
+  };
+  function info(p) {
+    const pr = d.getProfile(p.uid), pf = pfOf(pr);
+    const q = pf ? daily(pf) : null;
+    const brView = (id) => ({ id, ...BR[id] });
+    return {
+      prof: pf ? { id: pf.id, name: PROF[pf.id].name, icon: PROF[pf.id].icon, title: title(pf), lv: pf.lv, xp: Math.floor(pf.xp || 0), need: pf.lv >= MAX ? 0 : need(pf), step: step(pf),
+        b30: pf.b30, b60: pf.b60, pick30: pf.lv >= 30 ? PROF[pf.id].b30.map(brView) : null, pick60: pf.lv >= 60 && pf.b30 && BR[pf.b30].b60.length ? BR[pf.b30].b60.map(brView) : null,
+        effects: effects(pf), next: pf.lv < MAX ? effects({ ...pf, lv: (step(pf) + 1) * 5 }) : [], nextLv: (step(pf) + 1) * 5,
+        daily: q && { ...q, reward: dqReward(pf) }, copies: pf.b30 === 'draft' ? { used: copiesUsed(pf), max: copiesMax(pf) } : null } : null,
+      profs: Object.entries(PROF).map(([id, x]) => ({ id, name: x.name, icon: x.icon, desc: x.desc, soon: !!x.soon, b30: x.b30.map((b) => ({ id: b, name: BR[b].name, desc: BR[b].desc, soon: !!BR[b].soon, b60: BR[b].b60.map((c) => ({ id: c, name: BR[c].name, desc: BR[c].desc })) })) })),
+      scrolls: (pr.mats || {})[SCROLL] || 0, scrollPrice: d.scrollPrice ? d.scrollPrice() : 0,
+    };
+  }
+  function fame() {
+    const name = (k) => (BR[k] || PROF[k] || {}).name || k;
+    return Object.entries(st.fame).map(([k, v]) => { const m = k.match(/^(.*?)(30|60|100)$/); return { what: `${name(m[1])} · ${m[2]} уровень`, name: v.name, at: v.at, lv: +m[2] }; }).sort((a, b) => b.lv - a.lv || a.at - b.at);
+  }
+  function act(p, op, x = {}) {
+    switch (op) {
+      case 'pick': return pick(p, String(x.id || ''), !!x.sure);
+      case 'branch': return branch(p, String(x.id || ''), !!x.sure);
+      case 'claim': return claim(p);
+      case 'copyList': return copyList(p);
+      case 'copy': return copy(p, String(x.id || ''));
+      case 'top': return { top: top(), fame: fame() };
+      default: return info(p);
+    }
+  }
+  return { act, loot, forgeMods, onForge, onEnchant, onAbsorb, onSalvage, title: (pr) => title(pfOf(pr)), PROF, BR, need, SCROLL };
+};

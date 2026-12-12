@@ -126,6 +126,7 @@ window.Bag = (() => {
       ${it.reqLevel > 1 ? `<div class="ic-cls ${fitsLevel(it) ? 'ok' : 'bad'}">${fitsLevel(it) ? '✓' : '✕'} Требуемый уровень: ${it.reqLevel}${fitsLevel(it) ? '' : ` (у героя ${inv.hero.level})`}</div>` : ''}
       ${it.loot && it.cat === 'rune' ? '<div class="ic-cls bad">🔒 Личная руна — вставить в своё оружие можно, продать или передать нельзя. Оружие с личной руной тоже не продать, пока руну не извлечь</div>' : it.loot ? '<div class="ic-cls bad">🔒 Личная добыча — продать или передать нельзя. Не подходит? Разберите в кузнице: получите осколок и выкуйте из осколков вещь для себя или на продажу</div>' : it.bound ? '<div class="ic-cls bad">🔒 Привязана к вам — продать или передать нельзя</div>' : ''}
       ${it.smith ? `<div class="ic-cls">⚒️ Выковал: ${String(it.smith).replace(/[&<>"]/g, '')}</div>` : ''}
+      ${it.mw ? `<div class="ic-cls ok">🔨 Работа мастера: +${it.mw}% к силе вещи</div>` : ''}
       ${it.trophy ? `<div class="ic-cls bad">🏴 Трофей из опасного данжа: отправить почтой или передать — через ${Math.ceil((it.trophy - Date.now()) / 864e5)} дн.</div>` : ''}
       ${it.dur !== null && it.dur !== undefined ? `<div class="ic-cls ${it.dur > 30 ? 'ok' : 'bad'}">🔧 Прочность: ${it.dur}%${it.dur <= 0 ? ' — сломана, не даёт статов' : ''}</div>` : ''}
       ${setBlock(it)}

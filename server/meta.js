@@ -624,6 +624,7 @@ module.exports = function createMeta(deps) {
           wear: (I.classesFor({ cat: B.cat, tpl: B.tpl }) || []).map((c) => I.CLASSES[c] && I.CLASSES[c].name).filter(Boolean),
           ok: mats.every((m) => m.have >= m.need) && pr.gold >= r.gold };
       }).sort((a, b) => b.here - a.here || a.tier - b.tier || I.RARITY_ORDER.indexOf(b.rar) - I.RARITY_ORDER.indexOf(a.rar) || a.name.localeCompare(b.name));
+      if (deps.prof) for (const b of list) { const pm = deps.prof.forgeMods(pr, b); b.gold = Math.round(b.gold * pm.goldK); if (b.chance < 1) b.chance = Math.min(1, b.chance + pm.chance); b.ok = b.mats.every((m) => m.have >= m.need) && pr.gold >= b.gold; b.lose = pm.lose; b.mw = pm.mw; }
       return { tier: here, gold: pr.gold, stones: M.luckStone || 0, stone: { ...I.LUCK_STONE, ...I.matView('luckStone') }, list };
     },
     // Ковка по чертежу: удача — вещь (свободная, её можно продать), чертёж расходуется; неудача — чертёж остаётся, половина ресурсов сгорает
@@ -631,23 +632,28 @@ module.exports = function createMeta(deps) {
       const id = String(d.id || ''), r = I.bpRecipe(id);
       if (!r || !((pr.mats || {})[id] > 0)) return { error: 'Нет такого чертежа' };
       if (r.tier !== tierOf(p)) return { error: `Этот чертёж куют только в кузнице мира ${['', 'I', 'II', 'III'][r.tier]}` };
-      if ((pr.gold || 0) < r.gold) return { error: `Нужно ${r.gold.toLocaleString('ru-RU')} 💰` };
+      const pm = deps.prof ? deps.prof.forgeMods(pr, r) : { goldK: 1, chance: 0, lose: 0.5, mw: 0 }; // профессия Мастер (server/craft.js)
+      const gold = Math.round(r.gold * pm.goldK);
+      if ((pr.gold || 0) < gold) return { error: `Нужно ${gold.toLocaleString('ru-RU')} 💰` };
       const miss = Object.entries(r.need).filter(([k, n]) => ((pr.mats || {})[k] || 0) < n);
       if (miss.length) return { error: `Не хватает: ${miss.map(([k, n]) => matName(k, n - ((pr.mats || {})[k] || 0))).join(', ')}` };
       if ((pr.items || []).filter((i) => i.loc !== 'wh').length >= bagSize(pr)) return { error: 'Сумка полна — освободите место' };
       const st = Math.max(0, Math.min(I.LUCK_STONE.max, Math.floor(+d.stones || 0), (pr.mats || {}).luckStone || 0)); // камни удачи
-      const chance = Math.min(r.chance >= 1 ? 1 : I.LUCK_STONE.cap, r.chance + st * I.LUCK_STONE.per);
-      pr.gold -= r.gold;
+      const chance = Math.min(r.chance >= 1 ? 1 : I.LUCK_STONE.cap + pm.chance, r.chance + pm.chance + st * I.LUCK_STONE.per);
+      pr.gold -= gold;
       if (st) I.takeMats(pr, { luckStone: st });
       if (Math.random() >= chance) {
-        const lost = Object.fromEntries(Object.entries(r.need).map(([k, n]) => [k, Math.ceil(n / 2)]));
+        const lost = Object.fromEntries(Object.entries(r.need).map(([k, n]) => [k, Math.ceil(n * pm.lose)]));
         I.takeMats(pr, lost);
-        return { failed: true, toast: `💥 Ковка не удалась (шанс был ${Math.round(chance * 100)}%): чертёж цел, сгорела половина ресурсов и золото` };
+        if (deps.prof) deps.prof.onForge(p, pr, r, false);
+        return { failed: true, toast: `💥 Ковка не удалась (шанс был ${Math.round(chance * 100)}%): чертёж цел, сгорела ${pm.lose < 0.5 ? 'четверть' : 'половина'} ресурсов и золото` };
       }
       I.takeMats(pr, { ...r.need, [id]: 1 });
       const out = put(pr, I.createItem(r.cat, r.rar, r.tier, r.tpl));
       if (out.error) return { error: out.error };
       out.item.smith = p.name;
+      if (pm.mw) out.item.mw = Math.round(pm.mw * 10) / 10; // «работа мастера» — Оружейник / Бронник
+      if (deps.prof) deps.prof.onForge(p, pr, r, true);
       forgePts(p, r.rar);
       refreshPlayer(p);
       return { result: I.itemView(out.item), toast: `⚒️ Выковано: ${I.itemView(out.item).name} (${I.ITEM_RARITIES[r.rar].name})` };
@@ -694,6 +700,7 @@ module.exports = function createMeta(deps) {
       const chance = Math.min(I.LUCK_STONE.cap, c.chance + st * I.LUCK_STONE.per);
       if (c.chance < 1 && Math.random() >= chance) { refreshPlayer(p); return { result: I.itemView(it), fail: true, toast: `💥 Поглощение не удалось (шанс был ${Math.round(chance * 100)}%) — вещь и ресурсы потрачены, звёзды остались: ${it.dupes || 0} ★` }; }
       it.dupes = Math.min(c.cap, (it.dupes || 0) + 1);
+      if (deps.prof) deps.prof.onAbsorb(p, pr, it);
       refreshPlayer(p);
       return { result: I.itemView(it), toast: `✨ ${I.itemView(it).name}: +1 ★ (теперь ${it.dupes})` };
     },
@@ -717,6 +724,7 @@ module.exports = function createMeta(deps) {
       else if (L >= I.ENCH.dropFrom) { it.ench = L - 1; msg = `💥 Неудача — заточка упала до +${it.ench}`; }
       else msg = '💥 Неудача — заточка не изменилась';
       if (equipped(pr, it.id)) refreshPlayer(p);
+      if (deps.prof) deps.prof.onEnchant(p, pr, it);
       deps.quest(p.uid, 'enchant', 1);
       return { toast: msg, ok, ench: it.ench || 0, item: I.itemView(it) };
     },
@@ -725,6 +733,7 @@ module.exports = function createMeta(deps) {
       if (!it || equipped(pr, it.id)) return { error: 'Снимите предмет перед разбором' };
       if (I.inSack(pr, it)) return { error: I.SACK_MSG };
       const out = I.salvage(it);
+      if (deps.prof) deps.prof.onSalvage(p, pr, out, it); // Старатель — больше руды и эссенции
       I.detach(pr, it);
       pr.items = pr.items.filter((i) => i !== it);
       for (const [k, n] of Object.entries(out)) I.addMat(pr, k, n);
@@ -747,6 +756,7 @@ module.exports = function createMeta(deps) {
       const got = {};
       for (const it of list) {
         const out = I.salvage(it);
+        if (deps.prof) deps.prof.onSalvage(p, pr, out, it);
         I.detach(pr, it);
         pr.items = pr.items.filter((i) => i !== it);
         for (const [k, n] of Object.entries(out)) { I.addMat(pr, k, n); got[k] = (got[k] || 0) + n; }
@@ -1016,7 +1026,7 @@ module.exports = function createMeta(deps) {
     shopInfo(p, d, pr) {
       return { firstBuy: !pr.paidOnce, sub: isSub(pr) ? pr.subUntil : 0, subPrice: SHOP.sub.price, passTier: passTier(pr), passTiers: SHOP.passTiers,
         itemSpin: SHOP.itemSpin, gemPacks: Object.entries(SHOP.gems).map(([id, g]) => ({ id, ...g, x2: !(pr.gemFirst || {})[id] })), gems: pr.gems || 0, gold: pr.gold,
-        chests: Object.entries(CHESTS).filter(([, c]) => !c.special).map(([k, c]) => ({ id: k, title: c.title, desc: c.description, amount: c.amount, bag: !!c.bag, elixir: !!c.elixir })),
+        chests: Object.entries(CHESTS).filter(([, c]) => !c.special && !c.prof).map(([k, c]) => ({ id: k, title: c.title, desc: c.description, amount: c.amount, bag: !!c.bag, elixir: !!c.elixir })),
         starter: canBuy('starter', pr) ? null : { left: starterFrom(pr) + STARTER_MS - Date.now(), amount: CHESTS.starter.amount, desc: CHESTS.starter.description },
         card: { amount: CHESTS.card30.amount, desc: CHESTS.card30.description, until: pr.card && pr.card.until > Date.now() ? pr.card.until : 0, ready: cardReady(pr) } };
     },
@@ -1174,6 +1184,8 @@ module.exports = function createMeta(deps) {
     kitSmith: { n: 1, amount: 49, title: 'Сундук кузнеца', description: '45 руды, 23 эссенции, 10 ресурсов данжей и 1 редкий ресурс' },
     chestSet: { n: 1, amount: 199, title: 'Ларец мастера', description: 'Чертёж вещи комплекта вашего класса и все ресурсы данжей к нему; 15% — старшей редкости мира' },
     chestSet5: { n: 5, amount: 899, title: 'Ларцы мастера ×5', description: 'Пять ларцов мастера со скидкой 10%' },
+    // Свиток перемены пути (профессии): 5 400 ⭐ без наценки → 8 100 ⭐ / ~130 GRAM (≈ $100 чистыми). Продаётся только в Доме ремёсел
+    profScroll: { n: 1, amount: 5400, prof: true, title: 'Свиток перемены пути', description: 'Смена ветки профессии с сохранением уровня ремесла' },
     chestLegend: { n: 1, amount: 149, title: 'Ларец грандмастера', description: 'Чертёж старшей редкости мира, 3 редких ресурса данжей и 2 редких материала' },
     // Особые предложения (своя витрина в магазине)
     starter: { special: true, amount: 99, title: 'Набор новичка', description: '300 💎, 3 печати призыва, 5 печатей снаряжения, эпическая сумка, 2 великих эликсира опыта, эликсир героя, 10 больших зелий' },

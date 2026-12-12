@@ -186,8 +186,8 @@ function mazeMap(seed, theme, minis, opt = {}) {
 const PLACES = {
   warehouse: { name: 'Склад', icon: '📦' },
   teleport: { name: 'Телепорт', icon: '🌀' },
-  equip: { name: 'Оружие и доспехи', icon: '⚔️' },
-  alchemy: { name: 'Эликсиры и свитки', icon: '🧪' },
+  equip: { name: 'Снаряжение и припасы', icon: '⚔️' }, // 13.12: зелья и эликсиры — здесь, вкладка «Припасы»
+  alchemy: { name: 'Дом ремёсел', icon: '🛠️' }, // 13.12: профессии (server/craft.js) на месте лавки алхимика
   smith: { name: 'Кузница', icon: '🔨' },
   gacha: { name: 'Алтарь призыва', icon: '🎰' },
   runes: { name: 'Таверна', icon: '🍺' }, // 13.12: на месте рунной мастерской (руны — в кузнице)
