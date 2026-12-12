@@ -1,4 +1,4 @@
-// Сумка героя: экипировка, предметы, карточка предмета, соединение (merge) 5 → 1.
+// Сумка героя: экипировка, предметы, карточка предмета.
 // Все действия идут на сервер: socket.emit('act', { op, ... }, ответ)
 window.Bag = (() => {
   const $ = (id) => document.getElementById(id);
@@ -10,13 +10,16 @@ window.Bag = (() => {
   const SLOT_ART = new Set(['weapon', 'helm', 'armor', 'gloves', 'boots', 'ring', 'amulet', 'bag', 'cloak', 'belt', 'earring', ...(window.SLOT_ART_EXTRA || [])]); // нарисованные силуэты слотов
   const ghost = (s) => { const k = SLOT_ART.has(s) ? 'slot_' + s : s === 'ring2' ? 'slot_ring' : null; return k ? `<img class="it-art slot-ghost" src="assets/items/${k}.webp" alt="${SLOT_ICONS[s]}">` : SLOT_ICONS[s] || '▫️'; };
   const ART = new Set(window.ITEM_ART || []);
-  // Картинка предмета или эмодзи, если её ещё не нарисовали
+  // Картинка предмета или эмодзи, если её ещё не нарисовали. Своя картинка мира: <кат>_<шаблон>_t<мир>, иначе общая
+  const keys = (it) => [`${it.cat}_${it.tpl}_t${it.tier}`, it.cat + '_' + it.tpl, it.art, it.artFallback];
   const art = (it) => {
+    // чертёж новой ковки: пергамент + картинка вещи поверх (рамки по редкостям — когда будут нарисованы)
+    if (it.cat === 'mat' && it.bpCat) { const k = [`${it.bpCat}_${it.bpTpl}_t${it.tier}`, it.bpCat + '_' + it.bpTpl].find((x) => ART.has(x)); return `<span class="bp-ic">${ART.has('mat_bp') ? '<img class="it-art bp-bg" src="assets/items/mat_bp.webp" alt="">' : ''}${k ? `<img class="it-art bp-it" src="assets/items/${k}.webp" alt="">` : `<b class="bp-em">${it.icon}</b>`}</span>`; }
     // все чертежи — одна картинка; новые виды — своя картинка, иначе картинка похожего вида (art), иначе запасная (artFallback)
-    const k = it.cat === 'mat' ? 'mat_' + (String(it.mat).startsWith('bp_') ? 'bp' : it.mat) : [it.cat + '_' + it.tpl, it.art, it.artFallback].find((x) => x && ART.has(x)) || it.cat + '_' + it.tpl;
+    const k = it.cat === 'mat' ? 'mat_' + (String(it.mat).startsWith('bp_') ? 'bp' : it.mat) : keys(it).find((x) => x && ART.has(x)) || it.cat + '_' + it.tpl;
     return ART.has(k) ? `<img class="it-art" src="assets/items/${k}.webp" alt="" draggable="false">` : it.icon;
   };
-  const mini = (it) => { const k = [it.cat + '_' + it.tpl, it.art, it.artFallback].find((x) => x && ART.has(x)); return k ? `<img class="it-mini" src="assets/items/${k}.webp" alt="">` : it.icon; };
+  const mini = (it) => { const k = keys(it).find((x) => x && ART.has(x)); return k ? `<img class="it-mini" src="assets/items/${k}.webp" alt="">` : it.icon; };
   const crest = (cls) => (ART.has('crest_' + cls) ? `<img class="it-mini" src="assets/items/crest_${cls}.webp" alt="">` : '◆');
   const ic = (k) => `<img class="ui-ic" src="assets/ui/ic_${k}.webp" alt="">`;
   const SOCKET = '<img class="it-mini" src="assets/items/ui_socket.webp" alt="">';
@@ -67,8 +70,8 @@ window.Bag = (() => {
   function setBlock(it) {
     const s = it.set;
     if (!s) return '';
-    const worn = (inv && inv.sets.counts[s.id]) || 0, mine = inv && inv.sets.cls === s.cls;
-    return `<div class="ic-sec">${crest(s.cls)} ${s.name} · ${s.clsName} · надето ${worn} / 7</div>
+    const cl = s.classes || [s.cls], worn = (inv && inv.sets.counts[s.id]) || 0, mine = inv && cl.includes(inv.sets.cls);
+    return `<div class="ic-sec">${cl.map(crest).join('')} ${s.name} · ${s.clsName} · надето ${worn} / ${s.pieces || 7}</div>
       <div class="ic-attr">Для героев: ${s.heroes.map(heroName).join(', ')}</div>
       ${mine ? '' : `<div class="ic-attr warn">Бонусы комплекта работают только у героев класса «${s.clsName}»</div>`}
       ${s.bonus.map(([n, st]) => `<div class="ic-rune ${mine && worn >= n ? 'on' : ''}">${n} предм.: ${Object.entries(st).map(([k, v]) => statLine(k, v)).join(', ')}</div>`).join('')}`;
@@ -123,7 +126,8 @@ window.Bag = (() => {
       ${it.reqLevel > 1 ? `<div class="ic-cls ${fitsLevel(it) ? 'ok' : 'bad'}">${fitsLevel(it) ? '✓' : '✕'} Требуемый уровень: ${it.reqLevel}${fitsLevel(it) ? '' : ` (у героя ${inv.hero.level})`}</div>` : ''}
       ${it.loot && it.cat === 'rune' ? '<div class="ic-cls bad">🔒 Личная руна — вставить в своё оружие можно, продать или передать нельзя. Оружие с личной руной тоже не продать, пока руну не извлечь</div>' : it.loot ? '<div class="ic-cls bad">🔒 Личная добыча — продать или передать нельзя. Не подходит? Разберите в кузнице: получите осколок и выкуйте из осколков вещь для себя или на продажу</div>' : it.bound ? '<div class="ic-cls bad">🔒 Привязана к вам — продать или передать нельзя</div>' : ''}
       ${it.smith ? `<div class="ic-cls">⚒️ Выковал: ${String(it.smith).replace(/[&<>"]/g, '')}</div>` : ''}
-      ${it.trophy ? `<div class="ic-cls bad">🏴 Трофей из опасного данжа: отправить почтой или передать — через ${Math.ceil((it.trophy - Date.now()) / 864e5)} дн.</div>` : ''}
+      ${it.mw ? `<div class="ic-cls ok">🔨 Работа мастера: +${it.mw}% к силе вещи</div>` : ''}
+      ${it.trophy ? `<div class="ic-cls bad">🏴 Трофей из опасного данжа: передать — через ${Math.ceil((it.trophy - Date.now()) / 864e5)} дн.</div>` : ''}
       ${it.dur !== null && it.dur !== undefined ? `<div class="ic-cls ${it.dur > 30 ? 'ok' : 'bad'}">🔧 Прочность: ${it.dur}%${it.dur <= 0 ? ' — сломана, не даёт статов' : ''}</div>` : ''}
       ${setBlock(it)}
       ${it.cat === 'bag' ? `<div class="ic-sec">Сумка</div><div class="ic-stat">🎒 Вместимость инвентаря +${it.bagSlots} ячеек</div>` : ''}
@@ -167,10 +171,10 @@ window.Bag = (() => {
         if (!confirm(`Вставить «${it.name}» в «${wpn.name}» за ${q.quote.gold.toLocaleString('ru-RU')} 💰?\nИзвлечь руну потом будет дороже.`)) return;
         return run('socket', { weapon: wpn.id, rune: it.id }, ctx.after);
       }]);
-      acts.push(['💠 Выбрать оружие для руны', () => { $('itemCard').classList.add('hidden'); Town.openPlace('runes', wpn && wpn.id); }]);
+      acts.push(['💠 Выбрать оружие для руны', () => { $('itemCard').classList.add('hidden'); Town.openPlace('runeWork', wpn && wpn.id); }]);
     }
     // Оружие: гнёзда для рун
-    if (it.cat === 'weapon' && it.sockets) acts.push([`💠 Руны · ${(it.runes || []).length} / ${it.sockets}`, () => { $('itemCard').classList.add('hidden'); Town.openPlace('runes', it.id); }]);
+    if (it.cat === 'weapon' && it.sockets) acts.push([`💠 Руны · ${(it.runes || []).length} / ${it.sockets}`, () => { $('itemCard').classList.add('hidden'); Town.openPlace('runeWork', it.id); }]);
     if (it.cat !== 'rune') {
       if (isEquipped(it)) acts.push(['Снять', () => run('unequip', { slot: slotOf(it) }, ctx.after)]);
       else if (!fitsClass(it)) acts.push([`🔒 Только для: ${clsPlain(it)}`, () => toast('Эту вещь может носить только другой класс')]);
@@ -197,12 +201,12 @@ window.Bag = (() => {
     }
     // Разбор — где угодно (в данже тоже), чтобы при полной сумке не бегать в город. Вещи мешка добычи сервер не разберёт
     if (!isEquipped(it) && it.cat !== 'bag') acts.push(['♻️ Разобрать на материалы', () => {
-      const big = ['epic', 'legendary', 'mythic'].includes(it.rar);
+      const big = ['epic', 'legendary', 'ancient', 'mythic', 'eternal'].includes(it.rar);
       if (!confirm(`Разобрать «${it.name}»?${big ? '\nВещь пропадёт безвозвратно, взамен — материалы и осколок.' : ''}`)) return;
       run('salvage', { id: it.id }, ctx.after);
     }, 'warn']);
-    // Кузница: улучшить редкость или сделать вещью комплекта — во вкладке «Улучшение» с этой вещью
-    if (ctx.town && it.cat !== 'rune' && it.cat !== 'bag') acts.push(['⚒️ Улучшить в кузнице', () => { setTimeout(() => Town.openPlace('smith', it.id), 50); }]);
+    // Кузница: звёзды (поглощение) — во вкладке «✨ Звёзды» с этой вещью
+    if (ctx.town && it.cat !== 'rune' && it.cat !== 'bag') acts.push(['⚒️ В кузницу', () => { setTimeout(() => Town.openPlace('smith', it.id), 50); }]);
     return acts;
   }
 
@@ -347,8 +351,9 @@ window.Bag = (() => {
       ${sets.length ? sets.map(([sid, n]) => {
         const it = inv.items.find((i) => i.set && i.set.id === sid);
         const on = inv.sets.active.filter((a) => a.set === sid);
-        return `<div class="ic-rune ${on.length ? 'on' : ''}">${it ? crest(it.set.cls) + ' ' + it.set.name : sid} · ${n}/7 ${on.length ? '· ' + on.map((a) => `${a.need}: ${Object.entries(a.stats).map(([k, v]) => statLine(k, v)).join(', ')}`).join(' · ') : it && it.set.cls !== inv.sets.cls ? '· не ваш класс' : '· бонус с 2 вещей'}</div>`;
-      }).join('') : '<div class="ic-attr">Соберите 2, 4 или все 7 вещей комплекта своего класса — бонусы растут</div>'}`;
+        const cl = it ? it.set.classes || [it.set.cls] : [];
+        return `<div class="ic-rune ${on.length ? 'on' : ''}">${it ? cl.map(crest).join('') + ' ' + it.set.name : sid} · ${n}/${it ? it.set.pieces || 7 : 7} ${on.length ? '· ' + on.map((a) => `${a.need}: ${Object.entries(a.stats).map(([k, v]) => statLine(k, v)).join(', ')}`).join(' · ') : it && !cl.includes(inv.sets.cls) ? '· не ваш класс' : '· бонус с 2 вещей'}</div>`;
+      }).join('') : '<div class="ic-attr">Соберите вещи комплекта своей группы классов — чем больше вещей, тем сильнее бонус</div>'}`;
     return box;
   }
 
@@ -426,54 +431,6 @@ window.Bag = (() => {
     draw();
     return box;
   }
-  // Соединение: 5 предметов одной категории и редкости → 1 следующей редкости, 3 случайных атрибута из пяти
-  function mergeTab() {
-    const box = document.createElement('div');
-    const sel = new Set();
-    const draw = () => {
-      const first = inv.items.find((i) => sel.has(i.id));
-      const items = inv.items.filter((i) => i.rar !== 'mythic' && i.rar !== 'legendary' && i.cat !== 'bag' && !isEquipped(i) && (!first || (i.cat === first.cat && i.rar === first.rar))); // надетое и легендарное не соединяется
-      const R = inv.rarities, RO = inv.rarOrder;
-      box.innerHTML = `<p class="sheet-hint">Выберите 5 предметов одной категории и редкости → 1 предмет следующей редкости.
-        Из всех атрибутов пяти предметов случайно останутся 3, остальные пропадут. Мир новой вещи — сильный, только если из него не меньше 4 вещей из 5 (4 из II мира + 1 из I → II; 3 + 2 → I). Базовые статы — по новой редкости (не суммируются). Надетые вещи здесь не показываются — сначала снимите их. Легендарные в мифик не соединяются — мифики только с мировых боссов, из ларцов и призыва.</p>
-        <div class="merge-slots">${[0, 1, 2, 3, 4].map((i) => { const it = inv.items.find((x) => x.id === [...sel][i]); return it ? cell(it) : '<button class="it empty"><span>·</span></button>'; }).join('')}
-        <span class="arrow">→</span><button class="it empty res" ${first ? `style="--rc:${R[RO[RO.indexOf(first.rar) + 1]].color}"` : ''}><span>${first ? '?' : '·'}</span></button></div>
-        ${[...sel].map((id) => inv.items.find((x) => x.id === id)).some((x) => x && (x.ench || x.dupes || (x.runes || []).length || x.set)) ? '<div class="ic-attr warn">⚠️ Среди выбранных есть вещь с заточкой, дубликатами (★), рунами или из комплекта — при соединении это пропадёт</div>' : ''}
-        <button class="l2-btn merge-go" ${sel.size === 5 ? '' : 'disabled'}>⚒️ Соединить (${sel.size}/5)${first ? ' → ' + R[RO[RO.indexOf(first.rar) + 1]].name : ''}</button>
-        <div class="ic-sec">⚡ Автосоединение до легендарного</div>
-        <button class="l2-btn merge-auto" data-safe="1">⚡ Обычное — без вещей с ★ и личных</button>
-        <button class="l2-btn merge-auto">⚡ Всё — вместе с ★ и личными</button>`;
-      box.append(grid(items, (it) => { if (sel.has(it.id)) sel.delete(it.id); else if (sel.size < 5) sel.add(it.id); draw(); }, { selected: sel, empty: 'Нет предметов для соединения' }));
-      box.querySelectorAll('.merge-auto').forEach((btn) => btn.onclick = async () => {
-        const safe = btn.dataset.safe ? 1 : 0;
-        const pv = await act('mergeAuto', { preview: 1, safe });
-        if (!pv.preview) return toast(pv.error || 'Нет связи');
-        const m = pv.preview.made, R2 = inv.rarities;
-        if (!pv.preview.used) return toast(safe ? 'Нечего соединять: нужно 5 вещей одного слота и редкости без ★, не личных, без заточки, рун и не из комплекта' : 'Нечего соединять: нужно 5 копий одной категории и редкости (★ тоже считаются), без заточки, рун и не из комплекта');
-        const list = Object.entries(m).filter(([, n]) => n).map(([k, n]) => `${R2[k].name} ×${n}`).join(', ');
-        if (!confirm(safe ? `Обычное автосоединение: из ${pv.preview.used} вещей получится ${list}.\nВещи с ★, личные, надетое, заточенное, с рунами и комплектное не трогаем. Соединить?`
-          : `Автосоединение «всё»: из ${pv.preview.used} копий получится ${list}.\nДубликаты (★) тоже идут в дело — каждая звёздочка считается копией вещи. Личные соединяются только с личными. Надетое, заточенное, с рунами и комплектное не трогаем. Соединить?`)) return;
-        const r = await act('mergeAuto', { safe });
-        toast(r.error || r.toast);
-        if (!r.error) { sel.clear(); await refresh(); draw(); if (window.Sfx) Sfx.play('reward'); }
-      });
-      box.querySelector('.merge-go').onclick = async () => {
-        if (sel.size !== 5) return;
-        const pick = inv.items.filter((i) => sel.has(i.id));
-        if (pick.some((i) => i.bound) && pick.some((i) => !i.bound) && !confirm('Среди выбранных есть личные вещи — новая вещь тоже будет личной: продать или передать её будет нельзя. Соединить?')) return;
-        const r = await act('merge', { ids: [...sel] });
-        if (r.error) return toast(r.error);
-        sel.clear();
-        await refresh();
-        draw();
-        card(r.result, itemActions(r.result, { after: rerender }));
-        toast(r.toast);
-      };
-    };
-    draw();
-    return box;
-  }
-
   let rerender = () => {};
   // Спутники: коллекция — картинка (первый кадр листа), бонус, выбрать / получить
   async function compTab() {
@@ -504,9 +461,9 @@ window.Bag = (() => {
     await refresh();
     if (!inv) return;
     const hero = ['hero', 'equip', 'skills', 'companions'].includes(tab);
-    const tabsList = hero ? [['Снаряжение', heroTab], ['Умения', skillsTab], ['Характеристики', statsTab], ['Спутники', compTab]] : [['Предметы', bagTab], ['Соединение 5 → 1', mergeTab]];
+    const tabsList = hero ? [['Снаряжение', heroTab], ['Умения', skillsTab], ['Характеристики', statsTab], ['Спутники', compTab]] : [['Предметы', bagTab]];
     const show = (i) => { Town.open(hero ? '🧙 Персонаж' : '🎒 Инвентарь', Town.tabs(tabsList, i), 'tall dark'); rerender = () => show(Town.lastTab()); };
-    show(tab === 'merge' || tab === 'skills' ? 1 : tab === 'companions' ? 3 : 0);
+    show(tab === 'skills' ? 1 : tab === 'companions' ? 3 : 0);
   }
 
   // Выбор предмета из сумки (для рынка, аукциона, рун)
@@ -520,7 +477,7 @@ window.Bag = (() => {
 
   return {
     init: (o) => { socket = o.socket; onChange = o.onChange || onChange; },
-    act, refresh, art, open: openBag, grid, cell, card, pick, itemActions, matActions, mergeTab, statLine, isEquipped,
+    act, refresh, art, open: openBag, grid, cell, card, pick, itemActions, matActions, statLine, isEquipped,
     inv: () => inv,
   };
 })();

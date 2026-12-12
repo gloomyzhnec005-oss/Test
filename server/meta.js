@@ -75,7 +75,6 @@ const SHOP = {
   autofarmOffMin: { 0: 60, 1: 120, 2: 180, 3: 300, 4: 480, 5: 600, 6: 780, 7: 960, 8: 1080, 9: 1200, 10: -1 }, // минут автобоя без игрока (вышел из игры) в день, отдельный запас; с Золотого ордена
   passXpGold: { 0: 0, 1: 0.05, 2: 0.08, 3: 0.12, 4: 0.2, 5: 0.2, 6: 0.2, 7: 0.22, 8: 0.24, 9: 0.27, 10: 0.3 }, // новый баланс: прокачка в десятки раз дольше — +30% было бы слишком сильно // бонус к опыту и золоту в бою по ордену (не складывается — берётся свой)
   sub: { price: 250, days: 30, xpBonus: 0.15, goldBonus: 0.15 },
-  ads: { perDay: 5, cooldownMs: 30000 },
   arena: { perDay: 5, perDaySub: 8 },
 };
 // Веса редкостей в призыве предметов (обычных нет)
@@ -112,7 +111,7 @@ const PASS_REWARDS = Array.from({ length: SHOP.pass.levels }, (_, i) => {
   const free = lvl % 10 === 0 ? { heroSpins: 1 } : lvl % 5 === 0 ? { itemSpins: 1 } : lvl % 3 === 0 ? { gems: 50 } : { gold: 80 + lvl * 20 };
   const RARE = { 5: 'rare', 10: 'epic', 15: 'epic', 20: 'legendary', 25: 'legendary', 30: 'legendary' }; // мифик на 30-м — только Орден Чемпиона (passClaim)
   // Материалы ордена ×1,5 к прежним (ковка стала ×2): за сезон 6 свитков мастера (было 4), 3 грандмастера (было 2), 8 сердец (было 5)
-  const MATS = { 3: { scrollE: 2 }, 7: { ore: 30, ess: 15 }, 9: { scrollE: 1 }, 12: { core: 3 }, 17: { scrollE: 3 }, 21: { scrollL: 2 }, 24: { core: 5 }, 27: { scrollL: 1 }, 29: { scrollM: 1 } };
+  const MATS = { 3: { chestWander: 2 }, 7: { ore: 30, ess: 15 }, 9: { bpBox: 1 }, 12: { core: 3 }, 17: { chestWander: 3 }, 21: { bpBox: 2 }, 24: { core: 5 }, 27: { bpBox: 1 }, 29: { bpBox: 2 } }; // свитки → ларцы странника и свёртки с чертежами (12.12)
   const prem = RARE[lvl] ? { item: RARE[lvl] } : MATS[lvl] ? { mats: MATS[lvl] } : lvl % 2 ? { gold: 250 + lvl * 50 } : { itemSpins: 1 };
   return { lvl, free, prem };
 });
@@ -229,7 +228,12 @@ module.exports = function createMeta(deps) {
   const F = (t) => I.TIER_MULT[t] || 1;
   const grant = (pr, item) => I.addItem(pr, item, bagSize(pr));
   // Ивент «Мастер кузни»: очки за редкость выкованного
-  const FORGE_PTS = { rare: 1, epic: 3, legendary: 10, mythic: 30 };
+  const FORGE_PTS = { rare: 1, epic: 3, legendary: 10, ancient: 20, mythic: 30, eternal: 60 };
+  const MERGE_OFF = 'Соединения вещей больше нет: ненужные вещи разберите в кузнице — осколки идут в ковку';
+  const FORGE_OFF = 'Кузница обновилась: вещи куются по чертежам — вкладка «📜 Ковка»';
+  // Где добыть материал рецепта (подсказка в кузнице)
+  const srcOf = (k) => { const m = I.MATS[k]; if (!m) return ''; if (m.kind === 'res') return `Данж «${I.DG_NAMES[m.tier][m.dg]}»${m.rareRes ? ', полубосс и босс' : ''}`; if (m.kind === 'shard') return 'Разбор вещей'; return ''; };
+  const UPGRADE_OFF = 'Повышения редкости больше нет: вещи куются по чертежам';
   const forgePts = (p, rar) => { if (FORGE_PTS[rar] && deps.quest) try { deps.quest(p.uid, 'forge', FORGE_PTS[rar]); } catch { /* ивент — не главное */ } }; // добыча и призыв: дубликат усиливает оригинал
   const put = (pr, item) => I.addItem(pr, item, bagSize(pr), false); // покупка: предмет как есть
   const grantMsg = (res) => (res.dupe ? `Дубликат! ${I.itemView(res.item).name} усилен` : `Получено: ${I.itemView(res.item).name}`);
@@ -270,7 +274,7 @@ module.exports = function createMeta(deps) {
     if (kind === 'equip') {
       // По обычному и редкому предмету на каждый слот и два эпических на день
       // Только то, что может надеть класс героя
-      const mk = (cat, rar) => { const fit = I.TEMPLATES[cat] && Object.keys(I.TEMPLATES[cat]).filter((t) => !I.TEMPLATES[cat][t].setCls && (!cls || I.canWear({ cat, tpl: t }, I.CLASSES[cls].heroes[0]))); return I.createItem(cat, rar, tier, fit && fit.length ? fit[Math.floor(Math.random() * fit.length)] : null); };
+      const mk = (cat, rar) => { const fit = I.TEMPLATES[cat] && I.plainTpls(cat).filter((t) => !cls || I.canWear({ cat, tpl: t }, I.CLASSES[cls].heroes[0])); return I.createItem(cat, rar, tier, fit && fit.length ? fit[Math.floor(Math.random() * fit.length)] : null); };
       for (const cat of I.WEAR_CATS) for (const rar of ['common', 'rare']) list.push({ oid: list.length, item: mk(cat, rar), price: price(rar) });
       list.push({ oid: list.length, item: I.createBag('rare', tier), price: Math.round(40000 * F(tier) * (B2 ? 0.4 : 1)) }); // сумка — дорогое удовольствие
     } else if (kind === 'runes') {
@@ -279,7 +283,6 @@ module.exports = function createMeta(deps) {
       // Руду и эссенцию продают только в Эльдмире: материалы Морграта и Аэлиона — только фармом.
       // Цена и дневной лимит — чтобы покупка не заменяла фарм целиком (руда 25 💰, до 40 в день; эссенция 60 💰, до 20 в день)
       if (tier === 1) { matOffer('ore1', 40, 25); matOffer('ess1', 20, 60); }
-      matOffer('scrollR'); matOffer('scrollE');
     } else {
       for (const m of ['potHp', 'potHp2', 'potRes', 'elxAtk', 'elxDef', 'elxAgi', 'elxMind', 'elxWind', 'elxFury', 'elxVamp']) matOffer(m); // свиток возвращения убран: в город ведёт кнопка навигации
     }
@@ -382,15 +385,20 @@ module.exports = function createMeta(deps) {
   // Открыть платный ларец
   function openChest(p, pr, id, d) {
     const t = tierOf(p);
-    if (id === 'kitSmith') { I.addMat(pr, `ore${t}`, 45); I.addMat(pr, `ess${t}`, 23); I.addMat(pr, 'scrollE', 3); return `${matName(`ore${t}`, 45)}, ${matName(`ess${t}`, 23)}, ${matName('scrollE', 3)}`; } // ×1,5 к прежнему (ковка ×2)
-    if (id === 'chestLegend') { I.addMat(pr, 'scrollL', 3); I.addMat(pr, `core${t}`, 2); return `${matName('scrollL', 3)}, ${matName(`core${t}`, 2)}`; } // ×1,5 к прежнему (сердце 1,5 → 2 в пользу покупателя)
-    if (id === 'chestSet') {
-      const cls = I.CLASSES[d.cls] ? d.cls : I.classOf(p.heroId);
-      const roll = Math.random();
-      const res = grant(pr, I.refineItem(I.createSetItem(cls, t, roll < 0.015 ? 'mythic' : roll < 0.165 ? 'legendary' : 'epic'))); // за Stars — отборная
-      return grantMsg(res);
+    // Новая ковка (12.12): ларцы дают чертежи и ресурсы вместо свитков и готовых вещей
+    const got = {}, add = (k, n = 1) => { if (k && n > 0) { I.addMat(pr, k, n); got[k] = (got[k] || 0) + n; } };
+    const res = (n, rare = false) => { for (let i = 0; i < n; i++) add(I.resId(t, Math.floor(Math.random() * 6), rare)); };
+    const R = I.BP_RAR[t] || I.BP_RAR[1], hi = R[R.length - 1], cls = I.CLASSES[d && d.cls] ? d.cls : I.classOf(p.heroId);
+    if (id === 'kitSmith') { add(`ore${t}`, 45); add(`ess${t}`, 23); res(10); res(1, true); }
+    else if (id === 'chestLegend') { add(I.rollBlueprint(t, hi, false, cls)); res(3, true); add(`core${t}`, 2); }
+    else if (id === 'chestSet') { // «Ларец мастера»: чертёж вещи комплекта своей группы и все ресурсы данжей к нему
+      const bp = I.rollBlueprint(t, Math.random() < 0.15 ? hi : R[0], true, cls, true);
+      add(bp); if (bp) for (const [k, n] of Object.entries(I.bpRecipe(bp).need)) if (I.MATS[k].kind === 'res') add(k, n);
     }
-    return null;
+    else if (id === 'chestWander') { res(5); if (Math.random() < 0.25) res(1, true); }
+    else if (id === 'bpBox') add(I.rollBlueprint(t, Math.random() < 0.3 ? hi : R[0], false, cls));
+    else return null;
+    return Object.entries(got).map(([k, n]) => matName(k, n)).join(', ');
   }
 
   const OPS = {
@@ -596,144 +604,69 @@ module.exports = function createMeta(deps) {
       refreshPlayer(p);
       return {};
     },
-    // Автосоединение: по 5 одинаковых (категория + редкость) снизу вверх, до легендарного. Не трогает надетое, склад,
-    // комплектные, заточенные, с дубликатами, с рунами и тиражные — у них при соединении пропала бы ценность.
-    // preview — только посчитать, сколько соединений будет
-    mergeAuto(p, d, pr) {
-      // Каждая вещь — это 1 + дубликаты (★) копий: 5 копий одной категории и редкости → 1 вещь следующей редкости.
-      // Не трогаем надетое, склад, комплектные, заточенные, с рунами и тиражные
-      const eq = new Set(Object.values(pr.equip || {}));
-      // d.safe — «обычное»: вещи с ★ и личные не трогаем (10.12)
-      const ok = (i) => !(d.safe && (i.dupes > 0 || i.bound)) && i.loc !== 'wh' && !eq.has(i.id) && !['bag', 'rune', 'mat'].includes(i.cat) && !I.setIdOf(i) && !(i.ench > 0) && !(i.runes && i.runes.length) && !i.ltd && !i.locked && !i.sack;
-      const ORDER = ['common', 'rare', 'epic'];
-      const made = { rare: 0, epic: 0, legendary: 0 }; let used = 0, stars = 0;
-      if (d.preview) {
-        const cnt = {};
-        // личные и свободные считаются отдельно — автосоединение их не смешивает
-        for (const i of pr.items || []) if (ok(i) && ORDER.includes(i.rar)) { const k = `${i.cat}:${i.rar}:${i.bound ? 1 : 0}`; cnt[k] = (cnt[k] || 0) + 1 + (i.dupes || 0); stars += i.dupes || 0; }
-        for (const r of ORDER) for (const k of Object.keys(cnt)) {
-          const [cat, rr, b] = k.split(':'); if (rr !== r) continue;
-          const n = Math.floor(cnt[k] / 5); if (!n) continue;
-          const nx = I.RARITY_ORDER[I.RARITY_ORDER.indexOf(r) + 1];
-          made[nx] += n; used += n * 5; cnt[k] -= n * 5; cnt[`${cat}:${nx}:${b}`] = (cnt[`${cat}:${nx}:${b}`] || 0) + n;
-        }
-        return { preview: { made, used, stars } };
-      }
-      let seq = 0;
-      for (const r of ORDER) {
-        let again = true;
-        while (again) {
-          again = false;
-          const groups = {};
-          for (const i of pr.items || []) if (ok(i) && i.rar === r) (groups[`${i.cat}:${i.bound ? 1 : 0}`] ??= []).push(i); // личные — только с личными
-          for (const list of Object.values(groups)) {
-            if (list.reduce((x, i) => x + 1 + (i.dupes || 0), 0) < 5) continue;
-            list.sort((a, b) => (a.tier || 1) - (b.tier || 1)); // сначала вещи младших миров
-            // 5 копий: сначала «звёздочки» (копия-клон, у вещи −1 ★), потом сами вещи без звёзд
-            const ids = [];
-            for (const it of list) {
-              while (ids.length < 5 && (it.dupes || 0) > 0) { it.dupes--; const c = { ...it, id: 'mx' + Date.now().toString(36) + (seq++), dupes: 0 }; delete c.runes; if (it.cat === 'weapon') c.runes = []; pr.items.push(c); ids.push(c.id); }
-              if (ids.length >= 5) break;
-            }
-            for (const it of list) { if (ids.length >= 5) break; if (!(it.dupes > 0) && !ids.includes(it.id) && pr.items.includes(it)) ids.push(it.id); }
-            if (ids.length < 5) continue;
-            const res = I.mergeItems(pr, ids);
-            if (res.error) continue;
-            made[res.item.rar] = (made[res.item.rar] || 0) + 1; used += 5; again = true;
-          }
-        }
-      }
-      if (!used) return { error: d.safe ? 'Нечего соединять: нужно 5 вещей одного слота и редкости без ★, не личных, без заточки, рун и не из комплекта' : 'Нечего соединять: нужно 5 копий одной категории и редкости (★ тоже считаются), без заточки, рун и не из комплекта' };
-      refreshPlayer(p);
-      const R = I.ITEM_RARITIES;
-      return { toast: `Автосоединение: ${used} копий → ${Object.entries(made).filter(([, n]) => n).map(([k, n]) => `${R[k].name.toLowerCase()} ×${n}`).join(', ')}` };
-    },
-    merge(p, d, pr) {
-      const r = I.mergeItems(pr, d.ids || []);
-      if (r.error) return { error: r.error };
-      refreshPlayer(p);
-      return { result: I.itemView(r.item), toast: `Соединение: ${I.itemView(r.item).name} (${I.ITEM_RARITIES[r.item.rar].name})` };
-    },
+    // Соединение 5 → 1 и автосоединение убраны (новая ковка, 12.12): вещи куются по чертежам, ненужные — в разбор (осколки идут в ковку)
+    mergeAuto() { return { error: MERGE_OFF }; },
+    merge() { return { error: MERGE_OFF }; },
 
-    // ---------- Кузница: рецепты мира (что получится и что для этого нужно) ----------
-    recipes(p, d, pr) {
-      const t = [1, 2, 3].includes(+d.tier) ? +d.tier : tierOf(p), here = tierOf(p) === t, cls = I.classOf(p.heroId);
-      const free = (pr.items || []).filter((it) => it.loc !== 'wh' && !equipped(pr, it.id) && it.cat !== 'rune');
-      return { tier: t, here, title: I.WORLD_CRAFT[t].title, gold: pr.gold, stones: (pr.mats || {}).luckStone || 0, stone: { ...I.LUCK_STONE, ...I.matView('luckStone') }, cls, clsName: I.CLASSES[cls] && I.CLASSES[cls].name, list: I.worldRecipes(t).map((r) => {
-        // Подходящие вещи: этого слота, нужной редкости и мира, не надеты; первой — самая «простая» (без усиления и рун)
-        const items = r.needItem ? free.filter((it) => it.cat === r.needItem.cat && it.rar === r.needItem.rar && it.tier === r.needItem.tier)
-          .sort((a, b) => (a.dupes || 0) - (b.dupes || 0) || ((a.runes || []).length - (b.runes || []).length)).map(I.itemView) : [];
-        const mats = Object.entries(r.mats).map(([k, n]) => ({ ...I.matView(k, n), need: n, have: (pr.mats || {})[k] || 0 }));
-        const ok = (!r.needItem || items.length > 0) && mats.every((m) => m.have >= m.need) && pr.gold >= r.gold;
-        return { id: r.id, kind: r.kind, slot: r.slot, slotName: I.SLOT_NAMES[r.slot], name: r.name, rar: r.rar, rarName: I.ITEM_RARITIES[r.rar].name, color: I.ITEM_RARITIES[r.rar].color,
-          chance: r.chance, needItem: r.needItem && { ...r.needItem, rarName: I.ITEM_RARITIES[r.needItem.rar].name, color: I.ITEM_RARITIES[r.needItem.rar].color }, items, mats, gold: r.gold, ok };
-      }) };
+    // ---------- Кузница: ковка по чертежам (12.12). Реликвии и ковка из осколков убраны: осколки идут в рецепты ----------
+    recipes() { return { error: FORGE_OFF }; },
+    craft() { return { error: FORGE_OFF }; },
+    shardRecipes() { return { error: FORGE_OFF }; },
+    shardCraft() { return { error: FORGE_OFF }; },
+    // Чертежи игрока и их рецепты: t — мир (по умолчанию — где герой); куют только в кузнице своего мира
+    bpList(p, d, pr) {
+      const M = pr.mats || {}, here = tierOf(p);
+      const list = Object.keys(M).filter((k) => M[k] > 0 && I.MATS[k] && I.MATS[k].kind === 'bp').map((id) => {
+        const r = I.bpRecipe(id), B = I.MATS[id], T = I.TEMPLATES[B.cat][B.tpl];
+        const mats = Object.entries(r.need).map(([k, n]) => ({ ...I.matView(k, n), need: n, have: M[k] || 0, src: srcOf(k) }));
+        return { id, n: M[id], name: T.name, cat: B.cat, tpl: B.tpl, slotName: I.SLOT_NAMES[B.cat], rar: B.rar, rarName: I.ITEM_RARITIES[B.rar].name, color: I.ITEM_RARITIES[B.rar].color,
+          tier: B.tier, set: B.set, setName: B.set ? I.SETS[`${T.setGrp}${B.tier}`].name : '', icon: T.icon, gold: r.gold, chance: r.chance, mats, here: B.tier === here,
+          wear: (I.classesFor({ cat: B.cat, tpl: B.tpl }) || []).map((c) => I.CLASSES[c] && I.CLASSES[c].name).filter(Boolean),
+          ok: mats.every((m) => m.have >= m.need) && pr.gold >= r.gold };
+      }).sort((a, b) => b.here - a.here || a.tier - b.tier || I.RARITY_ORDER.indexOf(b.rar) - I.RARITY_ORDER.indexOf(a.rar) || a.name.localeCompare(b.name));
+      if (deps.prof) for (const b of list) { const pm = deps.prof.forgeMods(pr, b); b.gold = Math.round(b.gold * pm.goldK); if (b.chance < 1) b.chance = Math.min(1, b.chance + pm.chance); b.ok = b.mats.every((m) => m.have >= m.need) && pr.gold >= b.gold; b.lose = pm.lose; b.mw = pm.mw; }
+      return { tier: here, gold: pr.gold, stones: M.luckStone || 0, stone: { ...I.LUCK_STONE, ...I.matView('luckStone') }, list };
     },
-    craft(p, d, pr) {
-      const r = I.findRecipe(d.id);
-      if (!r) return { error: 'Нет такого рецепта' };
-      if (r.tier !== tierOf(p)) return { error: `Этот рецепт куют только в кузнице своего мира` };
-      let it = null;
-      if (r.needItem) {
-        it = I.findItem(pr, d.item);
-        if (!it || it.cat !== r.needItem.cat || it.rar !== r.needItem.rar || it.tier !== r.needItem.tier || it.loc === 'wh') return { error: `Нужен предмет: ${I.SLOT_NAMES[r.slot]} (${I.ITEM_RARITIES[r.needItem.rar].name.toLowerCase()}) этого мира` };
-        if (equipped(pr, it.id)) return { error: 'Снимите предмет, прежде чем перековать его' };
-      }
-      if (pr.gold < r.gold) return { error: `Нужно ${r.gold} золота` };
-      if (!Object.entries(r.mats).every(([k, n]) => ((pr.mats || {})[k] || 0) >= n)) return { error: 'Не хватает материалов' };
-      const st = Math.max(0, Math.min(I.LUCK_STONE.max, Math.floor(+d.stones || 0), (pr.mats || {}).luckStone || 0)); // камни удачи
-      const chance = Math.min(I.LUCK_STONE.cap, r.chance + st * I.LUCK_STONE.per);
-      I.takeMats(pr, st ? { ...r.mats, luckStone: st } : r.mats);
-      pr.gold -= r.gold;
-      // Ковка может не удаться: материалы, камни и золото сгорают, сама вещь остаётся как была
-      if (Math.random() >= chance) return { failed: true, toast: `💥 Ковка не удалась (шанс был ${Math.round(chance * 100)}%) — материалы и золото сгорели` };
-      let res;
-      if (it) { it.rar = r.rar; it.attrs = I.rollAttrs(r.rar, it.tier); res = it; } // тот же предмет — следующей редкости
-      else { const out = put(pr, I.SET_SLOTS.includes(r.slot) ? I.createSetItem(I.classOf(p.heroId), r.tier, r.rar, r.slot) : I.createItem(r.slot, r.rar, r.tier, null, I.classOf(p.heroId), true)); if (out.error) return { error: out.error }; res = out.item; }
-      forgePts(p, res.rar);
-      refreshPlayer(p);
-      return { result: I.itemView(res), toast: `⚒️ Создано: ${I.itemView(res).name} (${I.ITEM_RARITIES[res.rar].name})` };
-    },
-
-    // ---------- Кузница: ковка из осколков (любой слот и класс, вещь свободная — её можно продать) ----------
-    shardRecipes(p, d, pr) {
-      const t = tierOf(p), M = pr.mats || {};
-      return { tier: t, gold: pr.gold, myCls: I.classOf(p.heroId),
-        classes: I.CLASS_ORDER.map((c) => ({ id: c, name: I.CLASSES[c].name })),
-        slots: I.CRAFT_SLOTS.map((s) => ({ id: s, name: I.SLOT_NAMES[s] })),
-        list: Object.keys(I.SHARD_CRAFT).map((rar) => {
-          const c = I.shardCraftCost(rar, t);
-          if (!c) return { rar, rarName: I.ITEM_RARITIES[rar].name, color: I.ITEM_RARITIES[rar].color, off: 'Мифические вещи куют только во втором и третьем мире' };
-          const mats = Object.entries(c.need).map(([k, n]) => ({ ...I.matView(k, n), need: n, have: M[k] || 0 }));
-          return { rar, rarName: I.ITEM_RARITIES[rar].name, color: I.ITEM_RARITIES[rar].color, gold: c.gold, mats, ok: mats.every((m) => m.have >= m.need) && pr.gold >= c.gold };
-        }) };
-    },
-    shardCraft(p, d, pr) {
-      const t = tierOf(p), c = I.shardCraftCost(d.rar, t);
-      if (!c) return { error: 'Такую вещь здесь не выковать' };
-      if (!I.CRAFT_SLOTS.includes(d.slot)) return { error: 'Выберите, что ковать' };
-      const cls = I.CLASSES[d.cls] ? d.cls : I.classOf(p.heroId);
-      if ((pr.gold || 0) < c.gold) return { error: `Нужно ${c.gold.toLocaleString('ru-RU')} 💰` };
-      const miss = Object.entries(c.need).filter(([k, n]) => ((pr.mats || {})[k] || 0) < n);
+    // Ковка по чертежу: удача — вещь (свободная, её можно продать), чертёж расходуется; неудача — чертёж остаётся, половина ресурсов сгорает
+    bpCraft(p, d, pr) {
+      const id = String(d.id || ''), r = I.bpRecipe(id);
+      if (!r || !((pr.mats || {})[id] > 0)) return { error: 'Нет такого чертежа' };
+      if (r.tier !== tierOf(p)) return { error: `Этот чертёж куют только в кузнице мира ${['', 'I', 'II', 'III'][r.tier]}` };
+      const pm = deps.prof ? deps.prof.forgeMods(pr, r) : { goldK: 1, chance: 0, lose: 0.5, mw: 0 }; // профессия Мастер (server/craft.js)
+      const gold = Math.round(r.gold * pm.goldK);
+      if ((pr.gold || 0) < gold) return { error: `Нужно ${gold.toLocaleString('ru-RU')} 💰` };
+      const miss = Object.entries(r.need).filter(([k, n]) => ((pr.mats || {})[k] || 0) < n);
       if (miss.length) return { error: `Не хватает: ${miss.map(([k, n]) => matName(k, n - ((pr.mats || {})[k] || 0))).join(', ')}` };
-      const out = put(pr, I.createItem(d.slot, d.rar, t, null, cls, true)); // строго под выбранный класс
+      if ((pr.items || []).filter((i) => i.loc !== 'wh').length >= bagSize(pr)) return { error: 'Сумка полна — освободите место' };
+      const st = Math.max(0, Math.min(I.LUCK_STONE.max, Math.floor(+d.stones || 0), (pr.mats || {}).luckStone || 0)); // камни удачи
+      const chance = Math.min(r.chance >= 1 ? 1 : I.LUCK_STONE.cap + pm.chance, r.chance + pm.chance + st * I.LUCK_STONE.per);
+      pr.gold -= gold;
+      if (st) I.takeMats(pr, { luckStone: st });
+      if (Math.random() >= chance) {
+        const lost = Object.fromEntries(Object.entries(r.need).map(([k, n]) => [k, Math.ceil(n * pm.lose)]));
+        I.takeMats(pr, lost);
+        if (deps.prof) deps.prof.onForge(p, pr, r, false);
+        return { failed: true, toast: `💥 Ковка не удалась (шанс был ${Math.round(chance * 100)}%): чертёж цел, сгорела ${pm.lose < 0.5 ? 'четверть' : 'половина'} ресурсов и золото` };
+      }
+      I.takeMats(pr, { ...r.need, [id]: 1 });
+      const out = put(pr, I.createItem(r.cat, r.rar, r.tier, r.tpl));
       if (out.error) return { error: out.error };
-      I.takeMats(pr, c.need); pr.gold -= c.gold;
       out.item.smith = p.name;
-      forgePts(p, d.rar);
+      if (pm.mw) out.item.mw = Math.round(pm.mw * 10) / 10; // «работа мастера» — Оружейник / Бронник
+      if (deps.prof) deps.prof.onForge(p, pr, r, true);
+      forgePts(p, r.rar);
       refreshPlayer(p);
-      return { result: I.itemView(out.item), toast: `⚒️ Выковано: ${I.itemView(out.item).name} (${I.ITEM_RARITIES[d.rar].name}) — её можно продать` };
+      return { result: I.itemView(out.item), toast: `⚒️ Выковано: ${I.itemView(out.item).name} (${I.ITEM_RARITIES[r.rar].name})` };
     },
 
     // ---------- Кузница: улучшение, вещи комплектов, разбор ----------
     craftInfo(p, d, pr) {
       const it = I.findItem(pr, d.id);
       if (!it) return { error: 'Предмет не найден' };
-      const up = I.upgradeCost(it);
-      const bps = Object.keys(pr.mats || {}).filter((m) => I.MATS[m] && I.MATS[m].kind === 'blueprint' && I.MATS[m].tier === it.tier);
-      const canSet = I.SET_SLOTS.includes(it.cat) && I.RARITY_ORDER.indexOf(it.rar) >= 2 && !I.setIdOf(it);
+      const up = null; // повышение редкости убрано (12.12)
+      const bps = [], canSet = false; // вещи комплекта — только по чертежам (12.12)
       const cells = (need) => Object.entries(need).map(([k, n]) => ({ ...I.matView(k, n), need: n, have: (pr.mats || {})[k] || 0 }));
-      const why = !up ? (it.rar === 'mythic' ? 'Выше мифической редкости нет' : it.rar === 'legendary' && it.tier < 2 ? 'Мифические вещи куются только из вещей второго и третьего мира' : 'Эту вещь улучшить нельзя') : '';
+      const why = '';
       return { why, up: up && { ...up, cells: cells(up.need), nextName: I.ITEM_RARITIES[up.next].name, nextColor: I.ITEM_RARITIES[up.next].color, have: Object.fromEntries(Object.keys(up.need).map((k) => [k, (pr.mats || {})[k] || 0])), names: Object.fromEntries(Object.keys(up.need).map((k) => [k, matName(k, 1)])) },
         sets: canSet ? bps.map((bp) => { const c = I.setCraftCost(it, I.MATS[bp].set); return { bp, name: I.SETS[I.MATS[bp].set].name, ...c, cells: cells(c.need), have: Object.fromEntries(Object.keys(c.need).map((k) => [k, (pr.mats || {})[k] || 0])), names: Object.fromEntries(Object.keys(c.need).map((k) => [k, matName(k, 1)])) }; }) : [],
         salvage: Object.entries(I.salvage({ ...it, rar: it.rar })).map(([k, n]) => matName(k, n)).join(', '),
@@ -741,28 +674,8 @@ module.exports = function createMeta(deps) {
           const foods = (pr.items || []).filter((x) => x !== it && x.cat === it.cat && x.rar === it.rar && x.loc !== 'wh' && !equipped(pr, x.id) && !x.sack && !(x.runes || []).length && !x.ltd);
           return { ...c, cells: cells(c.need), foods: foods.map(I.itemView), stones: (pr.mats || {}).luckStone || 0, stone: I.LUCK_STONE }; })() };
     },
-    upgrade(p, d, pr) {
-      const it = I.findItem(pr, d.id);
-      if (!it) return { error: 'Предмет не найден' };
-      const up = I.upgradeCost(it);
-      if (!up) return { error: it.rar === 'legendary' && it.tier < 2 ? 'Мифические вещи куются только из вещей второго и третьего мира' : 'Этот предмет нельзя улучшить' };
-      if (pr.gold < up.gold) return { error: `Нужно ${up.gold.toLocaleString('ru-RU')} 💰` };
-      const miss = Object.entries(up.need).filter(([k, n]) => ((pr.mats || {})[k] || 0) < n);
-      if (miss.length) return { error: `Не хватает: ${miss.map(([k, n]) => matName(k, n - ((pr.mats || {})[k] || 0))).join(', ')}` };
-      I.takeMats(pr, up.need);
-      pr.gold -= up.gold;
-      // Свойства вещи сохраняются и растут под новую редкость; если новой редкости положено больше — добавляется случайное (05.12;
-      // раньше все свойства выпадали заново и удачные пропадали)
-      const r0 = I.RARITY_ORDER.indexOf(it.rar), r1 = I.RARITY_ORDER.indexOf(up.next), k = (1 + 0.35 * r1) / (1 + 0.35 * Math.max(0, r0));
-      it.rar = up.next;
-      if (it.dupes) it.dupes = Math.floor(it.dupes / 2); // звёзды при каждом повышении редкости — пополам: дешёвые копии не дают мифик с 10 ★ (05.12)
-      it.attrs = (it.attrs || []).map((a) => ({ ...a, v: Math.round(a.v * k * 10) / 10 }));
-      const [lo, hi] = I.ITEM_RARITIES[up.next].attrs, want = Math.round(lo + Math.random() * (hi - lo));
-      while (it.attrs.length < want) { const a = I.rollAttr(up.next, it.tier, it.attrs.map((x) => x.k)); if (!a) break; it.attrs.push(a); }
-      forgePts(p, it.rar);
-      refreshPlayer(p);
-      return { result: I.itemView(it), toast: `⚒️ Улучшено: ${I.itemView(it).name} — ${I.ITEM_RARITIES[it.rar].name}` };
-    },
+    // Повышение редкости за свитки убрано (новая ковка, 12.12): редкость не поднимается — вещи куются по чертежам
+    upgrade() { return { error: UPGRADE_OFF }; },
     // Поглощение: вещь d.id (легендарная/мифическая) поглощает d.food — вещь того же слота и редкости → +1 звезда
     absorb(p, d, pr) {
       const it = I.findItem(pr, d.id), food = I.findItem(pr, d.food);
@@ -787,27 +700,11 @@ module.exports = function createMeta(deps) {
       const chance = Math.min(I.LUCK_STONE.cap, c.chance + st * I.LUCK_STONE.per);
       if (c.chance < 1 && Math.random() >= chance) { refreshPlayer(p); return { result: I.itemView(it), fail: true, toast: `💥 Поглощение не удалось (шанс был ${Math.round(chance * 100)}%) — вещь и ресурсы потрачены, звёзды остались: ${it.dupes || 0} ★` }; }
       it.dupes = Math.min(c.cap, (it.dupes || 0) + 1);
+      if (deps.prof) deps.prof.onAbsorb(p, pr, it);
       refreshPlayer(p);
       return { result: I.itemView(it), toast: `✨ ${I.itemView(it).name}: +1 ★ (теперь ${it.dupes})` };
     },
-    setCraft(p, d, pr) {
-      const it = I.findItem(pr, d.id), bp = I.MATS[d.bp];
-      if (!it || !bp || bp.kind !== 'blueprint') return { error: 'Выберите предмет и чертёж' };
-      if (!I.SET_SLOTS.includes(it.cat)) return { error: 'В комплекты входят оружие, шлем, броня, перчатки, сапоги, кольцо и амулет' }; // пояс и сумка — нет (09.12: чертёж списывался впустую)
-      if (it.cat === 'rune' || I.RARITY_ORDER.indexOf(it.rar) < 2) return { error: 'Нужен эпический или лучший предмет' };
-      if (it.tier !== bp.tier) return { error: 'Предмет и чертёж должны быть одного мира' };
-      if (I.setIdOf(it)) return { error: 'Это уже вещь комплекта' };
-      const c = I.setCraftCost(it, bp.set);
-      if (pr.gold < c.gold) return { error: `Нужно ${c.gold.toLocaleString('ru-RU')} 💰` };
-      const miss = Object.entries(c.need).filter(([k, n]) => ((pr.mats || {})[k] || 0) < n);
-      if (miss.length) return { error: `Не хватает: ${miss.map(([k, n]) => matName(k, n - ((pr.mats || {})[k] || 0))).join(', ')}` };
-      I.takeMats(pr, c.need);
-      pr.gold -= c.gold;
-      it.tpl = `set_${I.SETS[bp.set].cls}`;
-      forgePts(p, it.rar);
-      refreshPlayer(p);
-      return { result: I.itemView(it), toast: `🗺️ Создано: ${I.itemView(it).name}` };
-    },
+    setCraft() { return { error: FORGE_OFF }; },
     // Заточка вещи (кузница): цена — I.enchCost, шанс падает с +4; с +7 неудача снижает заточку на 1
     enchant(p, d, pr) {
       const it = I.findItem(pr, d.id);
@@ -827,6 +724,7 @@ module.exports = function createMeta(deps) {
       else if (L >= I.ENCH.dropFrom) { it.ench = L - 1; msg = `💥 Неудача — заточка упала до +${it.ench}`; }
       else msg = '💥 Неудача — заточка не изменилась';
       if (equipped(pr, it.id)) refreshPlayer(p);
+      if (deps.prof) deps.prof.onEnchant(p, pr, it);
       deps.quest(p.uid, 'enchant', 1);
       return { toast: msg, ok, ench: it.ench || 0, item: I.itemView(it) };
     },
@@ -835,6 +733,7 @@ module.exports = function createMeta(deps) {
       if (!it || equipped(pr, it.id)) return { error: 'Снимите предмет перед разбором' };
       if (I.inSack(pr, it)) return { error: I.SACK_MSG };
       const out = I.salvage(it);
+      if (deps.prof) deps.prof.onSalvage(p, pr, out, it); // Старатель — больше руды и эссенции
       I.detach(pr, it);
       pr.items = pr.items.filter((i) => i !== it);
       for (const [k, n] of Object.entries(out)) I.addMat(pr, k, n);
@@ -857,6 +756,7 @@ module.exports = function createMeta(deps) {
       const got = {};
       for (const it of list) {
         const out = I.salvage(it);
+        if (deps.prof) deps.prof.onSalvage(p, pr, out, it);
         I.detach(pr, it);
         pr.items = pr.items.filter((i) => i !== it);
         for (const [k, n] of Object.entries(out)) { I.addMat(pr, k, n); got[k] = (got[k] || 0) + n; }
@@ -1065,8 +965,13 @@ module.exports = function createMeta(deps) {
         const hi = I.RARITY_ORDER.indexOf(rar) >= 3;
         const setPiece = hi ? Math.random() < 0.5 : I.RARITY_ORDER.indexOf(rar) >= 2 && Math.random() < 0.25;
         const cls = hi ? feat.cls : Math.random() < 0.5 ? I.classOf(p.heroId) : null;
-        const res = grant(pr, I.refineItem(setPiece ? I.createSetItem(cls, tierOf(p), rar) : I.rollItem(tierOf(p), { [rar]: 1 }, null, p.heroId)));
-        results.push({ ...I.itemView(res.item), dupe: res.dupe });
+        // Новая ковка (12.12): вместо вещи — только чертёж той же редкости (мир — по редкости, одинаково для всех; мифическая → древний чертёж III мира).
+        // Ресурсы к нему — из данжей (решение 12.12: печать не должна заменять походы в данжи)
+        const bRar = rar === 'mythic' ? 'ancient' : rar, bt = I.BP_TIER[bRar] || 1;
+        const bp = I.rollBlueprint(bt, bRar, setPiece, cls || I.classOf(p.heroId), !!cls && hi);
+        if (!bp) continue;
+        I.addMat(pr, bp, 1);
+        results.push({ ...I.matView(bp, 1, bt), rar: bRar, bp: true });
       }
       addPassXp(pr, 5 * n);
       refreshPlayer(p);
@@ -1118,23 +1023,10 @@ module.exports = function createMeta(deps) {
       return { toast: `Награда: ${msg}` };
     },
 
-    // ---------- Реклама (заглушка: подключите сеть, например Adsgram, в public/js/town.js → showAd) ----------
-    ad(p, d, pr) {
-      return { error: 'Реклама отключена' }; // рекламы в игре нет
-      // eslint-disable-next-line no-unreachable
-      if (pr.adDay !== dayKey()) { pr.adDay = dayKey(); pr.adCount = 0; }
-      if (pr.adCount >= SHOP.ads.perDay) return { error: 'На сегодня реклама закончилась' };
-      if (Date.now() - (pr.adAt || 0) < SHOP.ads.cooldownMs) return { error: 'Подождите немного' };
-      pr.adAt = Date.now(); pr.adCount += 1;
-      const msg = reward(pr, pr.adCount % 5 === 0 ? { itemSpins: 1 } : { gold: 150 * tierOf(p) }, tierOf(p));
-      addPassXp(pr, 10);
-      return { toast: `Награда за просмотр: ${msg}`, left: SHOP.ads.perDay - pr.adCount };
-    },
     shopInfo(p, d, pr) {
-      if (pr.adDay !== dayKey()) { pr.adDay = dayKey(); pr.adCount = 0; }
       return { firstBuy: !pr.paidOnce, sub: isSub(pr) ? pr.subUntil : 0, subPrice: SHOP.sub.price, passTier: passTier(pr), passTiers: SHOP.passTiers,
-        itemSpin: SHOP.itemSpin, gemPacks: Object.entries(SHOP.gems).map(([id, g]) => ({ id, ...g, x2: !(pr.gemFirst || {})[id] })), gems: pr.gems || 0, adsLeft: SHOP.ads.perDay - pr.adCount, gold: pr.gold,
-        chests: Object.entries(CHESTS).filter(([, c]) => !c.special).map(([k, c]) => ({ id: k, title: c.title, desc: c.description, amount: c.amount, bag: !!c.bag, elixir: !!c.elixir })),
+        itemSpin: SHOP.itemSpin, gemPacks: Object.entries(SHOP.gems).map(([id, g]) => ({ id, ...g, x2: !(pr.gemFirst || {})[id] })), gems: pr.gems || 0, gold: pr.gold,
+        chests: Object.entries(CHESTS).filter(([, c]) => !c.special && !c.prof).map(([k, c]) => ({ id: k, title: c.title, desc: c.description, amount: c.amount, bag: !!c.bag, elixir: !!c.elixir })),
         starter: canBuy('starter', pr) ? null : { left: starterFrom(pr) + STARTER_MS - Date.now(), amount: CHESTS.starter.amount, desc: CHESTS.starter.description },
         card: { amount: CHESTS.card30.amount, desc: CHESTS.card30.description, until: pr.card && pr.card.until > Date.now() ? pr.card.until : 0, ready: cardReady(pr) } };
     },
@@ -1289,10 +1181,12 @@ module.exports = function createMeta(deps) {
   const CHESTS_BASE = {
     bagEpic: { n: 1, amount: 199, bag: 'epic', title: 'Рюкзак искателя', description: 'Эпическая сумка: +20 ячеек инвентаря' },
     bagLegend: { n: 1, amount: 499, bag: 'legendary', title: 'Сума гномьего торговца', description: 'Легендарная сумка: +35 ячеек инвентаря' },
-    kitSmith: { n: 1, amount: 49, title: 'Сундук кузнеца', description: '45 руды, 23 эссенции и 3 свитка мастера' },
-    chestSet: { n: 1, amount: 199, title: 'Ларец комплекта', description: 'Вещь комплекта вашего класса: эпическая, 15% легендарная, 1,5% мифическая' },
-    chestSet5: { n: 5, amount: 899, title: 'Ларцы комплекта ×5', description: 'Пять ларцов комплекта со скидкой 10%' },
-    chestLegend: { n: 1, amount: 149, title: 'Ларец грандмастера', description: '3 свитка грандмастера и 2 редких материала' },
+    kitSmith: { n: 1, amount: 49, title: 'Сундук кузнеца', description: '45 руды, 23 эссенции, 10 ресурсов данжей и 1 редкий ресурс' },
+    chestSet: { n: 1, amount: 199, title: 'Ларец мастера', description: 'Чертёж вещи комплекта вашего класса и все ресурсы данжей к нему; 15% — старшей редкости мира' },
+    chestSet5: { n: 5, amount: 899, title: 'Ларцы мастера ×5', description: 'Пять ларцов мастера со скидкой 10%' },
+    // Свиток перемены пути (профессии): 5 400 ⭐ без наценки → 8 100 ⭐ / ~130 GRAM (≈ $100 чистыми). Продаётся только в Доме ремёсел
+    profScroll: { n: 1, amount: 5400, prof: true, title: 'Свиток перемены пути', description: 'Смена ветки профессии с сохранением уровня ремесла' },
+    chestLegend: { n: 1, amount: 149, title: 'Ларец грандмастера', description: 'Чертёж старшей редкости мира, 3 редких ресурса данжей и 2 редких материала' },
     // Особые предложения (своя витрина в магазине)
     starter: { special: true, amount: 99, title: 'Набор новичка', description: '300 💎, 3 печати призыва, 5 печатей снаряжения, эпическая сумка, 2 великих эликсира опыта, эликсир героя, 10 больших зелий' },
     card30: { special: true, amount: 199, title: 'Карта месяца', description: '300 💎 сразу и ещё 100 💎 каждый день 30 дней — всего 3300 💎' },

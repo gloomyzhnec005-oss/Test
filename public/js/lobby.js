@@ -708,7 +708,9 @@ window.Lobby = (() => {
       card.appendChild(thumb);
       const label = document.createElement('div');
       label.className = 'bg-label';
-      const state = bgId === bg.id ? '✓ Выбран' : owned ? (bg.price ? 'Куплен' : 'Бесплатно') : `🔒 ${Pay.price(bg.price)}`;
+      const nyFree = profile.nyBg && profile.nyBg.id === bg.id && !profile.nyBg.owned;
+      const nyTill = nyFree && profile.nyBg.until ? ` до ${new Date(profile.nyBg.until).toLocaleDateString('ru-RU', { day: 'numeric', month: 'numeric' })}` : '';
+      const state = bgId === bg.id ? (nyFree ? `✓ 🎄 Бесплатно${nyTill}` : '✓ Выбран') : nyFree ? `🎄 Бесплатно${nyTill}` : owned ? (bg.price ? 'Куплен' : 'Бесплатно') : `🔒 ${Pay.price(bg.price)}`;
       label.innerHTML = `<b>${bg.name}</b><span>${state}</span>`;
       card.appendChild(label);
       card.onclick = () => (owned ? (applyBg(bg.id), closeSheet()) : buyBg(bg));
@@ -812,7 +814,10 @@ window.Lobby = (() => {
     const lastHero = opts.store.get('lastHero');
     order = profile.heroes.includes(lastHero) ? [lastHero, ...profile.heroes.filter((k) => k !== lastHero)] : [...profile.heroes];
     const savedBg = opts.store.get('lobbyBg');
-    if (savedBg && (savedBg === 'city' || profile.bgs.includes(savedBg)) && savedBg !== bgId) applyBg(savedBg, false);
+    // Новый год: праздничный фон ставится основным один раз за праздник — потом игрок может выбрать любой
+    const nyKey = profile.nyBg ? `${profile.nyBg.id}:${profile.nyBg.until || 0}` : null;
+    if (nyKey && opts.store.get('nyBgSet') !== nyKey) { opts.store.set('nyBgSet', nyKey); applyBg(profile.nyBg.id); }
+    else if (savedBg && (savedBg === 'city' || profile.bgs.includes(savedBg)) && savedBg !== bgId) applyBg(savedBg, false);
     buildStage();
     $('playBtn').disabled = false;
     window.splashDone?.();

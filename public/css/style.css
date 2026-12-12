@@ -545,10 +545,6 @@ input, select, textarea { font-size: 16px !important; }
 .top-row b { font-weight: normal; color: #ffe9b0; }
 .top-row small { color: #a8987a; }
 .top-row em { font-style: normal; color: #d4a63c; text-align: right; }
-.ad-overlay { position: absolute; inset: 0; z-index: 30; background: #000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: #fff; }
-.ad-overlay div { font-size: 26px; }
-.ad-overlay small { color: #999; }
-.ad-overlay b { font-size: 40px; font-weight: normal; color: #ffd36a; }
 .party-frame { position: absolute; left: 8px; top: calc(118px + env(safe-area-inset-top)); font-size: 11px; display: flex; flex-direction: column; gap: 3px; pointer-events: none !important; }
 .party-frame div { background: rgba(10,14,22,.72); border-radius: 6px; padding: 3px 7px; color: #c8f0a0; }
 .party-frame div small { color: #8a9aa8; }
@@ -929,6 +925,11 @@ canvas.skin { object-fit: contain; }
 .fr-epic { --fr: url(../assets/ui/frames/epic.webp); }
 .fr-legendary { --fr: url(../assets/ui/frames/legendary.webp); }
 .fr-mythic { --fr: url(../assets/ui/frames/mythic.webp); }
+/* Древний и Вечный (11.12): пока своей рамки нет — золотая, перекрашенная (бирюза / белое золото) */
+.fr-ancient { --fr: url(../assets/ui/frames/legendary.webp); }
+.fr-eternal { --fr: url(../assets/ui/frames/legendary.webp); }
+.fr-ancient::before { filter: hue-rotate(135deg) saturate(1.3) brightness(1.05); }
+.fr-eternal::before { filter: saturate(.35) brightness(1.45); }
 .it[class*="fr-"] span:has(.it-art), .pd-slot[class*="fr-"] span:has(.it-art) { padding: 9%; }
 /* Фон экрана персонажа (И-9): зал с пьедесталом; края затемнены под ячейки */
 .pd { background: linear-gradient(90deg, rgba(0,0,0,.55), transparent 28%, transparent 72%, rgba(0,0,0,.55)), #0d0a08 url(../assets/ui/hero_bg.webp) center 80% / cover no-repeat; }
@@ -1498,7 +1499,7 @@ canvas.skin { object-fit: contain; }
 .wk-toc-i span { display: grid; place-items: center; width: 36px; height: 36px; flex: 0 0 36px; }
 .wk-ic { width: 20px; height: 20px; object-fit: contain; vertical-align: -5px; margin-right: 4px; }
 .wk-name { display: inline-flex; align-items: center; gap: 2px; }
-.wk-pet { display: inline-block; width: 34px; height: 26px; background-size: 400% 100%; background-position: 0 0; background-repeat: no-repeat; image-rendering: pixelated; vertical-align: middle; margin-right: 4px; }
+.wk-pet { display: inline-block; width: 34px; height: 26px; background-size: 400% 300%; background-position: 0 0; background-repeat: no-repeat; image-rendering: pixelated; vertical-align: middle; margin-right: 4px; }
 .wk-pet.sm { width: 22px; height: 17px; margin-right: 3px; }
 .wk-t td:first-child { min-width: 92px; }
 /* Поручители (задания у NPC) */
@@ -1769,3 +1770,41 @@ canvas.skin { object-fit: contain; }
 /* Ссылка на вещь в чате */
 .chat-item { cursor: pointer; font-weight: 600; text-decoration: underline dotted; text-underline-offset: 2px; }
 .card-over-chat .modals { z-index: 45; }
+
+/* Чертёж новой ковки: пергамент + вещь поверх (12.12) */
+.bp-ic { position: relative; display: block; width: 100%; height: 100%; }
+.bp-ic .bp-bg { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .9; }
+.bp-ic .bp-it { position: absolute; left: 22%; top: 22%; width: 56%; height: 56%; }
+.bp-ic .bp-em { position: absolute; inset: 0; display: grid; place-items: center; font-size: 1.1em; }
+.bp-src { display: block; font-size: 10px; opacity: .7; }
+/* Таверна: кости и драка */
+.dice-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+.dice-row .l2-btn { flex: 1 1 auto; min-width: 70px; }
+.dice-tables .top-row .l2-btn { padding: 4px 10px; }
+.br-top { display: flex; gap: 8px; margin-bottom: 6px; }
+.br-hp { flex: 1; position: relative; height: 26px; border: 1px solid #8a6d3b; border-radius: 6px; background: rgba(0,0,0,.45); overflow: hidden; }
+.br-hp i { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, #8b1a1a, #d0402a); transition: width .4s; }
+.br-hp b, .br-hp em { position: relative; z-index: 1; font-size: 12px; padding: 0 6px; line-height: 26px; font-style: normal; }
+.br-hp em { position: absolute; right: 0; }
+.br-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 6px 0; }
+.br-z.atk { border-color: #e05030; background: rgba(200,60,30,.35); }
+.br-z.def { border-color: #3a8ad0; background: rgba(40,110,200,.35); }
+.br-left.warn { color: #ff5a3a; }
+
+/* Доска заказов (Дом ремёсел) */
+.ord-l { display: block; margin: 8px 0 2px; font-size: 14px; }
+.ord-c { display: block; margin: 0 0 6px 22px; color: #b39b6e; font-size: 12px; }
+.ord-m, .ord-s { width: 100%; box-sizing: border-box; padding: 8px; margin-bottom: 8px; background: #1d1710; color: #f0e2c0; border: 1px solid #5a4528; border-radius: 6px; font-size: 14px; }
+
+/* Таверна и Дом ремёсел: картинки (13.12) */
+.sheet-card.l2-panel.bg-tavern { background-image: linear-gradient(180deg, rgba(10,8,6,.4), rgba(10,8,6,.8) 40%, rgba(10,8,6,.93)), url(../assets/ui/bg_tavern.webp); }
+.tav-head { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; }
+.tav-head img { width: 84px; height: auto; flex: none; filter: drop-shadow(0 2px 4px #000a); }
+.tav-head b { display: block; color: #f0d79a; }
+.tav-head small { color: #d8c49a; font-style: italic; }
+.tav-ic { display: block; width: 64px; height: 64px; margin: 2px auto 6px; filter: drop-shadow(0 2px 4px #000a); }
+.act-ic { width: 44px; height: 44px; flex: none; margin-right: 8px; }
+.act-ic.big { float: left; width: 56px; height: 56px; }
+.br-fighters { display: flex; align-items: flex-end; justify-content: center; gap: 14px; margin-bottom: 4px; }
+.br-fighters img { height: 96px; width: auto; filter: drop-shadow(0 3px 4px #000a); }
+.br-fighters span { font-weight: 700; color: #ffcf5a; font-size: 20px; padding-bottom: 30px; text-shadow: 0 2px 3px #000; }

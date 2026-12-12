@@ -312,7 +312,7 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
     const d = (t) => (t ? new Date(t).toLocaleDateString('ru-RU') : '—');
     const tile = (v, t) => `<div class="tile"><b>${v}</b><span>${t}</span></div>`;
     const g = o.gram, L = g && g.lots;
-    const RAR = { epic: 'эпич.', legendary: 'лег.', mythic: 'миф.' };
+    const RAR = { epic: 'эпич.', legendary: 'лег.', ancient: 'древн.', mythic: 'миф.', eternal: 'вечн.' };
     box.innerHTML = `
       <div class="card"><div class="row"><label>Период:</label>${[7, 30, 90, 365].map((n) => `<button class="btn small ${n === statDays ? '' : 'ghost'}" data-days="${n}">${n} дн.</button>`).join('')}
         <button class="btn small ghost" id="statCsv">⬇️ Донатеры в CSV</button></div>
@@ -379,7 +379,7 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
     if (o.error) { box.innerHTML = `<div class="card">${esc(o.error)}</div>`; return; }
     const it = (d, k) => d.items[k] || 0;
     const hs = await api('heroes');
-    const RAR = { common: 'обычн.', rare: 'редк.', epic: 'эпич.', legendary: 'лег.', mythic: 'миф.' };
+    const RAR = { common: 'обычн.', rare: 'редк.', epic: 'эпич.', legendary: 'лег.', ancient: 'древн.', mythic: 'миф.', eternal: 'вечн.' };
     const heroCard = hs.error || !hs.list ? '' : `<div class="card"><h3>🦸 Герои за 7 дней</h3>
       <p class="muted">Для баланса. «Играют» — сколько игроков заходили этим героем; «есть у» — у скольких активных игроков он открыт.
       «Урон/мин» — средний урон по монстрам за минуту в данже (вместе с автобоем; чем выше уровень игроков, тем он больше — сравнивайте героев с похожим уровнем).

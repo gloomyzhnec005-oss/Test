@@ -8,13 +8,13 @@ window.Town = (() => {
   const ROMAN = ['', 'I', 'II', 'III'];
 
   // Нарисованные значки мест в заголовке окна (по эмодзи в начале названия)
-  const TITLE_ART = { '📚': 'trainer', '📦': 'warehouse', '⚔️': 'equip', '🧪': 'alchemy', '🔨': 'smith', '💠': 'runes', '📖': 'trainer', '🏛️': 'auction', '🏪': 'market',
+  const TITLE_ART = { '📚': 'trainer', '📦': 'warehouse', '⚔️': 'equip', '🧪': 'alchemy', '🔨': 'smith', '💠': 'smith', '🍺': 'runes', '🛠️': 'alchemy', '📖': 'trainer', '🏛️': 'auction', '🏪': 'market',
     '📜': 'events', '🎰': 'gacha', '🌀': 'teleport', '🏟️': 'arena', '💀': 'survival', '🎟️': 'pass', '💎': 'store', '👥': 'party', '🛡️': 'clan' };
   // Нарисованный знак ордена сезона (assets/ui/order_<id>.webp), эмодзи — если картинки нет
   const orderIc = (t, sz = '') => (t ? `<img class="order-img ${sz}" src="assets/ui/order_${t.id}.webp" alt="${t.icon}" onerror="this.replaceWith(this.alt)">` : '');
   const placeImg = (id) => `<img class="place-ic" src="assets/ui/place_${id}.webp" alt="">`;
   const NAV_TITLE = { '⚔️ Игра': 'play', '⚙️ Настройки': 'more', '🧙 Персонаж': 'hero', '🎒 Инвентарь': 'bag' };
-  const PANEL_BG = { '🏟️': 'arena', '💀': 'survival', '🔨': 'smith', '🏛️': 'auction', '📦': 'warehouse', '⚔️': 'equip', '🧪': 'alchemy', '💠': 'runes', '📖': 'trainer', '📜': 'quests', '🎰': 'gacha', '🌀': 'teleport', '💎': 'store', '🛡️': 'clan', '🎟️': 'pass' };
+  const PANEL_BG = { '🏟️': 'arena', '💀': 'survival', '🔨': 'smith', '🏛️': 'auction', '📦': 'warehouse', '⚔️': 'equip', '🧪': 'alchemy', '💠': 'runes', '🍺': 'tavern', '🛠️': 'alchemy', '📖': 'trainer', '📜': 'quests', '🎰': 'gacha', '🌀': 'teleport', '💎': 'store', '🛡️': 'clan', '🎟️': 'pass' };
   function open(title, body, cls = '') {
     const em = Object.keys(TITLE_ART).find((e) => title.startsWith(e + ' '));
     if (NAV_TITLE[title]) $('sheetTitle').innerHTML = `<img class="place-ic" src="assets/ui/nav_${NAV_TITLE[title]}.webp" alt="">` + title.slice(title.indexOf(' ') + 1);
@@ -132,14 +132,16 @@ window.Town = (() => {
     }
     return wrap;
   }
-  async function shopPanel(kind, title) {
+  async function shopPanel(kind, title, tab = 0) {
     const sellTab = async () => {
       const inv = await Bag.refresh();
       const box = el('<p class="sheet-hint">Продажа торговцу — тап по предмету. Дороже можно продать игрокам на рынке и аукционе.</p>');
       box.append(Bag.grid(inv.mats, (m) => Bag.card(m, Bag.matActions(m, () => shopPanel(kind, title))), { empty: 'Ресурсов нет', keepOrder: true }));
       return box;
     };
-    open(title, tabs([['Купить', () => shopList(kind)], ['Продать', sellTab], ['Возврат', refundTab]]));
+    // 13.12: лавка алхимика закрыта (на её месте Дом ремёсел) — зелья и эликсиры во вкладке «Припасы» лавки снаряжения
+    const buyTabs = kind === 'equip' ? [['Снаряжение', () => shopList('equip')], ['🧪 Припасы', () => shopList('alchemy')]] : [['Купить', () => shopList(kind)]];
+    open(title, tabs([...buyTabs, ['Продать', sellTab], ['Возврат', refundTab]], tab));
   }
 
   // ---------- Склад ----------
@@ -199,7 +201,155 @@ window.Town = (() => {
     }, { empty: 'Рун нет — купите во вкладке «Купить руны» или выбейте с монстров' }));
     return box;
   }
-  const runesPanel = (weaponId) => open('💠 Рунная мастерская', tabs([['Вставить руну', () => runesBody(weaponId)], ['Купить руны', () => shopList('runes')]]));
+  const runesPanel = (weaponId) => open('💠 Руны', tabs([['Вставить руну', () => runesBody(weaponId)], ['Купить руны', () => shopList('runes')]]));
+
+  // ---------- Таверна (на месте рунной мастерской): контракты, слухи, кости, драка ----------
+  const tav = (op, x = {}) => new Promise((res) => ctx.socket.emit('tavern', { op, ...x }, res));
+  const fmtN = (n) => Math.round(n).toLocaleString('ru-RU');
+  const DIE = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
+  async function tavernPanel(tab = 0) {
+    const T = await tav('info');
+    if (!T || T.error) return toast((T && T.error) || 'Нет связи');
+    const again = (i) => tavernPanel(i);
+    const done = (i) => (r) => { if (!r) return toast('Нет связи'); if (r.error) { if (window.Sfx) Sfx.play('error'); return toast(r.error); } if (r.toast) toast(r.toast); if (window.Sfx) Sfx.play('reward'); again(i); };
+    // Контракты дня
+    const cons = () => {
+      const box = el(`<p class="sheet-hint">Трактирщик Бруно ищет охотников. 3 контракта в день, новые — после полуночи (МСК).</p>`);
+      for (const c of T.contracts) {
+        const row = el(`<div class="nb-step ${c.claimed ? 'done' : c.done ? 'ready' : ''}"><span class="nb-ic">${c.type === 'kill' ? '⚔️' : c.type === 'elite' ? '💠' : '⭐'}</span>
+          <div class="nb-txt"><b>${c.text}</b><small>${c.prog} / ${c.goal} · награда: ${fmtN(c.reward.gold)} 💰${c.reward.mats.map((m) => `, ${m.icon} ${m.name} ×${m.n}`).join('')}${c.reward.bp ? ', 📜 чертёж' : ''}</small></div>
+          ${c.claimed ? '<span class="ok">✓</span>' : c.done ? '<button class="l2-btn nb-go">Забрать</button>' : ''}</div>`).firstElementChild;
+        const b = row.querySelector('button');
+        if (b) b.onclick = async () => done(0)(await tav('claim', { id: c.id }));
+        box.append(row);
+      }
+      return box;
+    };
+    // Слухи
+    const rumors = () => {
+      const box = el(`<p class="sheet-hint">Каждый час в одном из данжей каждого мира появляется именной монстр — сильнее обычного, с хорошей наградой. Где — знают только здесь.</p>`);
+      for (const w of T.rumors) {
+        const R = w.rumor;
+        box.insertAdjacentHTML('beforeend', `<div class="tw-banner items"><b>${w.town}</b><small>${!R ? 'Пока тихо — заходите позже.' : R.by ? `${R.kind} «${R.name}» из данжа «${R.dg}» уже повержен. Новый слух — в начале следующего часа.` : R.alive ? `Говорят, в данже «${R.dg}» бродит ${R.kind} «${R.name}».` : 'Пока тихо — заходите позже.'}</small></div>`);
+      }
+      return box;
+    };
+    // Кости
+    const dice = () => {
+      const D = T.dice;
+      const box = el(`<p class="sheet-hint">Два кубика, у кого больше — тот и выиграл. Только на золото. У вас: <b>${fmtN(T.gold)} 💰</b></p>
+        <div class="ic-sec">Против трактирщика · выигрыш ×${D.keeperK}</div><div class="dice-row k"></div>
+        <div class="ic-sec">Стол с игроком · победитель забирает банк (${100 - D.fee * 100}%)</div><div class="dice-row o"></div><div class="dice-tables"></div><div class="dice-res"></div>`);
+      const show = (r) => { if (r && r.me) box.querySelector('.dice-res').innerHTML = `<div class="tw-banner ${r.win ? 'hero' : ''}"><b style="font-size:28px">${DIE[r.me[0]]}${DIE[r.me[1]]} : ${DIE[r.keeper[0]]}${DIE[r.keeper[1]]}</b><small></small></div>`, box.querySelector('.dice-res small').textContent = r.toast; };
+      for (const v of D.stakes) {
+        const b = el(`<button class="l2-btn">${fmtN(v)} 💰</button>`).firstElementChild;
+        b.onclick = async () => { const r = await tav('diceKeeper', { stake: v }); if (!r || r.error) return toast((r && r.error) || 'Нет связи'); if (window.Sfx) Sfx.play(r.win ? 'reward' : 'click'); T.gold += r.delta; box.querySelector('.sheet-hint b').textContent = `${fmtN(T.gold)} 💰`; show(r); };
+        box.querySelector('.dice-row.k').append(b);
+      }
+      const mine = D.tables.find((t) => t.mine);
+      if (mine) { const b = el(`<button class="l2-btn wide">Убрать мой стол (${fmtN(mine.stake)} 💰)</button>`).firstElementChild; b.onclick = async () => done(2)(await tav('diceClose')); box.querySelector('.dice-row.o').append(b); }
+      else for (const v of D.stakes) { const b = el(`<button class="l2-btn">Стол на ${fmtN(v)} 💰</button>`).firstElementChild; b.onclick = async () => done(2)(await tav('diceOpen', { stake: v })); box.querySelector('.dice-row.o').append(b); }
+      const tl = box.querySelector('.dice-tables');
+      for (const t of D.tables.filter((x) => !x.mine)) {
+        const row = el(`<div class="top-row"><span>🎲</span><b class="notr"></b><em>${fmtN(t.stake)} 💰</em><button class="l2-btn">Сесть</button></div>`).firstElementChild;
+        row.querySelector('b').textContent = t.name;
+        row.querySelector('button').onclick = async () => { const r = await tav('diceJoin', { id: t.id }); if (!r || r.error) return toast((r && r.error) || 'Нет связи'); show(r); setTimeout(() => again(2), 2500); };
+        tl.append(row);
+      }
+      if (!D.tables.some((x) => !x.mine)) tl.innerHTML = '<small>Свободных столов нет — откройте свой.</small>';
+      return box;
+    };
+    // Драка
+    const brawl = () => {
+      const B = T.brawl, mine = B.list.find((c) => c.mine), lvl = (ctx.hero && ctx.hero.level) || 0;
+      const box = el(`<div class="pass-head"><b>👊 Рейтинг драки ${B.me.r}</b><small>Победы ${B.me.w} · поражения ${B.me.l}</small></div>
+        <p class="sheet-hint">Кулачный бой — сила героя не важна, у обоих ${B.hp} здоровья. Каждый ход выберите 2 места удара и 2 места защиты (${B.turnSec} с на ход). Голова ×${B.zk[0]}, грудь ×${B.zk[4]}, ноги ×${B.zk[6]}, руки ×${B.zk[2]}. Победителю — ставки обоих минус комиссия: золото ${B.goldFee * 100}%, GRAM ${B.fee * 100}%. Ничья — ставки возвращаются.</p>
+        ${B.active ? '<button class="l2-btn wide br-back">👊 Вернуться в драку</button>' : ''}
+        <div class="ic-sec">Вызвать на драку</div><div class="dice-row g"></div><div class="dice-row r"></div>
+        <button class="l2-btn wide br-bot">🍺 Потренироваться с трактирщиком</button>
+        <div class="ic-sec">Вызовы</div><div class="dice-tables"></div>`);
+      const bb = box.querySelector('.br-back'); if (bb) bb.onclick = async () => { const v = await tav('brState'); if (v && !v.none) brawlView(v); };
+      box.querySelector('.br-bot').onclick = async () => { const r = await tav('brBot'); if (r && r.error) toast(r.error); };
+      if (mine) { const b = el(`<button class="l2-btn wide">Отменить вызов (${mine.stake})</button>`).firstElementChild; b.onclick = async () => done(3)(await tav('brCancel')); box.querySelector('.dice-row.g').append(b); }
+      else {
+        for (const v of B.gold) { const b = el(`<button class="l2-btn">${fmtN(v)} 💰</button>`).firstElementChild; b.onclick = async () => done(3)(await tav('brChallenge', { cur: 'gold', amt: v })); box.querySelector('.dice-row.g').append(b); }
+        for (const v of B.gram) {
+          const b = el(`<button class="l2-btn" ${lvl < B.gramLvl ? 'disabled' : ''}>${v} GRAM</button>`).firstElementChild;
+          b.onclick = async () => { if (!(await askGram(`Вызвать на драку со ставкой ${v} GRAM?`))) return; done(3)(await tav('brChallenge', { cur: 'gram', amt: v })); };
+          box.querySelector('.dice-row.r').append(b);
+        }
+        if (lvl < B.gramLvl) box.querySelector('.dice-row.r').insertAdjacentHTML('beforeend', `<small>Ставки GRAM — с ${B.gramLvl} уровня</small>`);
+      }
+      const tl = box.querySelector('.dice-tables');
+      for (const c of B.list.filter((x) => !x.mine)) {
+        const row = el(`<div class="top-row"><span>👊</span><b class="notr"></b><small>${c.rating}</small><em>${c.stake}</em><button class="l2-btn">Принять</button></div>`).firstElementChild;
+        row.querySelector('b').textContent = c.name;
+        row.querySelector('button').onclick = async () => { if (/GRAM/.test(c.stake) && !(await askGram(`Принять вызов со ставкой ${c.stake}?`))) return; const r = await tav('brAccept', { id: c.id }); if (r && r.error) toast(r.error); };
+        tl.append(row);
+      }
+      if (!B.list.some((x) => !x.mine)) tl.innerHTML = '<small>Вызовов нет — бросьте свой.</small>';
+      return box;
+    };
+    // Картинка раздела над содержимым вкладки (assets/ui/act_*.webp)
+    const pic = (ic, fn) => async () => { const v = await fn(), w = document.createElement('div'); w.append(el(`<img class="tav-ic" src="assets/ui/act_${ic}.webp" alt="">`)); if (typeof v === 'string') w.insertAdjacentHTML('beforeend', v); else if (v) w.append(v); return w; };
+    const LINES = ['Садись, путник! Кружка за счёт заведения — шучу, за твой.', 'Слышал свежий слух? Спроси — расскажу.', 'В драке сила не важна — важна смекалка.', 'Кости честные, клянусь бородой!'];
+    const wrap = el(`<div class="tav-head"><img src="assets/ui/tavern_keeper.webp" alt=""><div><b>Трактирщик</b><small>${LINES[Math.floor(Math.random() * LINES.length)]}</small></div></div>`);
+    wrap.append(tabs([['📋 Контракты', pic('contract', cons)], ['👂 Слухи', rumors], ['🎲 Кости', pic('dice', dice)], ['👊 Драка', pic('brawl', brawl)]], tab));
+    open('🍺 Таверна', wrap);
+  }
+
+  // Окно драки: обновляется по событию 'brawl' с сервера
+  const ZN = ['Голова слева', 'Голова справа', 'Левая рука', 'Правая рука', 'Грудь слева', 'Грудь справа', 'Левая нога', 'Правая нога'];
+  let brTm = 0, brSel = null, brId = null;
+  function brawlView(v) {
+    if (!v || v.none) return;
+    if (brId !== v.id + ':' + v.turn) { brId = v.id + ':' + v.turn; brSel = { atk: [], def: [] }; }
+    clearInterval(brTm);
+    const hp = (x) => `<div class="br-hp"><b class="notr"></b><i style="width:${x.hp}%"></i><em>${x.hp}</em></div>`;
+    const box = el(`<div class="br-fighters"><img src="assets/ui/brawl_human.webp" alt=""><span>VS</span><img src="assets/ui/brawl_orc.webp" alt=""></div><div class="br-top">${hp(v.me)}${hp(v.foe)}</div>
+      <p class="sheet-hint">Ставка: ${v.stake} · ход ${v.turn} / ${v.max} · <b class="br-left"></b></p>
+      <div class="br-last"></div><div class="br-grid"></div><div class="br-act"></div>`);
+    const nm = box.querySelectorAll('.br-hp b'); nm[0].textContent = v.me.name; nm[1].textContent = v.foe.name;
+    if (v.last) {
+      const L = v.last, z = (a) => a.map((i) => ZN[i]).join(', ') || '—';
+      box.querySelector('.br-last').innerHTML = `<div class="tw-banner items"><small>Вы ударили: ${z(L.me.atk)} → попали: ${z(L.me.hits)} (−${L.me.dmg})</small><small>Соперник ударил: ${z(L.foe.atk)} → попал: ${z(L.foe.hits)} (−${L.foe.dmg})</small></div>`;
+    }
+    const act = box.querySelector('.br-act');
+    if (v.over) {
+      act.innerHTML = `<div class="tw-banner ${v.over.win ? 'hero' : ''}"><b>${v.over.win === null ? '🤝 Ничья — ставки возвращены' : v.over.win ? '🏆 Победа!' : '💀 Поражение'}</b><small>${v.over.why || ''}${v.over.win && v.over.prize ? ` Выигрыш: ${v.over.prize}` : ''}</small></div><button class="l2-btn wide">🍺 В таверну</button>`;
+      act.querySelector('button').onclick = () => tavernPanel(3);
+      if (window.Sfx) Sfx.play(v.over.win ? 'reward' : 'click');
+      open('🍺 Драка', box);
+      return;
+    }
+    const grid = box.querySelector('.br-grid');
+    const draw = () => {
+      grid.innerHTML = '';
+      ZN.forEach((n, i) => {
+        const a = brSel.atk.includes(i), d = brSel.def.includes(i);
+        const b = el(`<button class="l2-btn br-z ${a ? 'atk' : d ? 'def' : ''}" ${v.me.picked ? 'disabled' : ''}>${a ? '👊 ' : d ? '🛡️ ' : ''}${n}</button>`).firstElementChild;
+        b.onclick = () => { // нажатие: пусто → удар → защита → пусто
+          if (a) { brSel.atk = brSel.atk.filter((x) => x !== i); if (brSel.def.length < 2) brSel.def.push(i); }
+          else if (d) brSel.def = brSel.def.filter((x) => x !== i);
+          else if (brSel.atk.length < 2) brSel.atk.push(i); else if (brSel.def.length < 2) brSel.def.push(i);
+          draw();
+        };
+        grid.append(b);
+      });
+      act.innerHTML = v.me.picked ? '<p class="sheet-hint">Ход сделан — ждём соперника…</p>'
+        : `<p class="sheet-hint">Удар: ${brSel.atk.length}/2 · защита: ${brSel.def.length}/2 (нажимайте место: удар → защита → снять)</p><button class="l2-btn wide" ${brSel.atk.length === 2 && brSel.def.length === 2 ? '' : 'disabled'}>👊 Сделать ход</button><button class="l2-btn wide br-give">Сдаться</button>`;
+      const go = act.querySelector('.l2-btn:not(.br-give)');
+      if (go) go.onclick = async () => { const r = await tav('brPick', brSel); if (r && r.error) toast(r.error); };
+      const gv = act.querySelector('.br-give');
+      if (gv) gv.onclick = async () => { if (confirm('Сдаться? Ставка достанется сопернику.')) await tav('brLeave'); };
+    };
+    draw();
+    const end = Date.now() + v.left, lb = box.querySelector('.br-left');
+    const tick = () => { const t = Math.max(0, Math.ceil((end - Date.now()) / 1000)); lb.textContent = `${t} с`; lb.classList.toggle('warn', t <= 5); if (!document.body.contains(lb)) clearInterval(brTm); };
+    tick(); brTm = setInterval(tick, 500);
+    if (!document.querySelector('.br-grid') || $('sheet').classList.contains('hidden')) { if (window.Sfx) Sfx.play('open'); }
+    open('🍺 Драка', box);
+  }
 
   // ---------- Торговля за GRAM (server/trade.js) ----------
   // Суммы приходят в нано-GRAM; показываем до сотых
@@ -240,9 +390,9 @@ window.Town = (() => {
     const r = await Bag.act('gmShop', { cat, cls });
     if (r.error) return toast(r.error);
     const cats = { ltd: '<img class="ui-ic" src="assets/ui/ic_limited.webp" alt="">Тираж', set: 'Комплекты', ...WEAR_RU };
-    const box = el(`${balLine(r.bal)}<p class="sheet-hint">Все вещи от эпических за GRAM — экипировка мира ${ROMAN[r.tier] || r.tier}. Выберите слот или комплект и класс героя, для которого покупаете.<br>Основные свойства — как на карточке, дополнительные выпадают случайно при покупке. Отборные вещи (свойства +25% и одно дополнительное) — только в призыве снаряжения.</p>
+    const box = el(`${balLine(r.bal)}<p class="sheet-hint">Все вещи от эпических за GRAM или ⭐ — экипировка мира ${ROMAN[r.tier] || r.tier}. Выберите слот и класс героя или комплект и группу классов.<br>Основные свойства — как на карточке, дополнительные выпадают случайно при покупке. Отборные вещи (свойства +25% и одно дополнительное) — только в призыве снаряжения.</p>
       <div class="gram-cats">${Object.entries(cats).map(([k, n]) => `<button class="l2-btn ${k === r.cat ? 'on' : ''}" data-cat="${k}">${n}</button>`).join('')}</div>
-      ${r.cat !== 'rune' ? `<div class="gram-cats cls">${r.classes.map((c) => `<button class="l2-btn ${c.id === r.cls ? 'on' : ''}" data-cls="${c.id}"><img class="ui-ic" src="assets/ui/cls_${c.id}.webp" alt="">${c.name}${c.id === r.own ? ' · ваш' : ''}</button>`).join('')}</div>` : ''}
+      ${r.cat === 'set' && r.groups ? `<div class="gram-cats cls">${r.groups.map((g) => `<button class="l2-btn ${g.on ? 'on' : ''}" data-cls="${g.cls}">${g.name}${g.own ? ' · ваш' : ''}<br><small>${g.classes.join(', ')}</small></button>`).join('')}</div>` : r.cat !== 'rune' ? `<div class="gram-cats cls">${r.classes.map((c) => `<button class="l2-btn ${c.id === r.cls ? 'on' : ''}" data-cls="${c.id}"><img class="ui-ic" src="assets/ui/cls_${c.id}.webp" alt="">${c.name}${c.id === r.own ? ' · ваш' : ''}</button>`).join('')}</div>` : ''}
       ${r.set ? `<div class="tw-banner pass"><b>${r.set.name}</b><small>${r.set.bonus.map(([n, st]) => `${n} вещи: ${Object.entries(st).map(([k, v]) => (Bag.statLine ? Bag.statLine(k, v) : `${k} +${v}`)).join(', ')}`).join('<br>')}</small></div>` : ''}`);
     bindWallet(box);
     box.querySelectorAll('[data-cat]').forEach((b) => { b.onclick = () => gramMarketPanel(b.dataset.cat, r.cls); });
@@ -250,7 +400,9 @@ window.Town = (() => {
     if (!r.offers.length) box.insertAdjacentHTML('beforeend', soon('Для этого класса в этом слоте вещей нет'));
     for (const o of r.offers) {
       const extra = o.item.attrsN ? ` · +${o.item.attrsN[0]}${o.item.attrsN[1] !== o.item.attrsN[0] ? '–' + o.item.attrsN[1] : ''} случайн. свойств` : '';
-      box.append(row(o.item, o.item.name, `${o.item.rarName}${o.set ? ' · комплект' : ''}${extra}`, `${gfmt(o.price)} GRAM`, async () => {
+      box.append(row(o.item, o.item.name, `${o.item.rarName}${o.set ? ' · комплект' : ''}${extra}`, o.stars ? `${gfmt(o.price)} GRAM · ${o.stars} ⭐` : `${gfmt(o.price)} GRAM`, async () => {
+        // за ⭐ — общее окно оплаты (звёзды, баланс GRAM, кошелёк); вещь приходит в сумку после оплаты
+        if (o.stars && window.Pay) return Pay.buy('gm', { bgId: `${o.key.split(':').join('.')}.${r.tier}`, toast, onPaid: () => gramMarketPanel(r.cat, r.cls) });
         if (!(await askGram(`Купить «${o.item.name}» за ${gfmt(o.price)} GRAM?`))) return;
         const res = await Bag.act('gmBuy', { key: o.key });
         toast(res.error || res.toast);
@@ -262,7 +414,7 @@ window.Town = (() => {
   }
 
   // Торговый дом: продажа между игроками за GRAM
-  const TRADE_RAR = ['epic', 'legendary', 'mythic'];
+  const TRADE_RAR = ['epic', 'legendary', 'ancient', 'mythic'];
   const tradableItem = (it) => TRADE_RAR.includes(it.rar) && (it.cat === 'rune' || Object.hasOwn(WEAR_RU, it.cat));
   async function tradeHousePanel(tab = 0) {
     const r = await Bag.act('th');
@@ -284,7 +436,7 @@ window.Town = (() => {
     };
     const myTab = () => {
       const mine = r.lots.filter((l) => l.mine);
-      const box = el(`<p class="sheet-hint">Ваши лоты ${mine.length} / ${r.slots} · комиссия ${Math.round(r.fee * 100)}% · деньги с продажи можно вывести через 3 дня.<br>Продаются вещи и руны от эпических (с заточкой и рунами — дороже) и ценные материалы. Минимальная цена считается от цен Рынка.</p>
+      const box = el(`<p class="sheet-hint">Ваши лоты ${mine.length} / ${r.slots} · комиссия ${Math.round(r.fee * 100)}% · деньги с продажи можно вывести через 3 дня.<br>Продаются вещи и руны от эпических (с заточкой и рунами — дороже) и ценные материалы. Цена — от половины до полутора цен Рынка.</p>
         ${r.orderSave && r.orderSave.fees > 0 ? `<div class="tw-banner pass"><b>💡 Комиссия за 30 дней: ${gfmt(r.orderSave.fees)} GRAM</b><small>С Орденом Купца вы сэкономили бы ${gfmt(r.orderSave.merchant)} GRAM, с Орденом Магната — ${gfmt(r.orderSave.magnate)} GRAM. Ордена — в GRAM-кошельке.</small></div>` : ''}`);
       for (const l of mine) box.append(row(l.item, l.item.name, `за ${gfmt(l.price)} GRAM · до ${new Date(l.until).toLocaleDateString('ru-RU')}${l.away ? ` · 🏛️ ${l.away}` : ''}`, 'Снять', async () => { const res = await Bag.act('thCancel', { id: l.id }); toast(res.error || res.toast); tradeHousePanel(1); }));
       const add = document.createElement('button');
@@ -342,7 +494,7 @@ window.Town = (() => {
   const histTxt = (h) => (h && h.avg7 ? ` · ср. 7 дн. ${gfmt(h.avg7)}` : h && h.last ? ` · посл. ${gfmt(h.last)}` : '');
   // Форма заявки: материал или вещь (слот, редкость, мир, комплект), количество, цена за штуку (в пределах)
   function bidForm(r, done) {
-    const RAR = { epic: 'Эпическая', legendary: 'Легендарная', mythic: 'Мифическая' };
+    const RAR = { epic: 'Эпическая', legendary: 'Легендарная', ancient: 'Древняя', mythic: 'Мифическая', eternal: 'Вечная' };
     const box = el(`<div class="tw-form"><select data-k="kind"><option value="mat">Материалы</option><option value="item">Вещь</option></select></div>
       <div class="tw-form" data-show="mat"><select data-k="mat">${r.mats.map((m) => `<option value="${m.id}">${m.icon} ${m.name}</option>`).join('')}</select><input data-k="n" type="number" min="1" max="999" value="1" placeholder="Сколько"></div>
       <div class="tw-form" data-show="item" style="display:none"><select data-k="cat">${r.slotsList.map((c) => `<option value="${c.id}">${c.name}</option>`).join('')}</select>
@@ -373,7 +525,7 @@ window.Town = (() => {
   function gramPriceForm(it, name, q, submit, done) {
     const min = q.min / 1e9, max = q.max / 1e9;
     const box = el(`<div class="tw-form"><input type="number" min="${min}" max="${max}" step="0.01" inputmode="decimal" value="${(Math.ceil(min * 1.5 * 100) / 100).toFixed(2)}"></div>
-      <p class="sheet-hint">Цена в GRAM: от ${gfmt(q.min)} до ${gfmt(q.max)}. После продажи вы получите цену минус комиссию.</p><button class="l2-btn wide">Выставить</button>`);
+      <p class="sheet-hint">Цена в GRAM: от ${gfmt(q.min)} до ${gfmt(q.max)}. После продажи вы получите цену минус комиссию.${q.market ? `<br>На Рынке такая вещь стоит ${gfmt(q.market)} GRAM — дешевле Рынка продаётся быстрее.` : ''}</p><button class="l2-btn wide">Выставить</button>`);
     box.prepend(row(it.cat ? it : it, name, it.rarName || '', null));
     box.querySelector('button.l2-btn.wide').onclick = async () => {
       const res = await submit(Number(box.querySelector('input').value));
@@ -484,9 +636,9 @@ window.Town = (() => {
       </div>
       <div class="tw-banner hero"><b>🔮 Призыв героев</b><small>Избранный недели и Зал героев · мифический герой гарантирован не позже 80-го призыва</small><button class="l2-btn" id="twHeroSpin">Открыть призыв</button></div>
       <div class="tw-banner items"><b>🎁 Призыв снаряжения</b>
-        <small>Комплект недели: <b>${inv.gearBanner.name}</b> — половина легендарных и мифических вещей из него · экипировка мира ${ROMAN[ctx.zone.tier]}<br>
-        эпический и выше — не реже раза в 10 призывов<br>
-        <b class="ok">Отборные вещи: свойства на 25% сильнее и одно дополнительное — в лавке таких нет</b><br>
+        <small><b class="ok">Чертёж вещи</b> — ресурсы к нему падают в данжах, ковка — в кузнице мира чертежа<br>
+        Редкие — I мир, эпические и легендарные — II, высшие — древние III мира<br>
+        Комплект недели: <b>${inv.gearBanner.name}</b> — половина легендарных чертежей и лучше · эпический и выше — не реже раза в 10 призывов<br>
         Гарант легендарного: <b>${inv.pity} / ${inv.pityMax}</b></small>
         <div class="btn-row"><button class="l2-btn" data-n="1">Призвать ×1</button><button class="l2-btn" data-n="10">×10</button></div>
         <div class="btn-row"><button class="l2-btn" data-buy="ispin">+1 · ${Pay.price(Pay.prices().ispin || 23)}</button><button class="l2-btn" data-buy="ispin10">+10 · ${Pay.price(Pay.prices().ispin10 || 203)}</button></div></div>`);
@@ -494,7 +646,7 @@ window.Town = (() => {
     box.querySelectorAll('[data-n]').forEach((b) => { b.onclick = async () => {
       const r = await Bag.act('itemSpin', { n: +b.dataset.n });
       if (r.error) return toast(r.needPayment ? 'Нет круток — купите за Stars' : r.error);
-      const res = el(`<p class="sheet-hint">Результат призыва · ⇧ — дубликат усилил ваш предмет</p>`);
+      const res = el(`<p class="sheet-hint">Результат призыва: чертежи — в сумке, ковка — в кузнице</p>`);
       res.append(Bag.grid(r.results, (it) => Bag.card(it)));
       // Карты лежат рубашкой вверх и переворачиваются от худшей к лучшей; перед легендарной — пауза и вспышка
       const RO = Bag.inv().rarOrder;
@@ -509,7 +661,7 @@ window.Town = (() => {
       });
       const again = document.createElement('button'); again.className = 'l2-btn wide'; again.textContent = 'Назад к алтарю'; again.onclick = gachaPanel;
       res.append(again);
-      open('🎁 Призыв предметов', res);
+      open('🎁 Призыв снаряжения', res);
     }; });
     box.querySelectorAll('[data-buy]').forEach((b) => { b.onclick = () => buyStars(b.dataset.buy, gachaPanel); });
     open('🎰 Алтарь призыва', box);
@@ -647,24 +799,6 @@ window.Town = (() => {
     if (cc) cc.onclick = async () => { const r = await Bag.act('cardClaim'); toast(r.error || r.toast); if (window.Sfx) Sfx.play(r.error ? 'error' : 'reward'); storePanel(); };
     open('💎 Магазин', box);
   }
-  // Реклама: здесь подключается рекламная сеть Telegram Mini Apps (например, Adsgram: AdController.show()).
-  // Пока — заглушка с таймером; награду начисляет сервер (op 'ad', лимит в день).
-  function showAd(after) {
-    const ov = $('adOverlay');
-    ov.classList.remove('hidden');
-    let left = 15;
-    ov.querySelector('b').textContent = left;
-    const tm = setInterval(async () => {
-      ov.querySelector('b').textContent = --left;
-      if (left > 0) return;
-      clearInterval(tm);
-      ov.classList.add('hidden');
-      const r = await Bag.act('ad');
-      toast(r.error || r.toast);
-      if (after) after();
-    }, 1000);
-  }
-
   // ---------- Рейтинг арены (только просмотр; бои — в доме арены) ----------
   async function rankPanel() {
     const [{ arena: a }, info] = await Promise.all([Bag.act('arena'), new Promise((res) => ctx.socket.emit('arena', { op: 'info' }, res))]);
@@ -720,6 +854,21 @@ window.Town = (() => {
         };
         box.append(gl);
       }
+    }
+    // Арена на выбывание: по расписанию, запись за 10 минут
+    for (const R of info.roy || []) {
+      const hm = (t) => new Date(t + 3 * 36e5).toISOString().slice(11, 16), left = Math.max(0, R.at - Date.now()), mm = Math.ceil(left / 60e3);
+      const rb = el(`<div class="tw-banner hero tour"><b>🏟️ ${R.name} · ${R.open ? `начало через ${mm} мин` : `в ${hm(R.at)} МСК`}</b>
+        <small>Все против всех. Каждый раунд выбывает половина бойцов (из нечётного числа — на одного больше); раунд — до ${R.roundMin} мин, не успели — дальше идут все живые. Раундов не больше ${R.rounds}: в последнем по времени побеждает тот, у кого больше побед. ${R.lvl ? `С ${R.lvl} уровня, сила бойцов подравнена — решает умение.` : 'Бойцы своего мира, по уровням арены.'} Каждый день в ${R.times.map((h) => `${h}:00`).join(' и ')} МСК, нужно хотя бы ${R.min} бойцов.</small>
+        <small>Награды: ${R.prize.map((p, i) => `${i + 1} — ${p.gems} 💎`).join(' · ')}, золото — всем, больше за победы и место</small>
+        ${R.open ? `<small>Записано: <b>${R.n}</b></small><button class="l2-btn wide">${R.reg ? 'Отменить запись' : 'Записаться'}</button>` : '<small>Запись откроется за 10 минут до начала</small>'}</div>`);
+      const b = rb.querySelector('button');
+      if (b) b.onclick = async () => {
+        const r = await new Promise((res) => ctx.socket.emit('arena', { op: R.reg ? 'royUnreg' : 'royReg', kind: R.kind }, res));
+        toast(r.error || r.toast);
+        if (!r.error) PANELS.arena();
+      };
+      box.append(rb);
     }
     for (const m of info.modes) {
       const queued = info.queued === m.id;
@@ -903,61 +1052,52 @@ window.Town = (() => {
     open('📖 Зал мастеров', tabs([['Умения и пассивка', skills], ['Ветка характеристик', tree]], tabIdx || 0));
   }
 
-  // ---------- Кузница: рецепты мира. Слева — что получится, справа — слоты всего нужного: есть — светится, нет — тусклый ----------
-  const WORLD_NAMES = { 1: 'Эльдмир', 2: 'Морграт', 3: 'Аэлион' }, WORLD_IN = { 1: 'Эльдмире', 2: 'Морграте', 3: 'Аэлионе' };
-  let crStones = 0; // сколько камней удачи положено к ковке
-  async function craftBody(tier, pickId, itemId) {
+  // ---------- Кузница: ковка по чертежам (12.12). Слева — что получится, справа — всё нужное: есть — светится, нет — тусклый ----------
+  const WORLD_IN = { 1: 'Эльдмире', 2: 'Морграте', 3: 'Аэлионе' };
+  let crStones = 0, bpPick = null; // камни удачи к ковке, выбранный чертёж
+  async function bpBody(pickId) {
     const box = document.createElement('div');
-    await Bag.refresh(); // ячейки предметов рисуются по данным сумки
-    const r = await Bag.act('recipes', { tier });
+    await Bag.refresh();
+    const r = await Bag.act('bpList');
     if (r.error) { box.innerHTML = soon(r.error); return box; }
-    const reload = async (rid, iid) => box.replaceWith(await craftBody(r.tier, rid, iid));
-    // Миры: свой — открыт, чужие — посмотреть рецепты
-    const worlds = el(`<div class="cr-worlds">${[1, 2, 3].map((t) => `<button data-t="${t}" class="${t === r.tier ? 'on' : ''}">${ROMAN[t]} · ${WORLD_NAMES[t]}${t === ctx.zone.tier ? ' ✦' : ''}</button>`).join('')}</div>`).firstElementChild;
-    worlds.onclick = async (e) => { const b = e.target.closest('[data-t]'); if (b) box.replaceWith(await craftBody(+b.dataset.t)); };
-    box.append(worlds);
-    box.insertAdjacentHTML('beforeend', `<p class="sheet-hint">${r.title}${r.here ? '' : ` · ковать можно только в ${WORLD_IN[r.tier]}`} · 💰 ${r.gold.toLocaleString('ru-RU')}</p>`);
-    const rec = r.list.find((x) => x.id === pickId) || r.list[0];
-    // Выбранный рецепт: результат → слоты
-    const item = rec.items.find((i) => i.id === itemId) || rec.items[0];
+    if (pickId) bpPick = pickId;
+    const reload = async (id) => box.replaceWith(await bpBody(id));
+    box.insertAdjacentHTML('beforeend', `<p class="sheet-hint">Вещи куются по чертежам. Чертёж и ресурсы падают в данжах, чертежи бывают в печатях снаряжения и ларцах. Куют в кузнице мира чертежа · 💰 ${r.gold.toLocaleString('ru-RU')}</p>`);
+    if (!r.list.length) { box.insertAdjacentHTML('beforeend', soon('Чертежей пока нет. Они падают с монстров данжей — чаще с «жёлтых», полубоссов и боссов.')); return box; }
+    const rec = r.list.find((x) => x.id === bpPick) || r.list[0];
+    bpPick = rec.id;
     const slot = (inner, ok, label, cls = '') => `<div class="cr-slot ${ok ? 'ok' : 'no'} ${cls}"><div class="cr-cell">${inner}</div><small>${label}</small></div>`;
-    const ghost = (cat) => `<img class="it-art slot-ghost" src="assets/items/slot_${cat}.webp" alt="">`;
-    const need = [];
-    if (rec.needItem) need.push(slot(item ? Bag.cell(item) : `<button class="it" style="--rc:${rec.needItem.color}"><span>${ghost(rec.slot)}</span></button>`, !!item,
-      item ? `${item.name}${rec.items.length > 1 ? ` · ещё ${rec.items.length - 1} ⟳` : ''}` : `${rec.slotName} · ${rec.needItem.rarName.toLowerCase()}`, 'item'));
-    for (const m of rec.mats) need.push(slot(Bag.cell({ ...m, n: 1 }), m.have >= m.need, `${m.name} <b>${m.have}/${m.need}</b>`));
+    const need = rec.mats.map((m) => slot(Bag.cell({ ...m, n: 1 }), m.have >= m.need, `${m.name} <b>${m.have}/${m.need}</b>${m.src ? `<i class="bp-src">${m.src}</i>` : ''}`));
     need.push(slot(`<button class="it" style="--rc:#d4a63c"><span><img class="it-art" src="assets/ui/ic_coin.webp" alt=""></span></button>`, r.gold >= rec.gold, `Золото <b>${rec.gold.toLocaleString('ru-RU')}</b>`));
     crStones = Math.max(0, Math.min(crStones, r.stones, r.stone.max));
-    const chance = Math.min(r.stone.cap, rec.chance + crStones * r.stone.per);
-    const res = item ? { ...item, rar: rec.rar, color: rec.color, dupes: 0 } : null;
-    const view = el(`<div class="cr-view"><div class="cr-res"><div class="cr-cell big">${res ? Bag.cell(res) : `<button class="it" style="--rc:${rec.color}"><span>${ghost(rec.slot)}</span></button>`}</div>
-        <b style="color:${rec.color}">${rec.kind === 'relic' ? `${rec.slotName} ${['cloak', 'belt', 'earring'].includes(rec.slot) ? 'вашего класса' : 'комплекта'}` : res ? res.name : rec.slotName}</b><small>${rec.rarName}${rec.kind === 'relic' ? ` · класс «${r.clsName || '—'}»` : ' · атрибуты выпадут заново'}</small>
+    const chance = Math.min(rec.chance >= 1 ? 1 : r.stone.cap, rec.chance + crStones * r.stone.per);
+    const res = { id: 'bpres', cat: rec.cat, tpl: rec.tpl, rar: rec.rar, color: rec.color, icon: rec.icon, name: rec.name, tier: rec.tier, set: rec.set, dupes: 0, n: 1 };
+    const view = el(`<div class="cr-view"><div class="cr-res"><div class="cr-cell big">${Bag.cell(res, 'other')}</div>
+        <b style="color:${rec.color}">${rec.name}</b><small>${rec.rarName} · ${rec.slotName} · мир ${ROMAN[rec.tier]}${rec.set ? `<br>${rec.setName}` : ''}${rec.wear.length ? `<br>${rec.wear.join(', ')}` : ''}</small>
         <em class="cr-chance ${chance < 0.5 ? 'low' : ''}">🎲 Шанс успеха ${Math.round(chance * 100)}%${crStones ? ` (+${Math.round(crStones * r.stone.per * 100)}%)` : ''}</em></div>
       <div class="cr-arrow">⟵</div><div class="cr-need">${need.join('')}</div></div>
-      <div class="cr-stone ${r.stones ? '' : 'none'}"><div class="cr-cell">${Bag.cell({ ...r.stone, n: 1 })}</div>
+      ${rec.chance < 1 ? `<div class="cr-stone ${r.stones ? '' : 'none'}"><div class="cr-cell">${Bag.cell({ ...r.stone, n: 1 })}</div>
         <div><b>Камень удачи</b><small>${r.stones ? `+${Math.round(r.stone.per * 100)}% за камень, до ${r.stone.max} · у вас ${r.stones}` : 'Нет камней — редко падают с полубоссов и боссов'}</small></div>
-        <button type="button" data-st="-1" ${crStones ? '' : 'disabled'}>−</button><em>${crStones}</em><button type="button" data-st="1" ${crStones < Math.min(r.stones, r.stone.max) ? '' : 'disabled'}>+</button></div>
-      <button class="l2-btn cr-go" ${rec.ok && r.here ? '' : 'disabled'}>⚒️ ${r.here ? (rec.ok ? 'Создать' : 'Не хватает того, что тусклое') : `Ковать можно только в ${WORLD_IN[r.tier]}`}</button>`);
-    view.querySelector('.cr-slot.item') && (view.querySelector('.cr-slot.item').onclick = () => { // перебор подходящих вещей
-      if (rec.items.length < 2) return; const i = rec.items.indexOf(item); reload(rec.id, rec.items[(i + 1) % rec.items.length].id); });
-    view.querySelector('.cr-stone').onclick = (e) => { const b = e.target.closest('[data-st]'); if (!b || b.disabled) return; crStones += +b.dataset.st; reload(rec.id, item && item.id); };
+        <button type="button" data-st="-1" ${crStones ? '' : 'disabled'}>−</button><em>${crStones}</em><button type="button" data-st="1" ${crStones < Math.min(r.stones, r.stone.max) ? '' : 'disabled'}>+</button></div>` : ''}
+      <button class="l2-btn cr-go" ${rec.ok && rec.here ? '' : 'disabled'}>⚒️ ${rec.here ? (rec.ok ? 'Выковать' : 'Не хватает того, что тусклое') : `Ковать можно только в ${WORLD_IN[rec.tier]}`}</button>`);
+    const stone = view.querySelector('.cr-stone');
+    if (stone) stone.onclick = (e) => { const b = e.target.closest('[data-st]'); if (!b || b.disabled) return; crStones += +b.dataset.st; reload(); };
     view.querySelector('.cr-go').onclick = async () => {
-      const out = await Bag.act('craft', { id: rec.id, item: item && item.id, stones: crStones });
+      const out = await Bag.act('bpCraft', { id: rec.id, stones: crStones });
       crStones = 0;
       toast(out.error || out.toast); if (out.error) return;
-      if (out.failed) { if (window.Sfx) Sfx.play('error'); return reload(rec.id, item && item.id); }
+      if (out.failed) { if (window.Sfx) Sfx.play('error'); return reload(); }
       if (window.Sfx) Sfx.play('reward');
-      Bag.card(out.result, []); reload(rec.id);
+      Bag.card(out.result, []); reload();
     };
     box.append(view);
-    // Список всего, что куётся в этом мире
-    box.insertAdjacentHTML('beforeend', `<div class="ic-sec">Что куётся в ${WORLD_IN[r.tier]}</div>`);
-    const list = el(`<div class="cr-list">${r.list.map((x) => `<button data-r="${x.id}" class="cr-row ${x.id === rec.id ? 'on' : ''} ${x.ok ? 'can' : ''}">
-        <span class="it" style="--rc:${x.color}"><span>${ghost(x.slot)}</span></span><div><b>${x.kind === 'relic' ? '🌟 ' : ''}${x.name}</b>
-        <small>${x.needItem ? `${x.needItem.rarName} → ` : ''}<i style="color:${x.color}">${x.rarName}</i> · 🎲 ${Math.round(x.chance * 100)}%${x.ok ? ' · ✔ можно создать' : ''}</small></div></button>`).join('')}</div>`).firstElementChild;
-    list.onclick = async (e) => { const b = e.target.closest('[data-r]'); if (!b) return; await reload(b.dataset.r); $('sheetBody').scrollTo({ top: 0, behavior: 'smooth' }); };
+    box.insertAdjacentHTML('beforeend', '<div class="ic-sec">Ваши чертежи</div>');
+    const list = el(`<div class="cr-list">${r.list.map((x) => `<button data-r="${x.id}" class="cr-row ${x.id === rec.id ? 'on' : ''} ${x.ok && x.here ? 'can' : ''}">
+        ${Bag.cell({ ...x.mats[0], id: x.id, cat: 'mat', mat: x.id, bpCat: x.cat, bpTpl: x.tpl, rar: x.rar, color: x.color, icon: x.icon, set: x.set, n: x.n, tier: x.tier }, 'other').replace(/^<button/, '<span').replace(/<\/button>$/, '</span>')}<div><b>${x.name}</b>
+        <small><i style="color:${x.color}">${x.rarName}</i> · ${x.slotName} · ${ROMAN[x.tier]} · 🎲 ${Math.round(x.chance * 100)}%${x.ok ? (x.here ? ' · ✔ можно выковать' : ` · ✔ ковать в ${WORLD_IN[x.tier]}`) : ''}</small></div></button>`).join('')}</div>`).firstElementChild;
+    list.onclick = async (e) => { const b = e.target.closest('[data-r]'); if (!b) return; crStones = 0; await reload(b.dataset.r); $('sheetBody').scrollTo({ top: 0, behavior: 'smooth' }); };
     box.append(list);
-    box.insertAdjacentHTML('beforeend', `<p class="sheet-hint">Ковка может не удаться — тогда материалы и золото сгорают, а вещь остаётся. Руда и эссенция — с монстров этого мира (в Морграте и Аэлионе падают реже и в лавке не продаются), сердца — с полубоссов и боссов, свитки — в лавке кузнеца и с боссов.</p>`);
+    box.insertAdjacentHTML('beforeend', `<p class="sheet-hint">Ковка может не удаться — тогда чертёж остаётся, а половина ресурсов и золото сгорают. Выкованную вещь можно продать в Торговом доме. Ресурсы данжей падают только в своём данже, осколки — от разбора вещей.</p>`);
     return box;
   }
   // Разбор: вещь → материалы её мира
@@ -980,13 +1120,13 @@ window.Town = (() => {
       const q = await Bag.act('salvageMany', { ids: [...sel], quote: 1 });
       if (my !== qSeq) return;
       if (!q.quote) { foot.innerHTML = `<small>${q.error || 'Нет связи'}</small>`; return; }
-      const hasLeg = [...sel].some((id) => (items.find((i) => i.id === id) || {}).rar === 'legendary'), hasMyth = [...sel].some((id) => (items.find((i) => i.id === id) || {}).rar === 'mythic');
+      const hasLeg = [...sel].some((id) => ['legendary', 'ancient'].includes((items.find((i) => i.id === id) || {}).rar)), hasMyth = [...sel].some((id) => (items.find((i) => i.id === id) || {}).rar === 'mythic');
       foot.innerHTML = `<div><b>Выбрано: ${q.quote.n}</b> · вы получите:</div>
         <div class="salv-got">${(q.quote.icons || []).map((m) => `<div class="salv-m">${Bag.cell(m)}<small>${m.name}<br><b>×${m.n}</b></small></div>`).join('')}</div>
         ${q.quote.coreChance ? `<small>+ с шансом 30% ядро за каждую легендарную (${q.quote.coreChance})</small>` : ''}
         <button type="button" class="l2-btn wide warn" id="salvGo">♻️ Разобрать (${q.quote.n})</button>`;
       foot.querySelector('#salvGo').onclick = async () => {
-        if ((hasLeg || hasMyth) && !confirm(`Среди выбранных есть ${hasMyth ? 'мифические' : 'легендарные'} вещи. Разобрать их безвозвратно?`)) return;
+        if ((hasLeg || hasMyth) && !confirm(`Среди выбранных есть ${hasMyth ? 'мифические' : 'легендарные или древние'} вещи. Разобрать их безвозвратно?`)) return;
         const r = await Bag.act('salvageMany', { ids: [...sel] }); toast(r.error || r.toast);
         if (!r.error) box.replaceWith(await salvageBody());
       };
@@ -999,15 +1139,15 @@ window.Town = (() => {
     box.append(gridWrap, foot); draw(); quote();
     return box;
   }
-  // Улучшение вещи: выбрать вещь → следующая редкость (успех 100%) или вещь комплекта по чертежу
+  // Вещь в кузнице: поглощение (+1 ★) или вещь комплекта по чертежу. Повышения редкости нет (12.12)
   let upSel = null;
   async function upgradeBody(itemId) {
     const inv = await Bag.refresh();
     const items = inv.items.filter((i) => i.loc !== 'wh' && i.cat !== 'rune' && i.cat !== 'bag');
     if (itemId) upSel = itemId;
     const box = document.createElement('div');
-    box.innerHTML = '<p class="sheet-hint">Выберите вещь: поднимите её редкость (успех 100%, свойства сохраняются и усиливаются, звёзды ★ — пополам) или, если есть чертёж комплекта этого мира, сделайте её вещью комплекта. Личная вещь после улучшения остаётся личной.</p>';
-    if (!items.length) { box.insertAdjacentHTML('beforeend', soon('Нет вещей для улучшения')); return box; }
+    box.innerHTML = '<p class="sheet-hint">Выберите вещь: легендарная и лучше может поглотить такую же вещь (+1 ★). Редкость вещи здесь не меняется — вещи куются по чертежам (вкладка «📜 Ковка»).</p>';
+    if (!items.length) { box.insertAdjacentHTML('beforeend', soon('Нет подходящих вещей')); return box; }
     let it = items.find((i) => i.id === upSel);
     if (!it) { it = items.find((i) => Bag.isEquipped(i)) || items[0]; upSel = it.id; }
     const reload = async () => box.replaceWith(await upgradeBody());
@@ -1017,13 +1157,8 @@ window.Town = (() => {
     const panel = document.createElement('div');
     if (r.error) panel.innerHTML = soon(r.error);
     else {
-      const up = r.up;
-      panel.innerHTML = `<div class="sh-row"><div class="up-head"><div class="up-cell">${Bag.cell(it)}</div><div><b style="color:${it.color}">${it.name}</b><small>${it.rarName}</small></div></div>
-        ${up ? `<div class="ic-sec">⬆️ → <b style="color:${up.nextColor}">${up.nextName}</b> · успех 100%</div><div class="cr-need">${need(up.cells, up.gold)}</div>
-          <button type="button" class="l2-btn wide" data-up="1" ${up.cells.every((m) => m.have >= m.need) && inv.gold >= up.gold ? '' : 'disabled'}>⬆️ Улучшить до «${up.nextName}»</button>` : `<p class="sheet-hint">${r.why}</p>`}</div>
-        ${(r.sets || []).map((s, i) => `<div class="sh-row"><div class="ic-sec">🗺️ ${s.name} · слот, редкость и свойства сохранятся</div><div class="cr-need">${need(s.cells, s.gold)}</div>
-          <button type="button" class="l2-btn wide" data-set="${i}" ${s.cells.every((m) => m.have >= m.need) && inv.gold >= s.gold ? '' : 'disabled'}>🗺️ Сделать вещью комплекта</button></div>`).join('')}
-        ${(r.sets || []).length ? '' : `<p class="sheet-hint">🗺️ Вещью комплекта по чертежу становятся оружие, шлем, броня, перчатки, сапоги, кольцо и амулет — эпические и лучше, чертёж того же мира. Подробнее — энциклопедия → «Снаряжение»</p>`}
+      panel.innerHTML = `<div class="sh-row"><div class="up-head"><div class="up-cell">${Bag.cell(it)}</div><div><b style="color:${it.color}">${it.name}</b><small>${it.rarName}</small></div></div></div>
+        ${r.absorb ? '' : '<p class="sheet-hint">Звёзды (+1 ★) получают легендарные и лучшие вещи — поглощая такую же вещь того же слота и редкости.</p>'}
         ${r.absorb ? `<div class="sh-row"><div class="ic-sec">✨ Поглощение: +1 ★ (сейчас ${it.dupes || 0} из ${r.absorb.cap}) · успех <b class="ab-ch">${Math.round(r.absorb.chance * 100)}%</b></div>
           <p class="sheet-hint">Вещь поглощает другую вещь того же слота и той же редкости — любого вида. Отданная вещь исчезает (вместе с заточкой). При неудаче вещь и ресурсы пропадают, звёзды остаются. Каждая следующая звезда дороже.</p>
           ${r.absorb.foods.length ? `<div class="ab-foods"></div><div class="cr-need">${need(r.absorb.cells, r.absorb.gold)}</div>
@@ -1040,9 +1175,9 @@ window.Town = (() => {
         draw();
       }
       panel.onclick = async (e) => {
-        const b = e.target.closest('button[data-up], button[data-set], button[data-ab]'); if (!b || b.disabled) return;
+        const b = e.target.closest('button[data-ab]'); if (!b || b.disabled) return;
         if (b.dataset.ab && !confirm('Отдать выбранную вещь? Она исчезнет. При успехе эта вещь получит +1 ★, при неудаче пропадут вещь и ресурсы')) return;
-        const res = b.dataset.ab ? await Bag.act('absorb', { id: it.id, food, stones }) : b.dataset.up ? await Bag.act('upgrade', { id: it.id }) : await Bag.act('setCraft', { id: it.id, bp: r.sets[+b.dataset.set].bp });
+        const res = await Bag.act('absorb', { id: it.id, food, stones });
         toast(res.error || res.toast);
         if (!res.error && !res.fail && window.Sfx) Sfx.play('reward');
         reload();
@@ -1051,37 +1186,6 @@ window.Town = (() => {
     box.append(panel);
     box.insertAdjacentHTML('beforeend', '<div class="ic-sec">Ваши вещи</div>');
     box.append(Bag.grid(items, (x) => { upSel = x.id; reload(); }, { selected: new Set([it.id]) }));
-    return box;
-  }
-  // Ковка из осколков: осколки остаются от разбора эпических и лучших вещей; новая вещь — любого слота и класса, свободная
-  let shSel = { cls: null, slot: 'weapon' };
-  async function shardBody() {
-    const r = await Bag.act('shardRecipes');
-    const box = document.createElement('div');
-    if (r.error) { box.innerHTML = soon(r.error); return box; }
-    if (!shSel.cls) shSel.cls = r.myCls;
-    const reload = async () => box.replaceWith(await shardBody());
-    box.innerHTML = `<p class="sheet-hint">Добыча эпической и лучшей редкости с монстров — личная. Не подошла — разберите её (вкладка «Разбор»): получите осколок её редкости. Из 2 осколков здесь куётся новая вещь той же редкости — <b>любого слота и класса</b>, и её уже можно продать в Торговом доме. Успех 100%, свойства случайные · 💰 ${r.gold.toLocaleString('ru-RU')}</p>
-      <div class="ic-sec">Класс</div><div class="cr-worlds sh-cls">${r.classes.map((c) => `<button data-c="${c.id}" class="${c.id === shSel.cls ? 'on' : ''}">${c.name}</button>`).join('')}</div>
-      <div class="ic-sec">Что ковать</div><div class="cr-worlds sh-slot">${r.slots.map((s) => `<button data-s="${s.id}" class="${s.id === shSel.slot ? 'on' : ''}">${s.name}</button>`).join('')}</div>`;
-    box.querySelector('.sh-cls').onclick = (e) => { const b = e.target.closest('[data-c]'); if (b) { shSel.cls = b.dataset.c; reload(); } };
-    box.querySelector('.sh-slot').onclick = (e) => { const b = e.target.closest('[data-s]'); if (b) { shSel.slot = b.dataset.s; reload(); } };
-    for (const x of r.list) {
-      const row = document.createElement('div');
-      row.className = 'sh-row';
-      if (x.off) { row.innerHTML = `<div class="ic-sec" style="color:${x.color}">${x.rarName}</div><p class="sheet-hint">${x.off}</p>`; box.append(row); continue; }
-      row.innerHTML = `<div class="ic-sec" style="color:${x.color}">${x.rarName}</div>
-        <div class="cr-need">${x.mats.map((m) => `<div class="cr-slot ${m.have >= m.need ? 'ok' : 'no'}"><div class="cr-cell">${Bag.cell({ ...m, n: 1 })}</div><small>${m.name} <b>${m.have}/${m.need}</b></small></div>`).join('')}
-        <div class="cr-slot ${r.gold >= x.gold ? 'ok' : 'no'}"><div class="cr-cell"><button class="it" style="--rc:#d4a63c"><span><img class="it-art" src="assets/ui/ic_coin.webp" alt=""></span></button></div><small>Золото <b>${x.gold.toLocaleString('ru-RU')}</b></small></div></div>
-        <button type="button" class="l2-btn wide" ${x.ok ? '' : 'disabled'}>⚒️ Выковать: ${x.rarName.toLowerCase()} · ${(r.slots.find((s) => s.id === shSel.slot) || {}).name || ''} · ${(r.classes.find((c) => c.id === shSel.cls) || {}).name || ''}</button>`;
-      row.querySelector('button.l2-btn').onclick = async () => {
-        const res = await Bag.act('shardCraft', { rar: x.rar, slot: shSel.slot, cls: shSel.cls });
-        toast(res.error || res.toast);
-        if (res.result) { if (window.Sfx) Sfx.play('reward'); Bag.card(res.result, []); }
-        reload();
-      };
-      box.append(row);
-    }
     return box;
   }
   // Ремонт: всё надетое разом или по одной вещи (новый баланс: −10% прочности за гибель)
@@ -1101,8 +1205,8 @@ window.Town = (() => {
     return box;
   }
   function smithPanel(itemId) {
-    // Из карточки вещи «⚒️ Улучшить» — сразу вкладка улучшения с этой вещью
-    open('🔨 Кузница', tabs([['⬆️ Улучшение', () => upgradeBody(itemId)], ['Реликвии', () => craftBody(ctx.zone.tier)], ['🔮 Из осколков', shardBody], ['Соединение 5 → 1', () => Bag.mergeTab()], ['Разбор', () => salvageBody()], ['🔧 Ремонт', repairBody], ['Лавка кузнеца', () => shopList('smith')]]));
+    // Из карточки вещи «⚒️ В кузницу» — сразу вкладка «Звёзды» с этой вещью
+    open('🔨 Кузница', tabs([['📜 Ковка', () => bpBody()], ['✨ Звёзды', () => upgradeBody(itemId)], ['Разбор', () => salvageBody()], ['🔧 Ремонт', repairBody], ['💠 Руны', () => runesBody()], ['Лавка кузнеца', () => shopList('smith')], ['Купить руны', () => shopList('runes')]], itemId ? 1 : 0));
   }
 
   // ---------- Путь новичка: награды за уровни забираются кнопкой ----------
@@ -1215,15 +1319,193 @@ window.Town = (() => {
     open(`📜 ${v.name}`, box);
   }
 
+  // ---------- Дом ремёсел (на месте лавки алхимика): профессии, ветки, задание дня, копии чертежей, мастера ----------
+  const cft = (op, x = {}) => new Promise((res) => ctx.socket.emit('craft', { op, ...x }, res));
+  async function craftPanel(tab = 0) {
+    const R = await cft('info');
+    if (!R || R.error) return toast((R && R.error) || 'Нет связи');
+    const P = R.prof, again = (i = 0) => craftPanel(i);
+    const doIt = async (op, x, i) => {
+      let r = await cft(op, x);
+      if (r && r.confirm) { if (!confirm(r.confirm)) return; r = await cft(op, { ...x, sure: 1 }); }
+      if (!r) return toast('Нет связи');
+      if (r.error) { if (window.Sfx) Sfx.play('error'); toast(r.error); if (r.needScroll) scrollBuy(); return; }
+      if (r.toast) toast(r.toast);
+      if (window.Sfx) Sfx.play('reward');
+      again(i);
+    };
+    const scrollBuy = () => buyStars('profScroll', () => again(0));
+    const PROF_PIC = { gath: 1, craft: 1, myst: 1 }; // картинки профессий: assets/ui/act_<id>.webp
+    const card = (b, btn) => `<div class="nb-step ${b.soon ? 'done' : ''}">${PROF_PIC[b.id] ? `<img class="act-ic" src="assets/ui/act_${b.id}.webp" alt="">` : ''}<div class="nb-txt"><b>${b.icon ? b.icon + ' ' : ''}${b.name}${b.soon ? ' · скоро' : ''}</b><small>${b.desc}</small></div>${btn || ''}</div>`;
+    // Профессия: выбор, уровень, бонусы, ветки, задание дня
+    const mine = () => {
+      if (!P) {
+        const box = el(`<p class="sheet-hint">Выберите профессию — одну на весь аккаунт. 100 уровней ремесла, на 30 и 60 уровне — выбор ветки. Каждые 5 уровней ремесло сильнее.</p>`);
+        for (const x of R.profs) {
+          const row = el(card(x, x.soon ? '' : '<button class="l2-btn nb-go">Выбрать</button>')).firstElementChild;
+          row.querySelector('small').insertAdjacentHTML('beforeend', x.b30.length ? `<br>30 ур.: ${x.b30.map((b) => `${b.name}${b.soon ? ' (скоро)' : ''}`).join(' / ')}` : '');
+          const b = row.querySelector('button'); if (b) b.onclick = () => doIt('pick', { id: x.id }, 0);
+          box.append(row);
+        }
+        return box;
+      }
+      const pct = P.need ? Math.min(100, Math.floor((P.xp / P.need) * 100)) : 100;
+      const box = el(`<div class="pass-head">${PROF_PIC[P.id] ? `<img class="act-ic big" src="assets/ui/act_${P.id}.webp" alt="">` : ''}<b>${P.icon} ${P.title} · ${P.lv} уровень ремесла</b><small>${P.need ? `Опыт: ${P.xp.toLocaleString('ru-RU')} / ${P.need.toLocaleString('ru-RU')}` : 'Высший уровень'}</small><div class="br-hp" style="height:10px;margin-top:4px"><i style="width:${pct}%"></i></div></div>
+        <div class="ic-sec">Сейчас</div><div class="tw-banner items">${P.effects.map((e) => `<small>• ${e}</small>`).join('') || '<small>Бонусы появятся с 5 уровня ремесла</small>'}</div>
+        ${P.next.length ? `<div class="ic-sec">На ${P.nextLv} уровне</div><div class="tw-banner">${P.next.map((e) => `<small>• ${e}</small>`).join('')}</div>` : ''}
+        <div class="pf-pick"></div><div class="ic-sec">Задание дня</div><div class="pf-dq"></div><div class="pf-more"></div>`);
+      // Выбор ветки
+      const pk = box.querySelector('.pf-pick');
+      for (const [at, list, cur] of [[30, P.pick30, P.b30], [60, P.pick60, P.b60]]) {
+        if (!list) continue;
+        pk.insertAdjacentHTML('beforeend', `<div class="ic-sec">Ветка ${at} уровня${cur ? '' : ' — выберите'}</div>`);
+        for (const b of list) {
+          const on = b.id === cur;
+          const row = el(card(b, on ? '<span class="ok">✓</span>' : b.soon ? '' : `<button class="l2-btn nb-go">${cur ? '📜 Сменить' : 'Выбрать'}</button>`)).firstElementChild;
+          const bt = row.querySelector('button'); if (bt) bt.onclick = () => doIt('branch', { id: b.id }, 0);
+          pk.append(row);
+        }
+      }
+      // Задание дня
+      const q = P.daily, dq = box.querySelector('.pf-dq');
+      if (q) {
+        const row = el(`<div class="nb-step ${q.claimed ? 'done' : q.prog >= q.goal ? 'ready' : ''}"><div class="nb-txt"><b>${q.text}</b><small>${q.prog} / ${q.goal} · награда: ${q.reward.gold.toLocaleString('ru-RU')} 💰 и ${q.reward.xp.toLocaleString('ru-RU')} опыта ремесла</small></div>
+          ${q.claimed ? '<span class="ok">✓</span>' : q.prog >= q.goal ? '<button class="l2-btn nb-go">Забрать</button>' : ''}</div>`).firstElementChild;
+        const b = row.querySelector('button'); if (b) b.onclick = () => doIt('claim', {}, 0);
+        dq.append(row);
+      }
+      // Свиток и смена профессии
+      const more = box.querySelector('.pf-more');
+      more.insertAdjacentHTML('beforeend', `<div class="tw-banner items"><b>📜 Свиток перемены пути · у вас: ${R.scrolls}</b><small>Сменить уже выбранную ветку 30 или 60 уровня, сохранив уровень ремесла.</small><button class="l2-btn pf-scroll">${R.scrollPrice ? Pay.price(R.scrollPrice) : 'Купить'}</button></div>
+        <button class="l2-btn wide pf-change">Сменить профессию (уровень начнётся с 1)</button>`);
+      more.querySelector('.pf-scroll').onclick = scrollBuy;
+      more.querySelector('.pf-change').onclick = () => {
+        const w = el('<p class="sheet-hint">Новая профессия начнётся с 1 уровня ремесла.</p>');
+        for (const x of R.profs.filter((x) => x.id !== P.id)) {
+          const row = el(card(x, x.soon ? '' : '<button class="l2-btn nb-go">Выбрать</button>')).firstElementChild;
+          const b = row.querySelector('button'); if (b) b.onclick = () => doIt('pick', { id: x.id }, 0);
+          w.append(row);
+        }
+        const back = el('<button class="l2-btn wide">← Назад</button>').firstElementChild; back.onclick = () => again(0); w.append(back);
+        open('🛠️ Дом ремёсел', w);
+      };
+      return box;
+    };
+    // Чертёжник: копии своих чертежей
+    const copies = async () => {
+      const C = await cft('copyList');
+      const box = el(`<p class="sheet-hint">Копии ваших чертежей: сегодня ${C.used || 0} / ${C.max || 0}. Чертёж остаётся у вас, копия — в сумку. Копию можно продать или отдать мастеру.${C.up ? ` Шанс, что копия выйдет старшей редкости мира: ${C.up}%.` : ''}</p>`);
+      if (!C.list.length) box.insertAdjacentHTML('beforeend', soon('Нет чертежей — они падают с монстров данжей'));
+      for (const b of C.list) {
+        const row = el(`<div class="nb-step ${b.why ? 'done' : ''}"><div class="nb-txt"><b style="color:${b.color}">${b.name}</b><small>${b.why || `${b.gold.toLocaleString('ru-RU')} 💰 · ${b.mats.map((m) => `${m.icon} ${m.name} ${m.have}/${m.need}`).join(', ')}`}</small></div>${b.why ? '' : '<button class="l2-btn nb-go">Копия</button>'}</div>`).firstElementChild;
+        const bt = row.querySelector('button'); if (bt) bt.onclick = () => doIt('copy', { id: b.id }, 1);
+        box.append(row);
+      }
+      return box;
+    };
+    // Лучшие мастера и Зал славы
+    const masters = async () => {
+      const T = await cft('top');
+      const box = document.createElement('div');
+      for (const x of R.profs.filter((x) => !x.soon)) {
+        const list = T.top[x.id] || [];
+        box.insertAdjacentHTML('beforeend', `<div class="ic-sec">${x.icon} ${x.name}</div>`);
+        if (!list.length) { box.insertAdjacentHTML('beforeend', '<small>Пока никого — станьте первым!</small>'); continue; }
+        const t = el(`<div class="tour-top">${list.map((m, i) => `<div class="top-row"><span>${i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1}</span><b class="notr"></b><small>${m.t}</small><em>${m.lv}</em></div>`).join('')}</div>`).firstElementChild;
+        t.querySelectorAll('b').forEach((b, i) => { b.textContent = list[i].name; });
+        box.append(t);
+      }
+      box.insertAdjacentHTML('beforeend', '<div class="ic-sec">🏆 Зал славы — первые на сервере</div>');
+      if (!T.fame.length) box.insertAdjacentHTML('beforeend', '<small>Пока пусто: первый, кто дойдёт до 30, 60 и 100 уровня ремесла, останется здесь навсегда.</small>');
+      for (const f of T.fame) { const r = el('<div class="top-row"><span>🏆</span><b class="notr"></b><small></small></div>').firstElementChild; r.querySelector('b').textContent = f.name; r.querySelector('small').textContent = f.what; box.append(r); }
+      return box;
+    };
+    // Доска заказов: ковка и копии у мастеров за ⭐ / GRAM
+    const ORD_ST = { unpaid: 'ждёт оплаты', open: 'на доске', done: 'выполнен', failed: 'ковка не удалась', canceled: 'отменён', expired: 'срок вышел' };
+    const ordPay = (id) => Pay.buy('ord', { bgId: id, onPaid: () => craftPanel(ORD_TAB), toast });
+    const orders = async () => {
+      const O = await cft('ordBoard');
+      if (!O || O.error) return el(soon((O && O.error) || 'Нет связи'));
+      const box = el(`<p class="sheet-hint">Закажите мастеру ковку по своему чертежу или копию чертежа. Залог — чертёж, ресурсы и золото рецепта; плату за работу назначаете сами. Мастер получает плату в GRAM за вычетом ${Math.round(O.fee * 100)}% комиссии. Не взяли за ${O.days} дня или ковка не удалась — залог возвращается, плата — тем же способом: ⭐ — звёздами, GRAM — на баланс.</p>`);
+      const nb = el('<button class="l2-btn wide">📝 Новый заказ</button>').firstElementChild; nb.onclick = () => ordForm(); box.append(nb);
+      const row = (o, btn) => {
+        const r = el(`<div class="nb-step ${o.why && !o.mine ? 'done' : ''}"><div class="nb-txt"><b style="color:${o.color || ''}">${o.type === 'forge' ? '⚒️ Ковка' : '📜 Копия'}: ${o.bp}</b><small></small></div>${btn || ''}</div>`).firstElementChild;
+        const s = r.querySelector('small');
+        const who = o.mine ? `${ORD_ST[o.st] || o.st}${o.master ? ` · мастер ${o.master}` : ''}${o.by ? ` · ${o.by}` : ''}` : `от ${o.name}${o.forMe ? ' · лично вам' : ''}`;
+        s.textContent = `${o.stars.toLocaleString('ru-RU')} ⭐ (мастеру ${o.gram.toFixed(2)} GRAM) · ${who}${!o.mine && o.chance != null ? ` · шанс ${Math.round(o.chance * 100)}%` : ''}${!o.mine && o.why ? ` · ${o.why}` : ''}${o.what ? ` · ${o.what}` : ''}`;
+        return r;
+      };
+      box.insertAdjacentHTML('beforeend', `<div class="ic-sec">Мои заказы</div>`);
+      if (!O.mine.length) box.insertAdjacentHTML('beforeend', '<small>Заказов нет</small>');
+      for (const o of O.mine) {
+        const r = row(o, o.st === 'unpaid' ? '<button class="l2-btn nb-go op">Оплатить</button><button class="l2-btn nb-go oc">✕</button>' : o.st === 'open' ? '<button class="l2-btn nb-go oc">Отменить</button>' : '');
+        const bp = r.querySelector('.op'), bc = r.querySelector('.oc');
+        if (bp) bp.onclick = () => ordPay(o.id);
+        if (bc) bc.onclick = () => { if (confirm('Отменить заказ? Залог и плата вернутся.')) doIt('ordCancel', { id: o.id }, ORD_TAB); };
+        box.append(r);
+      }
+      box.insertAdjacentHTML('beforeend', `<div class="ic-sec">Доска заказов${O.done ? ` · вы выполнили: ${O.done}` : ''}</div>`);
+      if (!O.open.length) box.insertAdjacentHTML('beforeend', '<small>Пока пусто</small>');
+      for (const o of O.open) {
+        const r = row(o, o.why ? '' : '<button class="l2-btn nb-go">Выполнить</button>');
+        const b = r.querySelector('button');
+        if (b) b.onclick = () => { if (o.type !== 'forge' || o.chance >= 1 || confirm(`Шанс ковки ${Math.round(o.chance * 100)}%. При неудаче заказ закроется без платы. Ковать?`)) doIt('ordWork', { id: o.id }, ORD_TAB); };
+        box.append(r);
+      }
+      return box;
+    };
+    const ordForm = async () => {
+      const F = await cft('ordForm');
+      if (!F || F.error) return toast((F && F.error) || 'Нет связи');
+      const w = el(`<p class="sheet-hint">Выберите свой чертёж. Залог спишется сразу и вернётся, если заказ не выполнят.</p>`);
+      if (!F.bps.length) w.insertAdjacentHTML('beforeend', soon('Нет чертежей — они падают с монстров данжей'));
+      const back = () => craftPanel(ORD_TAB);
+      for (const b of F.bps) {
+        const r = el(`<div class="nb-step"><div class="nb-txt"><b style="color:${b.color}">${b.name}</b><small>Тир ${b.tier}${b.set ? ' · комплект' : ''}</small></div><button class="l2-btn nb-go">Выбрать</button></div>`).firstElementChild;
+        r.querySelector('button').onclick = () => ordStep(b, F, back);
+        w.append(r);
+      }
+      const bb = el('<button class="l2-btn wide">← Назад</button>').firstElementChild; bb.onclick = back; w.append(bb);
+      open('📝 Новый заказ', w);
+    };
+    const ordStep = (b, F, back) => {
+      const cost = (e) => `${e.gold.toLocaleString('ru-RU')} 💰${e.mats.length ? ' · ' + e.mats.map((m) => `${m.icon} ${m.name} ${m.have}/${m.need}`).join(', ') : ''} · сам чертёж`;
+      const w = el(`<div><div class="ic-sec" style="color:${b.color}">${b.name}</div>
+        <label class="ord-l"><input type="radio" name="ot" value="forge" checked> ⚒️ Ковка: вещь по чертежу</label><small class="ord-c">${cost(b.forge)}</small>
+        <label class="ord-l"><input type="radio" name="ot" value="copy"> 📜 Копия чертежа (Чертёжник)</label><small class="ord-c">${cost(b.copy)}</small>
+        <div class="ic-sec">Мастер</div><select class="ord-m"><option value="">Любой мастер</option></select>
+        <div class="ic-sec">Плата за работу, ⭐</div><input class="ord-s" type="number" min="10" max="10000" value="50">
+        <button class="l2-btn wide ord-go">Создать и оплатить</button><button class="l2-btn wide ord-b">← Назад</button></div>`).firstElementChild;
+      const sel = w.querySelector('.ord-m');
+      for (const m of F.masters) { const o = document.createElement('option'); o.value = m.uid; o.textContent = `${m.name} · ${m.t} ${m.lv}${m.ord ? ` · заказов ${m.ord}` : ''}`; sel.append(o); }
+      w.querySelector('.ord-b').onclick = () => ordForm();
+      w.querySelector('.ord-go').onclick = async () => {
+        const type = w.querySelector('input[name=ot]:checked').value;
+        const r = await cft('ordNew', { type, bp: b.id, stars: +w.querySelector('.ord-s').value, master: sel.value || null });
+        if (!r || r.error) { if (window.Sfx) Sfx.play('error'); return toast((r && r.error) || 'Нет связи'); }
+        await back();
+        ordPay(r.id);
+      };
+      open('📝 Новый заказ', w);
+    };
+    const list = [['🛠️ Моё ремесло', mine]];
+    if (P && P.copies) list.push(['📜 Копии чертежей', copies]);
+    const ORD_TAB = list.length; list.push(['📋 Заказы', orders]);
+    list.push(['🏆 Мастера', masters]);
+    open('🛠️ Дом ремёсел', tabs(list, Math.min(tab, list.length - 1)));
+  }
+
   const PANELS = {
     looks: looksPanel,
     login: loginPanel,
     newbie: newbiePanel,
     warehouse: warehousePanel,
-    equip: () => shopPanel('equip', '⚔️ Оружие и доспехи'),
-    alchemy: () => shopPanel('alchemy', '🧪 Эликсиры и свитки'),
+    equip: () => shopPanel('equip', '⚔️ Снаряжение и припасы'),
+    alchemy: craftPanel,
+    supplies: () => shopPanel('equip', '⚔️ Снаряжение и припасы', 1),
     smith: smithPanel,
-    runes: runesPanel,
+    runes: tavernPanel,
+    runeWork: runesPanel,
     trainer: trainerPanel,
     auction: () => tradeHousePanel(),
     market: () => gramMarketPanel(),
@@ -1243,7 +1525,7 @@ window.Town = (() => {
     placeImg,
     openPlace: (id, arg) => { if (!PANELS[id]) return; Promise.resolve().then(() => PANELS[id](arg)).catch((e) => { console.error(id, e); toast('Не удалось открыть — попробуйте ещё раз'); }); },
     openSalvage: async () => open('♻️ Разбор вещей', await salvageBody()), // из сумки — где угодно
-    open, close, tabs, toast, openNpc: (id) => npcPanel(id).catch((e) => { console.error('npc', e); toast('Не удалось открыть — попробуйте ещё раз'); }),
+    open, close, tabs, toast, brawlView, craftPanel, openNpc: (id) => npcPanel(id).catch((e) => { console.error('npc', e); toast('Не удалось открыть — попробуйте ещё раз'); }),
     lastTab: () => lastTabIdx,
     heroes: () => ctx.heroes,
     skillUnlock: () => ctx.skillUnlock,

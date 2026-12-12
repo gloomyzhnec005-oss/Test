@@ -225,7 +225,7 @@ module.exports = function createAdmin(ctx) {
         const n = Math.round(num(d.count, 1, 50, 1));
         let got = 0;
         for (let i = 0; i < n; i++) {
-          const item = I.CLASSES[d.set] ? I.createSetItem(d.set, tier, rar, cat && I.SLOTS[cat] ? cat : null) : cat ? I.createItem(cat, rar, tier) : I.rollItem(tier, { [rar]: 1 });
+          const item = I.CLASSES[d.set] ? I.createSetItem(d.set, tier, rar, cat && I.SLOTS[cat] ? cat : null) : cat ? I.createItem(cat, rar, tier, I.TEMPLATES[cat] && I.TEMPLATES[cat][d.tpl] ? d.tpl : undefined) : I.rollItem(tier, { [rar]: 1 });
           const res = ctx.meta.grant(pr, item);
           if (res && res.error) break;
           got++;
@@ -243,9 +243,9 @@ module.exports = function createAdmin(ctx) {
         const cls = I.CLASSES[d.set] ? d.set : null;
         if (!cls) return { error: 'Выберите класс комплекта' };
         const tier = Math.round(num(d.tier, 1, 3, 1)), rar = I.ITEM_RARITIES[d.rar] ? d.rar : 'epic';
-        for (const slot of I.SET_SLOTS) ctx.meta.grant(pr, I.createSetItem(cls, tier, rar, slot));
+        for (const slot of I.grpSlots(tier)) ctx.meta.grant(pr, I.createSetItem(cls, tier, rar, slot));
         refresh();
-        return { text: `Выдан полный комплект: ${I.SETS[cls + tier].name}` };
+        return { text: `Выдан полный комплект: ${I.SETS[I.groupOf(cls) + tier].name}` };
       }
       case 'clearItems': pr.items = []; pr.equip = {}; refresh(); return { text: 'Предметы и экипировка удалены' };
       case 'sub': {
@@ -458,6 +458,13 @@ module.exports = function createAdmin(ctx) {
   };
   // Экономика по дням: приход и расход золота и самоцветов, мифики, покупки (server/econ.js)
   r.post('/econ', act(() => { ctx.econ.reconcile(); return { days: ctx.econ.view(14) }; }));
+  // Арена на выбывание: начать сейчас (uids — кого; без списка — все в сети с 10 уровня)
+  r.post('/royNow', act((d) => {
+    const kind = d.kind === 'all' ? 'all' : 'world';
+    const uids = Array.isArray(d.uids) && d.uids.length ? d.uids.map(String) : [...new Set([...ctx.players.values()].filter((p) => !p.offline && p.char && p.char.level >= 10).map((p) => p.uid))];
+    ctx.Arena.royNow(kind, uids);
+    return { text: `Арена на выбывание: позвано ${uids.length}` };
+  }, (d) => `арена на выбывание сейчас (${d.kind || 'world'})`));
   // Герои за 7 дней: игроки, уровень, часы, доля автобоя, урон в минуту в данже, арена и PvP; owners — у скольких активных игроков есть герой
   r.post('/heroes', act(() => {
     const since = Date.now() - 7 * 864e5, owners = {};
@@ -472,7 +479,7 @@ module.exports = function createAdmin(ctx) {
     const real = (x) => !x.refunded && x.cur !== 'ZBT' && x.cur !== 'GBAL' && !/^(dev|zbt)/.test(x.charge || '');
     const st = ctx.starsOf || ((x) => ((x.cur || 'XTR') === 'XTR' ? Number(x.amount) || 0 : 0));
     const inv = (ctx.meta && ctx.meta.INVOICES) || {};
-    const title = (k) => (inv[k] && inv[k].title) || k;
+    const title = (k) => (k === 'gm' ? 'Рынок за ⭐' : (inv[k] && inv[k].title) || k);
     const kinds = {}, payers = [];
     let players = 0, active = 0, all = 0;
     for (const [uid, pr] of Object.entries(ctx.profiles)) {

@@ -4,7 +4,7 @@
 //  · снежинки ❄️ — праздничная валюта: падают с монстров данжей (не больше DAY_CAP в сутки), дают задания и подарки;
 //  · окно Санты: подарок дня, 3 задания дня, цепочка «Письмо Санте» (шаг в день, 7 шагов), лавка, подарки;
 //  · в данжах ~10% монстров — праздничные (server/mobs.js, ny: true), иногда вместо полубосса — Ледяной голем;
-//  · Крампус — в логове мирового босса в 12:00, 15:00 и 18:00 МСК (server/dungeon.js → spawnKrampus);
+//  · Крампус — в логове мирового босса в 13:00 МСК и за два часа до мировых боссов (19:00 МСК; server/dungeon.js → spawnKrampus);
 //  · раз в день в случайное время — «Воришка Санты» в случайном данже: кто поймает, получает сундук Санты.
 // Снежинки и прогресс привязаны к запуску праздника (st.key): новый запуск — всё с нуля.
 // Лавка открыта ещё SHOP_GRACE после конца, потом снежинки сгорают.
@@ -158,13 +158,16 @@ module.exports = function createNewYear({ store, I, X, Events, getProfile, notif
   }
 
   // ---------- Крампус ----------
-  const KR_HOURS = [12, 15, 18];
-  // Пора ли Крампусу: в начале слота (первые 40 минут), один раз на слот в мире, и не ближе часа к вечернему боссу
+  // Пора ли Крампусу: два раза в день — в 13:00 МСК и за два часа до мировых боссов (WB_TIME, по умолчанию 21:00 → 19:00 МСК).
+  // Появляется в первые 10 минут слота (после перезапуска сервера — тоже), держится час и уходит не позже прихода мировых боссов
+  const KR_DAY_HOUR = 13;
   function krampusDue(town, now, wbNext) {
-    if (!on() || wbNext - now < 3600e3) return false;
-    const h = mskHour(now), min = new Date(now + MSK).getUTCMinutes();
-    if (!TEST && (!KR_HOURS.includes(h) || min >= 40)) return false;
-    const slot = TEST ? `${dayKey(now)}_${h}_${Math.floor(min / 5)}` : `${dayKey(now)}_${h}`;
+    if (!on()) return false;
+    const h = mskHour(now), min = new Date(now + MSK).getUTCMinutes(), before = wbNext - now;
+    const evening = before <= 2 * 3600e3 && before > 2 * 3600e3 - 600e3;
+    const day = h === KR_DAY_HOUR && min < 10 && before > 3600e3;
+    if (!TEST && !evening && !day) return false;
+    const slot = TEST ? `${dayKey(now)}_${h}_${Math.floor(min / 5)}` : `${dayKey(now)}_${evening ? 'ev' : 'day'}`;
     if (st.kr[town] === slot) return false;
     st.kr[town] = slot; touch();
     return true;
@@ -221,7 +224,7 @@ module.exports = function createNewYear({ store, I, X, Events, getProfile, notif
   // ---------- Награды ----------
   const CHEST = [ // праздничный сундук: одно случайное
     [22, { mats: { potHp2: 3 } }], [18, { mats: { elxXp: 1 } }], [14, { mats: { dust: 2 } }], [12, { gold: 1500 }],
-    [10, { mats: { scrollE: 1 } }], [8, { mats: { elxGold: 1 } }], [8, { mats: { luckStone: 1 } }], [5, { itemSpins: 1 }], [3, { mats: { elxXp2: 1 } }],
+    [10, { mats: { chestWander: 1 } }], [8, { mats: { elxGold: 1 } }], [8, { mats: { luckStone: 1 } }], [5, { itemSpins: 1 }], [3, { mats: { elxXp2: 1 } }],
   ];
   const GIFT = [[40, { gold: 400 }], [25, { mats: { potHp2: 2 } }], [15, { mats: { dust: 1 } }], [10, { mats: { elxXp: 1 } }], [10, { fl: 5 }]];
   const roll = (list) => { let r = Math.random() * list.reduce((a, [w]) => a + w, 0); for (const [w, v] of list) if ((r -= w) <= 0) return v; return list[0][1]; };
@@ -243,8 +246,8 @@ module.exports = function createNewYear({ store, I, X, Events, getProfile, notif
   // Лавка Санты (цены — docs/NEW_YEAR_PLAN.md; сверены с ценами подарков: сундук ≈ 2 дня заданий не даёт больше, чем обычный вход)
   const SHOP = {
     frame: { icon: '🖼️', name: 'Рамка аватара «Новогодняя»', price: 300, limit: 1, r: { frame: 1 } },
-    nysnow: { icon: '⛄', name: 'Спутник «Снеговичок» (опыт +5%) — только в этот Новый год', price: 350, limit: 1, ex: true, r: { pet: 'nysnow' } },
-    nyfawn: { icon: '🦌', name: 'Спутник «Оленёнок» (золото +5%) — только в этот Новый год', price: 350, limit: 1, ex: true, r: { pet: 'nyfawn' } },
+    nysnow: { icon: '⛄', name: 'Спутник «Снеговичок» (опыт +5%) — только в этот Новый год', price: 1750, limit: 1, ex: true, r: { pet: 'nysnow' } },
+    nyfawn: { icon: '🦌', name: 'Спутник «Оленёнок» (золото +5%) — только в этот Новый год', price: 1750, limit: 1, ex: true, r: { pet: 'nyfawn' } },
     chest: { icon: '🎁', name: 'Праздничный сундук (эликсиры, свитки, пыль, печать — одно случайное)', price: 80, day: 10, r: { chest: 1 } },
     elxXp2: { icon: '📗', name: 'Великий эликсир опыта', price: 60, day: 5, r: { mats: { elxXp2: 1 } } },
     itemSpin: { icon: '🎟️', name: 'Печать снаряжения', price: 150, limit: 3, r: { itemSpins: 1 } },
@@ -401,7 +404,7 @@ module.exports = function createNewYear({ store, I, X, Events, getProfile, notif
   // Лавка Крампуса — за кровавые снежинки. Главное — праздничные вещи, которых после Нового года не достать
   // (спутник, сияние, рамка, титул, стикеры); ресурсы — дороже, чем у Санты за обычные снежинки.
   const KCHEST = [[22, { mats: { potHp2: 3 } }], [16, { mats: { elxFury: 1 } }], [16, { mats: { elxVamp: 1 } }], [14, { mats: { elxAtk: 1 } }], [12, { mats: { dust: 2 } }],
-    [10, { mats: { scrollE: 1 } }], [6, { mats: { luckStone: 1 } }], [4, { mats: { scrollL: 1 } }]];
+    [10, { mats: { chestWander: 1 } }], [6, { mats: { luckStone: 1 } }], [4, { mats: { bpBox: 1 } }]];
   const NY_STICKERS = ['ny_krampus', 'ny_santa', 'ny_snowman'];
   const TITLE = 'Гроза Крампуса';
   const BSHOP = {
@@ -413,7 +416,7 @@ module.exports = function createNewYear({ store, I, X, Events, getProfile, notif
     kchest: { icon: '🎁', name: 'Сундук Крампуса (эликсиры ярости и вампира, зелья, пыль, свитки — одно случайное)', price: 60, day: 3, r: { kchest: 1 } },
     elxFury: { icon: '🔥', name: 'Эликсир ярости', price: 40, day: 2, r: { mats: { elxFury: 1 } } },
     elxVamp: { icon: '🧛', name: 'Эликсир вампира', price: 40, day: 2, r: { mats: { elxVamp: 1 } } },
-    scrollL: { icon: '📜', name: 'Свиток грандмастера', price: 300, limit: 1, r: { mats: { scrollL: 1 } } },
+    scrollL: { icon: '📜', name: 'Свёрток с чертежом', price: 300, limit: 1, r: { mats: { bpBox: 1 } } },
     toFl: { icon: '❄️', name: 'Обмен на 25 обычных снежинок', price: 20, day: 3, r: { fl: 25 } },
   };
   const owns = (pr, id) => { const r = BSHOP[id].r; const C = pr.cosm || {}, P = pr.comp || {};

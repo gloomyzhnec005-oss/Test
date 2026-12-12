@@ -28,7 +28,7 @@ module.exports = function createEcon({ store, profiles }) {
     const g0 = pr.gold || 0, s0 = pr.gems || 0;
     try { return fn(); } finally { gold(src, (pr.gold || 0) - g0); gems(src, (pr.gems || 0) - s0); }
   }
-  function item(rar, src) { if (rar === 'legendary' || rar === 'mythic') add(day().items, `${rar}:${src}`, 1); }
+  function item(rar, src) { if (rar === 'legendary' || rar === 'ancient' || rar === 'mythic' || rar === 'eternal') add(day().items, `${rar}:${src}`, 1); }
   function paid(kind, amount, cur) {
     const d = day(), box = cur === 'GRAM' || cur === 'TON' ? d.ton : d.stars;
     if (cur === 'GBAL') { add(d.buys, kind, 1); return; }
