@@ -1582,6 +1582,7 @@
         b.classList.remove('hidden');
       });
       // Арена на выбывание: раунд, живые, сколько ещё выбудет, время раунда
+      socket.on('brawl', (v) => { try { Town.brawlView(v); } catch (e) { console.error('brawl', e); } });
       socket.on('royale', (d) => {
         const b = $('waveBadge');
         if (!d) { b.classList.add('hidden'); delete b.dataset.m; return; }

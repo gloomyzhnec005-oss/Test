@@ -190,7 +190,7 @@ const PLACES = {
   alchemy: { name: 'Эликсиры и свитки', icon: '🧪' },
   smith: { name: 'Кузница', icon: '🔨' },
   gacha: { name: 'Алтарь призыва', icon: '🎰' },
-  runes: { name: 'Рунная мастерская', icon: '💠' },
+  runes: { name: 'Таверна', icon: '🍺' }, // 13.12: на месте рунной мастерской (руны — в кузнице)
   trainer: { name: 'Зал мастеров', icon: '📖' },
   auction: { name: 'Торговый дом', icon: '🏛️' }, // торговля между игроками за GRAM (server/trade.js)
   market: { name: 'Рынок', icon: '🏪' },

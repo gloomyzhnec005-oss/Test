@@ -921,7 +921,7 @@ const inPartyNear = (uid) => {
   try { NY.track(uid, type, n, info || {}); } catch (e) { console.error('ny track', e); }
   try { Events.track(uid, type, n, info || {}); if (type === 'kill' && Events.active('mentor') && mentorNear(uid)) Events.track(uid, 'mentor', n); } catch (e) { console.error('events track', e); }
   if ((type === 'kill' || type === 'dungeon') && inPartyNear(uid)) track(uid, type === 'kill' ? 'partyKill' : 'partyDungeon', n, info);
-  if (type === 'level') try { refLevel(uid, n); } catch (e) { console.error('ref', e); } clanTrack(uid, type, n); clanWar(uid, type, info); try { npcTrack(uid, type, n, info); } catch (e) { console.error('npcq', e); } }; } // + клановые задания, война кланов, NPC
+  if (type === 'level') try { refLevel(uid, n); } catch (e) { console.error('ref', e); } clanTrack(uid, type, n); clanWar(uid, type, info); try { npcTrack(uid, type, n, info); } catch (e) { console.error('npcq', e); } try { Tavern.track(uid, type, n, info || {}); } catch (e) { console.error('tavern track', e); } }; } // + клановые задания, война кланов, NPC
 // Мета-игра: предметы, рынок, аукцион, батл-пасс, подписка, арена (server/meta.js)
 const meta = createMeta({
   relAt: () => S.zbtReleased || S.releaseAt || 0, // сезон орденов — от релиза
@@ -1211,6 +1211,13 @@ const Arena = require('./arena')({
   store, notifyUid: (uid, t) => notifyUid(uid, t), broadcast: (t) => evCast(typeof t === 'string' ? { text: t } : t), save: () => saveProfiles(),
   heroResult: (heroId, win) => { try { Econ.hero(heroId, (h) => { if (win) h.aw += 1; else h.al += 1; }); } catch { /* статистика */ } },
   get gram() { return Trade; }, // GRAM-лига турнира: взносы и призы
+});
+// Таверна (server/tavern.js): контракты дня, слухи об именных монстрах, кости на золото, кулачная драка
+const Tavern = require('./tavern')({
+  I, X: MOBX, D, world, players, monsters, store, Econ,
+  getProfile: (uid) => getProfile(uid), profiles: () => profiles, notifyUid: (uid, t) => notifyUid(uid, t), save: () => saveProfiles(),
+  refresh: (p) => refreshPlayer(p), addPassXp: (pr, n) => meta.addPassXp(pr, n), quest: (...a) => Q.track(...a),
+  get gram() { return Trade; },
 });
 // ---------- Кланы (data/clans.json): название, тег, глава, участники, история кланового чата ----------
 const CLAN = { price: 10000, max: 30, vault: 50, takesPerDay: 3 };
@@ -2182,6 +2189,7 @@ function damageMonster(p, m, raw, opt = {}) {
     safe('ny', () => NY.onKill(p, m, world.byId.get(m.zone))); // Новый год: снежинки и подарки
     if (ps && ps.onKill) safe('passive', () => ps.onKill(skillCtx, p, Date.now(), m));
     safe('onKilled', () => D.onKilled(m, p));
+    safe('tavern', () => Tavern.onKill(p, m));
     const zt = (world.byId.get(m.zone) || {}).tier;
     Q.track(p.uid, 'kill', 1, { tier: zt, zone: m.zone, type: m.type });
     if (['magic', 'rare', 'mini'].includes(m.rank)) Q.track(p.uid, 'elite', 1, { zone: m.zone, rank: m.rank });
@@ -3751,6 +3759,12 @@ io.on('connection', (socket) => {
     if (d.op === 'glJoin') return cb(Arena.glJoin(p));
     if (d.op === 'royReg' || d.op === 'royUnreg') return cb(Arena.royReg(p, d.kind, d.op === 'royReg'));
     cb(Arena.info(p));
+  });
+
+  socket.on('tavern', (d = {}, cb) => {
+    const p = players.get(socket.id);
+    if (!p || typeof cb !== 'function') return;
+    try { cb(Tavern.act(p, String(d.op || ''), d)); } catch (e) { console.error('tavern', e); cb({ error: 'Ошибка таверны' }); }
   });
 
   socket.on('pickup', (d = {}, cb) => {

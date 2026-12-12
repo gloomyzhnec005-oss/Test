@@ -170,10 +170,10 @@ window.Bag = (() => {
         if (!confirm(`Вставить «${it.name}» в «${wpn.name}» за ${q.quote.gold.toLocaleString('ru-RU')} 💰?\nИзвлечь руну потом будет дороже.`)) return;
         return run('socket', { weapon: wpn.id, rune: it.id }, ctx.after);
       }]);
-      acts.push(['💠 Выбрать оружие для руны', () => { $('itemCard').classList.add('hidden'); Town.openPlace('runes', wpn && wpn.id); }]);
+      acts.push(['💠 Выбрать оружие для руны', () => { $('itemCard').classList.add('hidden'); Town.openPlace('runeWork', wpn && wpn.id); }]);
     }
     // Оружие: гнёзда для рун
-    if (it.cat === 'weapon' && it.sockets) acts.push([`💠 Руны · ${(it.runes || []).length} / ${it.sockets}`, () => { $('itemCard').classList.add('hidden'); Town.openPlace('runes', it.id); }]);
+    if (it.cat === 'weapon' && it.sockets) acts.push([`💠 Руны · ${(it.runes || []).length} / ${it.sockets}`, () => { $('itemCard').classList.add('hidden'); Town.openPlace('runeWork', it.id); }]);
     if (it.cat !== 'rune') {
       if (isEquipped(it)) acts.push(['Снять', () => run('unequip', { slot: slotOf(it) }, ctx.after)]);
       else if (!fitsClass(it)) acts.push([`🔒 Только для: ${clsPlain(it)}`, () => toast('Эту вещь может носить только другой класс')]);

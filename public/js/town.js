@@ -8,13 +8,13 @@ window.Town = (() => {
   const ROMAN = ['', 'I', 'II', 'III'];
 
   // Нарисованные значки мест в заголовке окна (по эмодзи в начале названия)
-  const TITLE_ART = { '📚': 'trainer', '📦': 'warehouse', '⚔️': 'equip', '🧪': 'alchemy', '🔨': 'smith', '💠': 'runes', '📖': 'trainer', '🏛️': 'auction', '🏪': 'market',
+  const TITLE_ART = { '📚': 'trainer', '📦': 'warehouse', '⚔️': 'equip', '🧪': 'alchemy', '🔨': 'smith', '💠': 'runes', '🍺': 'runes', '📖': 'trainer', '🏛️': 'auction', '🏪': 'market',
     '📜': 'events', '🎰': 'gacha', '🌀': 'teleport', '🏟️': 'arena', '💀': 'survival', '🎟️': 'pass', '💎': 'store', '👥': 'party', '🛡️': 'clan' };
   // Нарисованный знак ордена сезона (assets/ui/order_<id>.webp), эмодзи — если картинки нет
   const orderIc = (t, sz = '') => (t ? `<img class="order-img ${sz}" src="assets/ui/order_${t.id}.webp" alt="${t.icon}" onerror="this.replaceWith(this.alt)">` : '');
   const placeImg = (id) => `<img class="place-ic" src="assets/ui/place_${id}.webp" alt="">`;
   const NAV_TITLE = { '⚔️ Игра': 'play', '⚙️ Настройки': 'more', '🧙 Персонаж': 'hero', '🎒 Инвентарь': 'bag' };
-  const PANEL_BG = { '🏟️': 'arena', '💀': 'survival', '🔨': 'smith', '🏛️': 'auction', '📦': 'warehouse', '⚔️': 'equip', '🧪': 'alchemy', '💠': 'runes', '📖': 'trainer', '📜': 'quests', '🎰': 'gacha', '🌀': 'teleport', '💎': 'store', '🛡️': 'clan', '🎟️': 'pass' };
+  const PANEL_BG = { '🏟️': 'arena', '💀': 'survival', '🔨': 'smith', '🏛️': 'auction', '📦': 'warehouse', '⚔️': 'equip', '🧪': 'alchemy', '💠': 'runes', '🍺': 'runes', '📖': 'trainer', '📜': 'quests', '🎰': 'gacha', '🌀': 'teleport', '💎': 'store', '🛡️': 'clan', '🎟️': 'pass' };
   function open(title, body, cls = '') {
     const em = Object.keys(TITLE_ART).find((e) => title.startsWith(e + ' '));
     if (NAV_TITLE[title]) $('sheetTitle').innerHTML = `<img class="place-ic" src="assets/ui/nav_${NAV_TITLE[title]}.webp" alt="">` + title.slice(title.indexOf(' ') + 1);
@@ -199,7 +199,150 @@ window.Town = (() => {
     }, { empty: 'Рун нет — купите во вкладке «Купить руны» или выбейте с монстров' }));
     return box;
   }
-  const runesPanel = (weaponId) => open('💠 Рунная мастерская', tabs([['Вставить руну', () => runesBody(weaponId)], ['Купить руны', () => shopList('runes')]]));
+  const runesPanel = (weaponId) => open('💠 Руны', tabs([['Вставить руну', () => runesBody(weaponId)], ['Купить руны', () => shopList('runes')]]));
+
+  // ---------- Таверна (на месте рунной мастерской): контракты, слухи, кости, драка ----------
+  const tav = (op, x = {}) => new Promise((res) => ctx.socket.emit('tavern', { op, ...x }, res));
+  const fmtN = (n) => Math.round(n).toLocaleString('ru-RU');
+  const DIE = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
+  async function tavernPanel(tab = 0) {
+    const T = await tav('info');
+    if (!T || T.error) return toast((T && T.error) || 'Нет связи');
+    const again = (i) => tavernPanel(i);
+    const done = (i) => (r) => { if (!r) return toast('Нет связи'); if (r.error) { if (window.Sfx) Sfx.play('error'); return toast(r.error); } if (r.toast) toast(r.toast); if (window.Sfx) Sfx.play('reward'); again(i); };
+    // Контракты дня
+    const cons = () => {
+      const box = el(`<p class="sheet-hint">Трактирщик Бруно ищет охотников. 3 контракта в день, новые — после полуночи (МСК).</p>`);
+      for (const c of T.contracts) {
+        const row = el(`<div class="nb-step ${c.claimed ? 'done' : c.done ? 'ready' : ''}"><span class="nb-ic">${c.type === 'kill' ? '⚔️' : c.type === 'elite' ? '💠' : '⭐'}</span>
+          <div class="nb-txt"><b>${c.text}</b><small>${c.prog} / ${c.goal} · награда: ${fmtN(c.reward.gold)} 💰${c.reward.mats.map((m) => `, ${m.icon} ${m.name} ×${m.n}`).join('')}${c.reward.bp ? ', 📜 чертёж' : ''}</small></div>
+          ${c.claimed ? '<span class="ok">✓</span>' : c.done ? '<button class="l2-btn nb-go">Забрать</button>' : ''}</div>`).firstElementChild;
+        const b = row.querySelector('button');
+        if (b) b.onclick = async () => done(0)(await tav('claim', { id: c.id }));
+        box.append(row);
+      }
+      return box;
+    };
+    // Слухи
+    const rumors = () => {
+      const box = el(`<p class="sheet-hint">Каждый час в одном из данжей каждого мира появляется именной монстр — сильнее обычного, с хорошей наградой. Где — знают только здесь.</p>`);
+      for (const w of T.rumors) {
+        const R = w.rumor;
+        box.insertAdjacentHTML('beforeend', `<div class="tw-banner items"><b>${w.town}</b><small>${!R ? 'Пока тихо — заходите позже.' : R.by ? `${R.kind} «${R.name}» из данжа «${R.dg}» уже повержен. Новый слух — в начале следующего часа.` : R.alive ? `Говорят, в данже «${R.dg}» бродит ${R.kind} «${R.name}».` : 'Пока тихо — заходите позже.'}</small></div>`);
+      }
+      return box;
+    };
+    // Кости
+    const dice = () => {
+      const D = T.dice;
+      const box = el(`<p class="sheet-hint">Два кубика, у кого больше — тот и выиграл. Только на золото. У вас: <b>${fmtN(T.gold)} 💰</b></p>
+        <div class="ic-sec">Против трактирщика · выигрыш ×${D.keeperK}</div><div class="dice-row k"></div>
+        <div class="ic-sec">Стол с игроком · победитель забирает банк (${100 - D.fee * 100}%)</div><div class="dice-row o"></div><div class="dice-tables"></div><div class="dice-res"></div>`);
+      const show = (r) => { if (r && r.me) box.querySelector('.dice-res').innerHTML = `<div class="tw-banner ${r.win ? 'hero' : ''}"><b style="font-size:28px">${DIE[r.me[0]]}${DIE[r.me[1]]} : ${DIE[r.keeper[0]]}${DIE[r.keeper[1]]}</b><small></small></div>`, box.querySelector('.dice-res small').textContent = r.toast; };
+      for (const v of D.stakes) {
+        const b = el(`<button class="l2-btn">${fmtN(v)} 💰</button>`).firstElementChild;
+        b.onclick = async () => { const r = await tav('diceKeeper', { stake: v }); if (!r || r.error) return toast((r && r.error) || 'Нет связи'); if (window.Sfx) Sfx.play(r.win ? 'reward' : 'click'); T.gold += r.delta; box.querySelector('.sheet-hint b').textContent = `${fmtN(T.gold)} 💰`; show(r); };
+        box.querySelector('.dice-row.k').append(b);
+      }
+      const mine = D.tables.find((t) => t.mine);
+      if (mine) { const b = el(`<button class="l2-btn wide">Убрать мой стол (${fmtN(mine.stake)} 💰)</button>`).firstElementChild; b.onclick = async () => done(2)(await tav('diceClose')); box.querySelector('.dice-row.o').append(b); }
+      else for (const v of D.stakes) { const b = el(`<button class="l2-btn">Стол на ${fmtN(v)} 💰</button>`).firstElementChild; b.onclick = async () => done(2)(await tav('diceOpen', { stake: v })); box.querySelector('.dice-row.o').append(b); }
+      const tl = box.querySelector('.dice-tables');
+      for (const t of D.tables.filter((x) => !x.mine)) {
+        const row = el(`<div class="top-row"><span>🎲</span><b class="notr"></b><em>${fmtN(t.stake)} 💰</em><button class="l2-btn">Сесть</button></div>`).firstElementChild;
+        row.querySelector('b').textContent = t.name;
+        row.querySelector('button').onclick = async () => { const r = await tav('diceJoin', { id: t.id }); if (!r || r.error) return toast((r && r.error) || 'Нет связи'); show(r); setTimeout(() => again(2), 2500); };
+        tl.append(row);
+      }
+      if (!D.tables.some((x) => !x.mine)) tl.innerHTML = '<small>Свободных столов нет — откройте свой.</small>';
+      return box;
+    };
+    // Драка
+    const brawl = () => {
+      const B = T.brawl, mine = B.list.find((c) => c.mine), lvl = (ctx.hero && ctx.hero.level) || 0;
+      const box = el(`<div class="pass-head"><b>👊 Рейтинг драки ${B.me.r}</b><small>Победы ${B.me.w} · поражения ${B.me.l}</small></div>
+        <p class="sheet-hint">Кулачный бой — сила героя не важна, у обоих ${B.hp} здоровья. Каждый ход выберите 2 места удара и 2 места защиты (${B.turnSec} с на ход). Голова ×${B.zk[0]}, грудь ×${B.zk[4]}, ноги ×${B.zk[6]}, руки ×${B.zk[2]}. Победителю — ставки обоих минус ${B.fee * 100}%. Ничья — ставки возвращаются.</p>
+        ${B.active ? '<button class="l2-btn wide br-back">👊 Вернуться в драку</button>' : ''}
+        <div class="ic-sec">Вызвать на драку</div><div class="dice-row g"></div><div class="dice-row r"></div>
+        <button class="l2-btn wide br-bot">🍺 Потренироваться с трактирщиком</button>
+        <div class="ic-sec">Вызовы</div><div class="dice-tables"></div>`);
+      const bb = box.querySelector('.br-back'); if (bb) bb.onclick = async () => { const v = await tav('brState'); if (v && !v.none) brawlView(v); };
+      box.querySelector('.br-bot').onclick = async () => { const r = await tav('brBot'); if (r && r.error) toast(r.error); };
+      if (mine) { const b = el(`<button class="l2-btn wide">Отменить вызов (${mine.stake})</button>`).firstElementChild; b.onclick = async () => done(3)(await tav('brCancel')); box.querySelector('.dice-row.g').append(b); }
+      else {
+        for (const v of B.gold) { const b = el(`<button class="l2-btn">${fmtN(v)} 💰</button>`).firstElementChild; b.onclick = async () => done(3)(await tav('brChallenge', { cur: 'gold', amt: v })); box.querySelector('.dice-row.g').append(b); }
+        for (const v of B.gram) {
+          const b = el(`<button class="l2-btn" ${lvl < B.gramLvl ? 'disabled' : ''}>${v} GRAM</button>`).firstElementChild;
+          b.onclick = async () => { if (!(await askGram(`Вызвать на драку со ставкой ${v} GRAM?`))) return; done(3)(await tav('brChallenge', { cur: 'gram', amt: v })); };
+          box.querySelector('.dice-row.r').append(b);
+        }
+        if (lvl < B.gramLvl) box.querySelector('.dice-row.r').insertAdjacentHTML('beforeend', `<small>Ставки GRAM — с ${B.gramLvl} уровня</small>`);
+      }
+      const tl = box.querySelector('.dice-tables');
+      for (const c of B.list.filter((x) => !x.mine)) {
+        const row = el(`<div class="top-row"><span>👊</span><b class="notr"></b><small>${c.rating}</small><em>${c.stake}</em><button class="l2-btn">Принять</button></div>`).firstElementChild;
+        row.querySelector('b').textContent = c.name;
+        row.querySelector('button').onclick = async () => { if (/GRAM/.test(c.stake) && !(await askGram(`Принять вызов со ставкой ${c.stake}?`))) return; const r = await tav('brAccept', { id: c.id }); if (r && r.error) toast(r.error); };
+        tl.append(row);
+      }
+      if (!B.list.some((x) => !x.mine)) tl.innerHTML = '<small>Вызовов нет — бросьте свой.</small>';
+      return box;
+    };
+    open('🍺 Таверна', tabs([['📋 Контракты', cons], ['👂 Слухи', rumors], ['🎲 Кости', dice], ['👊 Драка', brawl]], tab));
+  }
+
+  // Окно драки: обновляется по событию 'brawl' с сервера
+  const ZN = ['Голова слева', 'Голова справа', 'Левая рука', 'Правая рука', 'Грудь слева', 'Грудь справа', 'Левая нога', 'Правая нога'];
+  let brTm = 0, brSel = null, brId = null;
+  function brawlView(v) {
+    if (!v || v.none) return;
+    if (brId !== v.id + ':' + v.turn) { brId = v.id + ':' + v.turn; brSel = { atk: [], def: [] }; }
+    clearInterval(brTm);
+    const hp = (x) => `<div class="br-hp"><b class="notr"></b><i style="width:${x.hp}%"></i><em>${x.hp}</em></div>`;
+    const box = el(`<div class="br-top">${hp(v.me)}${hp(v.foe)}</div>
+      <p class="sheet-hint">Ставка: ${v.stake} · ход ${v.turn} / ${v.max} · <b class="br-left"></b></p>
+      <div class="br-last"></div><div class="br-grid"></div><div class="br-act"></div>`);
+    const nm = box.querySelectorAll('.br-hp b'); nm[0].textContent = v.me.name; nm[1].textContent = v.foe.name;
+    if (v.last) {
+      const L = v.last, z = (a) => a.map((i) => ZN[i]).join(', ') || '—';
+      box.querySelector('.br-last').innerHTML = `<div class="tw-banner items"><small>Вы ударили: ${z(L.me.atk)} → попали: ${z(L.me.hits)} (−${L.me.dmg})</small><small>Соперник ударил: ${z(L.foe.atk)} → попал: ${z(L.foe.hits)} (−${L.foe.dmg})</small></div>`;
+    }
+    const act = box.querySelector('.br-act');
+    if (v.over) {
+      act.innerHTML = `<div class="tw-banner ${v.over.win ? 'hero' : ''}"><b>${v.over.win === null ? '🤝 Ничья — ставки возвращены' : v.over.win ? '🏆 Победа!' : '💀 Поражение'}</b><small>${v.over.why || ''}${v.over.win && v.over.prize ? ` Выигрыш: ${v.over.prize}` : ''}</small></div><button class="l2-btn wide">🍺 В таверну</button>`;
+      act.querySelector('button').onclick = () => tavernPanel(3);
+      if (window.Sfx) Sfx.play(v.over.win ? 'reward' : 'click');
+      open('🍺 Драка', box);
+      return;
+    }
+    const grid = box.querySelector('.br-grid');
+    const draw = () => {
+      grid.innerHTML = '';
+      ZN.forEach((n, i) => {
+        const a = brSel.atk.includes(i), d = brSel.def.includes(i);
+        const b = el(`<button class="l2-btn br-z ${a ? 'atk' : d ? 'def' : ''}" ${v.me.picked ? 'disabled' : ''}>${a ? '👊 ' : d ? '🛡️ ' : ''}${n}</button>`).firstElementChild;
+        b.onclick = () => { // нажатие: пусто → удар → защита → пусто
+          if (a) { brSel.atk = brSel.atk.filter((x) => x !== i); if (brSel.def.length < 2) brSel.def.push(i); }
+          else if (d) brSel.def = brSel.def.filter((x) => x !== i);
+          else if (brSel.atk.length < 2) brSel.atk.push(i); else if (brSel.def.length < 2) brSel.def.push(i);
+          draw();
+        };
+        grid.append(b);
+      });
+      act.innerHTML = v.me.picked ? '<p class="sheet-hint">Ход сделан — ждём соперника…</p>'
+        : `<p class="sheet-hint">Удар: ${brSel.atk.length}/2 · защита: ${brSel.def.length}/2 (нажимайте место: удар → защита → снять)</p><button class="l2-btn wide" ${brSel.atk.length === 2 && brSel.def.length === 2 ? '' : 'disabled'}>👊 Сделать ход</button><button class="l2-btn wide br-give">Сдаться</button>`;
+      const go = act.querySelector('.l2-btn:not(.br-give)');
+      if (go) go.onclick = async () => { const r = await tav('brPick', brSel); if (r && r.error) toast(r.error); };
+      const gv = act.querySelector('.br-give');
+      if (gv) gv.onclick = async () => { if (confirm('Сдаться? Ставка достанется сопернику.')) await tav('brLeave'); };
+    };
+    draw();
+    const end = Date.now() + v.left, lb = box.querySelector('.br-left');
+    const tick = () => { const t = Math.max(0, Math.ceil((end - Date.now()) / 1000)); lb.textContent = `${t} с`; lb.classList.toggle('warn', t <= 5); if (!document.body.contains(lb)) clearInterval(brTm); };
+    tick(); brTm = setInterval(tick, 500);
+    if (!document.querySelector('.br-grid') || $('sheet').classList.contains('hidden')) { if (window.Sfx) Sfx.play('open'); }
+    open('🍺 Драка', box);
+  }
 
   // ---------- Торговля за GRAM (server/trade.js) ----------
   // Суммы приходят в нано-GRAM; показываем до сотых
@@ -1056,7 +1199,7 @@ window.Town = (() => {
   }
   function smithPanel(itemId) {
     // Из карточки вещи «⚒️ В кузницу» — сразу вкладка «Звёзды» с этой вещью
-    open('🔨 Кузница', tabs([['📜 Ковка', () => bpBody()], ['✨ Звёзды', () => upgradeBody(itemId)], ['Разбор', () => salvageBody()], ['🔧 Ремонт', repairBody], ['Лавка кузнеца', () => shopList('smith')]], itemId ? 1 : 0));
+    open('🔨 Кузница', tabs([['📜 Ковка', () => bpBody()], ['✨ Звёзды', () => upgradeBody(itemId)], ['Разбор', () => salvageBody()], ['🔧 Ремонт', repairBody], ['💠 Руны', () => runesBody()], ['Лавка кузнеца', () => shopList('smith')], ['Купить руны', () => shopList('runes')]], itemId ? 1 : 0));
   }
 
   // ---------- Путь новичка: награды за уровни забираются кнопкой ----------
@@ -1177,7 +1320,8 @@ window.Town = (() => {
     equip: () => shopPanel('equip', '⚔️ Оружие и доспехи'),
     alchemy: () => shopPanel('alchemy', '🧪 Эликсиры и свитки'),
     smith: smithPanel,
-    runes: runesPanel,
+    runes: tavernPanel,
+    runeWork: runesPanel,
     trainer: trainerPanel,
     auction: () => tradeHousePanel(),
     market: () => gramMarketPanel(),
@@ -1197,7 +1341,7 @@ window.Town = (() => {
     placeImg,
     openPlace: (id, arg) => { if (!PANELS[id]) return; Promise.resolve().then(() => PANELS[id](arg)).catch((e) => { console.error(id, e); toast('Не удалось открыть — попробуйте ещё раз'); }); },
     openSalvage: async () => open('♻️ Разбор вещей', await salvageBody()), // из сумки — где угодно
-    open, close, tabs, toast, openNpc: (id) => npcPanel(id).catch((e) => { console.error('npc', e); toast('Не удалось открыть — попробуйте ещё раз'); }),
+    open, close, tabs, toast, brawlView, openNpc: (id) => npcPanel(id).catch((e) => { console.error('npc', e); toast('Не удалось открыть — попробуйте ещё раз'); }),
     lastTab: () => lastTabIdx,
     heroes: () => ctx.heroes,
     skillUnlock: () => ctx.skillUnlock,
