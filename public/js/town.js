@@ -1420,7 +1420,7 @@ window.Town = (() => {
     const orders = async () => {
       const O = await cft('ordBoard');
       if (!O || O.error) return el(soon((O && O.error) || 'Нет связи'));
-      const box = el(`<p class="sheet-hint">Закажите мастеру ковку по своему чертежу или копию чертежа. Залог — чертёж, ресурсы и золото рецепта; плату за работу назначаете сами. Мастер получает плату в GRAM за вычетом ${Math.round(O.fee * 100)}% комиссии. Не взяли за ${O.days} дня или ковка не удалась — залог возвращается, плата — на GRAM-баланс.</p>`);
+      const box = el(`<p class="sheet-hint">Закажите мастеру ковку по своему чертежу или копию чертежа. Залог — чертёж, ресурсы и золото рецепта; плату за работу назначаете сами. Мастер получает плату в GRAM за вычетом ${Math.round(O.fee * 100)}% комиссии. Не взяли за ${O.days} дня или ковка не удалась — залог возвращается, плата — тем же способом: ⭐ — звёздами, GRAM — на баланс.</p>`);
       const nb = el('<button class="l2-btn wide">📝 Новый заказ</button>').firstElementChild; nb.onclick = () => ordForm(); box.append(nb);
       const row = (o, btn) => {
         const r = el(`<div class="nb-step ${o.why && !o.mine ? 'done' : ''}"><div class="nb-txt"><b style="color:${o.color || ''}">${o.type === 'forge' ? '⚒️ Ковка' : '📜 Копия'}: ${o.bp}</b><small></small></div>${btn || ''}</div>`).firstElementChild;
@@ -1435,7 +1435,7 @@ window.Town = (() => {
         const r = row(o, o.st === 'unpaid' ? '<button class="l2-btn nb-go op">Оплатить</button><button class="l2-btn nb-go oc">✕</button>' : o.st === 'open' ? '<button class="l2-btn nb-go oc">Отменить</button>' : '');
         const bp = r.querySelector('.op'), bc = r.querySelector('.oc');
         if (bp) bp.onclick = () => ordPay(o.id);
-        if (bc) bc.onclick = () => { if (confirm('Отменить заказ? Залог вернётся, плата — на GRAM-баланс.')) doIt('ordCancel', { id: o.id }, ORD_TAB); };
+        if (bc) bc.onclick = () => { if (confirm('Отменить заказ? Залог и плата вернутся.')) doIt('ordCancel', { id: o.id }, ORD_TAB); };
         box.append(r);
       }
       box.insertAdjacentHTML('beforeend', `<div class="ic-sec">Доска заказов${O.done ? ` · вы выполнили: ${O.done}` : ''}</div>`);

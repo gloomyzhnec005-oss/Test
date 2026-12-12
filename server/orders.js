@@ -4,7 +4,8 @@
 //   Мастер (профессия Мастер; копии — Чертёжник) выполняет заказ сразу: работают его бонусы (шанс, «работа мастера», копии в день).
 //   Успех — вещь или копия уходит заказчику, мастер получает плату в GRAM минус комиссия игры (после удержания, как продажи).
 //   Неудача ковки — часть ресурсов сгорает (как у мастера), чертёж, остаток ресурсов и плата возвращаются заказчику.
-//   Отмена и срок (3 дня) — залог назад; плата — на GRAM-баланс заказчика (как пополнение: тратить можно, вывести нельзя).
+//   Отмена и срок (3 дня) — залог назад; плата — тем же способом: ⭐ — звёздами (возврат Telegram), с баланса GRAM — туда же
+//   (выводимые остаются выводимыми), TON из кошелька — GRAM к выводу сразу.
 const NANO = 1e9;
 const CFG = { fee: 0.1, minStars: 10, maxStars: 10000, days: 3, unpaidMin: 30, perUser: 5 };
 
@@ -36,10 +37,25 @@ module.exports = function createOrders(d) {
   };
   // Плата: ⭐ → GRAM по курсу от базовой цены (без наценки на звёзды), как у остальных покупок
   const nanoOf = (o) => d.gram.nanoOf(o.stars / d.starK);
+  // Вернуть плату тем же способом, которым платили
+  const BACK = 'плата вернулась тем же способом, которым вы платили';
   function refundPay(o, why) {
-    if (!o.paid) return;
-    d.gram.depCredit(o.uid, nanoOf(o), `Заказ №${o.id}: ${why} — плата возвращена на баланс`);
-    if (o.paid.cur === 'GBAL') d.gram.houseAdd(-nanoOf(o)); // с баланса — игра уже записала её в доход
+    const P = o.paid;
+    if (!P || P.back) return;
+    P.back = Date.now();
+    const text = `Заказ №${o.id}: ${why} — возврат платы`;
+    if (P.cur === 'GBAL' && P.parts) return d.gram.giveBack(o.uid, P.parts, text); // с баланса — в те же части (выводимые — выводимыми)
+    if (P.cur === 'XTR' && P.charge && !/^(dev|zbt)/.test(P.charge)) { // звёзды — возврат Telegram
+      Promise.resolve().then(() => d.refundStars(o.uid, P.charge)).catch((e) => { // не вышло (бот недоступен) — GRAM к выводу, чтобы деньги не пропали
+        console.error('order stars refund', o.id, e && e.message);
+        d.gram.freeCredit(o.uid, nanoOf(o), `${text}: звёзды вернуть не удалось — GRAM к выводу`);
+        P.backGram = true; save();
+        tell(o.uid, `📋 Заказ №${o.id}: звёзды вернуть не удалось — плата начислена в GRAM, их можно вывести`);
+      });
+      return;
+    }
+    if (P.cur === 'GRAM' || P.cur === 'TON') return d.gram.freeCredit(o.uid, nanoOf(o), text); // из кошелька (server/ton.js: currency 'GRAM') — GRAM к выводу
+    d.gram.depCredit(o.uid, nanoOf(o), text); // тестовая оплата
   }
 
   // ---------- Заказчик ----------
@@ -75,11 +91,11 @@ module.exports = function createOrders(d) {
   function paid(id, uid, info) {
     const o = st.list[id];
     if (!o || o.uid !== uid) return false;
-    if (o.st !== 'unpaid') { // деньги пришли, а заказ уже снят (срок оплаты вышел) — плату на GRAM-баланс
-      if (!o.paid) { o.paid = { cur: info.currency || 'XTR', at: Date.now() }; refundPay(o, 'оплата пришла после снятия заказа'); save(); tell(uid, `📋 Заказ №${o.id} уже был снят — плата вернулась на GRAM-баланс`); }
+    if (o.st !== 'unpaid') { // деньги пришли, а заказ уже снят (срок оплаты вышел) — вернуть плату
+      if (!o.paid) { o.paid = { cur: info.currency || 'XTR', at: Date.now(), charge: info.charge, parts: info.parts }; refundPay(o, 'оплата пришла после снятия заказа'); save(); tell(uid, `📋 Заказ №${o.id} уже был снят — ${BACK}`); }
       return true;
     }
-    o.st = 'open'; o.paid = { cur: info.currency || 'XTR', at: Date.now() }; o.openAt = Date.now();
+    o.st = 'open'; o.paid = { cur: info.currency || 'XTR', at: Date.now(), charge: info.charge, parts: info.parts }; o.openAt = Date.now();
     save();
     tell(uid, `📋 Заказ №${o.id} оплачен и висит на доске заказов${o.master ? ` — ждёт мастера ${o.masterName}` : ''}`);
     if (o.master) tell(o.master, `📋 Вам заказ №${o.id} от ${o.name}: ${o.type === 'forge' ? 'ковка' : 'копия'} «${bpName(o.bp)}», плата ${fmt(o.stars)} ⭐. Дом ремёсел → Заказы`);
@@ -89,7 +105,7 @@ module.exports = function createOrders(d) {
     const o = st.list[id];
     if (!o || o.uid !== p.uid || !['unpaid', 'open'].includes(o.st)) return { error: 'Этот заказ уже не отменить' };
     close(o, 'canceled', 'заказ отменён');
-    return { toast: o.paid ? 'Заказ отменён: залог вернулся, плата — на GRAM-баланс' : 'Заказ отменён, залог вернулся' };
+    return { toast: o.paid ? `Заказ отменён: залог вернулся, ${BACK}` : 'Заказ отменён, залог вернулся' };
   }
   function close(o, status, why) {
     const pr = d.profiles()[o.uid];
@@ -97,7 +113,7 @@ module.exports = function createOrders(d) {
     refundPay(o, why);
     o.st = status; o.doneAt = Date.now();
     save(); d.save();
-    if (status === 'expired') tell(o.uid, `📋 Заказ №${o.id} никто не взял за ${CFG.days} дня — залог вернулся${o.paid ? ', плата — на GRAM-баланс' : ''}`);
+    if (status === 'expired') tell(o.uid, `📋 Заказ №${o.id} никто не взял за ${CFG.days} дня — залог вернулся${o.paid ? `, ${BACK}` : ''}`);
     else for (const x of online(o.uid)) d.refresh(x);
   }
 
@@ -132,7 +148,7 @@ module.exports = function createOrders(d) {
       refundPay(o, 'ковка не удалась');
       o.st = 'failed'; o.by = p.uid; o.byName = p.name; o.doneAt = Date.now();
       save(); d.save();
-      tell(o.uid, `📋 Заказ №${o.id}: ковка «${bpName(o.bp)}» у мастера ${p.name} не удалась (шанс ${Math.round(chance * 100)}%). Сгорело ${pm.lose < 0.5 ? 'четверть' : 'половина'} ресурсов и золото рецепта; чертёж и остальное вернулись, плата — на GRAM-баланс`);
+      tell(o.uid, `📋 Заказ №${o.id}: ковка «${bpName(o.bp)}» у мастера ${p.name} не удалась (шанс ${Math.round(chance * 100)}%). Сгорело ${pm.lose < 0.5 ? 'четверть' : 'половина'} ресурсов и золото рецепта; чертёж и остальное вернулись, ${BACK}`);
       return { toast: `💥 Ковка не удалась (шанс ${Math.round(chance * 100)}%) — заказ закрыт, плата вернулась заказчику` };
     }
     const it = I.createItem(R.cat, R.rar, R.tier, R.tpl);
@@ -145,7 +161,7 @@ module.exports = function createOrders(d) {
   }
   function finish(p, o, mine, pay, what) {
     d.gram.grant(p.uid, mine, 'sale', `Заказ №${o.id} от ${o.name}: ${what}`);
-    if (o.paid && o.paid.cur === 'GBAL') d.gram.houseAdd(-mine); // с баланса — вся плата уже в доходе игры; у неё остаётся комиссия
+    if (o.paid && o.paid.cur === 'GBAL') d.gram.houseAdd(pay - mine); // с баланса: плата была заморожена (Trade.take) — комиссия игре
     const pr = d.getProfile(p.uid), pf = pfOf(pr);
     if (pf) { pf.ord = (pf.ord || 0) + 1; pf.ordGram = (pf.ordGram || 0) + mine; }
     o.st = 'done'; o.by = p.uid; o.byName = p.name; o.doneAt = Date.now(); o.what = what;

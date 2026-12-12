@@ -739,6 +739,8 @@ module.exports = function createTrade(deps) {
   const houseAdd = (nano) => { st.house = (st.house || 0) + nano; save(); };
   // Вернуть на баланс как пополнение (тратить можно, вывести — нет): возврат платы за заказ мастеру (server/orders.js)
   const depCredit = (uid, nano, text) => { if (!(nano > 0)) return; credit(uid, 'orderBack', Math.round(nano), text, false); save(); };
+  // Вернуть GRAM к выводу сразу (возврат платы за заказ, оплаченный TON из кошелька)
+  const freeCredit = (uid, nano, text) => { if (!(nano > 0)) return; credit(uid, 'refund', Math.round(nano), text, false); save(); };
   const grant = (uid, nano, kind, text) => { if (!(nano > 0)) return; credit(uid, kind, Math.round(nano), text, true); save(); };
   // Обнуление игроков (админка): лоты, заявки и журнал удалённых — убрать
   // Обнуление (вайп): лоты стираются (вещи — часть прогресса), замороженные в заявках на покупку GRAM возвращаются
@@ -779,6 +781,6 @@ module.exports = function createTrade(deps) {
     return out;
   }
   const buyLog = (uid) => { const seen = new Set(), out = []; for (const e of [...st.log.filter((x) => x.uid === uid), ...(G(getProfile(uid)).log || [])]) { const k = e.t + '|' + e.text; if (!seen.has(k)) { seen.add(k); out.push(e); } } return out; };
-  return { takeOverpriced, takeMatLots, gmStarsOffer, gmMake, GM_STARS_MAX, takeItemLots, buyLog, twinData, analytics, publicStats, wipe, spendGram, grant, take, giveBack: refundTo, houseAdd, depCredit, nanoOf: (stars) => toNano(gramOf(stars)), act, isOp: (op) => Object.hasOwn(OPS, op), onDeposit, grantOrder, invoices, isOrder: (k) => Object.hasOwn(CFG.orders, k) && !CFG.orders[k].pass, adminView, adminPay, adminReject, adminAdjust, adminRefundDep, bal, migrateGoldMarket, CFG, fmt, gramOf, shopPrice, itemBounds, save };
+  return { takeOverpriced, takeMatLots, gmStarsOffer, gmMake, GM_STARS_MAX, takeItemLots, buyLog, twinData, analytics, publicStats, wipe, spendGram, grant, take, giveBack: refundTo, houseAdd, depCredit, freeCredit, nanoOf: (stars) => toNano(gramOf(stars)), act, isOp: (op) => Object.hasOwn(OPS, op), onDeposit, grantOrder, invoices, isOrder: (k) => Object.hasOwn(CFG.orders, k) && !CFG.orders[k].pass, adminView, adminPay, adminReject, adminAdjust, adminRefundDep, bal, migrateGoldMarket, CFG, fmt, gramOf, shopPrice, itemBounds, save };
 };
 module.exports.CFG = CFG;

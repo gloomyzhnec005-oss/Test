@@ -747,9 +747,10 @@ app.post('/api/gram/pay', (req, res) => {
   if (!isValidPayload(payload, true)) return res.status(400).json({ error: 'Эту покупку сейчас сделать нельзя' });
   const gram = ton.tonPrice(Math.round(inv.stars / STAR_K)), nano = Math.round(gram * 1e9);
   const pr = getProfile(who.uid);
-  const parts = Trade.spendGram(who.uid, nano, `Покупка: ${inv.invoice.title}`);
+  const ord = String(req.body.item) === 'ord'; // заказ мастеру: не покупка у игры — GRAM замораживаются (вернуть в те же части), без кредита ЗБТ и реферальной доли
+  const parts = ord ? Trade.take(who.uid, nano, `Заказ мастеру: ${inv.invoice.title}`) : Trade.spendGram(who.uid, nano, `Покупка: ${inv.invoice.title}`);
   if (!parts) return res.status(400).json({ error: `Не хватает GRAM на балансе: нужно ${Trade.fmt(nano)}, есть ${Trade.fmt(Trade.bal(pr).total)}` });
-  const ok = onPaid(payload, { amount: gram, currency: 'GBAL', charge: 'gbal' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) });
+  const ok = onPaid(payload, { amount: gram, currency: 'GBAL', charge: 'gbal' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), parts: ord ? parts : undefined });
   if (!ok) { Trade.giveBack(who.uid, parts, `Возврат: ${inv.invoice.title}`); admin.log('pay', `${who.uid}: ${req.body.item} с баланса GRAM не выдан — GRAM возвращены`); return res.status(400).json({ error: 'Покупка не прошла — GRAM возвращены на баланс' }); }
   admin.log('pay', `${pr.name || who.uid}: ${req.body.item} с баланса GRAM (${Trade.fmt(nano)} GRAM)`);
   for (const p of players.values()) if (p.uid === who.uid) refreshPlayer(p);
@@ -1235,6 +1236,13 @@ const Craft = require('./craft')({
 const Orders = require('./orders')({
   I, players, store, Econ, getProfile: (uid) => getProfile(uid), profiles: () => profiles, notifyUid: (uid, t) => notifyUid(uid, t),
   save: () => saveProfiles(), refresh: (p) => refreshPlayer(p), get gram() { return Trade; }, starK: STAR_K, craft: Craft,
+  refundStars: async (uid, charge) => { // заказ не выполнен — звёзды назад через Telegram
+    if (!bot) throw new Error('бот не запущен');
+    await bot.telegram.callApi('refundStarPayment', { user_id: Number(uid.slice(2)), telegram_payment_charge_id: charge });
+    const pay = (getProfile(uid).payments || []).find((x) => x.charge === charge);
+    if (pay) pay.refunded = Date.now(); // в админке — уже возвращено (второй раз не вернуть)
+    admin.log('pay', `${uid}: заказ мастеру — звёзды возвращены (${charge})`); saveProfiles();
+  },
 });
 // Таверна (server/tavern.js): контракты дня, слухи об именных монстрах, кости на золото, кулачная драка
 const Tavern = require('./tavern')({
