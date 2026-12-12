@@ -3000,9 +3000,9 @@ setInterval(() => {
 // Добыча там «в мешке», пока не вынесешь (см. мешок добычи выше) — риск окупается
 const isPkZone = (zid) => { const z = world.byId.get(zid); return !!(z && z.pk); };
 const pkRate = (p) => (isPkZone(p.zone) ? (p.autofarm ? 1.75 : 3.5) : 1); // золото и добыча
-// Автобой в обычных данжах: добыча ×0,6 (как опыт), золото ×0,8 (зелья автобой пьёт сам). В опасном данже — свои рейты (pkRate)
+// Автобой в обычных данжах: добыча ×0,6 (как опыт), золото тоже ×0,6 (13.12, было ×0,8). В опасном данже — свои рейты (pkRate)
 const afLootK = (p) => (p.autofarm && !isPkZone(p.zone) ? 0.6 : 1);
-const afGoldK = (p) => (p.autofarm && !isPkZone(p.zone) ? 0.8 : 1);
+const afGoldK = (p) => (p.autofarm && !isPkZone(p.zone) ? 0.6 : 1);
 const pkXpRate = (p) => (isPkZone(p.zone) ? (p.autofarm ? 1 : 2) : 1); // опыт: ×2, в автобое ×1
 function xpBonusK(p) {
   if (!MOBX.bal2() || !isPkZone(p.zone)) return pkXpRate(p) * (p.autofarm && MOBX.bal2() ? 0.6 : 1); // бонус группы — только в опасном данже
