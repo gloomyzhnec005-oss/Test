@@ -225,7 +225,7 @@ module.exports = function createAdmin(ctx) {
         const n = Math.round(num(d.count, 1, 50, 1));
         let got = 0;
         for (let i = 0; i < n; i++) {
-          const item = I.CLASSES[d.set] ? I.createSetItem(d.set, tier, rar, cat && I.SLOTS[cat] ? cat : null) : cat ? I.createItem(cat, rar, tier) : I.rollItem(tier, { [rar]: 1 });
+          const item = I.CLASSES[d.set] ? I.createSetItem(d.set, tier, rar, cat && I.SLOTS[cat] ? cat : null) : cat ? I.createItem(cat, rar, tier, I.TEMPLATES[cat] && I.TEMPLATES[cat][d.tpl] ? d.tpl : undefined) : I.rollItem(tier, { [rar]: 1 });
           const res = ctx.meta.grant(pr, item);
           if (res && res.error) break;
           got++;

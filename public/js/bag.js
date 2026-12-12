@@ -10,15 +10,16 @@ window.Bag = (() => {
   const SLOT_ART = new Set(['weapon', 'helm', 'armor', 'gloves', 'boots', 'ring', 'amulet', 'bag', 'cloak', 'belt', 'earring', ...(window.SLOT_ART_EXTRA || [])]); // нарисованные силуэты слотов
   const ghost = (s) => { const k = SLOT_ART.has(s) ? 'slot_' + s : s === 'ring2' ? 'slot_ring' : null; return k ? `<img class="it-art slot-ghost" src="assets/items/${k}.webp" alt="${SLOT_ICONS[s]}">` : SLOT_ICONS[s] || '▫️'; };
   const ART = new Set(window.ITEM_ART || []);
-  // Картинка предмета или эмодзи, если её ещё не нарисовали
+  // Картинка предмета или эмодзи, если её ещё не нарисовали. Своя картинка мира: <кат>_<шаблон>_t<мир>, иначе общая
+  const keys = (it) => [`${it.cat}_${it.tpl}_t${it.tier}`, it.cat + '_' + it.tpl, it.art, it.artFallback];
   const art = (it) => {
     // чертёж новой ковки: пергамент + картинка вещи поверх (рамки по редкостям — когда будут нарисованы)
-    if (it.cat === 'mat' && it.bpCat) { const k = [it.bpCat + '_' + it.bpTpl].find((x) => ART.has(x)); return `<span class="bp-ic">${ART.has('mat_bp') ? '<img class="it-art bp-bg" src="assets/items/mat_bp.webp" alt="">' : ''}${k ? `<img class="it-art bp-it" src="assets/items/${k}.webp" alt="">` : `<b class="bp-em">${it.icon}</b>`}</span>`; }
+    if (it.cat === 'mat' && it.bpCat) { const k = [`${it.bpCat}_${it.bpTpl}_t${it.tier}`, it.bpCat + '_' + it.bpTpl].find((x) => ART.has(x)); return `<span class="bp-ic">${ART.has('mat_bp') ? '<img class="it-art bp-bg" src="assets/items/mat_bp.webp" alt="">' : ''}${k ? `<img class="it-art bp-it" src="assets/items/${k}.webp" alt="">` : `<b class="bp-em">${it.icon}</b>`}</span>`; }
     // все чертежи — одна картинка; новые виды — своя картинка, иначе картинка похожего вида (art), иначе запасная (artFallback)
-    const k = it.cat === 'mat' ? 'mat_' + (String(it.mat).startsWith('bp_') ? 'bp' : it.mat) : [it.cat + '_' + it.tpl, it.art, it.artFallback].find((x) => x && ART.has(x)) || it.cat + '_' + it.tpl;
+    const k = it.cat === 'mat' ? 'mat_' + (String(it.mat).startsWith('bp_') ? 'bp' : it.mat) : keys(it).find((x) => x && ART.has(x)) || it.cat + '_' + it.tpl;
     return ART.has(k) ? `<img class="it-art" src="assets/items/${k}.webp" alt="" draggable="false">` : it.icon;
   };
-  const mini = (it) => { const k = [it.cat + '_' + it.tpl, it.art, it.artFallback].find((x) => x && ART.has(x)); return k ? `<img class="it-mini" src="assets/items/${k}.webp" alt="">` : it.icon; };
+  const mini = (it) => { const k = keys(it).find((x) => x && ART.has(x)); return k ? `<img class="it-mini" src="assets/items/${k}.webp" alt="">` : it.icon; };
   const crest = (cls) => (ART.has('crest_' + cls) ? `<img class="it-mini" src="assets/items/crest_${cls}.webp" alt="">` : '◆');
   const ic = (k) => `<img class="ui-ic" src="assets/ui/ic_${k}.webp" alt="">`;
   const SOCKET = '<img class="it-mini" src="assets/items/ui_socket.webp" alt="">';
