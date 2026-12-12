@@ -119,13 +119,13 @@ window.GameScene = class GameScene extends Phaser.Scene {
         const pid = obj.getData('playerId');
         if (this.zone && this.zone.pk) {
           const proxy = [...this.monsters.values()].find((e) => e.pvp && e.data && e.data.pv === pid);
-          if (proxy) { this.targetId = proxy.data.id; this.tryAttack(true); return; }
+          if (proxy) { this.targetId = this.pickedId = proxy.data.id; this.tryAttack(true); return; }
         }
         if (this.ui.onPlayer) this.ui.onPlayer(pid);
         return;
       }
       if (obj.getData('monsterId')) {
-        this.targetId = obj.getData('monsterId');
+        this.targetId = this.pickedId = obj.getData('monsterId');
         this.tryAttack(true);
       }
     });
@@ -2876,10 +2876,14 @@ window.GameScene = class GameScene extends Phaser.Scene {
     // Цель, выбранная кнопкой смены цели, держится дальше: к ней подходим, а не переключаемся на ближайшую
     const keep = cur && cur.data && cur.data.id === this.pickedId ? Math.max(range + 120, 480) : range + 120;
     if (cur && cur.pvp && ((this.players.get(cur.data.pv) || {}).data || {}).stealth) cur = null;
+    // Автобой бьёт только монстров: героя — лишь если игрок сам выбрал его (тап или кнопка смены цели)
+    const auto = !!this.autoFarm, mine = (e) => e.data && e.data.id === this.pickedId;
+    if (cur && auto && (cur.pvp || cur.heroClone) && !mine(cur)) cur = null;
     if (cur && !gone(cur) && Phaser.Math.Distance.Between(me.x, me.y, cur.c.x, cur.c.y) <= keep && seen(cur)) return cur;
     let best = null, bestD = range + 60;
     for (const [id, e] of this.monsters) {
       if (gone(e)) continue;
+      if (auto && (e.pvp || e.heroClone)) continue;
       // Опасный данж: мирных (белых) игроков сам прицел не выбирает — только тапом по герою; розовых и красных — можно
       if (e.pvp && this.zone && this.zone.pk) { const pl = this.players.get(e.data.pv); if (!pl || !pl.data || !pl.data.pk) continue; }
       if (e.pvp) { const pl = this.players.get(e.data.pv); if (pl && pl.data && pl.data.stealth) continue; } // невидимый герой — не цель
@@ -3010,6 +3014,10 @@ window.GameScene = class GameScene extends Phaser.Scene {
     const skip = this.afSkip || (this.afSkip = new Map()); // недостижимые цели (за стенами лабиринта): id → до какого времени не брать
     let t = this.targetId && this.monsters.get(this.targetId);
     const gone = (e) => e.killAt && performance.now() - e.killAt < 1200;
+    if (t && (t.pvp || t.heroClone) && t.data.id === this.pickedId && !gone(t)) { // героя игрок выбрал сам — подходим и бьём его
+      this.walkTo = null; this.autoWalk = Math.hypot(t.c.x - me.x, t.c.y - me.y) > range - 6 ? t.data.id : null;
+      return;
+    }
     if (t && (t.pvp || t.heroClone || gone(t) || skip.get(t.data.id) > time)) t = null;
     if (!t) { // ближайший монстр; видимые напрямую — в приоритете
       let bd = 1e9;
