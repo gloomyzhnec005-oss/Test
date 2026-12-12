@@ -3,7 +3,8 @@
 //   team     — команда на команду 2×2 (группа из двух встаёт в очередь вместе), рейтинг;
 //   clone    — бой со своим клоном: копия героя сильнее вас (здоровье ×1.6, урон ×1.15);
 //   champion — бой с тенью чемпиона: копия героя лучшего по рейтингу игрока;
-//   brawl    — свободная схватка всех против всех (общая арена мира, server/world.js pvp_<город>).
+//   brawl    — свободная схватка всех против всех (общая арена мира, server/world.js pvp_<город>);
+//   royale   — арена на выбывание по расписанию (раздел ниже).
 // Матч идёт на отдельной копии арены; павшие ждут конца боя; по времени побеждает сторона с большим запасом здоровья.
 
 const MODES = {
@@ -294,10 +295,209 @@ module.exports = function createArena(d) {
     setTimeout(() => close(m), 3000);
   }
 
+  // ---------- Арена на выбывание (13.12): все против всех по раундам ----------
+  // Запись — за 10 минут до начала (из любого места). Каждый раунд должна выбыть половина живых (нечётное — с округлением вверх:
+  // 11 → выбывают 6). Набралась половина — раунд окончен, живые идут дальше. За 5 минут не набралась — дальше идут все живые.
+  // Раундов не больше 6: в последнем, если живых больше одного, побеждает тот, у кого больше побед, при равенстве — больше здоровья.
+  // Две арены: «по мирам» (уровни как у обычной арены) и «общая» (все с 10 уровня; урон и здоровье подравнены к среднему по бойцам)
+  const ROY = { regMs: 10 * 60e3, min: +process.env.ROY_MIN || 8, roundMs: (+process.env.ROY_ROUND_S || 300) * 1000, maxRounds: 6, gapMs: 8000, outMs: 2500, allLvl: 10,
+    // время начала по Москве: часы
+    at: { world: [14, 20], all: [17, 22] },
+    prize: [{ gems: 100, gold: 3000 }, { gems: 50, gold: 1500 }, { gems: 25, gold: 800 }, { gems: 25, gold: 800 }], // 1–4 место (золото × мир)
+    each: 200, kill: 100 }; // каждому участнику и за каждую победу (× мир)
+  const ROY_NAME = { world: 'Арена на выбывание', all: 'Общая арена на выбывание' };
+  const MSK = 3 * 36e5;
+  // Ближайшее начало этого вида (мс), начиная с момента from
+  const ROY_TEST = process.env.ROY_TEST_IN ? Date.now() + +process.env.ROY_TEST_IN * 60e3 : 0; // только для тестового стенда: общая арена через N минут
+  const royNext = (kind, from = Date.now()) => {
+    if (ROY_TEST && kind === 'all' && from < ROY_TEST) return ROY_TEST;
+    const day = Math.floor((from + MSK) / 864e5) * 864e5 - MSK;
+    for (let k = 0; k < 2; k++) for (const h of ROY.at[kind]) { const t = day + k * 864e5 + h * 36e5; if (t > from) return t; }
+    return day + 2 * 864e5;
+  };
+  tour.roy ??= {}; // `${kind}:${at}` → [uid]
+  const royKey = (kind, at) => `${kind}:${at}`;
+  // Мир игрока для арены «по мирам»: город мира, где он сейчас; если уровень не подходит — по уровню
+  const royTown = (p) => {
+    const z = world.byId.get(p.zone), tier = (z && z.tier) || 1, t = `town${Math.min(3, tier)}`;
+    const [lo, hi] = LEVELS[t] || [1, 99];
+    if (p.char.level >= lo && p.char.level <= hi) return t;
+    return p.char.level >= 30 ? 'town3' : p.char.level >= 15 ? 'town2' : 'town1';
+  };
+  function royReg(p, kind, on) {
+    if (!ROY.at[kind]) return { error: 'Нет такой арены' };
+    const at = royNext(kind), key = royKey(kind, at);
+    if (at - Date.now() > ROY.regMs) return { error: `Запись откроется за 10 минут до начала` };
+    if (kind === 'all' && p.char.level < ROY.allLvl) return { error: `Общая арена — с ${ROY.allLvl} уровня` };
+    const list = (tour.roy[key] ??= []);
+    // в одно время — только одна арена
+    if (on && Object.entries(tour.roy).some(([k, l]) => k !== key && l.includes(p.uid) && +k.split(':')[1] === at)) return { error: 'Вы уже записаны на другую арену в это время' };
+    const i = list.indexOf(p.uid);
+    if (on && i < 0) list.push(p.uid);
+    if (!on && i >= 0) list.splice(i, 1);
+    saveTour();
+    return { toast: on ? `🏟️ Вы записаны! Начало в ${new Date(at + MSK).toISOString().slice(11, 16)} МСК — будьте в игре, вас перенесёт на арену` : 'Запись отменена' };
+  }
+  const royInfo = (p) => Object.keys(ROY.at).map((kind) => {
+    const at = royNext(kind), list = tour.roy[royKey(kind, at)] || [];
+    return { kind, name: ROY_NAME[kind], at, open: at - Date.now() <= ROY.regMs, reg: list.includes(p.uid), n: list.length, min: ROY.min,
+      times: ROY.at[kind], lvl: kind === 'all' ? ROY.allLvl : 0, prize: ROY.prize, rounds: ROY.maxRounds, roundMin: ROY.roundMs / 60e3 };
+  });
+  // Объявления и старт
+  const royAnn = {};
+  function royClock(now) {
+    for (const kind of Object.keys(ROY.at)) {
+      const at = royNext(kind, now - 1), key = royKey(kind, at);
+      if (at - now <= ROY.regMs && !royAnn[key]) {
+        royAnn[key] = 1;
+        d.broadcast({ ev: 'roy', title: `🏟️ ${ROY_NAME[kind]} — через 10 минут`, text: 'Запись открыта в окне арены. Каждый раунд выбывает половина бойцов — победит последний!' });
+      }
+    }
+    for (const key of Object.keys(tour.roy)) {
+      const [kind, at] = [key.split(':')[0], +key.split(':')[1]];
+      if (at > now) continue;
+      const uids = tour.roy[key]; delete tour.roy[key]; saveTour();
+      if (now - at > 120e3) continue; // сервер был выключен во время начала — пропускаем
+      royStart(kind, uids);
+    }
+  }
+  function royStart(kind, uids) {
+    const ps = [];
+    for (const uid of uids) {
+      const p = [...players.values()].find((o) => o.uid === uid && !o.offline);
+      const z = p && world.byId.get(p.zone);
+      if (!p || p.match || p.dead || (z && z.castle)) { if (p) p.socket.emit('chat', { sys: true, text: `🏟️ ${ROY_NAME[kind]}: вы заняты (бой, осада или гибель) — участие пропущено` }); continue; }
+      ps.push(p);
+    }
+    const groups = kind === 'all' ? { all: ps } : ps.reduce((g, p) => { (g[royTown(p)] ??= []).push(p); return g; }, {});
+    for (const [g, list] of Object.entries(groups)) {
+      if (list.length < ROY.min) {
+        for (const p of list) p.socket.emit('chat', { sys: true, keep: true, text: `🏟️ ${ROY_NAME[kind]} не состоялась: записалось ${list.length}, нужно хотя бы ${ROY.min}` });
+        continue;
+      }
+      royMatch(kind, g === 'all' ? 'town2' : g, list);
+    }
+  }
+  const median = (a) => { const s = [...a].sort((x, y) => x - y); return s[s.length >> 1] || 1; };
+  function royPlace(m) {
+    const n = m.alive().length, r = (m.z.w / 2 - 4.5) * T, cx = m.z.ox + (m.z.w / 2) * T, cy = m.z.oy + (m.z.h / 2) * T;
+    m.alive().forEach((p, i) => {
+      const a = (i / n) * Math.PI * 2;
+      d.moveToZone(p, m.z.id, { x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r });
+      prep(p);
+    });
+  }
+  function royMatch(kind, town, list) {
+    const size = list.length <= 12 ? 24 : list.length <= 24 ? 32 : 40;
+    const z = world.addPvpInstance(town, size), now = Date.now();
+    const tier = kind === 'all' ? 2 : world.byId.get(town).tier || 1;
+    const m = { id: seq++, z, mode: 'royale', royale: true, kind, town, tier, teams: list.map((p) => [p]), all: list.slice(), out: [], kills: {}, n: list.length,
+      round: 1, startAt: now + 5000, over: false };
+    m.alive = () => m.all.filter((p) => !m.out.includes(p));
+    royRound(m, now + 5000);
+    matches.set(z.id, m);
+    // Общая арена: урон и здоровье подравнены — каждый бьёт как средний боец по среднему бойцу
+    const D0 = kind === 'all' ? median(list.map((p) => p.dmg)) : 0, H0 = kind === 'all' ? median(list.map((p) => p.maxHp)) : 0;
+    list.forEach((p, i) => {
+      p.royBack = world.byId.get(p.zone)?.kind === 'town' ? p.zone : `town${Math.min(3, (world.byId.get(p.zone) || {}).tier || 1)}`;
+      if (!world.byId.get(p.royBack)) p.royBack = 'town1';
+      p.match = m.id; p.team = i; p.matchZone = z.id;
+      p.royN = kind === 'all' ? { d: D0 / Math.max(1, p.dmg), h: p.maxHp / Math.max(1, H0) } : null;
+      leave(p);
+    });
+    royPlace(m);
+    for (const p of list) p.socket.emit('chat', { sys: true, keep: true, text: `🏟️ ${ROY_NAME[kind]}: ${list.length} бойцов. Раунд 1 через 5 секунд — выбудет ${Math.ceil(list.length / 2)}. Последний оставшийся побеждает!${kind === 'all' ? ' Сила бойцов подравнена.' : ''}` });
+    return m;
+  }
+  // Начало раунда: сколько живых должно остаться
+  function royRound(m, at) {
+    const a = m.alive().length;
+    m.roundAt = at; m.roundEnd = at + ROY.roundMs; m.need = Math.ceil(a / 2); m.keep = a - m.need; m.startAt = at;
+  }
+  function royOut(m, p, now, why) {
+    if (m.out.includes(p)) return;
+    m.out.push(p);
+    p.royPlace = m.n - m.out.length + 1;
+    const killer = Date.now() - (p.lastPvpAt || 0) < 8000 ? players.get(p.lastPvpBy) : null;
+    if (killer && killer.match === m.id && killer !== p) {
+      m.kills[killer.uid] = (m.kills[killer.uid] || 0) + 1;
+      for (const o of m.all) if (players.has(o.id) && o.match === m.id) o.socket.emit('chat', { sys: true, text: `⚔️ ${killer.name} выбил ${p.name} · осталось ${m.alive().length}` });
+    }
+    if (players.has(p.id)) {
+      p.socket.emit('chat', { sys: true, keep: true, text: `🏟️ Вы выбыли${why ? ` (${why})` : ''}: ${p.royPlace} место из ${m.n}. Награда — после конца арены` });
+      setTimeout(() => royHome(m, p), ROY.outMs);
+    }
+  }
+  function royHome(m, p) {
+    if (!players.has(p.id) || p.match !== m.id) return;
+    p.match = null; p.team = null; p.matchZone = null; p.royN = null;
+    d.revive(p); p.cc = null;
+    d.moveToZone(p, p.royBack || m.town);
+    p.socket.emit('royale', null);
+  }
+  function royTick(m, now) {
+    if (now < m.startAt) {
+      for (const p of m.alive()) if (players.has(p.id)) p.cc = { type: 'stun', until: m.startAt };
+      if ((m.sentAt || 0) + 1000 > now) return;
+      m.sentAt = now;
+      for (const p of m.alive()) p.socket.emit('royale', { pre: true, round: m.round, rounds: ROY.maxRounds, alive: m.alive().length, n: m.n, left: m.startAt - now, need: m.need, kills: m.kills[p.uid] || 0 });
+      return;
+    }
+    if (m.begunAt !== m.startAt) { m.begunAt = m.startAt; for (const p of m.alive()) if (players.has(p.id)) { if (p.cc && p.cc.until <= m.startAt) p.cc = null; p.ccImmuneUntil = 0; d.markDirty && d.markDirty(p); } }
+    for (const p of m.alive()) if (!alive(p, m)) royOut(m, p, now, players.has(p.id) && p.zone !== m.z.id ? 'покинули арену' : '');
+    const a = m.alive();
+    if (a.length <= 1) return royFinish(m, a);
+    if (a.length <= m.keep || now >= m.roundEnd) {
+      if (a.length > m.keep && m.round >= ROY.maxRounds) return royFinish(m, a); // последний раунд кончился — по победам и здоровью
+      m.round++;
+      royRound(m, now + ROY.gapMs);
+      const msg = `🏟️ Раунд ${m.round}: живых ${a.length}, выбудет ${m.need}${m.round === ROY.maxRounds ? ' · последний раунд: по времени победит тот, у кого больше побед' : ''}. Начало через ${ROY.gapMs / 1000} с — здоровье восстановлено`;
+      royPlace(m);
+      for (const p of a) p.socket.emit('chat', { sys: true, text: msg });
+      return;
+    }
+    if ((m.sentAt || 0) + 1000 > now) return;
+    m.sentAt = now;
+    for (const p of a) p.socket.emit('royale', { name: ROY_NAME[m.kind], round: m.round, rounds: ROY.maxRounds, alive: a.length, n: m.n, left: Math.max(0, m.roundEnd - now), need: a.length - m.keep, kills: m.kills[p.uid] || 0 });
+  }
+  function royFinish(m, a) {
+    if (m.over) return;
+    m.over = true;
+    // Живые в конце: по победам, потом по здоровью
+    const rest = a.slice().sort((x, y) => (m.kills[y.uid] || 0) - (m.kills[x.uid] || 0) || Math.max(0, y.hp) / y.maxHp - Math.max(0, x.hp) / x.maxHp);
+    rest.forEach((p, i) => { p.royPlace = i + 1; });
+    const ranked = [...rest, ...m.out.slice().reverse()];
+    const win = ranked[0];
+    for (const p of m.all) {
+      const place = p.royPlace || m.n, pr = d.getProfile(p.uid), P = ROY.prize[place - 1], k = m.kills[p.uid] || 0;
+      const gold = Math.round((ROY.each + ROY.kill * k + (P ? P.gold : 0)) * m.tier), gems = P ? P.gems : 0;
+      pr.gold += gold; pr.gems = (pr.gems || 0) + gems;
+      d.addPassXp(pr, place === 1 ? 20 : 8); d.quest(p.uid, 'arena');
+      addPoints(pr, k + (place === 1 ? 5 : place <= 3 ? 2 : 0));
+      if (place === 1) { (pr.titles ??= []).push(`👑 ${ROY_NAME[m.kind]}`); if (d.heroResult) d.heroResult(p.heroId, true); }
+      const text = `🏟️ ${ROY_NAME[m.kind]}: ${place} место из ${m.n} · побед ${k} · +${gold} 💰${gems ? ` · +${gems} 💎` : ''}`;
+      if (players.has(p.id)) { p.socket.emit('chat', { sys: true, keep: true, text }); if (p.match === m.id) p.socket.emit('matchEnd', { mode: ROY_NAME[m.kind], win: place === 1, gold }); }
+      else d.notifyUid(p.uid, text);
+    }
+    if (win) d.broadcast({ ev: 'roy', title: `👑 ${ROY_NAME[m.kind]}: победил ${win.name}`, text: `${win.hero.name} · ${m.n} бойцов · побед ${m.kills[win.uid] || 0}` });
+    d.save();
+    setTimeout(() => {
+      for (const p of m.all) royHome(m, p);
+      for (const mon of monsters.values()) if (mon.zone === m.z.id) monsters.delete(mon.id);
+      matches.delete(m.z.id); world.removeZone(m.z);
+    }, 3500);
+  }
+  // Общая арена: множитель урона по игроку (pvpHit)
+  const royK = (a, v) => (a.royN && v.royN && a.match === v.match ? a.royN.d * v.royN.h : 1);
+  // Тест и админка: начать арену сейчас из этих игроков
+  const royNow = (kind, uids) => royStart(kind, uids);
+  setInterval(() => royClock(Date.now()), 1000);
+
   // ---------- Ход матчей ----------
   function tick(now) {
     for (const m of matches.values()) {
       if (m.over) continue;
+      if (m.royale) { royTick(m, now); continue; }
       const M = MODES[m.mode];
       // До начала боя: оглушение на время отсчёта
       if (now < m.startAt) { for (const tm of m.teams) for (const p of tm) if (players.has(p.id)) p.cc = { type: 'stun', until: m.startAt }; continue; }
@@ -336,6 +536,7 @@ module.exports = function createArena(d) {
       waiting: !M.solo && world.byId.get(p.zone)?.kind === 'town' ? (queues[qKey(p.zone, id)] || []).reduce((s, e) => s + e.ids.length, 0) : 0 })),
     queued: (inQueue(p) || [null])[0]?.split(':')[1] || null,
     tour: tourInfo(p),
+    roy: royInfo(p),
   });
   function tourInfo(p) {
     const wk = weekKey(), list = ranking(wk), me = d.getProfile(p.uid);
@@ -361,5 +562,5 @@ module.exports = function createArena(d) {
     }
     saveTour();
   }
-  return { join, leave, info, tourInfo, addPoints, sameTeam, holdsDeath, matches, MODES, glJoin, settle, glOwed, glWipe };
+  return { join, leave, info, tourInfo, royReg, royK, royNow, ROY, addPoints, sameTeam, holdsDeath, matches, MODES, glJoin, settle, glOwed, glWipe };
 };

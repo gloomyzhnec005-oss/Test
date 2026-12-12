@@ -705,6 +705,21 @@ window.Town = (() => {
         box.append(gl);
       }
     }
+    // Арена на выбывание: по расписанию, запись за 10 минут
+    for (const R of info.roy || []) {
+      const hm = (t) => new Date(t + 3 * 36e5).toISOString().slice(11, 16), left = Math.max(0, R.at - Date.now()), mm = Math.ceil(left / 60e3);
+      const rb = el(`<div class="tw-banner hero tour"><b>🏟️ ${R.name} · ${R.open ? `начало через ${mm} мин` : `в ${hm(R.at)} МСК`}</b>
+        <small>Все против всех. Каждый раунд выбывает половина бойцов (из нечётного числа — на одного больше); раунд — до ${R.roundMin} мин, не успели — дальше идут все живые. Раундов не больше ${R.rounds}: в последнем по времени побеждает тот, у кого больше побед. ${R.lvl ? `С ${R.lvl} уровня, сила бойцов подравнена — решает умение.` : 'Бойцы своего мира, по уровням арены.'} Каждый день в ${R.times.map((h) => `${h}:00`).join(' и ')} МСК, нужно хотя бы ${R.min} бойцов.</small>
+        <small>Награды: ${R.prize.map((p, i) => `${i + 1} — ${p.gems} 💎`).join(' · ')}, золото — всем, больше за победы и место</small>
+        ${R.open ? `<small>Записано: <b>${R.n}</b></small><button class="l2-btn wide">${R.reg ? 'Отменить запись' : 'Записаться'}</button>` : '<small>Запись откроется за 10 минут до начала</small>'}</div>`);
+      const b = rb.querySelector('button');
+      if (b) b.onclick = async () => {
+        const r = await new Promise((res) => ctx.socket.emit('arena', { op: R.reg ? 'royUnreg' : 'royReg', kind: R.kind }, res));
+        toast(r.error || r.toast);
+        if (!r.error) PANELS.arena();
+      };
+      box.append(rb);
+    }
     for (const m of info.modes) {
       const queued = info.queued === m.id;
       const sub = `${DESC[m.id] || ''}${m.solo ? ` · наград сегодня: ${m.perDay - m.left}/${m.perDay}` : ` · в очереди: ${m.waiting}`}`;

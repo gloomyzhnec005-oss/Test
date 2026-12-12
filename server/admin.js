@@ -458,6 +458,13 @@ module.exports = function createAdmin(ctx) {
   };
   // Экономика по дням: приход и расход золота и самоцветов, мифики, покупки (server/econ.js)
   r.post('/econ', act(() => { ctx.econ.reconcile(); return { days: ctx.econ.view(14) }; }));
+  // Арена на выбывание: начать сейчас (uids — кого; без списка — все в сети с 10 уровня)
+  r.post('/royNow', act((d) => {
+    const kind = d.kind === 'all' ? 'all' : 'world';
+    const uids = Array.isArray(d.uids) && d.uids.length ? d.uids.map(String) : [...new Set([...ctx.players.values()].filter((p) => !p.offline && p.char && p.char.level >= 10).map((p) => p.uid))];
+    ctx.Arena.royNow(kind, uids);
+    return { text: `Арена на выбывание: позвано ${uids.length}` };
+  }, (d) => `арена на выбывание сейчас (${d.kind || 'world'})`));
   // Герои за 7 дней: игроки, уровень, часы, доля автобоя, урон в минуту в данже, арена и PvP; owners — у скольких активных игроков есть герой
   r.post('/heroes', act(() => {
     const since = Date.now() - 7 * 864e5, owners = {};

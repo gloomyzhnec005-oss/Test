@@ -140,7 +140,7 @@ app.use('/vendor/phaser.min.js', (req, res) =>
 const admin = createAdmin({ evCast: (m) => evCast(m),
   C, I, MOBX, verifyInitData, store, version: () => VERSION,
   get players() { return players; }, get monsters() { return monsters; }, get world() { return world; },
-  get D() { return D; }, get Castle() { return Castle; }, get meta() { return meta; }, get io() { return io; }, profiles: null,
+  get D() { return D; }, get Castle() { return Castle; }, get Arena() { return Arena; }, get meta() { return meta; }, get io() { return io; }, profiles: null,
   getProfile: (uid) => getProfile(uid), getChar: (uid, h) => getChar(uid, h), saveProfiles: () => saveProfiles(),
   refreshUid: (uid) => refreshUid(uid), markDirty: (p) => markDirty(p), moveToZone: (...a) => moveToZone(...a),
   hurtPlayer: (...a) => hurtPlayer(...a), grantXp: (...a) => grantXp(...a), unlockedSkills: (...a) => unlockedSkills(...a), xpForLevel: (l) => xpForLevel(l), syncCooldowns: (...a) => syncCooldowns(...a),
@@ -2047,8 +2047,8 @@ function pvpHit(p, m, raw, opt) {
   // Кира: уязвимые точки (пассивка) и пробитая защита («Удар в уязвимость») — и по героям
   const nowK = Date.now(), kiraK = (m.weakSpotBy === p.id && m.weakSpotUntil > nowK ? pasScale(p, 1.5) : 1) * (m.brokenUntil > nowK ? 1.25 : 1);
   // «Добивания» по монстрам (казнь, жертва, раскол льда…) наносят здоровье цели целиком — по героям не больше 25% их здоровья
-  const dmg = opt.fixed ? Math.min(raw * (opt.reflect ? 1 : PVP_K), victim.maxHp * 0.25) /* отражение считается от уже полученного урона — без второго ×0,3 */ : raw * dmgMult(p) * (C.HERO_TUNE[p.heroId] || 1) * (0.85 + Math.random() * 0.3) * (crit ? 1.6 : 1) * PVP_K * pvpGap(p, victim) * kiraK
-    * (!opt.basic && !opt.pet && p.gear && p.gear.skill ? 1 + p.gear.skill / 100 : 1);
+  const dmg = Arena.royK(p, victim) * (opt.fixed ? Math.min(raw * (opt.reflect ? 1 : PVP_K), victim.maxHp * 0.25) /* отражение считается от уже полученного урона — без второго ×0,3 */ : raw * dmgMult(p) * (C.HERO_TUNE[p.heroId] || 1) * (0.85 + Math.random() * 0.3) * (crit ? 1.6 : 1) * PVP_K * pvpGap(p, victim) * kiraK
+    * (!opt.basic && !opt.pet && p.gear && p.gear.skill ? 1 + p.gear.skill / 100 : 1));
   pkOnHit(p, victim); // опасный данж: напал на мирного — «розовый»
   // PvP-щит: сначала урон игроков принимает он (с учётом защиты цели), потом здоровье
   let raw2 = dmg;
@@ -3749,6 +3749,7 @@ io.on('connection', (socket) => {
     if (d.op === 'join') return cb(Arena.join(p, d.mode));
     if (d.op === 'leave') { Arena.leave(p); return cb({ ok: true }); }
     if (d.op === 'glJoin') return cb(Arena.glJoin(p));
+    if (d.op === 'royReg' || d.op === 'royUnreg') return cb(Arena.royReg(p, d.kind, d.op === 'royReg'));
     cb(Arena.info(p));
   });
 
