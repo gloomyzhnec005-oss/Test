@@ -138,11 +138,11 @@ module.exports = function createMail(deps) {
   }
   const unread = (pr) => box(pr).filter((m) => !m.read).length;
   // Письмо от игры (награды мирового босса и т.п.): вложения — вещи, материалы, золото, самоцветы; ящик не ограничен
-  function system(uid, { fromName, title, text, items = [], mats = {}, gold = 0, gems = 0, xp = 0, spins = 0, itemSpins = 0, heroes = [], keep = 0 }) {
+  function system(uid, { fromName, title, text, items = [], mats = {}, gold = 0, gems = 0, xp = 0, spins = 0, itemSpins = 0, heroes = [], keep = 0, noSave = 0 }) {
     const pr = getProfile(uid);
     for (const it of items) delete it.loc;
     box(pr).unshift({ id: 'm' + (seq++).toString(36), from: null, sys: true, fromName: fromName || 'Игра', title, at: Date.now(), text: String(text || '').slice(0, 600), items, mats, gold, gems, xp, spins, itemSpins, heroes, ...(keep ? { keep: 1 } : {}) });
-    save();
+    if (!noSave) save(); // разовые рассылки при запуске сохраняют один раз в конце, иначе — полная запись файла на каждое письмо
   }
   return { act, unread, system };
 };
