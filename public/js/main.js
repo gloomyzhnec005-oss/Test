@@ -983,10 +983,12 @@
           ${c.system ? '<p class="sheet-hint">🎓 Академия — клан для обучения: чат и помощь наставников. Хотите в настоящий клан — подайте заявку во вкладке «Рейтинг кланов» (из Академии выйдете, когда вас примут) или создайте свой.</p>' : ''}<div class="ic-sec">Участники</div>`;
           for (const m of c.members.sort((a, b) => b.online - a.online)) {
             const row = document.createElement('div'); row.className = 'tw-ev';
-            row.innerHTML = `<div><b></b><small>${m.leader ? '👑 глава · ' : ''}ур. ${m.lvl || 1} · ${m.online ? '🟢 в сети' : `⚫ ${(() => { const h = Math.floor((Date.now() - (m.seen || 0)) / 36e5); return !m.seen ? 'не в сети' : h < 1 ? 'был меньше часа назад' : h < 24 ? `был ${h} ч назад` : `был ${Math.floor(h / 24)} дн. назад`; })()}`}</small></div>${lead && !m.leader ? '<button class="l2-btn ghost">Исключить</button>' : ''}`;
+            row.innerHTML = `<div><b></b><small>${m.leader ? '👑 глава · ' : ''}ур. ${m.lvl || 1} · ${m.online ? '🟢 в сети' : `⚫ ${(() => { const h = Math.floor((Date.now() - (m.seen || 0)) / 36e5); return !m.seen ? 'не в сети' : h < 1 ? 'был меньше часа назад' : h < 24 ? `был ${h} ч назад` : `был ${Math.floor(h / 24)} дн. назад`; })()}`}</small></div>${lead && !m.leader ? `<div class="btn-row"><button class="l2-btn ghost cl-take">${m.take ? '📦 Запретить брать' : '📦 Разрешить брать'}</button><button class="l2-btn ghost cl-kick">Исключить</button></div>` : ''}`;
             row.querySelector('b').textContent = m.name;
-            const k = row.querySelector('button');
+            if (!m.leader && !c.system) row.querySelector('small').insertAdjacentHTML('beforeend', m.take ? ` · 📦 берёт из хранилища${m.wait > 0 ? ` через ${Math.ceil(m.wait / 864e5)} дн.` : ''}` : '');
+            const k = row.querySelector('.cl-kick'), tk = row.querySelector('.cl-take');
             if (k) k.onclick = async () => { const x = await clanAct({ op: 'kick', uid: m.uid }); Town.toast(x.error || x.toast); reopen(0); };
+            if (tk) tk.onclick = async () => { const x = await clanAct({ op: 'vaultAllow', uid: m.uid, on: !m.take }); Town.toast(x.error || x.toast); reopen(0); };
             box.append(row);
           }
           box.insertAdjacentHTML('beforeend', '<p class="sheet-hint">Новые участники подают заявку во вкладке «Клан → Кланы»; ещё можно пригласить из профиля игрока (тап по герою на карте) → «В клан».</p>');
@@ -1010,7 +1012,7 @@
         };
         const vault = () => {
           const box = document.createElement('div');
-          box.innerHTML = `<p class="sheet-hint">Хранилище клана: ${c.vault.length} / ${c.vaultMax}. Положите ненужную вещь — соклановцы смогут её взять (до 3 в день, глава — без лимита).</p>
+          box.innerHTML = `<p class="sheet-hint">Хранилище клана: ${c.vault.length} / ${c.vaultMax}. Положите ненужную вещь — её смогут взять глава и те, кому он разрешил (вкладка участников), через 7 дней после вступления в клан; до 3 вещей в день, глава — без лимита.</p>
             <button class="l2-btn wide" id="clPut">📥 Положить из сумки</button><div class="ic-sec">Предметы</div>`;
           if (!c.vault.length) box.insertAdjacentHTML('beforeend', '<small>Пока пусто</small>');
           for (const it of c.vault) {
@@ -1156,7 +1158,7 @@
         }
         Town.open('✉️ Почта', box);
       };
-      window.openMail = openMail;
+      window.openMail = openMail; window.openClan = openClan;
       // ---------- Наследие ЗБТ: подарок ветерана по уровню и выбор по вложениям (вернуть звёзды или оставить ×1,5 самоцветами) ----------
       const openZbt = async () => {
         const r = await Bag.act('zbtInfo');

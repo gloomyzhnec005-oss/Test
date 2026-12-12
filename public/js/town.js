@@ -263,7 +263,7 @@ window.Town = (() => {
     const brawl = () => {
       const B = T.brawl, mine = B.list.find((c) => c.mine), lvl = (ctx.hero && ctx.hero.level) || 0;
       const box = el(`<div class="pass-head"><b>👊 Рейтинг драки ${B.me.r}</b><small>Победы ${B.me.w} · поражения ${B.me.l}</small></div>
-        <p class="sheet-hint">Кулачный бой — сила героя не важна, у обоих ${B.hp} здоровья. Каждый ход выберите 2 места удара и 2 места защиты (${B.turnSec} с на ход). Голова ×${B.zk[0]}, грудь ×${B.zk[4]}, ноги ×${B.zk[6]}, руки ×${B.zk[2]}. Победителю — ставки обоих минус ${B.fee * 100}%. Ничья — ставки возвращаются.</p>
+        <p class="sheet-hint">Кулачный бой — сила героя не важна, у обоих ${B.hp} здоровья. Каждый ход выберите 2 места удара и 2 места защиты (${B.turnSec} с на ход). Голова ×${B.zk[0]}, грудь ×${B.zk[4]}, ноги ×${B.zk[6]}, руки ×${B.zk[2]}. Победителю — ставки обоих минус комиссия: золото ${B.goldFee * 100}%, GRAM ${B.fee * 100}%. Ничья — ставки возвращаются.</p>
         ${B.active ? '<button class="l2-btn wide br-back">👊 Вернуться в драку</button>' : ''}
         <div class="ic-sec">Вызвать на драку</div><div class="dice-row g"></div><div class="dice-row r"></div>
         <button class="l2-btn wide br-bot">🍺 Потренироваться с трактирщиком</button>

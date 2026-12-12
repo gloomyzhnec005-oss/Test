@@ -1252,7 +1252,12 @@ const Tavern = require('./tavern')({
   get gram() { return Trade; },
 });
 // ---------- Кланы (data/clans.json): название, тег, глава, участники, история кланового чата ----------
-const CLAN = { price: 10000, max: 30, vault: 50, takesPerDay: 3 };
+const CLAN = { price: 10000, max: 30, vault: 50, takesPerDay: 3, takeWaitDays: 7 };
+// Хранилище: брать могут глава и те, кому он разрешил, — не раньше 7 дней после вступления (не обход Торгового дома: вступил, взял, вышел).
+// c.joined[uid] — когда вступил (у вступивших до 13.12 записи нет — срок уже прошёл), c.takers — кому глава разрешил брать
+const clanJoin = (c, uid) => { (c.joined ??= {})[uid] = Date.now(); };
+const clanOut = (c, uid) => { if (c.joined) delete c.joined[uid]; if (c.takers) c.takers = c.takers.filter((u) => u !== uid); };
+const takeWait = (c, uid) => Math.max(0, ((c.joined || {})[uid] || 0) + CLAN.takeWaitDays * 864e5 - Date.now());
 // Клановые задания недели: общий прогресс всех участников; награду забирает каждый, кто внёс вклад
 const CLAN_QUESTS = [
   { id: 'ck', icon: '⚔️', name: 'Охота клана', desc: 'Победите монстров всем кланом', type: 'kill', goal: 3000, reward: { gold: 2000, gems: 20 } },
@@ -1337,7 +1342,7 @@ const clanNotify = (c, text) => { for (const o of players.values()) if (c.member
 function clanView(c) {
   const online = new Set([...players.values()].map((o) => o.uid));
   return { id: c.id, name: c.name, tag: c.tag, leader: c.leader, max: c.system ? 999 : CLAN.max, system: !!c.system,
-    members: c.members.map((uid) => { const pr = getProfile(uid); return { uid, name: pr.name || 'Герой', online: online.has(uid), leader: uid === c.leader, lvl: (pr.acct || {}).level || 1, seen: pr.lastSeen || 0 }; }), // уровень и последний вход — глава видит, кто играет
+    members: c.members.map((uid) => { const pr = getProfile(uid); return { uid, name: pr.name || 'Герой', online: online.has(uid), leader: uid === c.leader, take: (c.takers || []).includes(uid), wait: takeWait(c, uid), lvl: (pr.acct || {}).level || 1, seen: pr.lastSeen || 0 }; }), // уровень и последний вход — глава видит, кто играет
     war: { pts: c.war && c.war.w === warWeek() ? c.war.pts : 0, reign: c.reignUntil > Date.now() ? c.reignUntil : 0, reigns: c.reigns || 0, pool: c.reignPool || 0 },
     log: (c.log || []).slice(-30), vault: (c.vault || []).map((it) => ({ ...I.itemView(it), by: it.clanBy || '' })), vaultMax: CLAN.vault,
     rating: clanRating(c), reqs: (c.reqs || []).map((r) => ({ uid: r.uid, name: r.name, lvl: r.lvl, at: r.at })) };
@@ -1444,7 +1449,7 @@ function clanAct(p, d) {
     if (clanOf(uid) && clanOf(uid).system) leaveAcademy(uid);
     if (clanOf(uid)) { saveClans(); return { error: 'Игрок уже вступил в другой клан', clan: clanView(mine) }; }
     if (mine.members.length >= CLAN.max) return { error: 'В клане нет мест' };
-    mine.members.push(uid); getProfile(uid).clan = mine.id; clearReqs(uid);
+    mine.members.push(uid); clanJoin(mine, uid); getProfile(uid).clan = mine.id; clearReqs(uid);
     saveClans(); saveProfiles(); setClanTag(uid);
     clanNotify(mine, `🛡️ ${req.name} вступил в клан`); notifyUid(uid, `🛡️ Вас приняли в клан «${mine.name}»!`);
     return { toast: `${req.name} принят в клан`, clan: clanView(mine) };
@@ -1471,10 +1476,24 @@ function clanAct(p, d) {
     saveClans(); saveProfiles();
     return { toast: 'Предмет в хранилище клана', clan: clanView(mine) };
   }
+  if (d.op === 'vaultAllow') { // глава: разрешить или запретить участнику брать из хранилища
+    if (!mine || mine.leader !== p.uid) return { error: 'Разрешать может только глава клана' };
+    const uid = String(d.uid || '');
+    if (uid === p.uid || !mine.members.includes(uid)) return { error: 'Нет такого участника' };
+    mine.takers = (mine.takers || []).filter((u) => u !== uid);
+    if (d.on) mine.takers.push(uid);
+    saveClans();
+    return { toast: d.on ? 'Теперь может брать вещи из хранилища' : 'Больше не может брать из хранилища', clan: clanView(mine) };
+  }
   if (d.op === 'vaultTake') {
     if (!mine) return { error: 'Вы не в клане' };
     const it = (mine.vault || []).find((x) => x.id === String(d.id || ''));
     if (!it) return { error: 'Предмета уже нет' };
+    if (mine.leader !== p.uid) {
+      if (!(mine.takers || []).includes(p.uid)) return { error: 'Брать вещи из хранилища разрешает глава клана' };
+      const w = takeWait(mine, p.uid);
+      if (w > 0) return { error: `Брать из хранилища можно через ${CLAN.takeWaitDays} дней после вступления в клан — осталось ${Math.ceil(w / 864e5)} дн.` };
+    }
     if ((pr.items || []).filter((i) => i.loc !== 'wh').length >= meta.bagSize(pr)) return { error: 'Сумка полна — освободите место' };
     const day = new Date().toISOString().slice(0, 10);
     if (pr.clanTakeDay !== day) { pr.clanTakeDay = day; pr.clanTakes = 0; }
@@ -1530,14 +1549,14 @@ function clanAct(p, d) {
     if (mine) return { error: 'Сначала выйдите из своего клана' };
     if (c.members.length >= CLAN.max) return { error: 'В клане нет мест' };
     c.invited = c.invited.filter((u) => u !== p.uid);
-    c.members.push(p.uid); pr.clan = c.id; clearReqs(p.uid); saveClans(); saveProfiles(); setClanTag(p.uid);
+    c.members.push(p.uid); clanJoin(c, p.uid); pr.clan = c.id; clearReqs(p.uid); saveClans(); saveProfiles(); setClanTag(p.uid);
     clanNotify(c, `🛡️ ${p.name} вступил в клан`);
     return { toast: `Вы вступили в клан «${c.name}»`, clan: clanView(c) };
   }
   if (d.op === 'leave') {
     if (!mine) return { error: 'Вы не в клане' };
     if (mine.system) { leaveAcademy(p.uid); pr.academyLeft = true; setClanTag(p.uid); return { toast: 'Вы вышли из Академии героев' }; }
-    mine.members = mine.members.filter((u) => u !== p.uid); pr.clan = null;
+    mine.members = mine.members.filter((u) => u !== p.uid); clanOut(mine, p.uid); pr.clan = null;
     if (!mine.members.length) delete clans[mine.id];
     else { if (mine.leader === p.uid) mine.leader = mine.members[0]; clanNotify(mine, `🛡️ ${p.name} покинул клан`); }
     if (!mine.members.length) for (const it of mine.vault || []) { delete it.clanBy; it.loc = 'wh'; pr.items.push(it); } // последний забирает хранилище на склад
@@ -1548,7 +1567,7 @@ function clanAct(p, d) {
     if (!mine || mine.leader !== p.uid) return { error: 'Исключать может только глава клана' };
     const uid = String(d.uid || '');
     if (uid === p.uid || !mine.members.includes(uid)) return { error: 'Нет такого участника' };
-    mine.members = mine.members.filter((u) => u !== uid); getProfile(uid).clan = null;
+    mine.members = mine.members.filter((u) => u !== uid); clanOut(mine, uid); getProfile(uid).clan = null;
     clanNotify(mine, `🛡️ ${getProfile(uid).name || 'Игрок'} исключён из клана`); notifyUid(uid, `🛡️ Вас исключили из клана «${mine.name}»`);
     saveClans(); saveProfiles(); setClanTag(uid);
     return { toast: 'Участник исключён', clan: clanView(mine) };

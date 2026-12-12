@@ -11,9 +11,10 @@ const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
 // Места удара: голова, руки, грудь, ноги — по два (лево/право). Множитель урона по месту
 const ZONES = [['Голова слева', 1.5], ['Голова справа', 1.5], ['Левая рука', 0.8], ['Правая рука', 0.8], ['Грудь слева', 1.2], ['Грудь справа', 1.2], ['Левая нога', 1], ['Правая нога', 1]];
-const BR = { hp: 100, base: 10, turnMs: 20000, maxTurns: 20, fee: 0.05, gramLvl: 15, gramMax: 5,
+const BR = { hp: 100, base: 10, turnMs: 20000, maxTurns: 20, fee: 0.05, goldFee: 0.1, // комиссия: GRAM 5%, золото 10% (13.12)
+  gramLvl: 15, gramMax: 5,
   gold: [200, 1000, 5000, 20000], gram: [0.5, 1, 2, 5], waitMs: 10 * 60e3, afk: 2 };
-const DICE = { keeperK: 1.9, fee: 0.05, stakes: [100, 500, 2000, 10000], waitMs: 10 * 60e3 };
+const DICE = { keeperK: 1.9, fee: 0.1, stakes: [100, 500, 2000, 10000], waitMs: 10 * 60e3 };
 const RUMOR_NAMES = ['Кровавый Клык', 'Старый Шрам', 'Хромой Ужас', 'Ночная Пасть', 'Железная Шкура', 'Тихая Смерть', 'Безглазый', 'Рваное Ухо', 'Пепельный Вожак', 'Седая Тень', 'Костолом', 'Вдовий Плач'];
 
 module.exports = function createTavern(d) {
@@ -307,7 +308,7 @@ module.exports = function createTavern(d) {
       if (!win) { giveBack(f.a.uid, f.stake, f.pa, 'ничья'); giveBack(f.b.uid, f.stake, f.pb, 'ничья'); }
       else {
         const W = win === 'a' ? f.a : f.b, L = win === 'a' ? f.b : f.a, wpr = win === 'a' ? A : B, lpr = win === 'a' ? B : A;
-        if (f.stake && f.stake.cur === 'gold') { const prize = Math.round(f.stake.amt * 2 * (1 - BR.fee)); wpr.gold += prize; d.Econ.gold('brawl', prize); f.prize = `${fmtG(prize)} 💰`; }
+        if (f.stake && f.stake.cur === 'gold') { const prize = Math.round(f.stake.amt * 2 * (1 - BR.goldFee)); wpr.gold += prize; d.Econ.gold('brawl', prize); f.prize = `${fmtG(prize)} 💰`; }
         else if (f.stake && f.stake.cur === 'gram') {
           const pot = Math.round(f.stake.amt * NANO) * 2, prize = Math.round(pot * (1 - BR.fee));
           d.gram.houseAdd(pot - prize);
@@ -352,7 +353,7 @@ module.exports = function createTavern(d) {
       contracts: contracts(p).map((c) => ({ ...c, reward: { gold: c.reward.gold, mats: Object.entries(c.reward.mats || {}).map(([k, v]) => ({ name: I.MATS[k].name, icon: I.MATS[k].icon, n: v })), bp: !!c.reward.bp } })),
       rumors: rumorsView(),
       dice: { stakes: DICE.stakes, keeperK: DICE.keeperK, fee: DICE.fee, tables: Object.values(st.dice).map((t) => ({ id: t.id, name: t.name, stake: t.stake, mine: t.uid === p.uid })) },
-      brawl: { gold: BR.gold, gram: BR.gram, gramLvl: BR.gramLvl, fee: BR.fee, zones: ZONES.map((z) => z[0]), zk: ZONES.map((z) => z[1]), base: BR.base, hp: BR.hp, turnSec: BR.turnMs / 1000, maxTurns: BR.maxTurns,
+      brawl: { gold: BR.gold, gram: BR.gram, gramLvl: BR.gramLvl, fee: BR.fee, goldFee: BR.goldFee, zones: ZONES.map((z) => z[0]), zk: ZONES.map((z) => z[1]), base: BR.base, hp: BR.hp, turnSec: BR.turnMs / 1000, maxTurns: BR.maxTurns,
         me: { r: b.r, w: b.w, l: b.l }, active: !!fightOf(p.uid),
         list: Object.values(st.br).map((c) => ({ id: c.id, name: c.name, hero: c.hero, rating: c.rating, stake: stakeText(c.stake), mine: c.uid === p.uid })) },
       gold: pr.gold,

@@ -7,7 +7,7 @@
 //   Отмена и срок (3 дня) — залог назад; плата — тем же способом: ⭐ — звёздами (возврат Telegram), с баланса GRAM — туда же
 //   (выводимые остаются выводимыми), TON из кошелька — GRAM к выводу сразу.
 const NANO = 1e9;
-const CFG = { fee: 0.1, minStars: 10, maxStars: 10000, days: 3, unpaidMin: 30, perUser: 5 };
+const CFG = { fee: 0.2, minStars: 10, maxStars: 10000, days: 3, unpaidMin: 30, perUser: 5 };
 
 module.exports = function createOrders(d) {
   const { I, players } = d;

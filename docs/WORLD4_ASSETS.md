@@ -2,6 +2,10 @@
 
 Нарезано 11.12 из присланных архивов (СН-1…СН-10, СН-21, СН-23). В коде IV мира пока нет: файлы ждут подключения.
 
+**Решения владельца (13.12):** вход в город IV мира — с **45 уровня** (`minLevel: 45` в `WORLDS`, server/world.js).
+Вместе с IV миром потолок уровня — **60** (`MAX_LEVEL` в server/mobs.js); уровни 50–59 вдвое длиннее (`XP_HI` там же —
+включается сам, когда `MAX_LEVEL > 50`). Мастерство на 50 при этом замораживается.
+
 - **Город** (`public/assets/world/snow/`): `tiles.png` (16 тайлов), `objects/` 12, `buildings/` 12, `portals/` 6 + `pk.png` (кровавый портал).
   Объекты: tree, goldTree, bush, crystal, boulder, dragonStatue, lantern, sled, totem, fountain, logs, runeStone.
 - **Материалы ковки:** `public/assets/items/mat_ore4.webp`, `mat_ess4.webp`, `mat_core4.webp` (ледяная сталь, эссенция пурги, сердце великана).
