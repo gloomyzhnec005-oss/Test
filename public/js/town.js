@@ -905,61 +905,52 @@ window.Town = (() => {
     open('📖 Зал мастеров', tabs([['Умения и пассивка', skills], ['Ветка характеристик', tree]], tabIdx || 0));
   }
 
-  // ---------- Кузница: рецепты мира. Слева — что получится, справа — слоты всего нужного: есть — светится, нет — тусклый ----------
-  const WORLD_NAMES = { 1: 'Эльдмир', 2: 'Морграт', 3: 'Аэлион' }, WORLD_IN = { 1: 'Эльдмире', 2: 'Морграте', 3: 'Аэлионе' };
-  let crStones = 0; // сколько камней удачи положено к ковке
-  async function craftBody(tier, pickId, itemId) {
+  // ---------- Кузница: ковка по чертежам (12.12). Слева — что получится, справа — всё нужное: есть — светится, нет — тусклый ----------
+  const WORLD_IN = { 1: 'Эльдмире', 2: 'Морграте', 3: 'Аэлионе' };
+  let crStones = 0, bpPick = null; // камни удачи к ковке, выбранный чертёж
+  async function bpBody(pickId) {
     const box = document.createElement('div');
-    await Bag.refresh(); // ячейки предметов рисуются по данным сумки
-    const r = await Bag.act('recipes', { tier });
+    await Bag.refresh();
+    const r = await Bag.act('bpList');
     if (r.error) { box.innerHTML = soon(r.error); return box; }
-    const reload = async (rid, iid) => box.replaceWith(await craftBody(r.tier, rid, iid));
-    // Миры: свой — открыт, чужие — посмотреть рецепты
-    const worlds = el(`<div class="cr-worlds">${[1, 2, 3].map((t) => `<button data-t="${t}" class="${t === r.tier ? 'on' : ''}">${ROMAN[t]} · ${WORLD_NAMES[t]}${t === ctx.zone.tier ? ' ✦' : ''}</button>`).join('')}</div>`).firstElementChild;
-    worlds.onclick = async (e) => { const b = e.target.closest('[data-t]'); if (b) box.replaceWith(await craftBody(+b.dataset.t)); };
-    box.append(worlds);
-    box.insertAdjacentHTML('beforeend', `<p class="sheet-hint">${r.title}${r.here ? '' : ` · ковать можно только в ${WORLD_IN[r.tier]}`} · 💰 ${r.gold.toLocaleString('ru-RU')}</p>`);
-    const rec = r.list.find((x) => x.id === pickId) || r.list[0];
-    // Выбранный рецепт: результат → слоты
-    const item = rec.items.find((i) => i.id === itemId) || rec.items[0];
+    if (pickId) bpPick = pickId;
+    const reload = async (id) => box.replaceWith(await bpBody(id));
+    box.insertAdjacentHTML('beforeend', `<p class="sheet-hint">Вещи куются по чертежам. Чертёж и ресурсы падают в данжах, чертежи бывают в печатях снаряжения и ларцах. Куют в кузнице мира чертежа · 💰 ${r.gold.toLocaleString('ru-RU')}</p>`);
+    if (!r.list.length) { box.insertAdjacentHTML('beforeend', soon('Чертежей пока нет. Они падают с монстров данжей — чаще с «жёлтых», полубоссов и боссов.')); return box; }
+    const rec = r.list.find((x) => x.id === bpPick) || r.list[0];
+    bpPick = rec.id;
     const slot = (inner, ok, label, cls = '') => `<div class="cr-slot ${ok ? 'ok' : 'no'} ${cls}"><div class="cr-cell">${inner}</div><small>${label}</small></div>`;
-    const ghost = (cat) => `<img class="it-art slot-ghost" src="assets/items/slot_${cat}.webp" alt="">`;
-    const need = [];
-    if (rec.needItem) need.push(slot(item ? Bag.cell(item) : `<button class="it" style="--rc:${rec.needItem.color}"><span>${ghost(rec.slot)}</span></button>`, !!item,
-      item ? `${item.name}${rec.items.length > 1 ? ` · ещё ${rec.items.length - 1} ⟳` : ''}` : `${rec.slotName} · ${rec.needItem.rarName.toLowerCase()}`, 'item'));
-    for (const m of rec.mats) need.push(slot(Bag.cell({ ...m, n: 1 }), m.have >= m.need, `${m.name} <b>${m.have}/${m.need}</b>`));
+    const need = rec.mats.map((m) => slot(Bag.cell({ ...m, n: 1 }), m.have >= m.need, `${m.name} <b>${m.have}/${m.need}</b>${m.src ? `<i class="bp-src">${m.src}</i>` : ''}`));
     need.push(slot(`<button class="it" style="--rc:#d4a63c"><span><img class="it-art" src="assets/ui/ic_coin.webp" alt=""></span></button>`, r.gold >= rec.gold, `Золото <b>${rec.gold.toLocaleString('ru-RU')}</b>`));
     crStones = Math.max(0, Math.min(crStones, r.stones, r.stone.max));
-    const chance = Math.min(r.stone.cap, rec.chance + crStones * r.stone.per);
-    const res = item ? { ...item, rar: rec.rar, color: rec.color, dupes: 0 } : null;
-    const view = el(`<div class="cr-view"><div class="cr-res"><div class="cr-cell big">${res ? Bag.cell(res) : `<button class="it" style="--rc:${rec.color}"><span>${ghost(rec.slot)}</span></button>`}</div>
-        <b style="color:${rec.color}">${rec.kind === 'relic' ? `${rec.slotName} ${['cloak', 'belt', 'earring'].includes(rec.slot) ? 'вашего класса' : 'комплекта'}` : res ? res.name : rec.slotName}</b><small>${rec.rarName}${rec.kind === 'relic' ? ` · класс «${r.clsName || '—'}»` : ' · атрибуты выпадут заново'}</small>
+    const chance = Math.min(rec.chance >= 1 ? 1 : r.stone.cap, rec.chance + crStones * r.stone.per);
+    const res = { id: 'bpres', cat: rec.cat, tpl: rec.tpl, rar: rec.rar, color: rec.color, icon: rec.icon, name: rec.name, tier: rec.tier, set: rec.set, dupes: 0, n: 1 };
+    const view = el(`<div class="cr-view"><div class="cr-res"><div class="cr-cell big">${Bag.cell(res, 'other')}</div>
+        <b style="color:${rec.color}">${rec.name}</b><small>${rec.rarName} · ${rec.slotName} · мир ${ROMAN[rec.tier]}${rec.set ? `<br>${rec.setName}` : ''}${rec.wear.length ? `<br>${rec.wear.join(', ')}` : ''}</small>
         <em class="cr-chance ${chance < 0.5 ? 'low' : ''}">🎲 Шанс успеха ${Math.round(chance * 100)}%${crStones ? ` (+${Math.round(crStones * r.stone.per * 100)}%)` : ''}</em></div>
       <div class="cr-arrow">⟵</div><div class="cr-need">${need.join('')}</div></div>
-      <div class="cr-stone ${r.stones ? '' : 'none'}"><div class="cr-cell">${Bag.cell({ ...r.stone, n: 1 })}</div>
+      ${rec.chance < 1 ? `<div class="cr-stone ${r.stones ? '' : 'none'}"><div class="cr-cell">${Bag.cell({ ...r.stone, n: 1 })}</div>
         <div><b>Камень удачи</b><small>${r.stones ? `+${Math.round(r.stone.per * 100)}% за камень, до ${r.stone.max} · у вас ${r.stones}` : 'Нет камней — редко падают с полубоссов и боссов'}</small></div>
-        <button type="button" data-st="-1" ${crStones ? '' : 'disabled'}>−</button><em>${crStones}</em><button type="button" data-st="1" ${crStones < Math.min(r.stones, r.stone.max) ? '' : 'disabled'}>+</button></div>
-      <button class="l2-btn cr-go" ${rec.ok && r.here ? '' : 'disabled'}>⚒️ ${r.here ? (rec.ok ? 'Создать' : 'Не хватает того, что тусклое') : `Ковать можно только в ${WORLD_IN[r.tier]}`}</button>`);
-    view.querySelector('.cr-slot.item') && (view.querySelector('.cr-slot.item').onclick = () => { // перебор подходящих вещей
-      if (rec.items.length < 2) return; const i = rec.items.indexOf(item); reload(rec.id, rec.items[(i + 1) % rec.items.length].id); });
-    view.querySelector('.cr-stone').onclick = (e) => { const b = e.target.closest('[data-st]'); if (!b || b.disabled) return; crStones += +b.dataset.st; reload(rec.id, item && item.id); };
+        <button type="button" data-st="-1" ${crStones ? '' : 'disabled'}>−</button><em>${crStones}</em><button type="button" data-st="1" ${crStones < Math.min(r.stones, r.stone.max) ? '' : 'disabled'}>+</button></div>` : ''}
+      <button class="l2-btn cr-go" ${rec.ok && rec.here ? '' : 'disabled'}>⚒️ ${rec.here ? (rec.ok ? 'Выковать' : 'Не хватает того, что тусклое') : `Ковать можно только в ${WORLD_IN[rec.tier]}`}</button>`);
+    const stone = view.querySelector('.cr-stone');
+    if (stone) stone.onclick = (e) => { const b = e.target.closest('[data-st]'); if (!b || b.disabled) return; crStones += +b.dataset.st; reload(); };
     view.querySelector('.cr-go').onclick = async () => {
-      const out = await Bag.act('craft', { id: rec.id, item: item && item.id, stones: crStones });
+      const out = await Bag.act('bpCraft', { id: rec.id, stones: crStones });
       crStones = 0;
       toast(out.error || out.toast); if (out.error) return;
-      if (out.failed) { if (window.Sfx) Sfx.play('error'); return reload(rec.id, item && item.id); }
+      if (out.failed) { if (window.Sfx) Sfx.play('error'); return reload(); }
       if (window.Sfx) Sfx.play('reward');
-      Bag.card(out.result, []); reload(rec.id);
+      Bag.card(out.result, []); reload();
     };
     box.append(view);
-    // Список всего, что куётся в этом мире
-    box.insertAdjacentHTML('beforeend', `<div class="ic-sec">Что куётся в ${WORLD_IN[r.tier]}</div>`);
-    const list = el(`<div class="cr-list">${r.list.map((x) => `<button data-r="${x.id}" class="cr-row ${x.id === rec.id ? 'on' : ''} ${x.ok ? 'can' : ''}">
-        <span class="it" style="--rc:${x.color}"><span>${ghost(x.slot)}</span></span><div><b>${x.kind === 'relic' ? '🌟 ' : ''}${x.name}</b>
-        <small>${x.needItem ? `${x.needItem.rarName} → ` : ''}<i style="color:${x.color}">${x.rarName}</i> · 🎲 ${Math.round(x.chance * 100)}%${x.ok ? ' · ✔ можно создать' : ''}</small></div></button>`).join('')}</div>`).firstElementChild;
-    list.onclick = async (e) => { const b = e.target.closest('[data-r]'); if (!b) return; await reload(b.dataset.r); $('sheetBody').scrollTo({ top: 0, behavior: 'smooth' }); };
+    box.insertAdjacentHTML('beforeend', '<div class="ic-sec">Ваши чертежи</div>');
+    const list = el(`<div class="cr-list">${r.list.map((x) => `<button data-r="${x.id}" class="cr-row ${x.id === rec.id ? 'on' : ''} ${x.ok && x.here ? 'can' : ''}">
+        ${Bag.cell({ ...x.mats[0], id: x.id, cat: 'mat', mat: x.id, bpCat: x.cat, bpTpl: x.tpl, rar: x.rar, color: x.color, icon: x.icon, set: x.set, n: x.n, tier: x.tier }, 'other').replace(/^<button/, '<span').replace(/<\/button>$/, '</span>')}<div><b>${x.name}</b>
+        <small><i style="color:${x.color}">${x.rarName}</i> · ${x.slotName} · ${ROMAN[x.tier]} · 🎲 ${Math.round(x.chance * 100)}%${x.ok ? (x.here ? ' · ✔ можно выковать' : ` · ✔ ковать в ${WORLD_IN[x.tier]}`) : ''}</small></div></button>`).join('')}</div>`).firstElementChild;
+    list.onclick = async (e) => { const b = e.target.closest('[data-r]'); if (!b) return; crStones = 0; await reload(b.dataset.r); $('sheetBody').scrollTo({ top: 0, behavior: 'smooth' }); };
     box.append(list);
-    box.insertAdjacentHTML('beforeend', `<p class="sheet-hint">Ковка может не удаться — тогда материалы и золото сгорают, а вещь остаётся. Руда и эссенция — с монстров этого мира (в Морграте и Аэлионе падают реже и в лавке не продаются), сердца — с полубоссов и боссов, свитки — в лавке кузнеца и с боссов.</p>`);
+    box.insertAdjacentHTML('beforeend', `<p class="sheet-hint">Ковка может не удаться — тогда чертёж остаётся, а половина ресурсов и золото сгорают. Выкованную вещь можно продать в Торговом доме. Ресурсы данжей падают только в своём данже, осколки — от разбора вещей.</p>`);
     return box;
   }
   // Разбор: вещь → материалы её мира
@@ -1008,7 +999,7 @@ window.Town = (() => {
     const items = inv.items.filter((i) => i.loc !== 'wh' && i.cat !== 'rune' && i.cat !== 'bag');
     if (itemId) upSel = itemId;
     const box = document.createElement('div');
-    box.innerHTML = '<p class="sheet-hint">Выберите вещь: легендарная и лучше может поглотить такую же вещь (+1 ★), а с чертежом комплекта этого мира вещь станет комплектной. Редкость вещи здесь не меняется.</p>';
+    box.innerHTML = '<p class="sheet-hint">Выберите вещь: легендарная и лучше может поглотить такую же вещь (+1 ★). Редкость вещи здесь не меняется — вещи куются по чертежам (вкладка «📜 Ковка»).</p>';
     if (!items.length) { box.insertAdjacentHTML('beforeend', soon('Нет подходящих вещей')); return box; }
     let it = items.find((i) => i.id === upSel);
     if (!it) { it = items.find((i) => Bag.isEquipped(i)) || items[0]; upSel = it.id; }
@@ -1020,9 +1011,7 @@ window.Town = (() => {
     if (r.error) panel.innerHTML = soon(r.error);
     else {
       panel.innerHTML = `<div class="sh-row"><div class="up-head"><div class="up-cell">${Bag.cell(it)}</div><div><b style="color:${it.color}">${it.name}</b><small>${it.rarName}</small></div></div></div>
-        ${(r.sets || []).map((s, i) => `<div class="sh-row"><div class="ic-sec">🗺️ ${s.name} · слот, редкость и свойства сохранятся</div><div class="cr-need">${need(s.cells, s.gold)}</div>
-          <button type="button" class="l2-btn wide" data-set="${i}" ${s.cells.every((m) => m.have >= m.need) && inv.gold >= s.gold ? '' : 'disabled'}>🗺️ Сделать вещью комплекта</button></div>`).join('')}
-        ${(r.sets || []).length ? '' : `<p class="sheet-hint">🗺️ Вещью комплекта по чертежу становятся эпические и лучшие вещи слотов комплекта: в I мире — шлем, броня и сапоги, со II мира — ещё оружие и перчатки. Чертёж — того же мира. Подробнее — энциклопедия → «Снаряжение»</p>`}
+        ${r.absorb ? '' : '<p class="sheet-hint">Звёзды (+1 ★) получают легендарные и лучшие вещи — поглощая такую же вещь того же слота и редкости.</p>'}
         ${r.absorb ? `<div class="sh-row"><div class="ic-sec">✨ Поглощение: +1 ★ (сейчас ${it.dupes || 0} из ${r.absorb.cap}) · успех <b class="ab-ch">${Math.round(r.absorb.chance * 100)}%</b></div>
           <p class="sheet-hint">Вещь поглощает другую вещь того же слота и той же редкости — любого вида. Отданная вещь исчезает (вместе с заточкой). При неудаче вещь и ресурсы пропадают, звёзды остаются. Каждая следующая звезда дороже.</p>
           ${r.absorb.foods.length ? `<div class="ab-foods"></div><div class="cr-need">${need(r.absorb.cells, r.absorb.gold)}</div>
@@ -1039,9 +1028,9 @@ window.Town = (() => {
         draw();
       }
       panel.onclick = async (e) => {
-        const b = e.target.closest('button[data-set], button[data-ab]'); if (!b || b.disabled) return;
+        const b = e.target.closest('button[data-ab]'); if (!b || b.disabled) return;
         if (b.dataset.ab && !confirm('Отдать выбранную вещь? Она исчезнет. При успехе эта вещь получит +1 ★, при неудаче пропадут вещь и ресурсы')) return;
-        const res = b.dataset.ab ? await Bag.act('absorb', { id: it.id, food, stones }) : await Bag.act('setCraft', { id: it.id, bp: r.sets[+b.dataset.set].bp });
+        const res = await Bag.act('absorb', { id: it.id, food, stones });
         toast(res.error || res.toast);
         if (!res.error && !res.fail && window.Sfx) Sfx.play('reward');
         reload();
@@ -1050,37 +1039,6 @@ window.Town = (() => {
     box.append(panel);
     box.insertAdjacentHTML('beforeend', '<div class="ic-sec">Ваши вещи</div>');
     box.append(Bag.grid(items, (x) => { upSel = x.id; reload(); }, { selected: new Set([it.id]) }));
-    return box;
-  }
-  // Ковка из осколков: осколки остаются от разбора эпических и лучших вещей; новая вещь — любого слота и класса, свободная
-  let shSel = { cls: null, slot: 'weapon' };
-  async function shardBody() {
-    const r = await Bag.act('shardRecipes');
-    const box = document.createElement('div');
-    if (r.error) { box.innerHTML = soon(r.error); return box; }
-    if (!shSel.cls) shSel.cls = r.myCls;
-    const reload = async () => box.replaceWith(await shardBody());
-    box.innerHTML = `<p class="sheet-hint">Добыча эпической и лучшей редкости с монстров — личная. Не подошла — разберите её (вкладка «Разбор»): получите осколок её редкости. Из 2 осколков здесь куётся новая вещь той же редкости — <b>любого слота и класса</b>, и её уже можно продать в Торговом доме. Успех 100%, свойства случайные · 💰 ${r.gold.toLocaleString('ru-RU')}</p>
-      <div class="ic-sec">Класс</div><div class="cr-worlds sh-cls">${r.classes.map((c) => `<button data-c="${c.id}" class="${c.id === shSel.cls ? 'on' : ''}">${c.name}</button>`).join('')}</div>
-      <div class="ic-sec">Что ковать</div><div class="cr-worlds sh-slot">${r.slots.map((s) => `<button data-s="${s.id}" class="${s.id === shSel.slot ? 'on' : ''}">${s.name}</button>`).join('')}</div>`;
-    box.querySelector('.sh-cls').onclick = (e) => { const b = e.target.closest('[data-c]'); if (b) { shSel.cls = b.dataset.c; reload(); } };
-    box.querySelector('.sh-slot').onclick = (e) => { const b = e.target.closest('[data-s]'); if (b) { shSel.slot = b.dataset.s; reload(); } };
-    for (const x of r.list) {
-      const row = document.createElement('div');
-      row.className = 'sh-row';
-      if (x.off) { row.innerHTML = `<div class="ic-sec" style="color:${x.color}">${x.rarName}</div><p class="sheet-hint">${x.off}</p>`; box.append(row); continue; }
-      row.innerHTML = `<div class="ic-sec" style="color:${x.color}">${x.rarName}</div>
-        <div class="cr-need">${x.mats.map((m) => `<div class="cr-slot ${m.have >= m.need ? 'ok' : 'no'}"><div class="cr-cell">${Bag.cell({ ...m, n: 1 })}</div><small>${m.name} <b>${m.have}/${m.need}</b></small></div>`).join('')}
-        <div class="cr-slot ${r.gold >= x.gold ? 'ok' : 'no'}"><div class="cr-cell"><button class="it" style="--rc:#d4a63c"><span><img class="it-art" src="assets/ui/ic_coin.webp" alt=""></span></button></div><small>Золото <b>${x.gold.toLocaleString('ru-RU')}</b></small></div></div>
-        <button type="button" class="l2-btn wide" ${x.ok ? '' : 'disabled'}>⚒️ Выковать: ${x.rarName.toLowerCase()} · ${(r.slots.find((s) => s.id === shSel.slot) || {}).name || ''} · ${(r.classes.find((c) => c.id === shSel.cls) || {}).name || ''}</button>`;
-      row.querySelector('button.l2-btn').onclick = async () => {
-        const res = await Bag.act('shardCraft', { rar: x.rar, slot: shSel.slot, cls: shSel.cls });
-        toast(res.error || res.toast);
-        if (res.result) { if (window.Sfx) Sfx.play('reward'); Bag.card(res.result, []); }
-        reload();
-      };
-      box.append(row);
-    }
     return box;
   }
   // Ремонт: всё надетое разом или по одной вещи (новый баланс: −10% прочности за гибель)
@@ -1100,8 +1058,8 @@ window.Town = (() => {
     return box;
   }
   function smithPanel(itemId) {
-    // Из карточки вещи «⚒️ В кузницу» — сразу вкладка «Звёзды и комплект» с этой вещью
-    open('🔨 Кузница', tabs([['✨ Звёзды и комплект', () => upgradeBody(itemId)], ['Реликвии', () => craftBody(ctx.zone.tier)], ['🔮 Из осколков', shardBody], ['Разбор', () => salvageBody()], ['🔧 Ремонт', repairBody], ['Лавка кузнеца', () => shopList('smith')]]));
+    // Из карточки вещи «⚒️ В кузницу» — сразу вкладка «Звёзды» с этой вещью
+    open('🔨 Кузница', tabs([['📜 Ковка', () => bpBody()], ['✨ Звёзды', () => upgradeBody(itemId)], ['Разбор', () => salvageBody()], ['🔧 Ремонт', repairBody], ['Лавка кузнеца', () => shopList('smith')]], itemId ? 1 : 0));
   }
 
   // ---------- Путь новичка: награды за уровни забираются кнопкой ----------

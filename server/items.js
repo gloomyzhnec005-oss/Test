@@ -556,9 +556,10 @@ const matView = (id, n = 1, tier = 1) => {
   if (!m) return null;
   const scale = m.tier ? 1 : TIER_MULT[tier] || 1;
   return { id: 'mat:' + id, mat: id, cat: 'mat', kind: m.kind, name: m.name + (m.tier && m.kind === 'mat' ? '' : ''), icon: m.icon, color: m.color,
-    rarName: { shard: 'Осколок', mat: 'Материал', scroll: 'Свиток', blueprint: 'Чертёж', potion: 'Зелье', elixir: 'Эликсир', scrollTp: 'Свиток', chest: 'Ларец' }[m.kind] || '',
+    rarName: { bp: 'Чертёж', res: m.rareRes ? 'Редкий ресурс данжа' : 'Ресурс данжа', shard: 'Осколок', mat: 'Материал', scroll: 'Свиток', blueprint: 'Чертёж', potion: 'Зелье', elixir: 'Эликсир', scrollTp: 'Свиток', chest: 'Ларец' }[m.kind] || '',
     desc: m.desc, n, tier: m.tier || 0, personal: !!m.personal, dupes: 0, attrs: [], stats: {}, runes: [], sockets: 0, sell: Math.round(m.buy || 0), // скупка — одна во всех мирах (см. meta.sellMat)
-    usable: ['potion', 'elixir', 'scrollTp', 'chest'].includes(m.kind) };
+    usable: ['potion', 'elixir', 'scrollTp', 'chest'].includes(m.kind),
+    ...(m.kind === 'bp' ? { rar: m.rar, set: m.set, bpCat: m.cat, bpTpl: m.tpl } : {}) };
 };
 function addMat(pr, id, n = 1) {
   if (!MATS[id] || !(n > 0)) return 0;

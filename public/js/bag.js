@@ -12,6 +12,8 @@ window.Bag = (() => {
   const ART = new Set(window.ITEM_ART || []);
   // Картинка предмета или эмодзи, если её ещё не нарисовали
   const art = (it) => {
+    // чертёж новой ковки: пергамент + картинка вещи поверх (рамки по редкостям — когда будут нарисованы)
+    if (it.cat === 'mat' && it.bpCat) { const k = [it.bpCat + '_' + it.bpTpl].find((x) => ART.has(x)); return `<span class="bp-ic">${ART.has('mat_bp') ? '<img class="it-art bp-bg" src="assets/items/mat_bp.webp" alt="">' : ''}${k ? `<img class="it-art bp-it" src="assets/items/${k}.webp" alt="">` : `<b class="bp-em">${it.icon}</b>`}</span>`; }
     // все чертежи — одна картинка; новые виды — своя картинка, иначе картинка похожего вида (art), иначе запасная (artFallback)
     const k = it.cat === 'mat' ? 'mat_' + (String(it.mat).startsWith('bp_') ? 'bp' : it.mat) : [it.cat + '_' + it.tpl, it.art, it.artFallback].find((x) => x && ART.has(x)) || it.cat + '_' + it.tpl;
     return ART.has(k) ? `<img class="it-art" src="assets/items/${k}.webp" alt="" draggable="false">` : it.icon;
@@ -201,7 +203,7 @@ window.Bag = (() => {
       if (!confirm(`Разобрать «${it.name}»?${big ? '\nВещь пропадёт безвозвратно, взамен — материалы и осколок.' : ''}`)) return;
       run('salvage', { id: it.id }, ctx.after);
     }, 'warn']);
-    // Кузница: звёзды (поглощение) и вещь комплекта по чертежу — во вкладке «✨ Звёзды и комплект» с этой вещью
+    // Кузница: звёзды (поглощение) — во вкладке «✨ Звёзды» с этой вещью
     if (ctx.town && it.cat !== 'rune' && it.cat !== 'bag') acts.push(['⚒️ В кузницу', () => { setTimeout(() => Town.openPlace('smith', it.id), 50); }]);
     return acts;
   }

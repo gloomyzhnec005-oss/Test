@@ -764,6 +764,12 @@ module.exports = function createTrade(deps) {
     if (out.length) { st.lots = st.lots.filter((l) => !out.includes(l)); save(); }
     return out;
   }
+  // Лоты с материалами, которые меняются (новая ковка: свитки, старые чертежи) — снять, вернуть продавцу письмом
+  function takeMatLots(pred) {
+    const out = st.lots.filter((l) => l.mat && pred(l.mat));
+    if (out.length) { st.lots = st.lots.filter((l) => !out.includes(l)); save(); }
+    return out;
+  }
   // Лоты дороже нынешнего потолка цены — снять (вернуть продавцам письмом: server/index.js)
   function takeOverpriced() {
     const out = st.lots.filter((l) => l.price > (l.mat ? matBounds(l.mat, l.n) : itemBounds(l.item)).max);
@@ -771,6 +777,6 @@ module.exports = function createTrade(deps) {
     return out;
   }
   const buyLog = (uid) => { const seen = new Set(), out = []; for (const e of [...st.log.filter((x) => x.uid === uid), ...(G(getProfile(uid)).log || [])]) { const k = e.t + '|' + e.text; if (!seen.has(k)) { seen.add(k); out.push(e); } } return out; };
-  return { takeOverpriced, gmStarsOffer, gmMake, GM_STARS_MAX, takeItemLots, buyLog, twinData, analytics, publicStats, wipe, spendGram, grant, take, giveBack: refundTo, houseAdd, nanoOf: (stars) => toNano(gramOf(stars)), act, isOp: (op) => Object.hasOwn(OPS, op), onDeposit, grantOrder, invoices, isOrder: (k) => Object.hasOwn(CFG.orders, k) && !CFG.orders[k].pass, adminView, adminPay, adminReject, adminAdjust, adminRefundDep, bal, migrateGoldMarket, CFG, fmt, gramOf, shopPrice, itemBounds, save };
+  return { takeOverpriced, takeMatLots, gmStarsOffer, gmMake, GM_STARS_MAX, takeItemLots, buyLog, twinData, analytics, publicStats, wipe, spendGram, grant, take, giveBack: refundTo, houseAdd, nanoOf: (stars) => toNano(gramOf(stars)), act, isOp: (op) => Object.hasOwn(OPS, op), onDeposit, grantOrder, invoices, isOrder: (k) => Object.hasOwn(CFG.orders, k) && !CFG.orders[k].pass, adminView, adminPay, adminReject, adminAdjust, adminRefundDep, bal, migrateGoldMarket, CFG, fmt, gramOf, shopPrice, itemBounds, save };
 };
 module.exports.CFG = CFG;

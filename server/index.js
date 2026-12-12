@@ -1025,6 +1025,65 @@ if (!S.thCap1) {
     S.thCap1 = Date.now(); admin.saveSettings(); saveProfiles();
   } catch (e) { console.error('[trade] снятие дорогих лотов не прошло', e); }
 }
+// Новая ковка, переход (12.12, один раз): свитки → ларцы и чертежи, старые чертежи комплектов → чертежи вещей комплекта группы,
+// осколки → осколки, которые идут в рецепты, вещи старых классовых комплектов → вещи комплекта группы (кольца и амулеты — обычные)
+function craftTransition() {
+  const total = { players: 0, scrolls: 0, bps: 0, shards: 0, items: 0, lots: 0 };
+  const SHARD_TO = { shardE1: 'shardE2', shardE3: 'shardE2', shardL1: 'shardL2', shardL3: 'shardL2', shardA1: 'shardA3', shardA2: 'shardA3' };
+  const SCROLL_BP = { scrollE: 'rare', scrollL: 'epic', scrollM: 'legendary' };
+  const OLD_BP_RAR = { 1: 'rare', 2: 'epic', 3: 'ancient' };
+  const isOld = (k) => Object.hasOwn(SCROLL_BP, k) || k === 'scrollR' || (k.startsWith('bp_') && I.MATS[k] && I.MATS[k].kind === 'blueprint') || Object.hasOwn(SHARD_TO, k);
+  const lotsBy = new Map();
+  for (const l of Trade.takeMatLots(isOld)) { const x = lotsBy.get(l.seller) || {}; x[l.mat] = (x[l.mat] || 0) + l.n; lotsBy.set(l.seller, x); total.lots++; }
+  // Перевести стопку материалов: из mats (объект) в out (объект добавок), строки отчёта — в lines
+  const convert = (mats, cls, out, lines) => {
+    for (const k of Object.keys(mats)) {
+      const n = Math.floor(mats[k] || 0);
+      if (!(n > 0) || !isOld(k)) continue;
+      delete mats[k];
+      const add = (id, c = 1) => { if (id && c > 0) out[id] = (out[id] || 0) + c; };
+      if (k === 'scrollR') { add('chestWander', n); lines.push(`• ${I.MATS[k].name} ×${n} → ${I.MATS.chestWander.name} ×${n}`); total.scrolls += n; }
+      else if (SCROLL_BP[k]) {
+        const rar = SCROLL_BP[k], t = I.BP_TIER[rar];
+        for (let i = 0; i < n; i++) { const bp = I.rollBlueprint(t, rar, false, cls); add(bp); if (bp) for (const [r, c] of Object.entries(I.bpRecipe(bp).need)) if (I.MATS[r].kind === 'res') add(r, c); }
+        lines.push(`• ${I.MATS[k].name} ×${n} → ${{ rare: 'редкий', epic: 'эпический', legendary: 'легендарный' }[rar]} чертёж ×${n} + ресурсы`); total.scrolls += n;
+      } else if (k.startsWith('bp_')) {
+        const S = I.SETS[I.MATS[k].set] || {}, t = S.tier || 1, g = S.grp || I.groupOf(S.cls || (S.classes || [])[0]) || null;
+        for (let i = 0; i < n; i++) { const bp = I.rollBlueprint(t, OLD_BP_RAR[t], true, g ? I.SET_GROUPS[g].classes[0] : cls, !!g); add(bp); }
+        lines.push(`• ${I.MATS[k].name} ×${n} → чертёж комплекта${g ? ` «${I.SET_GROUPS[g].name}»` : ''} ×${n}`); total.bps += n;
+      } else if (SHARD_TO[k]) { add(SHARD_TO[k], n); total.shards += n; lines.push(`• ${I.MATS[k].name} ×${n} → ${I.MATS[SHARD_TO[k]].name} ×${n}`); }
+    }
+  };
+  for (const [uid, pr] of Object.entries(profiles)) {
+    if (!pr) continue;
+    const cls = I.classOf((pr.heroes || [])[0]), lines = [], out = {};
+    convert(pr.mats || {}, cls, out, lines);
+    for (const m of pr.mail || []) if (m.mats && !m.got) { const o2 = {}; convert(m.mats, cls, o2, lines); for (const [k, n] of Object.entries(o2)) m.mats[k] = (m.mats[k] || 0) + n; }
+    if (pr.sackMats) for (const k of Object.keys(pr.sackMats)) if (isOld(k)) delete pr.sackMats[k]; // мешок добычи — только учёт, сами материалы в pr.mats
+    if (lotsBy.has(uid)) { const L = lotsBy.get(uid); convert(L, cls, out, lines); lines.push('• Лоты Торгового дома с ними сняты.'); }
+    // Вещи старых классовых комплектов
+    let items = 0;
+    for (const it of [...(pr.items || []), ...(pr.mail || []).flatMap((m) => m.items || [])]) {
+      const sc = it && it.tpl && it.tpl.startsWith('set_') ? it.tpl.slice(4) : null;
+      if (!sc || !I.CLASSES[sc]) continue;
+      const g = I.groupOf(sc);
+      if (g && I.grpSlots(it.tier || 1).includes(it.cat)) it.tpl = `grp_${g}`;
+      else { const fit = I.plainTpls(it.cat).filter((k) => I.canWear({ cat: it.cat, tpl: k }, I.CLASSES[sc].heroes[0])); const all = I.plainTpls(it.cat); it.tpl = (fit.length ? fit : all)[0] || it.tpl; }
+      items++;
+    }
+    if (items) { lines.push(`• Вещи старых комплектов (${items}) → комплект своей группы; кольца и амулеты — обычные, свойства те же`); total.items += items; }
+    if (!lines.length) continue;
+    total.players++;
+    Mail.system(uid, { fromName: '🎖️ Команда Mystic Horizon', title: '⚒️ Новая ковка: ваши свитки и чертежи',
+      text: ['Свитков больше нет: вещи куются по чертежам (кузница → «📜 Ковка»). Замена — во вложении:', ...lines].join('\n'), mats: out, keep: 1 });
+  }
+  saveProfiles();
+  return total;
+}
+if (!S.craftMig2) {
+  try { const t = craftTransition(); console.log('[craft] переход на чертежи:', JSON.stringify(t)); S.craftMig2 = Date.now(); admin.saveSettings(); }
+  catch (e) { console.error('[craft] переход на чертежи не прошёл', e); }
+}
 admin.ctx.mail = Mail; admin.ctx.notifyUid = (uid, t) => notifyUid(uid, t);
 // Опыт из письма (компенсация отката): на общий уровень аккаунта, с повышением уровней; без множителей и наград за уровень
 function mailXp(uid, n) {
