@@ -18,8 +18,7 @@
 const { Address } = require('@ton/core');
 
 const NANO = 1e9;
-const RAR_OK = ['epic', 'legendary', 'ancient', 'mythic', 'eternal'];
-const RAR_SHOP = RAR_OK.filter((r) => r !== 'eternal'); // вечные (резерв) Рынок не продаёт и заявки на них не принимаются
+const RAR_OK = ['epic', 'legendary', 'mythic'];
 const CFG = {
   fee: 0.20, wFee: 0.10, holdDays: 3,
   wMin: 1, wMaxDay: 50, /* живому игроку хватает с запасом, ферма ботов упирается в потолок */ wLevel: 20, wAgeDays: 7, depMin: 0.5,
@@ -28,20 +27,18 @@ const CFG = {
   // В GRAM — по курсу TON_PER_STAR (как остальные покупки)
   // Пересчёт под новые шансы призыва (эпик 30%, легендарка 3%, мифик 0,4%, гарант легендарки — 80 круток):
   // эпик ≈ 49 ⭐, легендарка ≈ 413 ⭐, мифик ≈ 3730 ⭐ → ×1.5 (выбор слота и гарантия)
-  starsK: { epic: 90, legendary: 750, ancient: 2300, mythic: 6900, eternal: 20000 }, // древний — между легендаркой и мификом (среднее геометрическое) // ×1,25: свободных вещей стало меньше — Рынок не должен быть дешевле Торгового дома
+  starsK: { epic: 90, legendary: 750, mythic: 6900 }, // ×1,25: свободных вещей стало меньше — Рынок не должен быть дешевле Торгового дома
   tierK: { 1: 1, 2: 1.3, 3: 1.6 },
   runeK: 0.4,      // руна — 40% цены вещи той же редкости
   minK: 0.5,       // минимум в Торговом доме — половина цены Рынка
-  maxK: 1.5,       // максимум — в 1,5 раза дороже Рынка (было ×20: лоты стояли дороже Рынка и не продавались — 0 сделок за 30 дн. на 11.12)
+  maxK: 20,        // максимум — в 20 раз дороже (защита от перевода денег между аккаунтами)
   dupeK: 0.1,      // каждый дубликат +10% к минимуму
   enchK: 0.15,     // каждый уровень заточки в кузнице +15% к минимуму и максимуму
   setK: 2.5, fineK: 1.25, // вещь комплекта — в 2.5 раза дороже обычной той же редкости (сильнее и даёт бонусы комплекта)
   // Материалы, которые можно продавать, и их минимальная цена за штуку в ⭐ (дальше — по курсу)
-  matMinStars: { core1: 20, core2: 30, core3: 45, luckStone: 30, skillCrystal: 60, dust: 10, chestWander: 8, bpBox: 15,
+  matMinStars: { core1: 20, core2: 30, core3: 45, scrollE: 10, scrollL: 60, scrollM: 250, luckStone: 30, skillCrystal: 60, dust: 10,
     kitSmith: 25, chestSet: 50, chestLegend: 75, elxXp2: 25, elxGold2: 25, elxLuck2: 30, elxHero: 35, elxTitan: 30 },
-  bpMinStars: 40, // чертёж старого комплекта: × мир
-  // Новая ковка (12.12): чертёж вещи — по редкости (вещь комплекта ×1,5), ресурс данжа — обычный / редкий (× мир: 1 / 1,5 / 2)
-  bpiStars: { common: 3, rare: 8, epic: 25, legendary: 200, ancient: 600 }, bpiSetK: 1.5, resStars: [2, 8], resTierK: { 1: 1, 2: 1.5, 3: 2 },
+  bpMinStars: 40, // чертёж комплекта: × мир
   // Лимитированный тираж сезона: мифические вещи с номером (#N/of), +10% к статам, только на Рынке и пока не кончились,
   // не больше perUser в одни руки; дальше — только перепродажа в Торговом доме (цена ×k к обычной мифической)
   ltd: { id: 's1', name: 'Первый Рассвет', of: 100, perUser: 3, k: 1.5 },
@@ -182,12 +179,9 @@ module.exports = function createTrade(deps) {
     const k = (1 + CFG.dupeK * (it.dupes || 0)) * (it.fine ? CFG.fineK : 1) * (1 + CFG.enchK * (it.ench || 0)) * (it.ltd ? CFG.ltd.k : 1); // заточка и тираж дорожают вещь
     const base = shopPrice(it.cat, it.rar, it.tier, set) * k;
     const runes = (it.runes || []).reduce((s, r) => s + shopPrice('rune', r.rar, r.tier), 0);
-    return { market: Math.round(base + runes), min: Math.ceil((base + runes) * CFG.minK / 1e7) * 1e7, max: Math.floor((base + runes) * CFG.maxK / 1e7) * 1e7 };
+    return { min: Math.ceil((base + runes) * CFG.minK / 1e7) * 1e7, max: Math.floor((base + runes) * CFG.maxK / 1e7) * 1e7 };
   }
-  function matMinStars(id) { if (typeof id !== 'string' || !Object.hasOwn(I.MATS, id)) return 0; const m = I.MATS[id]; if (id.startsWith('bp_')) return CFG.bpMinStars * ((m && m.tier) || 1);
-    if (m.kind === 'bp') return Math.round((CFG.bpiStars[m.rar] || 0) * (m.set ? CFG.bpiSetK : 1));
-    if (m.kind === 'res') return Math.round(CFG.resStars[m.rareRes ? 1 : 0] * (CFG.resTierK[m.tier] || 1));
-    return CFG.matMinStars[id] || 0; }
+  function matMinStars(id) { if (typeof id !== 'string' || !Object.hasOwn(I.MATS, id)) return 0; if (id.startsWith('bp_')) { const m = I.MATS[id]; return CFG.bpMinStars * ((m && m.tier) || 1); } return CFG.matMinStars[id] || 0; }
   function matBounds(id, n) { const s = matMinStars(id) * n, min = toNano(gramOf(s)); return { min, max: min / CFG.minK * CFG.maxK }; }
   function tradable(it) {
     if (!it) return 'Предмет не найден';
@@ -199,31 +193,13 @@ module.exports = function createTrade(deps) {
     return '';
   }
 
-  // Товар Рынка существует (слот, шаблон, редкость, мир)
-  const gmOk = (cat, tpl, rar, tier) => { const set = /^(set|grp)_/.test(tpl || ''); return !!(I.TEMPLATES[cat] && I.TEMPLATES[cat][tpl] && RAR_SHOP.includes(rar) && (cat === 'rune' || isWear(cat)) && (!set || (/^grp_/.test(tpl) && I.grpSlots(tier).includes(cat)))); };
-  // Рынок за ⭐ (счёт Telegram, server/index.js): key «слот.шаблон.редкость.мир». Цена — базовые ⭐ той же вещи за GRAM
-  const GM_STARS_MAX = 10000; // больше одного счёта Telegram не выставить — такие вещи только за GRAM
-  function gmStarsOffer(key) {
-    const [cat, tpl, rar, t] = String(key || '').split('.'), tier = Number(t);
-    if (!(tier >= 1 && tier <= 3) || !gmOk(cat, tpl, rar, tier)) return { error: 'Товар не найден' };
-    const set = /^(set|grp)_/.test(tpl);
-    const it = I.createItem(cat, rar, tier, tpl);
-    return { base: shopStars(cat, rar, tier) * (set ? CFG.setK : 1), name: I.itemView(it).name, cat, tpl, rar, tier };
-  }
-  function gmMake(key) {
-    const o = gmStarsOffer(key);
-    if (o.error) return null;
-    const it = I.createItem(o.cat, o.rar, o.tier, o.tpl);
-    it.paid = 1; // куплено за деньги — при пересмотре редкостей не трогаем
-    return it;
-  }
   // ---------- Рынок (вещи игры за GRAM): полный каталог ----------
   // cat — слот, 'rune' или 'set'; cls — класс (для чьих героев вещи), tier — мир героя
-  const tplOk = (cat, tpl, cls) => { const t = I.TEMPLATES[cat] && I.TEMPLATES[cat][tpl]; return !!t && !t.setCls && I.plainTpls(cat).includes(tpl) && (!cls || I.canWear({ cat, tpl }, I.CLASSES[cls].heroes[0])); };
+  const tplOk = (cat, tpl, cls) => { const t = I.TEMPLATES[cat] && I.TEMPLATES[cat][tpl]; return !!t && !t.setCls && (!cls || I.canWear({ cat, tpl }, I.CLASSES[cls].heroes[0])); };
   function catalog(cat, cls, tier) {
     const out = [];
-    const add = (c, tpl, set) => { for (const rar of RAR_SHOP) out.push({ key: `${c}:${tpl}:${rar}`, cat: c, tpl, rar, set, price: shopPrice(c, rar, tier, set) }); };
-    if (cat === 'set') { for (const slot of I.grpSlots(tier)) add(slot, `grp_${I.groupOf(cls)}`, true); }
+    const add = (c, tpl, set) => { for (const rar of RAR_OK) out.push({ key: `${c}:${tpl}:${rar}`, cat: c, tpl, rar, set, price: shopPrice(c, rar, tier, set) }); };
+    if (cat === 'set') { for (const slot of I.SET_SLOTS) add(slot, `set_${cls}`, true); }
     else if (cat === 'rune') { for (const tpl of Object.keys(I.TEMPLATES.rune)) add('rune', tpl, false); }
     else if (isWear(cat)) { for (const tpl of Object.keys(I.TEMPLATES[cat])) if (tplOk(cat, tpl, cls)) add(cat, tpl, false); }
     return out;
@@ -294,10 +270,10 @@ module.exports = function createTrade(deps) {
 
   // Разобрать заявку из запроса: материал (из списка продаваемых) или вещь (слот, редкость от эпической, мир, комплект)
   function parseBid(d) {
-    if (d.mat) { if (!matMinStars(d.mat) || !I.MATS[d.mat] || d.mat.startsWith('bp_')) return { error: 'Этот материал в Торговом доме не продаётся' }; return { mat: d.mat }; } // заявки — и на чертежи, и на ресурсы данжей
+    if (d.mat) { if (!matMinStars(d.mat) || !I.MATS[d.mat] || d.mat.startsWith('bp_')) return { error: 'Этот материал в Торговом доме не продаётся' }; return { mat: d.mat }; }
     const cat = String(d.cat || ''), rar = String(d.rar || ''), tier = Math.floor(Number(d.tier) || 0), set = !!d.set;
-    if (!(isWear(cat) || cat === 'rune') || !RAR_SHOP.includes(rar) || !(tier >= 1 && tier <= 3)) return { error: 'Выберите слот, редкость (от эпической) и мир' };
-    if (set && !I.grpSlots(tier).includes(cat)) return { error: 'Комплектных вещей такого слота нет' };
+    if (!(isWear(cat) || cat === 'rune') || !RAR_OK.includes(rar) || !(tier >= 1 && tier <= 3)) return { error: 'Выберите слот, редкость (от эпической) и мир' };
+    if (set && !I.SET_SLOTS.includes(cat)) return { error: 'Комплектных вещей такого слота нет' };
     return { cat, rar, tier, set };
   }
   // ---------- Действия игрока (Bag.act с op 'gram…' / 'gm…' / 'th…') ----------
@@ -364,19 +340,18 @@ module.exports = function createTrade(deps) {
       const cls = I.CLASSES[d.cls] ? d.cls : own;
       const cat = d.cat === 'set' || d.cat === 'rune' || isWear(d.cat) ? d.cat : 'weapon';
       const list = catalog(cat, cls, tier);
-      return { offers: list.map((o) => { const st = Math.round(shopStars(o.cat, o.rar, tier) * (o.set ? CFG.setK : 1) * (deps.starK || 1)); return { key: o.key, price: o.price, stars: st <= GM_STARS_MAX ? st : 0, set: o.set, item: sample(o, tier) }; }), bal: bal(pr), tier, cat, cls, own,
+      return { offers: list.map((o) => ({ key: o.key, price: o.price, set: o.set, item: sample(o, tier) })), bal: bal(pr), tier, cat, cls, own,
         classes: I.CLASS_ORDER.map((c) => ({ id: c, name: I.CLASSES[c].name, icon: I.CLASSES[c].icon })),
-        groups: I.GROUP_ORDER.map((g) => { const G = I.SET_GROUPS[g]; return { id: g, name: G.name, cls: G.classes[0], classes: G.classes.map((c) => I.CLASSES[c].name), on: G.classes.includes(cls), own: G.classes.includes(own) }; }), // комплекты — по группам классов
-        set: cat === 'set' ? (() => { const S = I.SETS[`${I.groupOf(cls)}${tier}`]; return S ? { name: S.name, bonus: S.bonus } : null; })() : null };
+        set: cat === 'set' ? (() => { const S = I.SETS[`${cls}${tier}`]; return S ? { name: S.name, bonus: S.bonus } : null; })() : null };
     },
     gmBuy(p, d, pr) {
       const tier = tierOf(p), [cat, tpl, rar] = String(d.key || '').split(':');
-      const set = /^(set|grp)_/.test(tpl || '');
-      if (!gmOk(cat, tpl, rar, tier)) return { error: 'Товар не найден' };
+      const set = /^set_/.test(tpl || '');
+      const okT = I.TEMPLATES[cat] && I.TEMPLATES[cat][tpl] && RAR_OK.includes(rar) && (cat === 'rune' || isWear(cat)) && (!set || I.SET_SLOTS.includes(cat));
+      if (!okT) return { error: 'Товар не найден' };
       if (pr.items.filter((i) => i.loc !== 'wh').length >= bagSize(pr)) return { error: 'Сумка полна — освободите место' };
       const price = shopPrice(cat, rar, tier, set);
       const it = I.createItem(cat, rar, tier, tpl);
-      it.paid = 1; // куплено за GRAM — при пересмотре редкостей не трогаем
       const name = I.itemView(it).name;
       const paid = spend(p.uid, price, 'shop', `Рынок: ${name}`);
       if (!paid) return { error: `Нужно ${fmt(price)} GRAM — пополните баланс`, needGram: true };
@@ -389,7 +364,7 @@ module.exports = function createTrade(deps) {
     gmLtd(p, d, pr) {
       const L = CFG.ltd, sold = (st.ltd ??= {})[L.id] || 0, tier = tierOf(p), mine = ((pr.ltdBuys || {})[L.id]) || 0;
       return { ltd: { name: L.name, of: L.of, left: L.of - sold, perUser: L.perUser, mine, tier,
-        offers: I.WEAR_CATS.filter((c) => c !== 'bag').map((c) => ({ cat: c, price: Math.round(shopPrice(c, 'mythic', tier) * L.k), item: { ...sample({ cat: c, tpl: I.plainTpls(c)[0], rar: 'mythic' }, tier), name: `${I.CATEGORIES[c]} «${L.name}»` } })) } };
+        offers: I.WEAR_CATS.filter((c) => c !== 'bag').map((c) => ({ cat: c, price: Math.round(shopPrice(c, 'mythic', tier) * L.k), item: { ...sample({ cat: c, tpl: Object.keys(I.TEMPLATES[c]).find((k) => !I.TEMPLATES[c][k].setCls), rar: 'mythic' }, tier), name: `${I.CATEGORIES[c]} «${L.name}»` } })) } };
     },
     gmLtdBuy(p, d, pr) {
       const L = CFG.ltd, cat = String(d.cat || '');
@@ -400,7 +375,7 @@ module.exports = function createTrade(deps) {
       if ((pr.ltdBuys[L.id] || 0) >= L.perUser) return { error: `Не больше ${L.perUser} вещей тиража в одни руки` };
       if (pr.items.filter((i) => i.loc !== 'wh').length >= bagSize(pr)) return { error: 'Сумка полна — освободите место' };
       const tier = tierOf(p), price = Math.round(shopPrice(cat, 'mythic', tier) * L.k);
-      const tpls = I.plainTpls(cat), cls = classOf(p.heroId);
+      const tpls = Object.keys(I.TEMPLATES[cat]).filter((k) => !I.TEMPLATES[cat][k].setCls), cls = classOf(p.heroId);
       const fit = tpls.filter((k) => I.canWear({ cat, tpl: k }, p.heroId));
       const it = I.createItem(cat, 'mythic', tier, (fit.length ? fit : tpls)[Math.floor(Math.random() * (fit.length || tpls.length))], cls);
       it.ltd = { id: L.id, name: L.name, n: sold + 1, of: L.of };
@@ -425,7 +400,7 @@ module.exports = function createTrade(deps) {
       const fees30 = -G(pr).log.filter((e) => e.kind === 'fee' && now() - e.t < 30 * 864e5).reduce((x, e) => x + e.a, 0), o = order(pr);
       const oSave = o ? null : { fees: fees30, merchant: Math.round(fees30 * byId('merchant').fee / CFG.fee), magnate: Math.round(fees30 * byId('magnate').fee / CFG.fee) };
       return { city: deps.cityName ? deps.cityName(city) : city, lots, bids, bal: bal(pr), slots: slotsOf(pr), fee: feeNow() - ((order(pr) || {}).fee || 0), bidDays: CFG.lotDays, orderSave: oSave,
-        mats: [...Object.keys(CFG.matMinStars), ...Object.keys(I.MATS).filter((m) => I.MATS[m].kind === 'res')].filter((m) => I.MATS[m]).map((m) => ({ id: m, name: I.MATS[m].name + (I.MATS[m].kind === 'res' ? ` (${['', 'I', 'II', 'III'][I.MATS[m].tier]})` : ''), icon: I.MATS[m].icon })),
+        mats: Object.keys(CFG.matMinStars).filter((m) => I.MATS[m]).map((m) => ({ id: m, name: I.MATS[m].name, icon: I.MATS[m].icon })),
         slotsList: I.WEAR_CATS.concat('rune').map((c) => ({ id: c, name: (I.SLOT_NAMES && I.SLOT_NAMES[c]) || c })) };
     },
     thQuote(p, d, pr) {
@@ -481,7 +456,7 @@ module.exports = function createTrade(deps) {
       if (deps.quest) try { deps.quest(p.uid, 'trade', 1); deps.quest(l.seller, 'trade', 1); } catch { /* задание — не главное */ } // «Честная сделка» — обоим
       note(l.seller, 'fee', -fee, `Комиссия Торгового дома: ${name}`);
       onHouse(p.uid, l.price, fee, lotCity(l)); // доход игры — комиссия; город — для казны его замка
-      if (l.mat) I.addMat(pr, l.mat, l.n); else { l.item.loc = 'bag'; l.item.paid = 1; I.addItem(pr, l.item, bagSize(pr), false); }
+      if (l.mat) I.addMat(pr, l.mat, l.n); else { l.item.loc = 'bag'; I.addItem(pr, l.item, bagSize(pr), false); }
       notifyUid(l.seller, `Торговый дом: продано «${name}» за ${fmt(l.price)} GRAM — вам ${fmt(income)} GRAM, к выводу через ${CFG.holdDays} дня`);
       save();
       return { toast: `Куплено: ${name}`, refresh: true };
@@ -539,7 +514,7 @@ module.exports = function createTrade(deps) {
         if (isEquipped(pr, it.id)) return { error: 'Сначала снимите предмет' };
         name = I.itemView(it).name;
         // Покупателю — в сумку, если полна — на склад (заявку он создал заранее, отказываться от сделки нельзя)
-        give = () => { pr.items = pr.items.filter((i) => i !== it); const full = bpr.items.filter((i) => i.loc !== 'wh').length >= bagSize(bpr); it.loc = full ? 'wh' : 'bag'; it.paid = 1; bpr.items.push(it); };
+        give = () => { pr.items = pr.items.filter((i) => i !== it); const full = bpr.items.filter((i) => i.loc !== 'wh').length >= bagSize(bpr); it.loc = full ? 'wh' : 'bag'; bpr.items.push(it); };
       }
       const pay = b.price * q;
       if (!takeParts(b.parts, pay)) return { error: 'Ошибка заявки — попробуйте позже' };
@@ -737,10 +712,6 @@ module.exports = function createTrade(deps) {
   const take = (uid, nano, text) => { const parts = spend(uid, nano, 'tour', text); if (parts) save(); return parts; };
   const refundTo = (uid, parts, text) => { refundParts(uid, parts, text); save(); };
   const houseAdd = (nano) => { st.house = (st.house || 0) + nano; save(); };
-  // Вернуть на баланс как пополнение (тратить можно, вывести — нет): возврат платы за заказ мастеру (server/orders.js)
-  const depCredit = (uid, nano, text) => { if (!(nano > 0)) return; credit(uid, 'orderBack', Math.round(nano), text, false); save(); };
-  // Вернуть GRAM к выводу сразу (возврат платы за заказ, оплаченный TON из кошелька)
-  const freeCredit = (uid, nano, text) => { if (!(nano > 0)) return; credit(uid, 'refund', Math.round(nano), text, false); save(); };
   const grant = (uid, nano, kind, text) => { if (!(nano > 0)) return; credit(uid, kind, Math.round(nano), text, true); save(); };
   // Обнуление игроков (админка): лоты, заявки и журнал удалённых — убрать
   // Обнуление (вайп): лоты стираются (вещи — часть прогресса), замороженные в заявках на покупку GRAM возвращаются
@@ -762,25 +733,6 @@ module.exports = function createTrade(deps) {
       wallets: Object.fromEntries(Object.entries(wallets).map(([a, u]) => [a, [...u]])),
       wait: st.wd.filter((w) => w.status === 'wait').map((w) => ({ id: w.id, uid: w.uid, name: w.name, gram: Math.round(w.net / NANO * 100) / 100, address: w.address, at: w.at })) };
   }
-  // Обмен под новую ковку: снять лоты с вещами, которые меняются (вернуть продавцу письмом), и журнал покупок игрока
-  function takeItemLots(pred) {
-    const out = st.lots.filter((l) => !l.mat && l.item && pred(l.item));
-    if (out.length) { st.lots = st.lots.filter((l) => !out.includes(l)); save(); }
-    return out;
-  }
-  // Лоты с материалами, которые меняются (новая ковка: свитки, старые чертежи) — снять, вернуть продавцу письмом
-  function takeMatLots(pred) {
-    const out = st.lots.filter((l) => l.mat && pred(l.mat));
-    if (out.length) { st.lots = st.lots.filter((l) => !out.includes(l)); save(); }
-    return out;
-  }
-  // Лоты дороже нынешнего потолка цены — снять (вернуть продавцам письмом: server/index.js)
-  function takeOverpriced() {
-    const out = st.lots.filter((l) => l.price > (l.mat ? matBounds(l.mat, l.n) : itemBounds(l.item)).max);
-    if (out.length) { st.lots = st.lots.filter((l) => !out.includes(l)); save(); }
-    return out;
-  }
-  const buyLog = (uid) => { const seen = new Set(), out = []; for (const e of [...st.log.filter((x) => x.uid === uid), ...(G(getProfile(uid)).log || [])]) { const k = e.t + '|' + e.text; if (!seen.has(k)) { seen.add(k); out.push(e); } } return out; };
-  return { takeOverpriced, takeMatLots, gmStarsOffer, gmMake, GM_STARS_MAX, takeItemLots, buyLog, twinData, analytics, publicStats, wipe, spendGram, grant, take, giveBack: refundTo, houseAdd, depCredit, freeCredit, nanoOf: (stars) => toNano(gramOf(stars)), act, isOp: (op) => Object.hasOwn(OPS, op), onDeposit, grantOrder, invoices, isOrder: (k) => Object.hasOwn(CFG.orders, k) && !CFG.orders[k].pass, adminView, adminPay, adminReject, adminAdjust, adminRefundDep, bal, migrateGoldMarket, CFG, fmt, gramOf, shopPrice, itemBounds, save };
+  return { twinData, analytics, publicStats, wipe, spendGram, grant, take, giveBack: refundTo, houseAdd, nanoOf: (stars) => toNano(gramOf(stars)), act, isOp: (op) => Object.hasOwn(OPS, op), onDeposit, grantOrder, invoices, isOrder: (k) => Object.hasOwn(CFG.orders, k) && !CFG.orders[k].pass, adminView, adminPay, adminReject, adminAdjust, adminRefundDep, bal, migrateGoldMarket, CFG, fmt, gramOf, shopPrice, itemBounds, save };
 };
 module.exports.CFG = CFG;

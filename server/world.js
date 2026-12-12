@@ -186,11 +186,11 @@ function mazeMap(seed, theme, minis, opt = {}) {
 const PLACES = {
   warehouse: { name: 'Склад', icon: '📦' },
   teleport: { name: 'Телепорт', icon: '🌀' },
-  equip: { name: 'Снаряжение и припасы', icon: '⚔️' }, // 13.12: зелья и эликсиры — здесь, вкладка «Припасы»
-  alchemy: { name: 'Дом ремёсел', icon: '🛠️' }, // 13.12: профессии (server/craft.js) на месте лавки алхимика
+  equip: { name: 'Оружие и доспехи', icon: '⚔️' },
+  alchemy: { name: 'Эликсиры и свитки', icon: '🧪' },
   smith: { name: 'Кузница', icon: '🔨' },
   gacha: { name: 'Алтарь призыва', icon: '🎰' },
-  runes: { name: 'Таверна', icon: '🍺' }, // 13.12: на месте рунной мастерской (руны — в кузнице)
+  runes: { name: 'Рунная мастерская', icon: '💠' },
   trainer: { name: 'Зал мастеров', icon: '📖' },
   auction: { name: 'Торговый дом', icon: '🏛️' }, // торговля между игроками за GRAM (server/trade.js)
   market: { name: 'Рынок', icon: '🏪' },
@@ -550,10 +550,10 @@ function buildWorld() {
     return z;
   };
   // Арена матча (дуэль, команды, клон): отдельная копия на каждый бой
-  const addPvpInstance = (townId, size = 24) => { // size — сторона карты в клетках (арена на выбывание — больше, по числу бойцов)
+  const addPvpInstance = (townId) => {
     const town = byId.get(townId);
     const z = add({ id: `pvpi${instSeq++}`, kind: 'pvp', inst: true, name: 'Арена', sub: `${town.name} · бой`, theme: town.theme, tier: town.tier,
-      w: size, h: size, tiles: arenaTiles(size, size), spawnTile: { tx: size >> 1, ty: size >> 1 }, town: townId, objs: [] });
+      w: 24, h: 24, tiles: arenaTiles(24, 24), spawnTile: { tx: 12, ty: 12 }, town: townId, objs: [] });
     return z;
   };
   const removeZone = (z) => { byId.delete(z.id); if (zones[z.idx] === z) zones[z.idx] = null; };
