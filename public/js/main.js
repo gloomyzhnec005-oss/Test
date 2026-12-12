@@ -1099,11 +1099,12 @@
         if (!r || !r.ref || !r.ref.code) { Town.toast('Приглашения доступны в игре через Telegram'); return; }
         Town.open('👥 Пригласить друга', Invite.panel(r.ref));
       };
-      // ---------- Почта: входящие (вложения — «Забрать») и новое письмо (до 5 вещей, материал, золото) ----------
+      // ---------- Почта: награды игры (вложения — «Забрать»). Письма между игроками отключены 13.12 ----------
       const openMail = async (tab = 'in') => {
         const esc = (t) => String(t || '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
         const box = document.createElement('div');
-        box.innerHTML = `<div class="tw-tabs"><button class="tw-tab ${tab === 'in' ? 'on' : ''}" data-t="in">📥 Входящие</button><button class="tw-tab ${tab === 'new' ? 'on' : ''}" data-t="new">✍️ Написать</button></div><div class="mail-body"></div>`;
+        tab = 'in'; // письма игрокам отключены (13.12): почта — только для наград
+        box.innerHTML = `<p class="sheet-hint">Сюда приходят награды. Передать вещь соклановцу — через хранилище клана.</p><div class="mail-body"></div>`;
         box.querySelectorAll('[data-t]').forEach((b) => { b.onclick = () => { Town.close(); openMail(b.dataset.t); }; });
         const body = box.querySelector('.mail-body');
         if (tab === 'in') {
