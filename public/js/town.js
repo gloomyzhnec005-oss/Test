@@ -1414,8 +1414,77 @@ window.Town = (() => {
       for (const f of T.fame) { const r = el('<div class="top-row"><span>🏆</span><b class="notr"></b><small></small></div>').firstElementChild; r.querySelector('b').textContent = f.name; r.querySelector('small').textContent = f.what; box.append(r); }
       return box;
     };
+    // Доска заказов: ковка и копии у мастеров за ⭐ / GRAM
+    const ORD_ST = { unpaid: 'ждёт оплаты', open: 'на доске', done: 'выполнен', failed: 'ковка не удалась', canceled: 'отменён', expired: 'срок вышел' };
+    const ordPay = (id) => Pay.buy('ord', { bgId: id, onPaid: () => craftPanel(ORD_TAB), toast });
+    const orders = async () => {
+      const O = await cft('ordBoard');
+      if (!O || O.error) return el(soon((O && O.error) || 'Нет связи'));
+      const box = el(`<p class="sheet-hint">Закажите мастеру ковку по своему чертежу или копию чертежа. Залог — чертёж, ресурсы и золото рецепта; плату за работу назначаете сами. Мастер получает плату в GRAM за вычетом ${Math.round(O.fee * 100)}% комиссии. Не взяли за ${O.days} дня или ковка не удалась — залог возвращается, плата — на GRAM-баланс.</p>`);
+      const nb = el('<button class="l2-btn wide">📝 Новый заказ</button>').firstElementChild; nb.onclick = () => ordForm(); box.append(nb);
+      const row = (o, btn) => {
+        const r = el(`<div class="nb-step ${o.why && !o.mine ? 'done' : ''}"><div class="nb-txt"><b style="color:${o.color || ''}">${o.type === 'forge' ? '⚒️ Ковка' : '📜 Копия'}: ${o.bp}</b><small></small></div>${btn || ''}</div>`).firstElementChild;
+        const s = r.querySelector('small');
+        const who = o.mine ? `${ORD_ST[o.st] || o.st}${o.master ? ` · мастер ${o.master}` : ''}${o.by ? ` · ${o.by}` : ''}` : `от ${o.name}${o.forMe ? ' · лично вам' : ''}`;
+        s.textContent = `${o.stars.toLocaleString('ru-RU')} ⭐ (мастеру ${o.gram.toFixed(2)} GRAM) · ${who}${!o.mine && o.chance != null ? ` · шанс ${Math.round(o.chance * 100)}%` : ''}${!o.mine && o.why ? ` · ${o.why}` : ''}${o.what ? ` · ${o.what}` : ''}`;
+        return r;
+      };
+      box.insertAdjacentHTML('beforeend', `<div class="ic-sec">Мои заказы</div>`);
+      if (!O.mine.length) box.insertAdjacentHTML('beforeend', '<small>Заказов нет</small>');
+      for (const o of O.mine) {
+        const r = row(o, o.st === 'unpaid' ? '<button class="l2-btn nb-go op">Оплатить</button><button class="l2-btn nb-go oc">✕</button>' : o.st === 'open' ? '<button class="l2-btn nb-go oc">Отменить</button>' : '');
+        const bp = r.querySelector('.op'), bc = r.querySelector('.oc');
+        if (bp) bp.onclick = () => ordPay(o.id);
+        if (bc) bc.onclick = () => { if (confirm('Отменить заказ? Залог вернётся, плата — на GRAM-баланс.')) doIt('ordCancel', { id: o.id }, ORD_TAB); };
+        box.append(r);
+      }
+      box.insertAdjacentHTML('beforeend', `<div class="ic-sec">Доска заказов${O.done ? ` · вы выполнили: ${O.done}` : ''}</div>`);
+      if (!O.open.length) box.insertAdjacentHTML('beforeend', '<small>Пока пусто</small>');
+      for (const o of O.open) {
+        const r = row(o, o.why ? '' : '<button class="l2-btn nb-go">Выполнить</button>');
+        const b = r.querySelector('button');
+        if (b) b.onclick = () => { if (o.type !== 'forge' || o.chance >= 1 || confirm(`Шанс ковки ${Math.round(o.chance * 100)}%. При неудаче заказ закроется без платы. Ковать?`)) doIt('ordWork', { id: o.id }, ORD_TAB); };
+        box.append(r);
+      }
+      return box;
+    };
+    const ordForm = async () => {
+      const F = await cft('ordForm');
+      if (!F || F.error) return toast((F && F.error) || 'Нет связи');
+      const w = el(`<p class="sheet-hint">Выберите свой чертёж. Залог спишется сразу и вернётся, если заказ не выполнят.</p>`);
+      if (!F.bps.length) w.insertAdjacentHTML('beforeend', soon('Нет чертежей — они падают с монстров данжей'));
+      const back = () => craftPanel(ORD_TAB);
+      for (const b of F.bps) {
+        const r = el(`<div class="nb-step"><div class="nb-txt"><b style="color:${b.color}">${b.name}</b><small>Тир ${b.tier}${b.set ? ' · комплект' : ''}</small></div><button class="l2-btn nb-go">Выбрать</button></div>`).firstElementChild;
+        r.querySelector('button').onclick = () => ordStep(b, F, back);
+        w.append(r);
+      }
+      const bb = el('<button class="l2-btn wide">← Назад</button>').firstElementChild; bb.onclick = back; w.append(bb);
+      open('📝 Новый заказ', w);
+    };
+    const ordStep = (b, F, back) => {
+      const cost = (e) => `${e.gold.toLocaleString('ru-RU')} 💰${e.mats.length ? ' · ' + e.mats.map((m) => `${m.icon} ${m.name} ${m.have}/${m.need}`).join(', ') : ''} · сам чертёж`;
+      const w = el(`<div><div class="ic-sec" style="color:${b.color}">${b.name}</div>
+        <label class="ord-l"><input type="radio" name="ot" value="forge" checked> ⚒️ Ковка: вещь по чертежу</label><small class="ord-c">${cost(b.forge)}</small>
+        <label class="ord-l"><input type="radio" name="ot" value="copy"> 📜 Копия чертежа (Чертёжник)</label><small class="ord-c">${cost(b.copy)}</small>
+        <div class="ic-sec">Мастер</div><select class="ord-m"><option value="">Любой мастер</option></select>
+        <div class="ic-sec">Плата за работу, ⭐</div><input class="ord-s" type="number" min="10" max="10000" value="50">
+        <button class="l2-btn wide ord-go">Создать и оплатить</button><button class="l2-btn wide ord-b">← Назад</button></div>`).firstElementChild;
+      const sel = w.querySelector('.ord-m');
+      for (const m of F.masters) { const o = document.createElement('option'); o.value = m.uid; o.textContent = `${m.name} · ${m.t} ${m.lv}${m.ord ? ` · заказов ${m.ord}` : ''}`; sel.append(o); }
+      w.querySelector('.ord-b').onclick = () => ordForm();
+      w.querySelector('.ord-go').onclick = async () => {
+        const type = w.querySelector('input[name=ot]:checked').value;
+        const r = await cft('ordNew', { type, bp: b.id, stars: +w.querySelector('.ord-s').value, master: sel.value || null });
+        if (!r || r.error) { if (window.Sfx) Sfx.play('error'); return toast((r && r.error) || 'Нет связи'); }
+        await back();
+        ordPay(r.id);
+      };
+      open('📝 Новый заказ', w);
+    };
     const list = [['🛠️ Моё ремесло', mine]];
     if (P && P.copies) list.push(['📜 Копии чертежей', copies]);
+    const ORD_TAB = list.length; list.push(['📋 Заказы', orders]);
     list.push(['🏆 Мастера', masters]);
     open('🛠️ Дом ремёсел', tabs(list, Math.min(tab, list.length - 1)));
   }

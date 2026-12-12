@@ -1790,3 +1790,8 @@ canvas.skin { object-fit: contain; }
 .br-z.atk { border-color: #e05030; background: rgba(200,60,30,.35); }
 .br-z.def { border-color: #3a8ad0; background: rgba(40,110,200,.35); }
 .br-left.warn { color: #ff5a3a; }
+
+/* Доска заказов (Дом ремёсел) */
+.ord-l { display: block; margin: 8px 0 2px; font-size: 14px; }
+.ord-c { display: block; margin: 0 0 6px 22px; color: #b39b6e; font-size: 12px; }
+.ord-m, .ord-s { width: 100%; box-sizing: border-box; padding: 8px; margin-bottom: 8px; background: #1d1710; color: #f0e2c0; border: 1px solid #5a4528; border-radius: 6px; font-size: 14px; }

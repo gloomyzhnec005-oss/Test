@@ -596,7 +596,7 @@ app.post('/api/invoice', async (req, res) => {
     const to = req.body && req.body.to;
     const bi = buildInvoice(w, item, bgId, to); // цена — как в настоящем счёте (для журнала оплат и вложений ЗБТ)
     if (bi.error) return res.status(400).json({ error: bi.error });
-    const ok = onPaid(item === 'bg' || item === 'gm' ? `${item}:${w.uid}:${bgId}` : to ? `${item}:${to}:g${w.uid}` : `${item}:${w.uid}`, { amount: bi.stars || 0, currency: 'XTR', charge: 'dev' + Date.now() + Math.random() }); // тест подарка — как настоящий
+    const ok = onPaid(item === 'bg' || item === 'gm' || item === 'ord' ? `${item}:${w.uid}:${bgId}` : to ? `${item}:${to}:g${w.uid}` : `${item}:${w.uid}`, { amount: bi.stars || 0, currency: 'XTR', charge: 'dev' + Date.now() + Math.random() }); // тест подарка — как настоящий
     return ok ? res.json({ devPaid: true }) : res.status(400).json({ error: 'Неизвестный товар' });
   }
   const who = resolveUid(initData, null);
@@ -627,6 +627,12 @@ function buildInvoice(who, item, bgId, to) {
     const nm = (profiles[tu].name || 'игрок').slice(0, 30);
     invoice = { title: `🎁 ${v.title} → ${nm}`.slice(0, 32), description: `Подарок для ${nm}: ${v.description}`.slice(0, 255), payload: `${item}:${tu}:g${who.uid}`, prices: [{ label: v.title, amount: v.amount }] };
     return { invoice, stars: v.amount }; // без скидки первой покупки
+  }
+  if (item === 'ord') { // заказ мастеру (server/orders.js): цену назначил сам заказчик — без скидки первой покупки
+    if (!Orders.payable(String(bgId || ''), who.uid)) return { error: 'Заказ уже оплачен или снят' };
+    const v = Orders.invoice(String(bgId));
+    invoice = { title: v.title.slice(0, 32), description: v.description, payload: `ord:${who.uid}:${bgId}`, prices: [{ label: v.title.slice(0, 32), amount: v.stars }] };
+    return { invoice, stars: v.stars };
   }
   if (item === 'gm') { // Рынок за ⭐: вещь мира, в котором герой сейчас (как при покупке за GRAM). Без скидки первой покупки
     const o = Trade.gmStarsOffer(bgId);
@@ -763,6 +769,7 @@ function isValidPayload(payload, beforePay = false) {
     if (pr && /^whUp[2-5]$/.test(kind) && (pr.whLvl || 0) !== +kind[4] - 1) return false; // уровень склада — строго следующий
   }
   if (kind === 'gm') return !Trade.gmStarsOffer(id).error;
+  if (kind === 'ord') return beforePay ? Orders.payable(id, uid) : Orders.known(id, uid); // оплата пришла после снятия — вернём на баланс
   if (kind === 'spin' || kind === 'spin10' || meta.INVOICES[kind] || kind === 'pass' || /^pass([1-9]|10)$/.test(kind)) return true;
   return kind === 'bg' && C.LOBBY_BACKGROUNDS.some((b) => b.id === id && b.price > 0);
 }
@@ -814,6 +821,12 @@ function onPaid(payload, info = {}) {
   // Журнал покупок игрока: нужен поддержке (/paysupport) и для возврата Stars (/refund)
   (pr.payments ??= []).push({ t: Date.now(), kind, id: id || undefined, amount: info.amount, cur: info.currency || 'XTR', charge: info.charge, from: info.from || undefined });
   if (pr.payments.length > 50) pr.payments.splice(0, pr.payments.length - 50);
+  if (kind === 'ord') { // заказ мастеру: только на доску. Не покупка у игры — без вложений, заданий и реферальной доли
+    if (!Orders.paid(id, uid, info)) return false;
+    Econ.paid(kind, info.amount, info.currency || 'XTR');
+    saveProfiles();
+    return true;
+  }
   pr.paidOnce = true; // скидка на первую покупку израсходована
   // С баланса GRAM (GBAL): задание, вложения и реферальная доля уже учтены при списании (Trade.spend → onHouse) — второй раз не считаем
   if (info.currency !== 'GBAL') try { Q.track(uid, 'purchase', 1); } catch (e) { console.error('quest purchase', e); } // недельное «Покровитель»
@@ -1217,6 +1230,11 @@ const Arena = require('./arena')({
 const Craft = require('./craft')({
   I, players, store, Econ, getProfile: (uid) => getProfile(uid), profiles: () => profiles, save: () => saveProfiles(),
   refresh: (p) => refreshPlayer(p), broadcast: (t) => evCast({ text: t }), scrollPrice: () => (meta.INVOICES.profScroll || {}).amount || 0,
+});
+// Доска заказов Дома ремёсел (server/orders.js): ковка и копии чертежей у мастеров за ⭐ / GRAM
+const Orders = require('./orders')({
+  I, players, store, Econ, getProfile: (uid) => getProfile(uid), profiles: () => profiles, notifyUid: (uid, t) => notifyUid(uid, t),
+  save: () => saveProfiles(), refresh: (p) => refreshPlayer(p), get gram() { return Trade; }, starK: STAR_K, craft: Craft,
 });
 // Таверна (server/tavern.js): контракты дня, слухи об именных монстрах, кости на золото, кулачная драка
 const Tavern = require('./tavern')({
@@ -3771,7 +3789,8 @@ io.on('connection', (socket) => {
   socket.on('craft', (d = {}, cb) => {
     const p = players.get(socket.id);
     if (!p || typeof cb !== 'function') return;
-    try { cb(Craft.act(p, String(d.op || ''), d)); } catch (e) { console.error('craft', e); cb({ error: 'Ошибка Дома ремёсел' }); }
+    const op = String(d.op || '');
+    try { cb(/^ord/.test(op) ? Orders.act(p, op, d) : Craft.act(p, op, d)); } catch (e) { console.error('craft', e); cb({ error: 'Ошибка Дома ремёсел' }); }
   });
   socket.on('tavern', (d = {}, cb) => {
     const p = players.get(socket.id);
@@ -4356,6 +4375,7 @@ function zbtView(p) {
 function zbtPay(p, d) {
   const pr = getProfile(p.uid);
   if (!(pr.zbtCredit > 0)) return { error: 'Кредита ЗБТ нет' };
+  if (String(d.item) === 'ord') return { error: 'Заказ мастеру кредитом ЗБТ не оплатить' };
   const r = buildInvoice({ uid: p.uid }, String(d.item || ''), d.bgId);
   if (r.error) return r;
   const need = Math.round(r.stars); // кредит — в реальных ⭐ (как заплачено), тратится по цене магазина

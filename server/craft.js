@@ -212,30 +212,46 @@ module.exports = function createCraft(d) {
     }).sort((a, b) => !!a.why - !!b.why || b.tier - a.tier);
     return { list, used: copiesUsed(pf), max: copiesMax(pf), up: pf.b60 === 'constr' ? step(pf) : 0 };
   }
-  function copy(p, id) {
-    const pr = d.getProfile(p.uid), pf = pfOf(pr), M = pr.mats || {};
-    if (!pf || pf.b30 !== 'draft') return { error: 'Копии делает Чертёжник' };
-    const B = I.MATS[id];
-    if (!B || B.kind !== 'bp' || !(M[id] > 0)) return { error: 'Нет такого чертежа' };
+  // Почему Чертёжник не может скопировать чертёж (пусто — может)
+  function copyWhy(pr, id) {
+    const pf = pfOf(pr), B = I.MATS[id];
+    if (!pf || pf.b30 !== 'draft') return 'Копии делает Чертёжник';
+    if (!B || B.kind !== 'bp') return 'Нет такого чертежа';
     const c = copyCost(pf, id);
-    if (pf.lv < c.lv) return { error: `Этот чертёж копируют с ${c.lv} уровня ремесла` };
-    if (c.set && pf.b60 !== 'constr') return { error: 'Чертежи комплектов копирует Конструктор' };
-    if (copiesUsed(pf) >= copiesMax(pf)) return { error: 'Копии на сегодня закончились — завтра будут новые' };
-    if (pr.gold < c.gold) return { error: `Нужно ${fmt(c.gold)} 💰` };
-    const miss = Object.entries(c.mats).filter(([k, n]) => (M[k] || 0) < n);
-    if (miss.length) return { error: `Не хватает: ${miss.map(([k, n]) => `${I.MATS[k].name} ×${n - (M[k] || 0)}`).join(', ')}` };
-    pr.gold -= c.gold; d.Econ.gold('craft', -c.gold);
-    I.takeMats(pr, c.mats);
+    if (pf.lv < c.lv) return `Этот чертёж копируют с ${c.lv} уровня ремесла`;
+    if (c.set && pf.b60 !== 'constr') return 'Чертежи комплектов копирует Конструктор';
+    if (copiesUsed(pf) >= copiesMax(pf)) return 'Копии на сегодня закончились — завтра будут новые';
+    return '';
+  }
+  // Сделать копию: тратит копию дня и даёт опыт Чертёжнику; ресурсы и золото платит вызывающий. → { out, mats, gold } | { error }
+  function copyFor(p, pr, id) {
+    const why = copyWhy(pr, id);
+    if (why) return { error: why };
+    const pf = pfOf(pr), B = I.MATS[id], c = copyCost(pf, id);
     let out = id;
     if (pf.b60 === 'constr' && UP_RAR[B.rar] && Math.random() < 0.01 * step(pf)) {
       const up = I.bpId(B.cat, B.tpl, UP_RAR[B.rar]);
       if (I.MATS[up]) out = up;
     }
-    I.addMat(pr, out, 1);
     pf.cp = { day: dayKey(), n: copiesUsed(pf) + 1 };
     gain(p.uid, pr, Math.round((CRAFT_XP[B.rar] || 60) * 0.5));
+    return { out, mats: c.mats, gold: c.gold };
+  }
+  function copy(p, id) {
+    const pr = d.getProfile(p.uid), M = pr.mats || {};
+    if (!(M[id] > 0)) return { error: 'Нет такого чертежа' };
+    const why = copyWhy(pr, id);
+    if (why) return { error: why };
+    const c = copyCost(pfOf(pr), id);
+    if (pr.gold < c.gold) return { error: `Нужно ${fmt(c.gold)} 💰` };
+    const miss = Object.entries(c.mats).filter(([k, n]) => (M[k] || 0) < n);
+    if (miss.length) return { error: `Не хватает: ${miss.map(([k, n]) => `${I.MATS[k].name} ×${n - (M[k] || 0)}`).join(', ')}` };
+    const r = copyFor(p, pr, id);
+    pr.gold -= c.gold; d.Econ.gold('craft', -c.gold);
+    I.takeMats(pr, c.mats);
+    I.addMat(pr, r.out, 1);
     d.refresh(p); d.save();
-    return { toast: out !== id ? `📜 Удача! Копия вышла лучше: ${I.MATS[out].name}` : `📜 Готова копия: ${B.name}` };
+    return { toast: r.out !== id ? `📜 Удача! Копия вышла лучше: ${I.MATS[r.out].name}` : `📜 Готова копия: ${I.MATS[id].name}` };
   }
 
   // ---------- Выбор профессии и веток ----------
@@ -332,5 +348,5 @@ module.exports = function createCraft(d) {
       default: return info(p);
     }
   }
-  return { act, loot, forgeMods, onForge, onEnchant, onAbsorb, onSalvage, title: (pr) => title(pfOf(pr)), PROF, BR, need, SCROLL };
+  return { act, loot, forgeMods, copyFor, copyWhy, onForge, onEnchant, onAbsorb, onSalvage, title: (pr) => title(pfOf(pr)), PROF, BR, need, SCROLL };
 };
