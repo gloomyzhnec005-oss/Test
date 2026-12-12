@@ -37,3 +37,22 @@ Strict grid: 2 rows × 3 icons, same cell size, icons never touch.
 Row 1: 1) gatherer profession — a pickaxe over a pile of ore and green herbs; 2) craftsman profession — a hammer striking a glowing anvil with sparks; 3) mystic profession — a glowing rune stone with a small potion flask.
 Row 2: 4) dice game — two ivory dice on green cloth with gold coins; 5) tavern brawl — two crossed fists in leather bracers; 6) contract — a rolled parchment with a red wax seal and a small dagger.
 ```
+
+### ДТ-4 — драка в таверне: два бойца (нужно)
+
+Экран драки: слева вы, справа соперник, на теле подсвечиваются 8 мест (голова, руки, грудь, ноги — по два).
+Приложите образец стиля: любой портрет героя из `public/assets/heroes/*_portrait.png`.
+```
+Pixel art fantasy RPG, two bare-knuckle tavern brawlers standing face to face in fighting stance, full body, front 3/4 view, same pixel style as the attached reference.
+Left fighter: a broad human in a sleeveless leather vest and wrist wraps. Right fighter: a lean orc in torn trousers and leather bracers. Both clearly show head, both arms, chest and both legs (nothing hidden behind the body), so separate zones can be highlighted later.
+Pure bright magenta background (#FF00FF), no text, no grid lines, no ground shadows.
+Strict grid: 1 row × 2 figures, same cell size, figures never touch.
+```
+
+### ДТ-5 — трактирщик и фон окна таверны (по желанию)
+
+Приложите образец: портрет NPC из `public/assets/ui/ava/` и любой фон лобби.
+```
+1) Pixel art fantasy RPG NPC portrait, same style and framing as the attached reference portrait: a cheerful stout tavern keeper with a thick beard and an apron, holding a foaming mug. Pure bright magenta background (#FF00FF), no text.
+2) Pixel art fantasy RPG background, 16:9, inside a warm cozy tavern: wooden beams, fireplace, round tables, a dice table and a small fighting ring made of rope in the corner, notice board with parchment contracts on the wall. No characters, no text.
+```
