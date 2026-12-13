@@ -64,6 +64,27 @@ const STORY = [
   ['s20', 4, '❄️', 'Край вечной зимы', 'Телепорт → Нордхальм.', 'town', 4, { gold: 6000, gems: 200, mats: { core4: 1 } }],
   ['s21', 4, '🏔️', 'Ярл севера', 'Достигните 55 уровня.', 'level', 55, { gold: 24000, gems: 800, itemSpins: 6 }],
 ].map(([id, ch, icon, name, desc, type, goal, reward]) => ({ id, ch, icon, name, desc, type, goal, reward }));
+// ---------- Проводник (13.12): ведёт новичка по городу за руку — стрелка к зданию или порталу, подсветка кнопки ----------
+// [id, иконка, название, что сделать, куда вести {place | portal | nav}, событие, сколько, текст кнопки для подсветки]
+// События: из игры (buy, equip, dungeonEnter, kill, enchant, prof, summon, arena) и из клиента: open:<место>, town
+const GUIDE = [
+  ['g1', '⚔️', 'Лавка снаряжения', 'Подойдите к лавке «Снаряжение и припасы» — стрелка покажет дорогу.', { place: 'equip' }, 'open:equip', 1],
+  ['g2', '🧪', 'Первая покупка', 'В лавке откройте вкладку «🧪 Припасы» и купите зелье лечения.', { place: 'equip' }, 'buy', 1, '🧪 Припасы'],
+  ['g3', '🛡️', 'Снаряжение героя', 'Нажмите «Герой» внизу → тап по ячейке → наденьте вещь.', { nav: 'hero' }, 'equip', 1],
+  ['g4', '🌀', 'Путь в данж', 'Идите к порталу данжа — вход сработает сам.', { portal: 'portal1' }, 'dungeonEnter', 1],
+  ['g5', '🗡️', 'Первая охота', 'Победите 10 монстров. Тап по монстру — герой атакует сам.', null, 'kill', 10],
+  ['g6', '🏠', 'Домой', 'Нажмите «В город» внизу экрана.', { nav: 'play' }, 'town', 1, 'В город'],
+  ['g7', '🔨', 'Кузница', 'Зайдите в кузницу: здесь куют вещи по чертежам и улучшают их.', { place: 'smith' }, 'open:smith', 1],
+  ['g8', '✨', 'Заточка', 'В кузнице выберите вещь и сделайте заточку.', { place: 'smith' }, 'enchant', 1],
+  ['g9', '🛠️', 'Профессия', 'Зайдите в Дом ремёсел и выберите профессию.', { place: 'alchemy' }, 'prof', 1, 'Выбрать'],
+  ['g10', '🎰', 'Призыв', 'Нажмите «Призыв» внизу и призовите героя или снаряжение.', { nav: 'gacha' }, 'summon', 1],
+  ['g11', '🏛️', 'Торговый дом', 'Зайдите в Торговый дом: здесь игроки продают друг другу вещи за GRAM.', { place: 'auction' }, 'open:auction', 1],
+  ['g12', '🏪', 'Рынок', 'А это Рынок — магазин самой игры, не игроков. Загляните.', { place: 'market' }, 'open:market', 1],
+  ['g13', '🍺', 'Таверна', 'Таверна: кости, драка и контракты. Загляните.', { place: 'runes' }, 'open:runes', 1],
+  ['g14', '🏟️', 'Арена', 'Зайдите на PvP-арену и проведите бой — можно с клоном.', { place: 'arena' }, 'arena', 1],
+  ['g15', '📜', 'Задания', 'Откройте «Квесты»: ежедневные задания и сюжет поведут дальше.', { nav: 'quests' }, 'open:quests', 1],
+].map(([id, icon, name, desc, go, ev, n, hl]) => ({ id, icon, name, desc, go, ev, n, hl }));
+const GUIDE_STEP = { gold: 150 }, GUIDE_END = { gold: 1500, gems: 100 };
 const CHAPTERS = { 1: 'Глава I · Солнечная долина', 2: 'Глава II · Город над Бездной', 3: 'Глава III · Небесная цитадель', 4: 'Глава IV · Край вечной зимы' };
 const BY_ID = {};
 // «Путь новичка»: первые 7 дней после регистрации — каждый день одно особое задание, ведущее по игре
@@ -146,9 +167,32 @@ module.exports = function createQuests(deps) {
   const progOf = (pr, q) => (q.type === 'heroes' ? (pr.heroes || []).length : state(pr, q.per).prog[q.id] || 0);
 
   // Засчитать действие; n — количество (для survival — номер волны, берётся максимум)
+  // Проводник: pr.guide = { on, i, prog, paid — до какого шага награды уже выданы (повтор после включения — без наград) }
+  function guideOf(pr) {
+    if (!pr.guide) pr.guide = { on: (deps.maxLv ? deps.maxLv(pr) : 1) < 5, i: 0, prog: 0, paid: 0 };
+    return pr.guide;
+  }
+  function guideView(pr) {
+    const g = guideOf(pr), s = GUIDE[g.i];
+    return { on: !!g.on, step: g.i, total: GUIDE.length, cur: g.on && s ? { id: s.id, icon: s.icon, name: s.name, desc: s.desc, go: s.go, ev: s.ev, n: s.n, prog: g.prog, hl: s.hl || null } : null };
+  }
+  function guideTrack(uid, pr, ev, n = 1) {
+    const g = guideOf(pr), s = GUIDE[g.i];
+    if (!g.on || !s || s.ev !== ev) return;
+    g.prog = Math.min(s.n, g.prog + n);
+    if (g.prog < s.n) { if (deps.emitUid) deps.emitUid(uid, 'guide', guideView(pr)); return; }
+    let msg = '';
+    if (g.i >= (g.paid || 0)) { msg = deps.reward(pr, { ...GUIDE_STEP }, 1); g.paid = g.i + 1; }
+    g.i += 1; g.prog = 0;
+    const end = g.i >= GUIDE.length;
+    if (end) { if (!g.endPaid) { g.endPaid = 1; msg = deps.reward(pr, { gold: GUIDE_END.gold, gems: freeGems(GUIDE_END.gems) }, 1); } g.on = false; }
+    deps.save();
+    if (deps.emitUid) deps.emitUid(uid, 'guide', { ...guideView(pr), done: { icon: s.icon, name: s.name, msg, end } });
+  }
   function track(uid, type, n = 1, info = {}) {
     const pr = deps.getProfile(uid);
     if (!pr) return;
+    if (type !== 'town') guideTrack(uid, pr, type, n);
     if (type === 'town') pr.townMax = Math.max(pr.townMax || 1, n);
     storyTrack(uid, pr, type, type === 'town' ? 0 : n);
     if (type === 'level' || type === 'town') { const q = STORY[storyOf(pr).i]; if (q && q.type === type && storyProg(pr) >= q.goal && !storyOf(pr).told) { storyOf(pr).told = q.id; deps.notifyUid(uid, `📜 Сюжет: «${q.name}» выполнено — заберите награду в «Квестах»`); } }
@@ -212,6 +256,12 @@ module.exports = function createQuests(deps) {
   function handle(p, d) {
     const pr = deps.getProfile(p.uid), tier = p.zoneTier || 1;
     if (d.op === 'questClaim') { const r = claim(pr, String(d.id || ''), tier); return { ...r, quests: view(pr, tier), story: storyView(pr, tier) }; }
+    if (d.op === 'questGuide') { // проводник: вид, событие из клиента (open:<место>, town), включить/выключить
+      const g = guideOf(pr);
+      if (d.on !== undefined) { g.on = !!d.on; if (g.on && g.i >= GUIDE.length) { g.i = 0; g.prog = 0; } if (g.on && d.restart) { g.i = 0; g.prog = 0; } deps.save(); }
+      if (typeof d.ev === 'string' && /^(open:[a-z]+|town)$/.test(d.ev)) guideTrack(p.uid, pr, d.ev, 1);
+      return { guide: guideView(pr) };
+    }
     if (d.op === 'storyClaim') { const r = storyClaim(pr, tier); return { ...r, quests: view(pr, tier), story: storyView(pr, tier) }; }
     return { quests: view(pr, tier), story: storyView(pr, tier) };
   }

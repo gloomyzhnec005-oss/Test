@@ -1812,3 +1812,14 @@ canvas.skin { object-fit: contain; }
 .br-fighters { display: flex; align-items: flex-end; justify-content: center; gap: 14px; margin-bottom: 4px; }
 .br-fighters img { height: 96px; width: auto; filter: drop-shadow(0 3px 4px #000a); }
 .br-fighters span { font-weight: 700; color: #ffcf5a; font-size: 20px; padding-bottom: 30px; text-shadow: 0 2px 3px #000; }
+
+/* Проводник (public/js/guide.js) */
+.guide-bar { position: fixed; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top, 0px) + 96px); z-index: 40; width: min(420px, calc(100% - 32px)); display: flex; gap: 8px; align-items: center; padding: 6px 10px; border-radius: 10px; font-family: Georgia, serif; pointer-events: auto; }
+.guide-bar.hidden { display: none; }
+.guide-bar i { font-style: normal; font-size: 22px; }
+.guide-bar div { flex: 1; min-width: 0; }
+.guide-bar b { display: block; color: #ffe0a0; font-size: 13px; font-weight: normal; }
+.guide-bar p { margin: 2px 0 0; color: #e9dcc0; font-size: 12px; line-height: 1.3; }
+.guide-x { background: none; border: 0; color: #a8987a; font-size: 14px; padding: 4px; }
+.guide-hl { animation: guideHl 1s ease-in-out infinite; position: relative; z-index: 2; }
+@keyframes guideHl { 0%, 100% { box-shadow: 0 0 0 2px #ffd36a, 0 0 10px rgba(255,210,100,.7); } 50% { box-shadow: 0 0 0 4px #ffd36a, 0 0 22px rgba(255,210,100,1); } }

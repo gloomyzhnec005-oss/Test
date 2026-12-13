@@ -635,6 +635,7 @@ window.GameScene = class GameScene extends Phaser.Scene {
     this.zoneObjs = [];
     this.sweepTweens();
     this.zone = z;
+    if (window.Guide) Guide.onZone(z);
     if (z.kind === 'town') { try { localStorage.setItem('lastTown', z.theme); } catch { /* приватный режим */ } } // фон лобби — по этому городу
     const data2d = [];
     const art = WorldArt.has(z.theme), dungeon = z.kind !== 'town' && z.kind !== 'worldboss' && z.kind !== 'pvp';
@@ -3515,14 +3516,22 @@ window.GameScene = class GameScene extends Phaser.Scene {
   // В городе — к нужному зданию или порталу; в данже — к ближайшему подходящему монстру (обычному, «синему»/«жёлтому»,
   // полубоссу, боссу) или, если шаг городской, — к выходу
   guideArrow(time) {
-    const me = this.me, step = window.storyStep, z = this.zone;
-    if (!me || !z || !step || (me.data && me.data.lvl >= 15 && !['s13', 's14'].includes(step)) || !Settings.get('hints')) { if (this.guide) { this.guide.setVisible(false); this.guideTxt.setVisible(false); } return; }
+    const me = this.me, G = window.Guide && Guide.cur(), step = G ? null : window.storyStep, z = this.zone; // G — проводник (public/js/guide.js), важнее сюжета
+    if (!me || !z || (!G && (!step || (me.data && me.data.lvl >= 15 && !['s13', 's14'].includes(step)) || !Settings.get('hints')))) { if (this.guide) { this.guide.setVisible(false); this.guideTxt.setVisible(false); } return; }
     const TOWN = { s1: ['portal1', 'К порталу I'], s2: ['portal1', 'В данж'], s4: ['equip', 'В лавку припасов'], s5: ['portal2', 'В данж'], s6: ['gacha', 'К алтарю призыва'],
       s7: ['portal2', 'В данж'], s9: ['arena', 'На арену'], s10: ['portal2', 'В данж за полубоссом'], s11: ['portal3', 'В данж'], s12: ['portal3', 'В данж за боссом'],
       s13: ['portal5', 'В данж'], s14: ['teleport', 'К телепорту → Морграт'], s17: ['teleport', 'К телепорту → Аэлион'] };
     const MOB = { s2: (m) => m.rk === 'normal' || !m.rk, s5: () => true, s7: (m) => m.rk === 'magic' || m.rk === 'rare', s10: (m) => m.rk === 'mini', s11: () => true, s12: (m) => m.rk === 'boss', s13: () => true };
     let tx = null, ty = null, label = '';
-    if (z.kind === 'town' && TOWN[step]) {
+    if (G) {
+      const id = G.go && (G.go.place || G.go.portal);
+      if (z.kind === 'town' && id) { const o = (z.objs || []).find((x) => x.id === id); if (o) { tx = o.x; ty = o.y; label = G.name; } }
+      else if (z.kind === 'dungeon' && G.ev === 'kill') {
+        let bd = 1e9;
+        for (const e of this.monsters.values()) { if (e.pvp || !e.data || !e.data.hp) continue; const d = Math.hypot(e.c.x - me.x, e.c.y - me.y); if (d < bd) { bd = d; tx = e.c.x; ty = e.c.y; } }
+        label = 'Монстры';
+      } else if (z.kind !== 'town' && (id || G.ev === 'town')) { const o = (z.objs || []).find((x) => x.id === 'back'); if (o) { tx = o.x; ty = o.y; label = 'Выход в город'; } }
+    } else if (z.kind === 'town' && TOWN[step]) {
       const o = (z.objs || []).find((x) => x.id === TOWN[step][0]);
       if (o) { tx = o.x; ty = o.y; label = TOWN[step][1]; }
     } else if (z.kind === 'dungeon' && !z.pk) {

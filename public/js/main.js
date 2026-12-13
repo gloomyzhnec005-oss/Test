@@ -1749,6 +1749,7 @@
         row('Подсказки в игре', 'У ворот босса и пояснения в окнах', opt('hints'));
         row('Обучение', 'Показать знакомство с управлением заново', btn('Начать', () => { Town.close(); Tutorial.start(true); }));
         row('Город', 'Знакомство со зданиями города', btn('Начать', () => { Town.close(); Tutorial.town(); }));
+        row('Проводник', 'Ведёт по игре: куда идти и что нажать', btn(window.Guide && Guide.on() ? 'Выключить' : 'Включить', () => { const on = !(window.Guide && Guide.on()); Town.close(); Guide.set(on); Town.toast(on ? '🧭 Проводник включён — смотрите плашку сверху' : 'Проводник выключен'); }));
         sec('👤 Аккаунт');
         const pr = Lobby.profile() || {};
         row('Игрок', `${Lobby.playerName()} · герой ${hero.name}`, btn('В лобби', () => location.reload()));
@@ -2054,6 +2055,7 @@
       w.myHero = selected; // свой герой грузится сразу, остальные — по мере появления
       game.scene.add('Game', window.GameScene, true, { socket, welcome: w, ui, input });
       setTimeout(() => window.Tutorial && Tutorial.start(), 1800); // обучение при первом входе
+      if (window.Guide) Guide.init(socket); // проводник по игре (public/js/guide.js)
       // Награда за вход: если сегодня ещё не забрана — окно само откроется (после обучения, когда окна свободны)
       let loginTries = 0;
       const loginCheck = async () => {
