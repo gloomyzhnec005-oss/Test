@@ -448,10 +448,27 @@ window.Town = (() => {
       });
       const addM = document.createElement('button');
       addM.className = 'l2-btn wide'; addM.textContent = '＋ Выставить материалы';
-      addM.onclick = () => pickMat(async (m) => {
-        const q = await Bag.act('thQuote', { mat: m.mat, n: m.n });
+      // Материалы: сначала — сколько штук выставить (не обязательно всю стопку), потом цена за весь лот
+      const sellMat = async (m, n) => {
+        const q = await Bag.act('thQuote', { mat: m.mat, n });
         if (q.error) return toast(q.error);
-        gramPriceForm(m, `${m.name} ×${m.n}`, q, (price) => Bag.act('thSell', { mat: m.mat, n: m.n, price }), () => tradeHousePanel(1));
+        gramPriceForm({ ...m, n }, `${m.name} ×${n}`, q, (price) => Bag.act('thSell', { mat: m.mat, n, price }), () => tradeHousePanel(1));
+      };
+      addM.onclick = () => pickMat((m) => {
+        if (m.n <= 1) return sellMat(m, 1);
+        const box = el(`<div class="tw-form"><input type="number" min="1" max="${m.n}" step="1" inputmode="numeric" value="${m.n}"></div>
+          <div class="btn-row"><button class="l2-btn" data-q="1">1</button><button class="l2-btn" data-q="${Math.ceil(m.n / 2)}">½</button><button class="l2-btn" data-q="${m.n}">Все · ${m.n}</button></div>
+          <p class="sheet-hint">Сколько штук выставить? У вас ${m.n}. Цену на следующем шаге укажете за весь лот.</p>
+          <button class="l2-btn wide">Дальше</button>`);
+        box.prepend(row(m, m.name, '', null));
+        const inp = box.querySelector('input');
+        box.querySelectorAll('[data-q]').forEach((b) => { b.onclick = () => { inp.value = b.dataset.q; }; });
+        box.querySelector('button.l2-btn.wide').onclick = () => {
+          const n = Math.floor(Number(inp.value));
+          if (!(n >= 1 && n <= m.n)) return toast(`Укажите от 1 до ${m.n}`);
+          sellMat(m, n);
+        };
+        open('Сколько продаём?', box);
       });
       box.append(add, addM);
       return box;
