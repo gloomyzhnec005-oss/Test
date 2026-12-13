@@ -1748,6 +1748,7 @@
         sec('💡 Подсказки');
         row('Подсказки в игре', 'У ворот босса и пояснения в окнах', opt('hints'));
         row('Обучение', 'Показать знакомство с управлением заново', btn('Начать', () => { Town.close(); Tutorial.start(true); }));
+        row('Город', 'Знакомство со зданиями города', btn('Начать', () => { Town.close(); Tutorial.town(); }));
         sec('👤 Аккаунт');
         const pr = Lobby.profile() || {};
         row('Игрок', `${Lobby.playerName()} · герой ${hero.name}`, btn('В лобби', () => location.reload()));

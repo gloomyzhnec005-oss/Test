@@ -445,8 +445,15 @@ app.get('/api/wiki', (req, res) => {
       warPts: WAR_PTS, passDays: meta.SHOP.pass.days, passLevels: meta.SHOP.pass.levels,
     };
   }
-  res.json(wikiCache);
+  // «Зал славы»: игроки, прошедшие Перерождение (админка) — считаем раз в минуту
+  if (!hallCache || Date.now() - hallCache.at > 60e3) {
+    const list = [];
+    for (const pr of Object.values(profiles)) if (pr && pr.reborn && pr.reborn.length) list.push({ nick: pr.nick || pr.name || 'Герой', at: pr.reborn[0].at, st: (pr.cosm && pr.cosm.st) || '' });
+    hallCache = { at: Date.now(), list: list.sort((a, b) => a.at - b.at) };
+  }
+  res.json({ ...wikiCache, hall: hallCache.list });
 });
+let hallCache = null;
 // ---------- Онлайн, открытие игры, технический перерыв ----------
 // Настоящий онлайн: всего в игре, в данжах, у мировых боссов; S.onlineMin — с какого числа показывать общий онлайн
 function onlineInfo() {
@@ -1030,6 +1037,51 @@ function craftExchange() {
 if (!S.craftMig1) {
   try { const t = craftExchange(); console.log('[craft] обмен вещей:', JSON.stringify(t)); S.craftMig1 = Date.now(); admin.saveSettings(); }
   catch (e) { console.error('[craft] обмен вещей не прошёл', e); }
+}
+// Обмен купленных за GRAM вещей (13.12, один раз): их тоже на ступень ниже — как остальные при обмене 11.12.
+// Не трогаем вещи, купленные ПОСЛЕ обмена 11.12 (по журналу GRAM: одна вещь с таким названием на одну покупку) — они уже по новой ковке
+function craftExchange2() {
+  const since = S.craftMig1 || 0;
+  const RN = { mythic: 'Мифические', legendary: 'Легендарные', epic: 'Эпические' }, TO = { legendary: 'легендарные', epic: 'эпические', rare: 'редкие', ancient: 'древние' };
+  const paidName = (t) => {
+    t = String(t || '');
+    if (t.startsWith('Рынок: ')) return t.slice(7);
+    for (const p of ['Торговый дом: ', 'Куплено по заявке: ']) if (t.startsWith(p) && !t.startsWith('Торговый дом: продано')) { const r = t.slice(p.length), i = r.lastIndexOf(' у '); return i > 0 ? r.slice(0, i) : null; }
+    return null;
+  };
+  const fresh = (uid) => { const m = new Map(); try { for (const e of Trade.buyLog(uid)) if (e.t > since && (e.kind === 'shop' || e.kind === 'buy')) { const n = paidName(e.text); if (n) { const k = I.baseName(n); m.set(k, (m.get(k) || 0) + 1); } } } catch { /* журнала нет */ } return m; };
+  const nameOf = (i) => { try { return I.baseName(I.itemView(i).name); } catch { return null; } };
+  const skip = (m, i) => { if (!m.size) return false; const k = nameOf(i), n = k && m.get(k); if (!n) return false; m.set(k, n - 1); return true; };
+  const isOld = (i) => i && i.paid && !i.ltd && !i.craftMig && !!({ epic: 1, legendary: 1, mythic: 1 })[i.rar] && i.cat !== 'rune' && i.cat !== 'bag';
+  const down = (i) => { const p = i.paid; i.paid = 0; const r = I.downgradeItem(i); i.paid = p; return r; };
+  const total = { players: 0, items: 0, lots: 0 }, byUid = new Map(), fr = new Map();
+  const frOf = (uid) => { if (!fr.has(uid)) fr.set(uid, fresh(uid)); return fr.get(uid); };
+  const touch = (uid, r) => { const x = byUid.get(uid) || { rows: {}, runes: [], lots: [] }; byUid.set(uid, x); if (r) { const k = `${r.from}>${r.to}`; x.rows[k] = (x.rows[k] || 0) + 1; x.runes.push(...r.extra); total.items++; } return x; };
+  for (const l of Trade.takeItemLots((it) => isOld(it))) { // лоты — снять и вернуть продавцу (цена была за прежнюю редкость)
+    const r = skip(frOf(l.seller), l.item) ? null : down(l.item); const x = touch(l.seller, r); x.lots.push(l.item); total.lots++;
+  }
+  for (const [uid, pr] of Object.entries(profiles)) {
+    if (!pr || !Array.isArray(pr.items)) continue;
+    const m = frOf(uid);
+    for (const it of [...pr.items, ...(pr.mail || []).flatMap((x) => x.items || [])]) if (isOld(it) && !skip(m, it)) { const r = down(it); if (r) touch(uid, r); }
+  }
+  for (const [uid, x] of byUid) {
+    if (!profiles[uid]) continue;
+    total.players++;
+    const lines = Object.entries(x.rows).map(([k, n]) => { const [a, b] = k.split('>'); return `• ${RN[a] || a} → ${TO[b] || b}: ${n} шт.`; });
+    const text = ['Вещи, купленные за GRAM до новой ковки, теперь тоже стали на ступень ниже — как и все старые вещи. По силе они равны новым вещам той же редкости.', ...lines,
+      'Заточка, звёзды и руны сохранены.',
+      ...(x.runes.length ? [`Руны, которым не хватило гнёзд (${x.runes.length}), — во вложении.`] : []),
+      ...(x.lots.length ? [`Лоты Торгового дома с этими вещами сняты (${x.lots.length}), вещи — во вложении.`] : [])].join('\n');
+    const items = [...x.runes, ...x.lots];
+    for (let i = 0; i === 0 || i < items.length; i += 5) Mail.system(uid, { fromName: '🎖️ Команда Mystic Horizon', title: '⚒️ Обмен купленных вещей', text: i ? 'Продолжение вложений.' : text, items: items.slice(i, i + 5), keep: 1, noSave: 1 });
+  }
+  saveProfiles();
+  return total;
+}
+if (S.craftMig1 && !S.craftMig2) {
+  try { const t = craftExchange2(); console.log('[craft] обмен купленных вещей:', JSON.stringify(t)); S.craftMig2 = Date.now(); admin.saveSettings(); }
+  catch (e) { console.error('[craft] обмен купленных вещей не прошёл', e); }
 }
 // Потолок цены Торгового дома снижен до ×1,5 от Рынка (11.12, один раз): лоты дороже — вернуть продавцам
 if (!S.thCap1) {

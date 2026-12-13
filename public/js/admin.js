@@ -614,9 +614,9 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
       </div>
 
       <div class="card"><h3>♻️ Перерождение</h3>
-        <p class="muted">Для игрока, который сам просит начать с нуля. Обнуляются уровень, герои, вещи, золото, материалы, задания. Остаются: GRAM, самоцветы, печати, подписка, ордена, оплаты, клан, друзья, внешний вид, спутники. Награда, которой ни у кого больше нет: имя и сияние Феникса, рамка Феникса (когда будет картинка), статус над ником, титул «🔥 Перерождённый», спутник на выбор и +50% опыта на 7 дней.${(p.reborn || []).length ? `<br>Уже перерождался: ${p.reborn.map((r) => `${new Date(r.at).toLocaleDateString('ru-RU')} (было ${r.lvl} ур.)`).join(', ')}` : ''}</p>
-        <div class="row"><label>Статус над ником</label><input id="rbSt" maxlength="16" value="🔥 Феникс"></div>
-        <div class="row"><label>Спутник</label><select id="rbComp"><option value="">— без спутника —</option>${(p.comps || []).map((c) => `<option value="${c.id}">${esc(c.name)}${c.own ? ' (уже есть)' : ''}</option>`).join('')}</select></div>
+        <p class="muted">Для игрока, который сам просит начать с нуля. Обнуляются уровень, герои, вещи, золото, материалы, задания. Остаются: GRAM, самоцветы, печати, подписка, ордена, оплаты, клан, друзья, внешний вид, спутники. Награда, которой ни у кого больше нет: имя и сияние Феникса, рамка Феникса, статус над ником, титул «🔥 Перерождённый», спутник (по умолчанию Феникс), бесплатная смена ника, гарантированный легендарный призыв героя и место в «Зале славы» энциклопедии.${(p.reborn || []).length ? `<br>Уже перерождался: ${p.reborn.map((r) => `${new Date(r.at).toLocaleDateString('ru-RU')} (было ${r.lvl} ур.)`).join(', ')}` : ''}</p>
+        <div class="row"><label>Статус над ником</label><input id="rbSt" maxlength="16" value="Феникс"></div>
+        <div class="row"><label>Спутник</label><select id="rbComp"><option value="">— без спутника —</option>${(p.comps || []).map((c) => `<option value="${c.id}" ${c.id === 'phoenix' ? 'selected' : ''}>${esc(c.name)}${c.own ? ' (уже есть)' : ''}</option>`).join('')}</select></div>
         <div class="row"><label>Самоцветы в подарок</label><input id="rbGems" type="number" min="0" value="0"></div>
         <label class="switch"><input type="checkbox" id="rbHeroes"> Оставить героев (уровень всё равно с нуля)</label>
         <div class="row"><button class="btn danger" data-a="rebirth">Переродить</button></div>

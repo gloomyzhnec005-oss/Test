@@ -910,6 +910,9 @@ canvas.skin { object-fit: contain; }
 @keyframes tutPulse { 50% { border-color: #fff3d0; } }
 .tut-tip { position: absolute; left: 16px; right: 16px; max-width: 420px; margin: 0 auto; padding: 12px 14px; border-radius: 10px; }
 .tut-tip b { display: block; color: #ffe0a0; font-size: 16px; font-weight: normal; margin-bottom: 4px; }
+.tut-town { background: rgba(0,0,0,.55); }
+.tut-town .tut-tip { top: 50%; transform: translateY(-50%); text-align: center; }
+.tut-art { width: 96px; height: 96px; object-fit: contain; display: block; margin: 0 auto 6px; }
 .tut-tip p { margin: 0 0 10px; color: #e9dcc0; font-size: 13px; line-height: 1.35; }
 .tut-btns { display: flex; gap: 8px; align-items: center; }
 .tut-btns .tut-n { flex: 1; color: #a8987a; font-size: 11px; }
