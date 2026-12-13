@@ -932,6 +932,7 @@ module.exports = function createAdmin(ctx) {
   r.post('/settings', act((d) => {
     if (d.set) {
       for (const k of ['xpMult', 'goldMult', 'dropMult']) if (d.set[k] !== undefined) settings[k] = num(d.set[k], 0, 100, 1);
+      if (d.set.xpHiDays !== undefined) settings.xpHiDays = Math.round(num(d.set.xpHiDays, 1, 3650, 90)); // минимум дней 50→60: дневной предел опыта
       if (d.set.xpHiM !== undefined) { settings.xpHiM = num(d.set.xpHiM, 1, 100000, 650); MOBX.setXpHi(settings.xpHiM); } // запас опыта 50→60, млн
       for (const k of ['freeSpins', 'maintenance', 'zbt', 'bal2', 'perfMode']) if (d.set[k] !== undefined) settings[k] = !!d.set[k];
       if (d.set.maxOnline !== undefined) settings.maxOnline = num(d.set.maxOnline, 0, 5000, 0); // 0 — без предела
