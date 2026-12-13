@@ -763,7 +763,7 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
         <div class="row"><label class="grow">Шанс добычи с обычных монстров</label><input id="sDrop" type="number" step="0.1" value="${s.dropMult}"></div>
         <p class="muted">1 — обычно, 2 — вдвое больше. Удобно для событий «двойной опыт» и для тестов.</p></div>
       <div class="card"><h3>⏳ Длина уровней 50–59</h3>
-        <div class="row"><label class="grow">Опыт с 50 до 60 уровня, млн</label><input id="sXpHi" type="number" step="10" min="1" max="100000" value="${s.xpHiM ?? 650}"></div>
+        <div class="row"><label class="grow">Опыт с 50 до 60 уровня, млн</label><input id="sXpHi" type="number" step="10" min="1" max="100000" value="${s.xpHiM ?? 3000}"></div>
         ${(() => { const x = r.xpInfo || {}, mln = (v) => (v / 1e6).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' млн', days = (v) => (v > 0 ? Math.round(x.need / v) + ' дн.' : '—');
           return `<p class="muted">Сейчас 50→60 = <b>${mln(x.need || 0)}</b> опыта. Опыт за вчера у игроков 45+ уровня (их ${x.n || 0}): медиана ${mln(x.med || 0)} — до 60 за ${days(x.med)}; активные (верхние 10%) ${mln(x.top || 0)} — за ${days(x.top)}; самый активный ${mln(x.max || 0)} — за ${days(x.max)}</p>
           <p class="muted">Цель — самый активный доходит с 50 до 60 за 90–120 дней. Если «самый активный … за N дн.» меньше 90 — увеличьте запас: новый = запас × 105 ÷ N. Каждый следующий уровень на 7% длиннее предыдущего. Меняется сразу, без выкладки; уровни и накопленный опыт героев не пропадают.</p>`; })()}</div>
