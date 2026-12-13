@@ -34,7 +34,16 @@ let lastBackup = null;
 
 // ---------- Postgres ----------
 const DB_URL = (process.env.DATABASE_URL || '').trim();
-let pool = null, flushTm = null, flushing = null, frozen = false;
+let pool = null, flushTm = null, flushing = null, frozen = false, poolCfg = null;
+// Новый пул соединений вместо зависшего (старый закрываем в фоне — его соединения могут быть мертвы)
+function resetPool() {
+  if (!poolCfg) return;
+  const { Pool } = require('pg');
+  const old = pool;
+  pool = new Pool({ connectionString: poolCfg.connectionString, ssl: poolCfg.ssl, ...POOL_OPT });
+  pool.on('error', (e) => console.error('[db] соединение', e.message));
+  if (old) old.end().catch(() => {});
+}
 const mem = new Map(), dirty = new Set(), saved = new Map(); // документы в памяти; что записать; что уже лежит в базе (игроки)
 const dbStat = { lastFlush: 0, lastError: null, players: 0, flushMs: 0, initError: null };
 const MARKER = 'db_active.txt'; // появляется на диске после первого успешного переноса в базу: с этого момента база — главная
@@ -65,7 +74,7 @@ async function init() {
       console.warn('[db] жду базу…', e.message); await new Promise((r) => setTimeout(r, 5000));
     }
   }
-  pool = p;
+  pool = p; poolCfg = p.options;
   await pool.query(`CREATE TABLE IF NOT EXISTS docs (name text PRIMARY KEY, data jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now());
     CREATE TABLE IF NOT EXISTS players (uid text PRIMARY KEY, data jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now());
     CREATE TABLE IF NOT EXISTS snapshots (id bigserial PRIMARY KEY, at timestamptz NOT NULL DEFAULT now(), kind text NOT NULL, players int NOT NULL DEFAULT 0, size int NOT NULL DEFAULT 0, data bytea NOT NULL);`);
@@ -99,7 +108,8 @@ async function flushNow(all = false) {
   if (all) for (const k of mem.keys()) dirty.add(k);
   const names = [...dirty]; dirty.clear();
   const t0 = Date.now();
-  flushing = (async () => {
+  let errs = 0;
+  const job = (async () => {
     for (const name of names) {
       try {
         if (name === 'players.json') await flushPlayers(mem.get(name) || {}, all);
@@ -108,11 +118,25 @@ async function flushNow(all = false) {
           await pool.query('INSERT INTO docs (name, data, updated_at) VALUES ($1, $2, now()) ON CONFLICT (name) DO UPDATE SET data = EXCLUDED.data, updated_at = now()',
             [name, safeJSON(DOCS_TEXT.has(name) ? { text: v } : v)]);
         }
-      } catch (e) { dirty.add(name); dbStat.lastError = `${new Date().toISOString()} ${e.message}`; console.error('[db] запись', name, e.message); }
+      } catch (e) { errs++; dirty.add(name); dbStat.lastError = `${new Date().toISOString()} ${e.message}`; console.error('[db] запись', name, e.message); }
     }
   })();
-  await flushing; flushing = null;
-  dbStat.lastFlush = Date.now(); dbStat.flushMs = Date.now() - t0;
+  // Сторож: база перестала отвечать посреди записи (перезапуск Postgres) — через 2 минуты бросаем эту запись,
+  // пересоздаём пул соединений и повторяем всё заново. Раньше такая запись ждала вечно, и данные больше не сохранялись
+  let wd;
+  flushing = Promise.race([job, new Promise((res) => { wd = setTimeout(() => res('stuck'), 120e3); })]);
+  const r = await flushing; clearTimeout(wd); flushing = null;
+  if (r === 'stuck') {
+    for (const k of mem.keys()) dirty.add(k);
+    lastFull = 0; // при следующей записи — полная проверка всех игроков
+    dbStat.lastError = `${new Date().toISOString()} запись в базу зависла больше 2 минут — пересоздаю соединения`;
+    console.error('[db] запись зависла больше 2 минут — пересоздаю пул соединений');
+    resetPool();
+    schedule(5000);
+    return;
+  }
+  if (!errs) dbStat.lastFlush = Date.now(); // время последней записи без ошибок — по нему админов оповещают о проблемах с базой
+  dbStat.flushMs = Date.now() - t0;
   if (dirty.size) schedule(5000); // ошибка — повторим позже
 }
 // Postgres (jsonb) не принимает «половинку» эмодзи (одиночный суррогат UTF-16) — такая строка появляется, когда имя из Telegram
@@ -143,6 +167,8 @@ async function flushPlayers(players, full = false) {
       await pool.query(SQL, [u, d]);
       u.forEach((uid, k) => saved.set(uid, d[k]));
     } catch (e) {
+      // Связи с базой нет — не перебираем тысячи игроков по одному (каждый ждал бы таймаута): вся запись повторится позже
+      if (!isDataError(e)) throw e;
       // Одна «битая» запись не должна мешать остальным: пишем по одному, плохие — в журнал (раньше вся пачка не сохранялась)
       for (let k = 0; k < u.length; k++) {
         try { await pool.query(SQL, [[u[k]], [d[k]]]); saved.set(u[k], d[k]); }
@@ -154,6 +180,8 @@ async function flushPlayers(players, full = false) {
   if (gone.length) { await pool.query('DELETE FROM players WHERE uid = ANY($1::text[])', [gone]); gone.forEach((u) => saved.delete(u)); }
   dbStat.players = Object.keys(players).length;
 }
+// Ошибка в самих данных (класс 22 — неверное значение, 23 — ограничение) — а не обрыв связи или таймаут
+const isDataError = (e) => /^2[23]/.test(String((e && e.code) || ''));
 function schedule(ms = 1500) { if (!flushTm) flushTm = setTimeout(() => { flushTm = null; flushNow().catch((e) => console.error('[db]', e.message)); }, ms); }
 
 function readFileJSON(name, fallback) {
@@ -351,7 +379,7 @@ function startSnapshots(beforeEach, onDaily) {
 }
 
 function info() {
-  if (pool) return { db: true, persistent: true, onRailway: ON_RAILWAY, snap: snapStat, players: dbStat.players, lastFlush: dbStat.lastFlush, flushMs: dbStat.flushMs, lastError: dbStat.lastError, dir: DIR, backups: backupsOf('players.json').length, keep: KEEP, everyMin: EVERY_MS / 60000, lastBackup };
+  if (pool) return { db: true, persistent: true, onRailway: ON_RAILWAY, snap: snapStat, players: dbStat.players, lastFlush: dbStat.lastFlush, pending: dirty.size + (flushing ? 1 : 0), flushMs: dbStat.flushMs, lastError: dbStat.lastError, dir: DIR, backups: backupsOf('players.json').length, keep: KEEP, everyMin: EVERY_MS / 60000, lastBackup };
   let sizeKb = 0;
   try { sizeKb = Math.round(fs.statSync(file('players.json')).size / 1024); } catch { /* нет файла */ }
   return { dbUrlSet: !!DB_URL, dbError: dbStat.initError, dir: DIR, persistent: PERSISTENT, onRailway: ON_RAILWAY, sizeKb, backups: backupsOf('players.json').length, keep: KEEP, everyMin: EVERY_MS / 60000, lastBackup };

@@ -4337,6 +4337,14 @@ function adminAlert(text, loud) {
   for (const id of ids) send(id, 1);
 }
 admin.setAlert(adminAlert);
+// База перестала принимать записи (обрыв связи, обновление Postgres) — сообщить админам, не чаще раза в 30 минут
+let dbAlertAt = 0;
+setInterval(() => {
+  const i = store.info();
+  if (!i.db || !i.pending || !i.lastFlush || Date.now() - i.lastFlush < 180e3 || Date.now() - dbAlertAt < 30 * 60e3) return;
+  dbAlertAt = Date.now();
+  adminAlert(`⚠️ База не принимает записи уже ${Math.round((Date.now() - i.lastFlush) / 60e3)} мин (в очереди ${i.pending}). Сервер пробует переподключиться; если не пройдёт за 10 минут — сделайте Restart сервиса игры в Railway.`, true);
+}, 60e3).unref();
 // ---------- Наследие ЗБТ (переживает все обнуления, применяется при релизе) ----------
 // pr.zbt = { lvl — лучший уровень за ЗБТ, choice — 'keep' (оставить вложения: ×1,5 самоцветами) | 'refund' (вернуть звёзды),
 //            gifted — подарки уже выданы }. Звёзды считаются по истории оплат (она тоже переживает обнуление).
