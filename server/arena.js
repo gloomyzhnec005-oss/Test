@@ -369,9 +369,9 @@ module.exports = function createArena(d) {
       if (at - now <= ROY.regMs && !royAnn[key]) {
         royAnn[key] = 1;
         d.broadcast({ ev: 'roy', title: `🏟️ ${ROY_NAME[kind]} — через 10 минут`, text: 'Запись открыта в окне арены. Каждый раунд выбывает половина бойцов — победит последний!' });
-        // Сообщение от бота — тем, кто не в игре (запись открыта 10 минут; общая — с 10 уровня)
-        if (d.push && now - (at - ROY.regMs) < 120e3) d.push('roy', `🏟️ ${ROY_NAME[kind]} в ${new Date(at + MSK).toISOString().slice(11, 16)} МСК — запись открыта в доме арены! Каждый раунд выбывает половина бойцов, призы — самоцветы и золото.`,
-          (pr) => kind !== 'all' || d.maxHeroLevel(pr) >= ROY.allLvl);
+        // Сообщение от бота — тем, кто не в игре: только об общей арене (с 10 уровня; арена по мирам — лишь объявление в игре, 13.12)
+        if (kind === 'all' && d.push && now - (at - ROY.regMs) < 120e3) d.push('roy', `🏟️ ${ROY_NAME[kind]} в ${new Date(at + MSK).toISOString().slice(11, 16)} МСК — запись открыта в доме арены! Каждый раунд выбывает половина бойцов, призы — самоцветы и золото.`,
+          (pr) => d.maxHeroLevel(pr) >= ROY.allLvl);
       }
     }
     for (const key of Object.keys(tour.roy)) {

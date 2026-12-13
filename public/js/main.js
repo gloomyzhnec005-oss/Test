@@ -1742,7 +1742,7 @@
         // Уведомления от бота в Telegram (настройка хранится на сервере — у героя, а не в браузере)
         {
           const tgl = toggle(true, async (v) => { const r = await Bag.act('notify', { on: v }); if (r.error) Town.toast(r.error); });
-          const r0 = row('Уведомления в Telegram', 'Бот напишет, когда скоро мировой босс или арена на выбывание, про GRAM-лигу, проданный лот и задание клана — только когда вы не в игре', tgl);
+          const r0 = row('Уведомления в Telegram', 'Бот напишет, когда скоро мировой босс или общая арена, про GRAM-лигу, проданный лот и задание клана — только когда вы не в игре', tgl);
           Bag.act('notify').then((r) => { if (!r.tg) r0.classList.add('hidden'); else tgl.classList.toggle('on', !!r.notify); });
         }
         sec('💡 Подсказки');
