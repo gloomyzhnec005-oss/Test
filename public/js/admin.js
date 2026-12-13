@@ -613,6 +613,15 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
         <div class="row"><button class="btn" data-a="kick" ${s ? '' : 'disabled'}>Отключить из игры</button><button class="btn danger" data-a="reset">Удалить весь прогресс</button></div>
       </div>
 
+      <div class="card"><h3>♻️ Перерождение</h3>
+        <p class="muted">Для игрока, который сам просит начать с нуля. Обнуляются уровень, герои, вещи, золото, материалы, задания. Остаются: GRAM, самоцветы, печати, подписка, ордена, оплаты, клан, друзья, внешний вид, спутники. Награда, которой ни у кого больше нет: имя и сияние Феникса, рамка Феникса (когда будет картинка), статус над ником, титул «🔥 Перерождённый», спутник на выбор и +50% опыта на 7 дней.${(p.reborn || []).length ? `<br>Уже перерождался: ${p.reborn.map((r) => `${new Date(r.at).toLocaleDateString('ru-RU')} (было ${r.lvl} ур.)`).join(', ')}` : ''}</p>
+        <div class="row"><label>Статус над ником</label><input id="rbSt" maxlength="16" value="🔥 Феникс"></div>
+        <div class="row"><label>Спутник</label><select id="rbComp"><option value="">— без спутника —</option>${(p.comps || []).map((c) => `<option value="${c.id}">${esc(c.name)}${c.own ? ' (уже есть)' : ''}</option>`).join('')}</select></div>
+        <div class="row"><label>Самоцветы в подарок</label><input id="rbGems" type="number" min="0" value="0"></div>
+        <label class="switch"><input type="checkbox" id="rbHeroes"> Оставить героев (уровень всё равно с нуля)</label>
+        <div class="row"><button class="btn danger" data-a="rebirth">Переродить</button></div>
+      </div>
+
       <div class="card"><h3>🧾 Профиль JSON</h3>
         <p class="muted">Ручная правка всего профиля. Игрок будет отключён при сохранении.</p>
         <div class="row"><button class="btn" data-a="rawLoad">Загрузить</button><button class="btn danger" data-a="rawSave">Сохранить</button></div>
@@ -687,6 +696,8 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
           if (r.player) { cur = r.player; drawPlayer(); }
         },
         reset: () => confirm('Удалить ВЕСЬ прогресс игрока? Это нельзя отменить.') && edit('reset'),
+        rebirth: () => prompt('Перерождение: прогресс игрока обнулится, вернуть нельзя (только из снимка). Для подтверждения введите ФЕНИКС') === 'ФЕНИКС'
+          && edit('rebirth', { status: v('rbSt'), comp: v('rbComp'), gems: v('rbGems'), keepHeroes: $('rbHeroes').checked }),
         rawLoad: async () => { const r = await api('raw', { uid: cur.uid }); if (r.json) { $('raw').value = JSON.stringify(r.json, null, 2); $('raw').classList.remove('hidden'); } },
         rawSave: async () => {
           if ($('raw').classList.contains('hidden')) return toast('Сначала загрузите профиль', true);

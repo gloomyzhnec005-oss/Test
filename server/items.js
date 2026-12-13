@@ -468,8 +468,10 @@ function bpItems(t) {
 const RAR_GEN = { common: 'обычной', rare: 'редкой', epic: 'эпической', legendary: 'легендарной', ancient: 'древней', mythic: 'мифической' };
 for (const t of [1, 2, 3, 4]) for (const rar of BP_RAR[t]) for (const b of bpItems(t)) {
   const T = TEMPLATES[b.cat][b.tpl];
-  MATS[bpId(b.cat, b.tpl, rar)] = { name: `Чертёж: ${T.name}`, icon: '📜', color: ITEM_RARITIES[rar].color, tier: t, kind: 'bp', cat: b.cat, tpl: b.tpl, rar, set: b.set,
-    desc: `По нему в кузнице мира ${TIER_TAG[t]} куют ${RAR_GEN[rar]} вещь «${T.name}». При неудаче чертёж остаётся.`, price: 0, buy: Math.round({ common: 20, rare: 80, epic: 300, legendary: 1200, ancient: 3000, mythic: 6000 }[rar] * TIER_MULT[t]) };
+  // Чертёж вещи комплекта — видно сразу: «Чертёж комплекта» в названии и строка о комплекте и классах в описании
+  const G = b.set ? SET_GROUPS[b.grp] : null, gTxt = G ? ` Вещь комплекта «${G.names[t - 1]}» (${G.name}: ${G.classes.map((c) => CLASSES[c].name).join(', ')}) — несколько вещей одного комплекта дают его бонусы.` : ' Обычная вещь, не из комплекта.';
+  MATS[bpId(b.cat, b.tpl, rar)] = { name: `${G ? 'Чертёж комплекта' : 'Чертёж'}: ${T.name}`, icon: '📜', color: ITEM_RARITIES[rar].color, tier: t, kind: 'bp', cat: b.cat, tpl: b.tpl, rar, set: b.set,
+    desc: `По нему в кузнице мира ${TIER_TAG[t]} куют ${RAR_GEN[rar]} вещь «${T.name}».${gTxt} При неудаче чертёж остаётся.`, price: 0, buy: Math.round({ common: 20, rare: 80, epic: 300, legendary: 1200, ancient: 3000, mythic: 6000 }[rar] * TIER_MULT[t]) };
 }
 const BP_LIST = Object.keys(MATS).filter((k) => MATS[k].kind === 'bp');
 // Случайный чертёж мира: rar — редкость, set — вещь комплекта, cls — 50% под класс героя

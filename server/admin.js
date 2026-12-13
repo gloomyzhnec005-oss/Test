@@ -146,6 +146,7 @@ module.exports = function createAdmin(ctx) {
       sessions: online(uid).map(sessionView),
       payments: (pr.payments || []).slice(-15).reverse(),
       zbt: ctx.zbtOf ? ctx.zbtOf(pr) : null,
+      reborn: pr.reborn || [], comps: Object.entries(I.COMPANIONS).filter(([, c]) => c.art).map(([id, c]) => ({ id, name: c.name, own: !!(pr.comp && (pr.comp.owned || []).includes(id)) })),
     };
   }
 
@@ -342,6 +343,34 @@ module.exports = function createAdmin(ctx) {
         pr.skillGrant = Object.fromEntries(Object.keys(C.HEROES).map((id) => [id, C.HEROES[id].skills.length]));
         refresh();
         return { text: 'Тестовый набор: все герои 50 ур., все дубликаты, 1 000 000 золота, по 100 круток' };
+      // «Перерождение»: игрок сам просит начать с нуля — прогресс (уровень, герои, вещи, золото, материалы, задания) обнуляется,
+      // а деньги и покупки остаются: GRAM, самоцветы, печати, подписка, ордена, история оплат, клан, друзья, внешний вид, спутники.
+      // Награда, которой больше ни у кого нет: имя, сияние и рамка Феникса, статус над ником, титул, спутник на выбор, +50% опыта на 7 дней
+      case 'rebirth': {
+        const KEEP = ['name', 'nick', 'nickAuto', 'nickPaid', 'nickAt', 'lang', 'tgInfo', 'lastSeen', 'notifyOff', 'pushBlocked', 'push', 'test', 'banned',
+          'gram', 'gems', 'paidSpins', 'itemSpins', 'payments', 'charges', 'paidOnce', 'gemFirst', 'starterBought', 'ltdBuys', 'donStars', 'donRealFix', 'donGramFix',
+          'subUntil', 'tOrder', 'pass', 'passDeal', 'zbt', 'zbtCredit', 'zbtTest', 'card', 'gl', 'clan', 'friends', 'friendReq', 'mail', 'mentor',
+          'refBy', 'refs', 'refN', 'refL', 'refAt', 'refGram', 'refEarned', 'cosm', 'comp', 'titles', 'reborn', ...(d.keepHeroes ? ['heroes', 'heroDupes', 'skillLv'] : [])];
+        const old = { lvl: Math.max(1, ...Object.values(pr.chars || {}).map((c) => c.level || 1)), heroes: (pr.heroes || []).length, items: (pr.items || []).length, gold: pr.gold || 0 };
+        const keep = {}; for (const k of KEEP) if (pr[k] !== undefined) keep[k] = pr[k];
+        kick(uid, 'Перерождение: прогресс начинается заново — зайдите снова');
+        delete ctx.profiles[uid];
+        const np = ctx.getProfile(uid);
+        Object.assign(np, keep);
+        const now = Date.now();
+        np.created = now; np.xpNew = now + 7 * 864e5; // +50% опыта на неделю (как у новичка)
+        const C2 = (np.cosm ??= { owned: [] }); C2.owned ??= [];
+        for (const k of ['name:reborn', 'aura:reborn', 'frame:reborn']) if (!C2.owned.includes(k)) C2.owned.push(k);
+        C2.name = 'reborn'; C2.aura = 'reborn';
+        if (require('fs').existsSync(require('path').join(__dirname, '../public/assets/ui/ava/reborn.webp'))) C2.frame = 'reborn';
+        C2.st = String(d.status || '🔥 Феникс').trim().slice(0, 16);
+        const title = `🔥 Перерождённый`; (np.titles ??= []); if (!np.titles.includes(title)) np.titles.push(title); np.title = title;
+        if (d.comp && I.COMPANIONS[d.comp]) { const CP = (np.comp ??= { owned: [], active: null }); CP.owned ??= []; if (!CP.owned.includes(d.comp)) CP.owned.push(d.comp); CP.active = d.comp; }
+        const gems = Math.round(num(d.gems, 0, 100000, 0)); if (gems) np.gems = (np.gems || 0) + gems;
+        (np.reborn ??= []).push({ at: now, ...old, gems, comp: d.comp || null, st: C2.st });
+        ctx.saveProfiles();
+        return { text: `♻️ Перерождение: ${old.lvl} ур., героев ${old.heroes}, вещей ${old.items} → с нуля${d.keepHeroes ? ' (герои оставлены)' : ''}. Выдано: имя и сияние Феникса${C2.frame ? ', рамка Феникса' : ''}, статус «${C2.st}», титул${d.comp && I.COMPANIONS[d.comp] ? `, спутник «${I.COMPANIONS[d.comp].name}»` : ''}${gems ? `, ${gems} 💎` : ''}, +50% опыта на 7 дней` };
+      }
       case 'reset':
         kick(uid, 'Прогресс сброшен администратором');
         delete ctx.profiles[uid];

@@ -14,12 +14,14 @@ const COSMETICS = {
     crimson: { name: 'Янтарное имя', color: '#ffa64a', price: 900 }, azure: { name: 'Лазурное имя', color: '#6ac8ff', price: 900 },
     emerald: { name: 'Изумрудное имя', color: '#6aff9a', stars: 240 }, violet: { name: 'Фиолетовое имя', color: '#c890ff', stars: 240 },
     rose: { name: 'Бирюзовое имя', color: '#5ae6d0', stars: 240 }, gold: { name: 'Золотое имя', color: '#ffd36a', stars: 400 },
+    reborn: { name: 'Имя Феникса', color: '#c6ff4a', grant: true }, // «Перерождение» (админка): прогресс с нуля по своей воле — не продаётся
   },
   aura: {
     frost: { name: 'Ледяное сияние', color: 0x8ad3ff, price: 1200 }, life: { name: 'Сияние жизни', color: 0x6aff8a, price: 1200 },
     flame: { name: 'Огненное сияние', color: 0xff6a2a, stars: 320 }, shadow: { name: 'Теневое сияние', color: 0x9a5aff, stars: 320 },
     gold: { name: 'Золотое сияние', color: 0xffd36a, stars: 400 },
     bloodny: { name: 'Сияние «Кровавая вьюга»', color: 0xb0123a, grant: true }, // Новый год: лавка Крампуса
+    reborn: { name: 'Сияние Феникса', color: 0xfff0a0, grant: true }, // «Перерождение» (админка)
   },
   frame: {
     diamond: { name: 'Алмазная рамка', price: 1800 }, legend: { name: 'Легендарная рамка', price: 2700 },
@@ -29,6 +31,7 @@ const COSMETICS = {
     veteran: { name: 'Рамка ветерана ЗБТ', grant: true }, // подарок участникам ЗБТ при релизе
     newyear: { name: 'Рамка «Новогодняя»', grant: true }, // Новый год: лавка Санты и финал «Письма Санте» (server/newyear.js)
     bloodny: { name: 'Рамка «Кровавая метель»', grant: true }, // Новый год: лавка Крампуса за кровавые снежинки
+    reborn: { name: 'Рамка Феникса', grant: true }, // «Перерождение» (админка); картинка — public/assets/ui/ava/reborn.webp
   },
 };
 // Награда за вход 7 дней подряд: день — по Москве; пропустил день — серия начинается заново, после 7-го — по кругу
@@ -362,7 +365,7 @@ module.exports = function createMeta(deps) {
         color: typeof c.color === 'number' ? '#' + c.color.toString(16).padStart(6, '0') : c.color || null, owned: C2.owned.includes(`${kind}:${id}`) }))) };
   }
   // Что видно другим: цвет имени и цвет сияния
-  const cosmLook = (pr) => { const C2 = pr.cosm || {}; return { nc: C2.name ? COSMETICS.name[C2.name].color : null, au: C2.aura ? COSMETICS.aura[C2.aura].color : null, fr: C2.frame || null }; };
+  const cosmLook = (pr) => { const C2 = pr.cosm || {}; return { nc: C2.name ? COSMETICS.name[C2.name].color : null, au: C2.aura ? COSMETICS.aura[C2.aura].color : null, fr: C2.frame || null, st: C2.st || null }; }; // st — короткий статус над ником («Перерождение»)
   const skillLv = (pr, heroId, i) => ((pr.skillLv || {})[heroId] || [])[i] || 1;
   const equipped = (pr, id) => Object.values(pr.equip || {}).includes(id);
   // Журнал покупок в лавках за сегодня (для возврата)

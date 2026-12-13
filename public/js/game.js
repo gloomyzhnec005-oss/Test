@@ -1044,7 +1044,7 @@ window.GameScene = class GameScene extends Phaser.Scene {
   makeEntity(texture, name, nameColor, interactiveId) {
     const sprite = this.add.sprite(0, 0, texture);
     const label = this.add.text(0, -26, name, {
-      fontSize: '10px', fontFamily: 'Arial', color: nameColor, stroke: '#000', strokeThickness: 3, resolution: 2,
+      fontSize: '10px', fontFamily: 'Arial', color: nameColor, stroke: '#000', strokeThickness: 3, resolution: 2, align: 'center',
     }).setOrigin(0.5, 1).setVisible(Settings.get('names'));
     const barBg = this.add.rectangle(0, -22, 28, 4, 0x000000).setOrigin(0.5);
     const bar = this.add.rectangle(-14, -22, 28, 4, 0xe24c4c).setOrigin(0, 0.5);
@@ -1157,7 +1157,7 @@ window.GameScene = class GameScene extends Phaser.Scene {
         e.heroId = p.hero;
       }
       e.data = p;
-      e.label.setText(`${p.tag ? `[${p.tag}] ` : ''}${p.name} [${p.lvl}]`); // тег клана перед именем
+      e.label.setText(`${p.st ? `${p.st}\n` : ''}${p.tag ? `[${p.tag}] ` : ''}${p.name} [${p.lvl}]`); // особый статус — строкой над ником, тег клана перед именем
       // Спутник рядом с героем (виден всем)
       if ((e.cpKey || null) !== (p.cp || null)) { e.cpKey = p.cp || null; if (e.cmp) { e.cmp.destroy(); e.cmp = null; } if (p.cp) this.attachComp(e, p.cp); }
 
