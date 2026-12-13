@@ -161,6 +161,7 @@ admin.ctx.perf = () => perf;
 admin.ctx.econ = Econ;
 const S = admin.settings;
 if (!S.bal2Mig) { S.bal2 = true; S.bal2Mig = 1; admin.saveSettings(); } // ЗБТ: новый баланс включён сразу (выключить можно в админке)
+MOBX.setXpHi(S.xpHi ?? 2.5); // длина уровней 50–59 (админка → Настройки)
 MOBX.setBal2(S.bal2); // «Новый баланс» — прокачка по ступеням, монстры крепче, добыча реже (админка → Настройки)
 app.get('/admin/dl/:t/:name', (req, res) => admin.download(req, res)); // одноразовая ссылка на бэкап (для телефона)
 app.use('/admin/api', admin.router);
@@ -2759,6 +2760,11 @@ function grantXp(p, amount, gold, shared = false) {
   amount = Math.round(amount * (1 + ((p.gear && p.gear.xp) || 0) / 100 + sub + nb) * S.xpMult * (p.deathUntil > now ? 1 - DEATH.xp : 1));
   gold = Math.round(gold * (1 + ((p.gear && p.gear.gold) || 0) / 100 + sub + Coll.k(pr, 'gold')) * S.goldMult); // + «Память героев» (Тени)
   p.char.xp += amount;
+  { // опыт за сутки по МСК (вчера/сегодня) — замер для настройки «Длина уровней 50–59» в админке
+    const day = new Date(now + 3 * 36e5).toISOString().slice(0, 10), x = (pr.xpDay ??= { d: day, n: 0, yd: '', y: 0 });
+    if (x.d !== day) { x.yd = x.d; x.y = x.n; x.d = day; x.n = 0; }
+    x.n += amount;
+  }
   p.char.gold += gold;
   pr.gold += gold; // общий кошелёк аккаунта
   Econ.gold('kills', gold);

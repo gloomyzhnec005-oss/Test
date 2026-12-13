@@ -22,7 +22,7 @@ module.exports = function createAdmin(ctx) {
   // ---------- Настройки игры, меняются на лету ----------
   // openAt — время открытия игры (0 — открыта); onlineMin — с какого онлайна показывать общее число игроков;
   // brk — запланированный технический перерыв { at, min } (0 — нет)
-  const DEFAULTS = { xpMult: 1, goldMult: 1, dropMult: 1, freeSpins: false, maintenance: false, maxOnline: 160, perfMode: false, motd: '', openAt: 0, onlineMin: 20, brk: null, channel: '', chat: '', bugChat: '', spBug: 50, partners: [], spChannel: 150, spChat: 50, special: [], zbt: true, bal2: true, partnerApi: [] };
+  const DEFAULTS = { xpMult: 1, goldMult: 1, dropMult: 1, freeSpins: false, maintenance: false, maxOnline: 160, perfMode: false, motd: '', openAt: 0, onlineMin: 20, brk: null, channel: '', chat: '', bugChat: '', spBug: 50, partners: [], spChannel: 150, spChat: 50, special: [], zbt: true, bal2: true, partnerApi: [], xpHi: 2.5 };
   const settings = { ...DEFAULTS };
   Object.assign(settings, store.readJSON('admin.json', {}));
   // Награды особых заданий подняты (канал 50 → 150, чат 30 → 50): сохранённые старые значения по умолчанию — заменить один раз
@@ -888,9 +888,24 @@ module.exports = function createAdmin(ctx) {
     return { text: 'Мировой босс появится через секунду' };
   }, (d) => `мировой босс ${d.town}${d.kill ? ' (удалить)' : ''}`));
   r.post('/dungeonBosses', act(() => ({ text: `Боссы появились в данжах: ${ctx.D.summonHallBosses()}; полубоссы — во всех` }), () => 'боссы данжей сейчас'));
+  // Длина уровней 50–59: сколько опыта на 50→60 и сколько игроки 45+ набрали вчера (замер для настройки)
+  function xpInfo() {
+    const mskD = (t) => new Date(t + 3 * 36e5).toISOString().slice(0, 10), yd = mskD(Date.now() - 864e5);
+    let need = 0; for (let L = 50; L < 60; L++) need += MOBX.XP_NEED(L);
+    const v = [];
+    for (const pr of Object.values(ctx.profiles || {})) {
+      const x = pr && pr.xpDay; if (!x) continue;
+      const n = x.d === yd ? x.n : x.yd === yd ? x.y : 0;
+      if (n > 0 && Math.max(0, ...Object.values(pr.chars || {}).map((c) => (c && c.level) || 0)) >= 45) v.push(n);
+    }
+    v.sort((a, b) => a - b);
+    const q = (f) => (v.length ? v[Math.min(v.length - 1, Math.floor(v.length * f))] : 0);
+    return { need, k: MOBX.xpHi(), n: v.length, med: q(0.5), top: q(0.9), max: v.length ? v[v.length - 1] : 0 };
+  }
   r.post('/settings', act((d) => {
     if (d.set) {
       for (const k of ['xpMult', 'goldMult', 'dropMult']) if (d.set[k] !== undefined) settings[k] = num(d.set[k], 0, 100, 1);
+      if (d.set.xpHi !== undefined) { settings.xpHi = num(d.set.xpHi, 0.3, 20, 2.5); MOBX.setXpHi(settings.xpHi); } // длина уровней 50–59
       for (const k of ['freeSpins', 'maintenance', 'zbt', 'bal2', 'perfMode']) if (d.set[k] !== undefined) settings[k] = !!d.set[k];
       if (d.set.maxOnline !== undefined) settings.maxOnline = num(d.set.maxOnline, 0, 5000, 0); // 0 — без предела
       if (d.set.motd !== undefined) settings.motd = String(d.set.motd).slice(0, 300);
@@ -930,9 +945,9 @@ module.exports = function createAdmin(ctx) {
       }
       saveSettings();
       if (d.set.maintenance) for (const p of [...ctx.players.values()]) if (!(ctx.getProfile(p.uid).test || {}).tester) { p.socket.emit('error_msg', 'Технические работы, зайдите позже'); p.socket.disconnect(true); }
-      return { text: 'Настройки сохранены', settings };
+      return { text: 'Настройки сохранены', settings, xpInfo: xpInfo() };
     }
-    return { settings };
+    return { settings, xpInfo: xpInfo() };
   }, () => 'настройки'));
   r.post('/log', act(() => ({ log: journal.slice(-300).reverse(), errors: errors.slice(-100).reverse() })));
   r.post('/save', act(() => ({ text: 'Данные записаны на диск' }), () => 'сохранение'));
