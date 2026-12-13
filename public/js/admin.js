@@ -764,8 +764,6 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
         <p class="muted">1 — обычно, 2 — вдвое больше. Удобно для событий «двойной опыт» и для тестов.</p></div>
       <div class="card"><h3>⏳ Длина уровней 50–59</h3>
         <div class="row"><label class="grow">Опыт с 50 до 60 уровня, млн</label><input id="sXpHi" type="number" step="10" min="1" max="100000" value="${s.xpHiM ?? 650}"></div>
-        <div class="row"><label class="grow">Не быстрее чем за, дней (предел опыта в сутки)</label><input id="sXpHiD" type="number" step="1" min="1" max="3650" value="${s.xpHiDays ?? 90}"></div>
-        <p class="muted">Предел на уровнях 50–59: <b>${(((s.xpHiM ?? 650) / (s.xpHiDays ?? 90))).toLocaleString('ru-RU', { maximumFractionDigits: 1 })} млн</b> опыта в сутки (запас ÷ дни). Сверх него опыт не начисляется — никакие источники и множители не приведут к 60 быстрее.</p>
         ${(() => { const x = r.xpInfo || {}, mln = (v) => (v / 1e6).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' млн', days = (v) => (v > 0 ? Math.round(x.need / v) + ' дн.' : '—');
           return `<p class="muted">Сейчас 50→60 = <b>${mln(x.need || 0)}</b> опыта. Опыт за вчера у игроков 45+ уровня (их ${x.n || 0}): медиана ${mln(x.med || 0)} — до 60 за ${days(x.med)}; активные (верхние 10%) ${mln(x.top || 0)} — за ${days(x.top)}; самый активный ${mln(x.max || 0)} — за ${days(x.max)}</p>
           <p class="muted">Цель — самый активный доходит с 50 до 60 за 90–120 дней. Если «самый активный … за N дн.» меньше 90 — увеличьте запас: новый = запас × 105 ÷ N. Каждый следующий уровень на 7% длиннее предыдущего. Меняется сразу, без выкладки; уровни и накопленный опыт героев не пропадают.</p>`; })()}</div>
@@ -798,7 +796,7 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
       <div class="row"><button id="sSave" class="btn primary">Сохранить</button><button id="sDisk" class="btn">Записать данные игроков на диск</button></div>`;
     $('sSave').onclick = async () => {
       if ($('sMaint').checked && !s.maintenance && !confirm('Включить техработы? Все игроки, кроме тестеров, будут отключены.')) return;
-      await api('settings', { set: { maxOnline: $('sMaxOn').value, perfMode: $('sPerf').checked, xpMult: $('sXp').value, xpHiM: $('sXpHi').value, xpHiDays: $('sXpHiD').value, goldMult: $('sGold').value, dropMult: $('sDrop').value, freeSpins: $('sFree').checked, maintenance: $('sMaint').checked, zbt: $('sZbt').checked, bal2: $('sBal2').checked } });
+      await api('settings', { set: { maxOnline: $('sMaxOn').value, perfMode: $('sPerf').checked, xpMult: $('sXp').value, xpHiM: $('sXpHi').value, goldMult: $('sGold').value, dropMult: $('sDrop').value, freeSpins: $('sFree').checked, maintenance: $('sMaint').checked, zbt: $('sZbt').checked, bal2: $('sBal2').checked } });
       drawSettings();
     };
     $('sDisk').onclick = () => api('save');

@@ -2813,17 +2813,6 @@ function grantXp(p, amount, gold, shared = false) {
   const nb = pr.xpNew > now ? NEWBIE_XP.k : 0; // разгон новичка
   amount = Math.round(amount * (1 + ((p.gear && p.gear.xp) || 0) / 100 + sub + nb) * S.xpMult * (p.deathUntil > now ? 1 - DEATH.xp : 1));
   gold = Math.round(gold * (1 + ((p.gear && p.gear.gold) || 0) / 100 + sub + Coll.k(pr, 'gold')) * S.goldMult); // + «Память героев» (Тени)
-  // Гарантия длины 50→60 (13.12): на уровнях 50–59 в сутки (МСК) не больше запаса ÷ «минимум дней» (админка → Настройки).
-  // Что сверх — не начисляется. Так никакие источники, множители и ордена не приведут к 60 быстрее, чем за этот срок
-  if (p.char.level >= 50 && p.char.level < MOBX.MAX_LEVEL && amount > 0) {
-    const day = new Date(now + 3 * 36e5).toISOString().slice(0, 10), h = (pr.xpHiDay ??= { d: day, n: 0 });
-    if (h.d !== day) { h.d = day; h.n = 0; h.told = 0; }
-    const cap = Math.round(MOBX.xpHi() * 1e6 / Math.max(1, S.xpHiDays ?? 90));
-    const ok = Math.max(0, Math.min(amount, cap - h.n));
-    h.n += ok;
-    if (ok < amount && !h.told) { h.told = 1; p.socket.emit('chat', { sys: true, text: '⏳ На сегодня набран предел опыта для уровней 50–59. Новый опыт — с 00:00 МСК; золото и добыча идут как обычно.' }); }
-    amount = ok;
-  }
   p.char.xp += amount;
   { // опыт за сутки по МСК (вчера/сегодня) — замер для настройки «Длина уровней 50–59» в админке
     const day = new Date(now + 3 * 36e5).toISOString().slice(0, 10), x = (pr.xpDay ??= { d: day, n: 0, yd: '', y: 0 });
