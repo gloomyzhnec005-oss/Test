@@ -40,17 +40,21 @@ const dbStat = { lastFlush: 0, lastError: null, players: 0, flushMs: 0, initErro
 const MARKER = 'db_active.txt'; // появляется на диске после первого успешного переноса в базу: с этого момента база — главная
 const DOCS_TEXT = new Set(['admin_password.txt']);
 
+// Пул соединений: обрыв базы (перезапуск Postgres в Railway) пул переживает сам — следующий запрос берёт новое соединение.
+// query_timeout — запрос к базе, которая молчит, обрывается через 60 с (раньше мог ждать бесконечно, и запись данных вставала);
+// keepAlive — мёртвое соединение замечается раньше
+const POOL_OPT = { max: 5, connectionTimeoutMillis: 8000, query_timeout: 60000, keepAlive: true };
 async function init() {
   if (!DB_URL) return false;
   const { Pool } = require('pg');
   const ssl = /sslmode=require|\.proxy\.rlwy\.net|amazonaws|supabase|neon\.tech/.test(DB_URL) || process.env.PGSSL === 'true' ? { rejectUnauthorized: false } : false;
-  let p = new Pool({ connectionString: DB_URL, ssl, max: 5, connectionTimeoutMillis: 8000 });
+  let p = new Pool({ connectionString: DB_URL, ssl, ...POOL_OPT });
   p.on('error', (e) => console.error('[db] соединение', e.message));
   // База может подняться позже сервера (деплой) — ждём до ~30 с
   for (let i = 0; ; i++) {
     try { await p.query('SELECT 1'); break; } catch (e) {
       // Самоподписанный сертификат или SSL не включён — пробуем другой режим SSL
-      if (i === 0 && /ssl|certificate|SSL/i.test(e.message)) { p.end().catch(() => {}); p = new Pool({ connectionString: DB_URL, ssl: ssl ? false : { rejectUnauthorized: false }, max: 5, connectionTimeoutMillis: 8000 }); p.on('error', (er) => console.error('[db] соединение', er.message)); continue; }
+      if (i === 0 && /ssl|certificate|SSL/i.test(e.message)) { p.end().catch(() => {}); p = new Pool({ connectionString: DB_URL, ssl: ssl ? false : { rejectUnauthorized: false }, ...POOL_OPT }); p.on('error', (er) => console.error('[db] соединение', er.message)); continue; }
       if (i >= 5) {
         const msg = `база недоступна: ${e.message}`;
         p.end().catch(() => {});
