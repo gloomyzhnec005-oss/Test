@@ -593,10 +593,11 @@ canvas.skin { object-fit: contain; }
 /* Комплекты, материалы, кузница */
 .it.set { box-shadow: inset 0 0 0 2px #ffd36a55; }
 .it s { position: absolute; left: 2px; top: 0; font-size: 9px; text-decoration: none; color: #ffd36a; }
-/* Мир вещи на иконке (10.12): II — синий, III — багровый; I — без значка */
+/* Мир вещи на иконке (10.12): II — синий, III — багровый, IV — ледяной; I — без значка */
 .it .it-w { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); font-size: 9px; font-weight: 700; line-height: 1; padding: 1px 3px; border-radius: 3px; color: #fff; text-shadow: 0 0 2px #000; pointer-events: none; }
 .it .it-w2 { background: rgba(60, 120, 220, .85); }
 .it .it-w3 { background: rgba(190, 50, 60, .9); }
+.it .it-w4 { background: rgba(70, 170, 220, .9); }
 .ic-rune.on { color: #7dff8a; }
 .ic-attr.warn { color: #ffb08a; }
 .bag-slots { grid-template-columns: repeat(4, 1fr); }

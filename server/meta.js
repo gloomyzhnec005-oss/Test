@@ -631,7 +631,7 @@ module.exports = function createMeta(deps) {
     bpCraft(p, d, pr) {
       const id = String(d.id || ''), r = I.bpRecipe(id);
       if (!r || !((pr.mats || {})[id] > 0)) return { error: 'Нет такого чертежа' };
-      if (r.tier !== tierOf(p)) return { error: `Этот чертёж куют только в кузнице мира ${['', 'I', 'II', 'III'][r.tier]}` };
+      if (r.tier !== tierOf(p)) return { error: `Этот чертёж куют только в кузнице мира ${['', 'I', 'II', 'III', 'IV'][r.tier]}` };
       const pm = deps.prof ? deps.prof.forgeMods(pr, r) : { goldK: 1, chance: 0, lose: 0.5, mw: 0 }; // профессия Мастер (server/craft.js)
       const gold = Math.round(r.gold * pm.goldK);
       if ((pr.gold || 0) < gold) return { error: `Нужно ${gold.toLocaleString('ru-RU')} 💰` };

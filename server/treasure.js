@@ -62,7 +62,7 @@ module.exports = function createTreasure({ world, players, monsters, D, Events, 
     }
     push(z.id);
     // Оповещение: кто уже в этом данже — «здесь»; остальным героям этого мира (с 5 ур.) — «в одном из данжей», без названия
-    const W = ['', 'I', 'II', 'III'][tier];
+    const W = ['', 'I', 'II', 'III', 'IV'][tier];
     for (const o of players.values()) {
       if (o.offline || !o.char) continue;
       if (o.zone === z.id) chat(o, c.gold ? '🗝️ В этом данже появился золотой сундук! Найдите его первым' : '🗝️ В этом данже появился сундук! Найдите его первым');
