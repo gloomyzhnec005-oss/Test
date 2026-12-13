@@ -360,20 +360,14 @@ module.exports = function createAdmin(ctx) {
         Object.assign(np, keep);
         const now = Date.now();
         np.created = now;
-        np.nickAuto = true; // следующая смена ника — бесплатно
-        np.legGuar = (np.legGuar || 0) + 1; // следующий призыв героя — легендарный или выше (server/wish.js)
-        const C2 = (np.cosm ??= { owned: [] }); C2.owned ??= [];
-        for (const k of ['name:reborn', 'aura:reborn', 'frame:reborn']) if (!C2.owned.includes(k)) C2.owned.push(k);
-        C2.name = 'reborn'; C2.aura = 'reborn';
-        if (require('fs').existsSync(require('path').join(__dirname, '../public/assets/ui/ava/reborn.webp'))) C2.frame = 'reborn';
-        C2.st = String(d.status || 'Феникс').trim().slice(0, 16);
-        const title = `🔥 Перерождённый`; (np.titles ??= []); if (!np.titles.includes(title)) np.titles.push(title); np.title = title;
+        // Награда — не сразу, а окном «Забрать» при входе (как награда за вход): server/meta.js → rbGift
+        const C2 = { frame: require('fs').existsSync(require('path').join(__dirname, '../public/assets/ui/ava/reborn.webp')) ? 'reborn' : null, st: String(d.status || 'Феникс').trim().slice(0, 16) };
         if (d.comp === undefined) d.comp = 'phoenix';
-        if (d.comp && I.COMPANIONS[d.comp]) { const CP = (np.comp ??= { owned: [], active: null }); CP.owned ??= []; if (!CP.owned.includes(d.comp)) CP.owned.push(d.comp); CP.active = d.comp; }
-        const gems = Math.round(num(d.gems, 0, 100000, 0)); if (gems) np.gems = (np.gems || 0) + gems;
+        const gems = Math.round(num(d.gems, 0, 100000, 0));
+        np.rbGift = { st: C2.st, frame: !!C2.frame, comp: d.comp && I.COMPANIONS[d.comp] ? d.comp : null, gems };
         (np.reborn ??= []).push({ at: now, ...old, gems, comp: d.comp || null, st: C2.st });
         ctx.saveProfiles();
-        return { text: `♻️ Перерождение: ${old.lvl} ур., героев ${old.heroes}, вещей ${old.items} → с нуля${d.keepHeroes ? ' (герои оставлены)' : ''}. Выдано: имя и сияние Феникса${C2.frame ? ', рамка Феникса' : ''}, статус «${C2.st}», титул${d.comp && I.COMPANIONS[d.comp] ? `, спутник «${I.COMPANIONS[d.comp].name}»` : ''}${gems ? `, ${gems} 💎` : ''}, бесплатная смена ника, гарантированный легендарный призыв героя, место в «Зале славы»` };
+        return { text: `♻️ Перерождение: ${old.lvl} ур., героев ${old.heroes}, вещей ${old.items} → с нуля${d.keepHeroes ? ' (герои оставлены)' : ''}. Ждёт в окне «Забрать» при входе: имя и сияние Феникса${C2.frame ? ', рамка Феникса' : ''}, статус «${C2.st}», титул${d.comp && I.COMPANIONS[d.comp] ? `, спутник «${I.COMPANIONS[d.comp].name}»` : ''}${gems ? `, ${gems} 💎` : ''}, бесплатная смена ника, гарантированный легендарный призыв героя, место в «Зале славы»` };
       }
       case 'reset':
         kick(uid, 'Прогресс сброшен администратором');

@@ -2059,6 +2059,15 @@
       const loginCheck = async () => {
         if (++loginTries > 60) return;
         if (!$('sheet').classList.contains('hidden') || document.querySelector('.tut')) { setTimeout(loginCheck, 3000); return; } // ждём, пока закончится обучение и закроются окна
+        const rb = await Bag.act('rbGift');
+        if (rb.rbGift) { // награда за Перерождение — окно «Забрать»
+          const box = document.createElement('div');
+          box.innerHTML = `<p class="sheet-hint">Вы начали путь заново. Такой награды больше ни у кого нет:</p><ul>${rb.rbGift.list.map((x) => `<li></li>`).join('')}</ul><button class="l2-btn wide">Забрать</button>`;
+          box.querySelectorAll('li').forEach((li, i) => { li.textContent = rb.rbGift.list[i]; });
+          box.querySelector('button').onclick = async () => { const r2 = await Bag.act('rbGift', { claim: 1 }); Town.toast(r2.toast || r2.error || ''); Town.close(); setTimeout(loginCheck, 1500); };
+          Town.open('🔥 Награда Феникса', box);
+          return;
+        }
         const r = await Bag.act('login');
         if (r.login && (!r.login.done || r.login.card)) { Town.openPlace('login'); setTimeout(nbCheck, 3000); return; }
         nbCheck();

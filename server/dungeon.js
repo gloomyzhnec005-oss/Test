@@ -572,6 +572,22 @@ module.exports = function createDungeons(d) {
     }
     return best;
   }
+  // Боссы переживают перезапуск (13.12): помним, когда кого победили и когда появился мировой босс.
+  // После обновления босс данжа, которого с последнего появления по расписанию не победили, — снова на месте; мировой — тоже, если его 3 ч не вышли
+  const BST = require('./store');
+  const bossSt = BST.readJSON('bosses.json', null) || {};
+  bossSt.dg ??= {}; bossSt.wb ??= {};
+  let bossSaveT = null;
+  const bossSave = () => { if (!bossSaveT) bossSaveT = setTimeout(() => { bossSaveT = null; try { BST.writeJSON('bosses.json', bossSt); } catch (e) { console.error('bosses save', e.message); } }, 2000); };
+  function prevBossAt(t) {
+    const x = new Date(t), day = Date.UTC(x.getUTCFullYear(), x.getUTCMonth(), x.getUTCDate());
+    let best = -Infinity;
+    for (const [h, mi = 0] of BOSS_TIMES) for (const dd of [-1, 0, 1]) {
+      const at = day + dd * 864e5 + ((h - 3) * 60 + mi) * 60000;
+      if (at <= t && at > best) best = at;
+    }
+    return best;
+  }
   const hhmm = (t) => new Date(t + 3 * 36e5).toISOString().slice(11, 16) + ' МСК';
   function rollRank(depthK) {
     const r = Math.random(), k = X.bal2() ? 1.5 : 1; // новый баланс: «синие» и «жёлтые» в полтора раза чаще
@@ -595,7 +611,7 @@ module.exports = function createDungeons(d) {
       h.rooms.push({ c, R, lv, depthK: dg.pk ? Math.max(0.5, depthK) : depthK, type, target, ids: new Set(), nextAt: 0, ri });
       if (dg.pk) continue; // полубоссы и боссы опасного данжа — ниже, по глубине комнат
       if (room.role === 'mini') h.minis.push({ c, type: dg.minis[mi++ % dg.minis.length], lv: lv + 1, id: null, at: now, ri });
-      if (room.role === 'boss') h.boss = { c, type: dg.boss, lv: dg.lv[1] + 1, id: null, at: nextBossAt(now), warned: false, ri };
+      if (room.role === 'boss') h.boss = { c, type: dg.boss, lv: dg.lv[1] + 1, id: null, at: (bossSt.dg[z.id] || 0) < prevBossAt(now) ? now : nextBossAt(now), warned: false, ri };
     }
     if (dg.pk) {
       // Самая дальняя комната и две следующие по глубине — боссы (возрождаются через PK_BOSS_RESPAWN), остальные — полубоссы
@@ -758,7 +774,7 @@ module.exports = function createDungeons(d) {
     }
     const b = h.boss;
     if (b) {
-      if (b.id && !monsters.has(b.id)) { b.id = null; b.at = nextBossAt(now); b.warned = false; b.openUntil = now + GATE_OPEN_MS; }
+      if (b.id && !monsters.has(b.id)) { b.id = null; b.at = nextBossAt(now); b.warned = false; b.openUntil = now + GATE_OPEN_MS; bossSt.dg[h.z.id] = now; bossSave(); }
       // Ворота комнаты босса: открыты, пока босс жив, и ещё 10 минут после победы; потом запечатываются
       setGates(h, b.id || now < (b.openUntil || 0) ? 'open' : 'seal');
       // Объявления — одно на всех (боссы всех данжей появляются в одно время), плюс строка в своём городе
@@ -1043,6 +1059,21 @@ module.exports = function createDungeons(d) {
   let wbWarnedFor = 0;
   const wbState = {};
   for (const [town, cfg] of Object.entries(X.WORLD_BOSSES)) wbState[town] = { cfg, idx: 0, bossId: null, nextAt: process.env.WB_FIRST_MS ? Date.now() + Number(process.env.WB_FIRST_MS) : nextWbAt(Date.now()) };
+  // После перезапуска: мировой босс, который появился и ещё не ушёл, — снова в логове (здоровье полное, таймер прежний)
+  let wbRestored = false;
+  function restoreWb(now) {
+    wbRestored = true;
+    if (!bossSt.wbInit) { // первый запуск с этой памятью: если сейчас окно мировых боссов — считаем, что они должны стоять
+      bossSt.wbInit = 1; const at = nextWbAt(now) - 864e5;
+      if (now - at < WB_STAY) for (const [town, st] of Object.entries(wbState)) if (!bossSt.wb[town]) bossSt.wb[town] = { at, type: st.cfg.list[st.idx % st.cfg.list.length], idx: st.idx + 1 };
+      bossSave();
+    }
+    for (const [town, st] of Object.entries(wbState)) {
+      const r = bossSt.wb[town];
+      if (!r || st.bossId || !MOBS[r.type] || now - r.at >= WB_STAY) { if (r && now - r.at >= WB_STAY) { delete bossSt.wb[town]; bossSave(); } continue; }
+      try { spawnWorldBoss(town, now, r.type); st.spawnAt = r.at; st.idx = r.idx || st.idx; st.warned = true; st.nextAt = nextWbAt(now); console.log('[boss] мировой босс восстановлен после перезапуска:', town, r.type); } catch (e) { console.error('restoreWb', town, e.message); }
+    }
+  }
   function spawnWorldBoss(town, now, again) {
     const st = wbState[town], z = world.byId.get(`wb_${town}`);
     const type = again || st.cfg.list[st.idx++ % st.cfg.list.length];
@@ -1053,6 +1084,7 @@ module.exports = function createDungeons(d) {
     st.bossId = m.id;
     if (again) return; // сброс после пустого логова: тот же босс с полным здоровьем, таймер и оповещения прежние
     st.spawnAt = Date.now(); st.warned = false;
+    bossSt.wb[town] = { at: st.spawnAt, type, idx: st.idx }; bossSave();
     d.broadcast({ ev: 'boss', title: `👹 Мировой босс: ${MOBS[type].name}`, text: `${world.byId.get(town).name} · портал на юге города · ${Math.round(WB_STAY / 3600e3)} ч на победу, награда — всем на почту` });
   }
   // Сообщение от бота за 15 минут до мировых боссов — каждому про босса его мира (по уровню лучшего героя):
@@ -1333,7 +1365,7 @@ module.exports = function createDungeons(d) {
     const town = world.byId.get(m.zone)?.town;
     const st = wbState[town];
     if (m.krampus) { if (st) st.bossId = null; if (d.ny && d.ny()) d.ny().krampusDown(m); return; } // Крампус: своя награда, расписание вечернего босса не трогаем
-    if (st) { st.bossId = null; st.nextAt = nextWbAt(Date.now() + 60000); }
+    if (st) { st.bossId = null; st.nextAt = nextWbAt(Date.now() + 60000); delete bossSt.wb[town]; bossSave(); }
     const total = Object.values(m.contrib).reduce((s, v) => s + v, 0) || 1;
     // Топ-10 по урону: редкие ресурсы (ядра мира, свитки грандмастера/легенды, камень удачи)
     const top = Object.entries(m.contrib).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([uid]) => uid);
@@ -1411,8 +1443,10 @@ module.exports = function createDungeons(d) {
       spawnWave(s, inside.length);
       for (const o of inside) o.socket.emit('survival', { wave: s.wave, boss: s.wave % 5 === 0 });
     }
+    if (!wbRestored) restoreWb(now);
     for (const [town, st] of Object.entries(wbState)) {
       const b = st.bossId ? monsters.get(st.bossId) : null;
+      if (st.bossId && !b && bossSt.wb[town]) { delete bossSt.wb[town]; bossSave(); }
       if (st.bossId && !b) { for (const o of monsters.values()) if (o.wbOf === st.bossId) monsters.delete(o.id); st.bossId = null; st.homeAt = now + 15000; } // босс повержен — через 15 с всех вернём в город
       if (!st.bossId && now >= (st.homeAt || 0)) {
         for (const o of inZone(`wb_${town}`)) { if (!o.dead) { d.moveToZone(o, town); o.socket.emit('chat', { sys: true, text: '🏰 Логово опустело — вы вернулись в город' }); } }
@@ -1428,6 +1462,7 @@ module.exports = function createDungeons(d) {
       if (b && !b.krampus && st.spawnAt && now - st.spawnAt > WB_STAY) {
         for (const o of monsters.values()) if (o.wbOf === b.id) monsters.delete(o.id);
         monsters.delete(b.id); st.bossId = null; st.nextAt = nextWbAt(now); st.homeAt = now + 15000;
+        delete bossSt.wb[town]; bossSave();
         d.broadcast({ ev: 'boss', title: `👹 ${MOBS[b.type].name} ушёл`, text: `${world.byId.get(town).name} · не успели победить · вернётся завтра в ${wbTimeText()} МСК` });
       }
       // Предупреждение за 15 минут (одно на все миры)

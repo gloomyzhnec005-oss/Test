@@ -459,6 +459,24 @@ module.exports = function createMeta(deps) {
     login(p, d, pr) { return { login: loginView(p, pr) }; },
     // «Путь новичка»: награды за 5 / 10 / 15 / 20 уровень забираются кнопкой (index.js — newbieView, newbieClaim)
     newbie(p, d, pr) { return { newbie: deps.newbieView(p, pr) }; },
+    // Награда за Перерождение (админка): окно при входе, кнопка «Забрать»
+    rbGift(p, d, pr) {
+      const g = pr.rbGift;
+      if (!g) return { rbGift: null };
+      const comp = g.comp && I.COMPANIONS[g.comp];
+      const list = ['Ник и сияние Феникса', ...(g.frame ? ['Рамка Феникса'] : []), `Статус «${g.st}» над ником`, 'Титул «🔥 Перерождённый»', ...(comp ? [`Спутник «${comp.name}»`] : []), ...(g.gems ? [`${g.gems} 💎`] : []), 'Бесплатная смена ника', 'Следующий призыв героя — легендарный', 'Место в Зале славы энциклопедии'];
+      if (!d.claim) return { rbGift: { list } };
+      const C2 = (pr.cosm ??= { owned: [] }); C2.owned ??= [];
+      for (const k of ['name:reborn', 'aura:reborn', ...(g.frame ? ['frame:reborn'] : [])]) if (!C2.owned.includes(k)) C2.owned.push(k);
+      C2.name = 'reborn'; C2.aura = 'reborn'; if (g.frame) C2.frame = 'reborn'; C2.st = g.st;
+      const title = '🔥 Перерождённый'; (pr.titles ??= []); if (!pr.titles.includes(title)) pr.titles.push(title); pr.title = title;
+      if (comp) { const CP = (pr.comp ??= { owned: [], active: null }); CP.owned ??= []; if (!CP.owned.includes(g.comp)) CP.owned.push(g.comp); CP.active = g.comp; }
+      if (g.gems) pr.gems = (pr.gems || 0) + g.gems;
+      pr.nickAuto = true; pr.legGuar = (pr.legGuar || 0) + 1;
+      delete pr.rbGift;
+      refreshPlayer(p);
+      return { rbGift: null, claimed: true, toast: '🔥 Награда Феникса получена' };
+    },
     newbieClaim(p, d, pr) { return deps.newbieClaim(p, pr, d.lvl, d.id ? String(d.id) : null); },
     loginClaim(p, d, pr) {
       const L = loginState(pr), today = mskDay();
