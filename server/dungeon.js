@@ -767,7 +767,7 @@ module.exports = function createDungeons(d) {
         if (announced.warn !== b.at) {
           announced.warn = b.at;
           d.broadcast({ ev: 'boss', title: `👑 Боссы данжей — в ${hhmm(b.at)}`, text: `Через ${Math.max(1, Math.round((b.at - now) / 60000))} мин во всех данжах. Соберите группу: награда — каждому, кто бился` });
-          if (d.push) d.push('boss', `👑 В ${hhmm(b.at)} в данжах появятся боссы! Соберите группу — награда всем, кто сражался.`);
+          // Сообщение от бота о боссах данжей убрано (13.12): 3 раза в день — слишком часто; объявление в игре осталось
         }
       }
       if (!b.id && now >= b.at) {
@@ -1054,7 +1054,19 @@ module.exports = function createDungeons(d) {
     if (again) return; // сброс после пустого логова: тот же босс с полным здоровьем, таймер и оповещения прежние
     st.spawnAt = Date.now(); st.warned = false;
     d.broadcast({ ev: 'boss', title: `👹 Мировой босс: ${MOBS[type].name}`, text: `${world.byId.get(town).name} · портал на юге города · ${Math.round(WB_STAY / 3600e3)} ч на победу, награда — всем на почту` });
-    if (d.push) d.push('wb', `👹 Мировой босс «${MOBS[type].name}» появился в мире ${world.byId.get(town).name}! Нужна команда — заходите.`, (pr) => d.maxHeroLevel(pr) >= st.cfg.lv - 5);
+  }
+  // Сообщение от бота за 15 минут до мировых боссов — каждому про босса его мира (по уровню лучшего героя):
+  // раньше писали при появлении, и из-за паузы «не чаще раза в 10 ч» всем доходило только про босса I мира
+  function wbPush(now, at) {
+    if (!d.push) return;
+    const list = Object.entries(wbState).sort((a, b) => a[1].cfg.lv - b[1].cfg.lv);
+    const hm = new Date(at + 3 * 36e5).toISOString().slice(11, 16);
+    list.forEach(([town, st], k) => {
+      const lo = st.cfg.lv - 5, hi = k + 1 < list.length ? list[k + 1][1].cfg.lv - 5 : Infinity;
+      const name = MOBS[st.cfg.list[st.idx % st.cfg.list.length]].name;
+      d.push('wb', `👹 В ${hm} МСК — мировой босс «${name}» в мире ${world.byId.get(town).name}! Портал на юге города, награда всем, кто бился. Соберите команду.`,
+        (pr) => { const L = d.maxHeroLevel(pr); return L >= lo && L < hi; });
+    });
   }
   // Крампус (Новый год, server/newyear.js): в логове мирового босса днём, когда обычного босса нет. Час на победу,
   // награда — снежинки и праздничные сундуки (без вещей и без зачёта в задания мирового босса)
@@ -1068,7 +1080,7 @@ module.exports = function createDungeons(d) {
     if (again) return;
     st.spawnAt = now;
     d.broadcast({ ev: 'boss', title: '😈 Крампус пришёл за подарками!', text: `${world.byId.get(town).name} · портал мирового босса на юге города · час на победу, награда — снежинки и праздничные сундуки` });
-    if (d.push) d.push('wb', `😈 Крампус появился в мире ${world.byId.get(town).name}! Час, чтобы отбить подарки.`, (pr) => d.maxHeroLevel(pr) >= st.cfg.lv - 5);
+    if (d.push) d.push('krampus', `😈 Крампус появился в мире ${world.byId.get(town).name}! Час, чтобы отбить подарки.`, (pr) => d.maxHeroLevel(pr) >= st.cfg.lv - 5);
   }
   // Здоровье мирового босса: рассчитано на 10 героев своего уровня; больше 10 — ещё +8% за каждого
   // Здоровье мирового босса по числу героев в логове: на 10 — полное, меньше — пропорционально (не меньше 20%),
@@ -1418,7 +1430,7 @@ module.exports = function createDungeons(d) {
       // Предупреждение за 15 минут (одно на все миры)
       if ((!st.bossId || (b && b.krampus)) && !st.warned && st.nextAt - now <= WB_WARN && st.nextAt > now) { // и пока в логове Крампус
         st.warned = true;
-        if (wbWarnedFor !== st.nextAt) { wbWarnedFor = st.nextAt; d.broadcast({ ev: 'boss', title: `👹 Мировые боссы — в ${wbTimeText()} МСК`, text: `Через ${Math.max(1, Math.round((st.nextAt - now) / 60000))} мин во всех мирах · порталы на юге городов · собирайте команду` }); }
+        if (wbWarnedFor !== st.nextAt) { wbWarnedFor = st.nextAt; d.broadcast({ ev: 'boss', title: `👹 Мировые боссы — в ${wbTimeText()} МСК`, text: `Через ${Math.max(1, Math.round((st.nextAt - now) / 60000))} мин во всех мирах · порталы на юге городов · собирайте команду` });  wbPush(now, st.nextAt); }
       }
       if (!st.bossId && now >= st.nextAt) spawnWorldBoss(town, now);
       else if (!st.bossId && now >= (st.homeAt || 0) && d.ny && d.ny() && d.ny().krampusDue(town, now, st.nextAt)) spawnKrampus(town, now);

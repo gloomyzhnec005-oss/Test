@@ -1232,6 +1232,7 @@ const Arena = require('./arena')({
   store, notifyUid: (uid, t) => notifyUid(uid, t), broadcast: (t) => evCast(typeof t === 'string' ? { text: t } : t), save: () => saveProfiles(),
   heroResult: (heroId, win) => { try { Econ.hero(heroId, (h) => { if (win) h.aw += 1; else h.al += 1; }); } catch { /* статистика */ } },
   get gram() { return Trade; }, // GRAM-лига турнира: взносы и призы
+  push: (kind, text, filter) => Push.sendAll(kind, text, filter), maxHeroLevel: (pr) => maxHeroLevel(pr), // сообщения от бота (арены, GRAM-лига)
 });
 // Профессии и Дом ремёсел (server/craft.js)
 const Craft = require('./craft')({
