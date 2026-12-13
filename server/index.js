@@ -161,7 +161,7 @@ admin.ctx.perf = () => perf;
 admin.ctx.econ = Econ;
 const S = admin.settings;
 if (!S.bal2Mig) { S.bal2 = true; S.bal2Mig = 1; admin.saveSettings(); } // ЗБТ: новый баланс включён сразу (выключить можно в админке)
-MOBX.setXpHi(S.xpHi ?? 2.5); // длина уровней 50–59 (админка → Настройки)
+MOBX.setXpHi(S.xpHiM ?? 650); // запас опыта 50→60, млн (админка → Настройки)
 MOBX.setBal2(S.bal2); // «Новый баланс» — прокачка по ступеням, монстры крепче, добыча реже (админка → Настройки)
 app.get('/admin/dl/:t/:name', (req, res) => admin.download(req, res)); // одноразовая ссылка на бэкап (для телефона)
 app.use('/admin/api', admin.router);

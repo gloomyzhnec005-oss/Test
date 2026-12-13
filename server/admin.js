@@ -932,7 +932,7 @@ module.exports = function createAdmin(ctx) {
   r.post('/settings', act((d) => {
     if (d.set) {
       for (const k of ['xpMult', 'goldMult', 'dropMult']) if (d.set[k] !== undefined) settings[k] = num(d.set[k], 0, 100, 1);
-      if (d.set.xpHi !== undefined) { settings.xpHi = num(d.set.xpHi, 0.3, 20, 2.5); MOBX.setXpHi(settings.xpHi); } // длина уровней 50–59
+      if (d.set.xpHiM !== undefined) { settings.xpHiM = num(d.set.xpHiM, 1, 100000, 650); MOBX.setXpHi(settings.xpHiM); } // запас опыта 50→60, млн
       for (const k of ['freeSpins', 'maintenance', 'zbt', 'bal2', 'perfMode']) if (d.set[k] !== undefined) settings[k] = !!d.set[k];
       if (d.set.maxOnline !== undefined) settings.maxOnline = num(d.set.maxOnline, 0, 5000, 0); // 0 — без предела
       if (d.set.motd !== undefined) settings.motd = String(d.set.motd).slice(0, 300);
