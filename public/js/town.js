@@ -1058,10 +1058,16 @@ window.Town = (() => {
   async function bpBody(pickId) {
     const box = document.createElement('div');
     await Bag.refresh();
-    const r = await Bag.act('bpList');
+    const [r, ci] = await Promise.all([Bag.act('bpList'), cft('info').catch(() => null)]);
     if (r.error) { box.innerHTML = soon(r.error); return box; }
     if (pickId) bpPick = pickId;
     const reload = async (id) => box.replaceWith(await bpBody(id));
+    // Уровень ремесла — тут же, в кузнице (сама профессия и её задания — в Доме ремёсел)
+    if (ci && !ci.error) {
+      const P = ci.prof, line = el(`<button class="tw-banner items bp-prof" style="width:100%;text-align:left"><b>${P ? `${P.icon} ${P.title} · ${P.lv} уровень ремесла` : '🛠️ Профессия не выбрана'}</b><small>${P ? 'Подробнее — в Доме ремёсел' : 'Выберите профессию в Доме ремёсел'} ›</small></button>`);
+      line.onclick = () => craftPanel(0);
+      box.append(line);
+    }
     box.insertAdjacentHTML('beforeend', `<p class="sheet-hint">Вещи куются по чертежам. Чертёж и ресурсы падают в данжах, чертежи бывают в печатях снаряжения и ларцах. Куют в кузнице мира чертежа · 💰 ${r.gold.toLocaleString('ru-RU')}</p>`);
     if (!r.list.length) { box.insertAdjacentHTML('beforeend', soon('Чертежей пока нет. Они падают с монстров данжей — чаще с «жёлтых», полубоссов и боссов.')); return box; }
     const rec = r.list.find((x) => x.id === bpPick) || r.list[0];

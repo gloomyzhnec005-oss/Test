@@ -962,7 +962,7 @@ module.exports = function createDungeons(d) {
     if (W >= 30) mats.bpBox = 1;
     for (const [m, n] of Object.entries(mats)) if (n > 0) I.addMat(pr, m, n);
     let xp = 0;
-    if (o && d.grantXp) { xp = Math.round(d.xpForLevel(o.char.level) * 0.01 * W * k); d.grantXp(o, xp, 0, true); }
+    if (o && d.grantXp) { xp = Math.round(X.XP_BASE(o.char.level) * 0.01 * W * k); d.grantXp(o, xp, 0, true); } // 1% уровня за волну (до 30) — без удлинения 50–59
     pr.gold = (pr.gold || 0) + gold;
     const txt = Object.entries(mats).filter(([, n]) => n > 0).map(([m, n]) => `${(I.MATS[m] || {}).icon || ''}${n > 1 ? '×' + n : ''}`).join(' ');
     const msg = `🏆 ${trial ? 'Испытание дня' : 'Выживание'}: пройдено волн — ${w}. Награда за прохождение: ${xp ? `✨ ${xp.toLocaleString('ru-RU')} опыта · ` : ''}💰 ${gold.toLocaleString('ru-RU')} · ${txt}`;

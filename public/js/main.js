@@ -104,9 +104,10 @@
     ['myth', '🔴 Мифические вещи'], ['hero', '🌟 Мифические герои'], ['boss', '👹 Боссы'],
     ['war', '🏰 Осады, PvP, башня'], ['level', '⬆️ Уровни 30, 40, 50…'], ['loot', '🎒 Моя добыча'], ['other', '📜 Прочее'],
   ];
-  const EV_OFF_DEF = ['loot']; // своя добыча — по желанию
+  const EV_OFF_DEF = []; // всё видно; своя добыча — тоже (13.12: раньше по умолчанию была скрыта, и игроки думали, что ничего не падает)
   let evOff;
   try { evOff = new Set(JSON.parse(localStorage.getItem('evOff') || 'null') || EV_OFF_DEF); } catch { evOff = new Set(EV_OFF_DEF); }
+  try { if (!localStorage.getItem('evLoot1')) { evOff.delete('loot'); localStorage.setItem('evOff', JSON.stringify([...evOff])); localStorage.setItem('evLoot1', '1'); } } catch { /* приватный режим */ }
   function evCat(msg) {
     if (msg.ev === 'castle' || msg.ev === 'pk' || msg.ev === 'tower') return 'war';
     if (msg.ev === 'mail') return 'loot';

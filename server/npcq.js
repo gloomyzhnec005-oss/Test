@@ -7,7 +7,7 @@ const MSK = 3 * 36e5;
 const dayKey = () => new Date(Date.now() + MSK).toISOString().slice(0, 10);
 
 module.exports = function createNpcQuests({ X, I, getProfile, grantXp, refreshPlayer, notifyUid, save }) {
-  const xpAt = (L) => Math.round(X.XP_NEED(Math.max(1, L)) * (X.bal2() ? 0.06 : 0.12)); // ~12% уровня за поручение (новый баланс — 6%)
+  const xpAt = (L) => Math.round(X.XP_BASE(Math.max(1, L)) * (X.bal2() ? 0.06 : 0.12)); // ~12% уровня за поручение (новый баланс — 6%)
   const TOWN_TIER = { town1: 1, town2: 2, town3: 3, town4: 4 };
   const mobName = (id) => (X.MOBS[id] ? X.MOBS[id].name : id);
 
