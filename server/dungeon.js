@@ -1061,12 +1061,15 @@ module.exports = function createDungeons(d) {
     if (!d.push) return;
     const list = Object.entries(wbState).sort((a, b) => a[1].cfg.lv - b[1].cfg.lv);
     const hm = new Date(at + 3 * 36e5).toISOString().slice(11, 16);
-    list.forEach(([town, st], k) => {
-      const lo = st.cfg.lv - 5, hi = k + 1 < list.length ? list[k + 1][1].cfg.lv - 5 : Infinity;
+    list.forEach(([town, st]) => {
       const name = MOBS[st.cfg.list[st.idx % st.cfg.list.length]].name;
-      d.push('wb', `👹 В ${hm} МСК — мировой босс «${name}» в мире ${world.byId.get(town).name}! Портал на юге города, награда всем, кто бился. Соберите команду.`,
-        (pr) => { const L = d.maxHeroLevel(pr); return L >= lo && L < hi; });
+      d.push('wb', `👹 В ${hm} МСК — мировой босс «${name}» в мире ${world.byId.get(town).name}! Портал на юге города, награда всем, кто бился. Соберите команду.`, wbBand(town));
     });
+  }
+  // Чей это мир для сообщений: уровень лучшего героя от «уровень босса − 5» до порога следующего мира
+  function wbBand(town) {
+    const lv = Object.values(wbState).map((x) => x.cfg.lv - 5).sort((a, b) => a - b), lo = wbState[town].cfg.lv - 5, hi = lv.find((x) => x > lo) ?? Infinity;
+    return (pr) => { const L = d.maxHeroLevel(pr); return L >= lo && L < hi; };
   }
   // Крампус (Новый год, server/newyear.js): в логове мирового босса днём, когда обычного босса нет. Час на победу,
   // награда — снежинки и праздничные сундуки (без вещей и без зачёта в задания мирового босса)
@@ -1080,7 +1083,7 @@ module.exports = function createDungeons(d) {
     if (again) return;
     st.spawnAt = now;
     d.broadcast({ ev: 'boss', title: '😈 Крампус пришёл за подарками!', text: `${world.byId.get(town).name} · портал мирового босса на юге города · час на победу, награда — снежинки и праздничные сундуки` });
-    if (d.push) d.push('krampus', `😈 Крампус появился в мире ${world.byId.get(town).name}! Час, чтобы отбить подарки.`, (pr) => d.maxHeroLevel(pr) >= st.cfg.lv - 5);
+    if (d.push) d.push('krampus', `😈 Крампус появился в мире ${world.byId.get(town).name}! Час, чтобы отбить подарки.`, wbBand(town)); // каждому — про Крампуса своего мира
   }
   // Здоровье мирового босса: рассчитано на 10 героев своего уровня; больше 10 — ещё +8% за каждого
   // Здоровье мирового босса по числу героев в логове: на 10 — полное, меньше — пропорционально (не меньше 20%),
