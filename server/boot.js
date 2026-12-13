@@ -7,6 +7,7 @@ global.__booted = true;
 store.init().then(() => {
   delete require.cache[require.resolve('./index')]; // если первым запустили index.js — он ждал базу и вернулся пустым
   require('./index');
+  require('./watchdog')(); // зависание игрового цикла дольше 60 с — стек в журнал и перезапуск (server/watchdog.js)
 }).catch((e) => {
   console.error(e.message || e);
   process.exit(1); // база недоступна — Railway перезапустит сервер; без базы не стартуем, чтобы не разойтись с ней
@@ -19,8 +20,9 @@ for (const sig of ['SIGTERM', 'SIGINT']) {
     stopping = true;
     try {
       if (global.__saveAll) global.__saveAll(); // свежие данные из памяти игры — в хранилище
-      await store.flushNow(true);
-      console.log('[store] данные сохранены перед остановкой');
+      // Не дольше 25 с: если база не отвечает, Railway всё равно убьёт процесс — пусть хотя бы в журнале будет причина
+      const r = await Promise.race([store.flushNow(true).then(() => 'ok'), new Promise((res) => setTimeout(() => res('timeout'), 25e3))]);
+      console.log(r === 'ok' ? '[store] данные сохранены перед остановкой' : '[store] база не ответила за 25 с — часть свежих данных не сохранена');
     } catch (e) { console.error('[store] сохранение при остановке', e.message); }
     process.exit(0);
   });

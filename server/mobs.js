@@ -35,8 +35,16 @@ const XP2_G = (L) => (L <= 9 ? 1 : L >= 12 ? 0.5 : 1 - (L - 9) / 6);
 const XP2_D = (L) => (L <= 9 ? 1 : L < 12 ? 1 + 0.5 * (L - 9) / 3 : L <= 30 ? 1.5 : L >= 35 ? 2 : 1.5 + 0.5 * (L - 30) / 5);
 // Уровни 50–59 (после подъёма потолка до 60 вместе с IV миром) — в 2,5 раза длиннее. Пока потолок 50, опыт на 50-м не меняется:
 // по нему считается переход опыта в Мастерство (server/index.js → capOverflow)
-const XP_HI = (L) => (L >= 50 && MAX_LEVEL > 50 ? 2.5 : 1);
+let XP_HI_K = 2.5; // админка → Настройки → «Длина уровней 50–59» (S.xpHi)
+const setXpHi = (v) => { const k = +v; XP_HI_K = k >= 0.3 && k <= 20 ? k : 2.5; };
+const XP_HI = (L) => (L >= 50 && MAX_LEVEL > 50 ? XP_HI_K : 1);
 const XP_NEED = (L) => (BAL2 ? Math.round(XP_NEED_OLD(L) * XP2_F(L) * XP2_G(L) * XP2_D(L) * XP_HI(L)) : XP_NEED_OLD(L));
+// Награды «в процентах уровня» (выживание, поручения NPC) — от уровня без удлинения 50–59, иначе ×2,5 их не замедляет
+const XP_BASE = (L) => Math.round(XP_NEED(L) / (BAL2 ? XP_HI(L) : 1));
+// Опыт за час охоты в данже своего уровня (по замыслу баланса: 1–49 уровень ≈ 1400 ч, ~1600 обычных монстров в час,
+// с 20-го монстры крепче — ×1,5 по времени). По нему считаются награды «по времени» — например, за выживание
+const DG_KPH = 1600;
+const XP_HOUR = (L) => Math.round(XP_LEVEL(L) / KILLS_PER_LEVEL(L) * DG_KPH / (BAL2 && L >= 20 ? 1.5 : 1));
 // Добыча на уровень не должна расти вместе с длиной уровня — иначе герои одеты лучше своего уровня.
 // Множитель шанса вещей и материалов с монстров (и доли легендарок/мификов у боссов) по уровню героя: 1 до 9, ½ с 12-го
 const LOOT_K = (L) => (BAL2 ? 1 / XP2_D(L) : 1); // 12–30: ×0,67, с 35: ×0,5
@@ -336,4 +344,4 @@ const PK_DUNGEONS = {
   town4: pkOf('town4', 'Ледяное побоище', [55, 62], 0),
 };
 
-module.exports = { PK_DUNGEONS, MOBS: M, CLASS, CLASS_NAMES, RANK, AFFIXES, DUNGEONS, WORLD_BOSSES, WORLD_BOSS_RESPAWN, TURN, PD, PH, XP_LEVEL, XP_NEED, XP_NEED_OLD, LOOT_K, KILLS_PER_LEVEL, MAX_LEVEL, statsAt, setBal2, bal2 };
+module.exports = { PK_DUNGEONS, MOBS: M, CLASS, CLASS_NAMES, RANK, AFFIXES, DUNGEONS, WORLD_BOSSES, WORLD_BOSS_RESPAWN, TURN, PD, PH, XP_LEVEL, XP_NEED, XP_BASE, XP_HOUR, XP_NEED_OLD, LOOT_K, KILLS_PER_LEVEL, MAX_LEVEL, statsAt, setBal2, bal2, setXpHi, xpHi: () => XP_HI_K };

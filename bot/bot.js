@@ -46,7 +46,7 @@ module.exports = function startBot({ onPaid, isValidPayload, onNotify, profiles,
   const ru = (ctx) => /^(ru|uk|be|kk)/.test((ctx.from && ctx.from.language_code) || 'ru');
   const site = WEBAPP_URL.replace(/\/$/, '');
   bot.help((ctx) => ctx.reply(ru(ctx)
-    ? '/play — открыть игру\n/notify — включить или выключить уведомления (боссы, продажи, клан)\n/paysupport — помощь с покупками\n/terms — правила и конфиденциальность\nДжойстик слева — движение, кнопка справа — атака.'
+    ? '/play — открыть игру\n/notify — включить или выключить уведомления (мировой босс, арена, продажи, клан)\n/paysupport — помощь с покупками\n/terms — правила и конфиденциальность\nДжойстик слева — движение, кнопка справа — атака.'
     : '/play — open the game\n/notify — turn notifications on/off\n/paysupport — help with purchases\n/terms — terms and privacy\nJoystick on the left — move, button on the right — attack.'));
 
   // Правила и политика конфиденциальности (страница terms.html в игре) — Telegram требует их для оплаты в Stars
@@ -109,7 +109,7 @@ module.exports = function startBot({ onPaid, isValidPayload, onNotify, profiles,
   bot.command('notify', (ctx) => {
     const on = onNotify ? onNotify(String(ctx.from.id)) : null;
     if (on === null) return ctx.reply('Сначала зайдите в игру — уведомления настраиваются для вашего героя.', playButton(ctx));
-    return ctx.reply(on ? '🔔 Уведомления включены: боссы, продажи на рынке, клан, серия входов. Выключить — снова /notify.' : '🔕 Уведомления выключены. Включить — снова /notify.');
+    return ctx.reply(on ? '🔔 Уведомления включены: мировой босс, арена, GRAM-лига, продажи на рынке, клан, серия входов. Выключить — снова /notify.' : '🔕 Уведомления выключены. Включить — снова /notify.');
   });
 
   // Оплата в Telegram Stars

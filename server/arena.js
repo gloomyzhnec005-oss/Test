@@ -96,6 +96,24 @@ module.exports = function createArena(d) {
     saveTour(); d.save();
   }
   setInterval(settle, 60000); setTimeout(settle, 5000);
+  // GRAM-лига — сообщения от бота игрокам с 15 уровня: в понедельник и субботу в 18:30 МСК (свободное окно вечера: арены 17/20/22, мировой босс 21, Крампус 19, боссы данжей 18/23) — «новая неделя» и
+  // «последний день записи» (вступить можно до 03:00 МСК воскресенья). Каждое — раз в неделю
+  function glAnnounce() {
+    if (!d.push || !d.gram) return;
+    const now = Date.now(), msk = new Date(now + 3 * 36e5), dow = msk.getUTCDay(), hm = msk.getUTCHours() * 60 + msk.getUTCMinutes(), wk = weekKey();
+    const slot = hm >= 18 * 60 + 30 && hm < 19 * 60; // 18:30–19:00 МСК
+    const A = (tour.glAnn ??= {}), lvl = (pr) => d.maxHeroLevel(pr) >= GL.lvl;
+    if (dow === 1 && slot && A.open !== wk) {
+      A.open = wk; saveTour();
+      d.push('gl', `💠 Новая неделя GRAM-лиги! Взнос ${GL.fee} GRAM, весь фонд (90% взносов) делят трое лучших по очкам арены: 50% / 30% / 20%. Вступить — в доме арены.`, lvl);
+    }
+    if (dow === 6 && slot && A.last !== wk) {
+      A.last = wk; saveTour();
+      const L = tour.gl[wk], n = L ? Object.keys(L.entrants).length : 0, inL = new Set(L ? Object.keys(L.entrants).map((u) => d.profiles()[u]) : []);
+      d.push('gl', `💠 GRAM-лига: последний день записи — до 03:00 МСК воскресенья.${n ? ` Участников ${n}, фонд ${glPool(L).toFixed(2)} GRAM.` : ''} Итоги — в понедельник.`, (pr) => lvl(pr) && !inL.has(pr)); // кто уже вступил — не зовём
+    }
+  }
+  setInterval(() => { try { glAnnounce(); } catch (e) { console.error('gl announce', e); } }, 60000);
   const queues = {}; // `${town}:${mode}` -> [{ ids: [player.id], at }]
   const matches = new Map();
   let seq = 1;
@@ -351,6 +369,9 @@ module.exports = function createArena(d) {
       if (at - now <= ROY.regMs && !royAnn[key]) {
         royAnn[key] = 1;
         d.broadcast({ ev: 'roy', title: `🏟️ ${ROY_NAME[kind]} — через 10 минут`, text: 'Запись открыта в окне арены. Каждый раунд выбывает половина бойцов — победит последний!' });
+        // Сообщение от бота — тем, кто не в игре: только об общей арене (с 10 уровня; арена по мирам — лишь объявление в игре, 13.12)
+        if (kind === 'all' && d.push && now - (at - ROY.regMs) < 120e3) d.push('roy', `🏟️ ${ROY_NAME[kind]} в ${new Date(at + MSK).toISOString().slice(11, 16)} МСК — запись открыта в доме арены! Каждый раунд выбывает половина бойцов, призы — самоцветы и золото.`,
+          (pr) => d.maxHeroLevel(pr) >= ROY.allLvl);
       }
     }
     for (const key of Object.keys(tour.roy)) {

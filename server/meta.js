@@ -14,12 +14,14 @@ const COSMETICS = {
     crimson: { name: 'Янтарное имя', color: '#ffa64a', price: 900 }, azure: { name: 'Лазурное имя', color: '#6ac8ff', price: 900 },
     emerald: { name: 'Изумрудное имя', color: '#6aff9a', stars: 240 }, violet: { name: 'Фиолетовое имя', color: '#c890ff', stars: 240 },
     rose: { name: 'Бирюзовое имя', color: '#5ae6d0', stars: 240 }, gold: { name: 'Золотое имя', color: '#ffd36a', stars: 400 },
+    reborn: { name: 'Имя Феникса', color: '#c6ff4a', grant: true }, // «Перерождение» (админка): прогресс с нуля по своей воле — не продаётся
   },
   aura: {
     frost: { name: 'Ледяное сияние', color: 0x8ad3ff, price: 1200 }, life: { name: 'Сияние жизни', color: 0x6aff8a, price: 1200 },
     flame: { name: 'Огненное сияние', color: 0xff6a2a, stars: 320 }, shadow: { name: 'Теневое сияние', color: 0x9a5aff, stars: 320 },
     gold: { name: 'Золотое сияние', color: 0xffd36a, stars: 400 },
     bloodny: { name: 'Сияние «Кровавая вьюга»', color: 0xb0123a, grant: true }, // Новый год: лавка Крампуса
+    reborn: { name: 'Сияние Феникса', color: 0xfff0a0, grant: true }, // «Перерождение» (админка)
   },
   frame: {
     diamond: { name: 'Алмазная рамка', price: 1800 }, legend: { name: 'Легендарная рамка', price: 2700 },
@@ -29,6 +31,7 @@ const COSMETICS = {
     veteran: { name: 'Рамка ветерана ЗБТ', grant: true }, // подарок участникам ЗБТ при релизе
     newyear: { name: 'Рамка «Новогодняя»', grant: true }, // Новый год: лавка Санты и финал «Письма Санте» (server/newyear.js)
     bloodny: { name: 'Рамка «Кровавая метель»', grant: true }, // Новый год: лавка Крампуса за кровавые снежинки
+    reborn: { name: 'Рамка Феникса', grant: true }, // «Перерождение» (админка); картинка — public/assets/ui/ava/reborn.webp
   },
 };
 // Награда за вход 7 дней подряд: день — по Москве; пропустил день — серия начинается заново, после 7-го — по кругу
@@ -362,7 +365,7 @@ module.exports = function createMeta(deps) {
         color: typeof c.color === 'number' ? '#' + c.color.toString(16).padStart(6, '0') : c.color || null, owned: C2.owned.includes(`${kind}:${id}`) }))) };
   }
   // Что видно другим: цвет имени и цвет сияния
-  const cosmLook = (pr) => { const C2 = pr.cosm || {}; return { nc: C2.name ? COSMETICS.name[C2.name].color : null, au: C2.aura ? COSMETICS.aura[C2.aura].color : null, fr: C2.frame || null }; };
+  const cosmLook = (pr) => { const C2 = pr.cosm || {}; return { nc: C2.name ? COSMETICS.name[C2.name].color : null, au: C2.aura ? COSMETICS.aura[C2.aura].color : null, fr: C2.frame || null, st: C2.st || null }; }; // st — короткий статус над ником («Перерождение»)
   const skillLv = (pr, heroId, i) => ((pr.skillLv || {})[heroId] || [])[i] || 1;
   const equipped = (pr, id) => Object.values(pr.equip || {}).includes(id);
   // Журнал покупок в лавках за сегодня (для возврата)
@@ -456,6 +459,24 @@ module.exports = function createMeta(deps) {
     login(p, d, pr) { return { login: loginView(p, pr) }; },
     // «Путь новичка»: награды за 5 / 10 / 15 / 20 уровень забираются кнопкой (index.js — newbieView, newbieClaim)
     newbie(p, d, pr) { return { newbie: deps.newbieView(p, pr) }; },
+    // Награда за Перерождение (админка): окно при входе, кнопка «Забрать»
+    rbGift(p, d, pr) {
+      const g = pr.rbGift;
+      if (!g) return { rbGift: null };
+      const comp = g.comp && I.COMPANIONS[g.comp];
+      const list = ['Ник и сияние Феникса', ...(g.frame ? ['Рамка Феникса'] : []), `Статус «${g.st}» над ником`, 'Титул «🔥 Перерождённый»', ...(comp ? [`Спутник «${comp.name}»`] : []), ...(g.gems ? [`${g.gems} 💎`] : []), 'Бесплатная смена ника', 'Следующий призыв героя — легендарный', 'Место в Зале славы энциклопедии'];
+      if (!d.claim) return { rbGift: { list } };
+      const C2 = (pr.cosm ??= { owned: [] }); C2.owned ??= [];
+      for (const k of ['name:reborn', 'aura:reborn', ...(g.frame ? ['frame:reborn'] : [])]) if (!C2.owned.includes(k)) C2.owned.push(k);
+      C2.name = 'reborn'; C2.aura = 'reborn'; if (g.frame) C2.frame = 'reborn'; C2.st = g.st;
+      const title = '🔥 Перерождённый'; (pr.titles ??= []); if (!pr.titles.includes(title)) pr.titles.push(title); pr.title = title;
+      if (comp) { const CP = (pr.comp ??= { owned: [], active: null }); CP.owned ??= []; if (!CP.owned.includes(g.comp)) CP.owned.push(g.comp); CP.active = g.comp; }
+      if (g.gems) pr.gems = (pr.gems || 0) + g.gems;
+      pr.nickAuto = true; pr.legGuar = (pr.legGuar || 0) + 1;
+      delete pr.rbGift;
+      refreshPlayer(p);
+      return { rbGift: null, claimed: true, toast: '🔥 Награда Феникса получена' };
+    },
     newbieClaim(p, d, pr) { return deps.newbieClaim(p, pr, d.lvl, d.id ? String(d.id) : null); },
     loginClaim(p, d, pr) {
       const L = loginState(pr), today = mskDay();
@@ -631,7 +652,7 @@ module.exports = function createMeta(deps) {
     bpCraft(p, d, pr) {
       const id = String(d.id || ''), r = I.bpRecipe(id);
       if (!r || !((pr.mats || {})[id] > 0)) return { error: 'Нет такого чертежа' };
-      if (r.tier !== tierOf(p)) return { error: `Этот чертёж куют только в кузнице мира ${['', 'I', 'II', 'III'][r.tier]}` };
+      if (r.tier !== tierOf(p)) return { error: `Этот чертёж куют только в кузнице мира ${['', 'I', 'II', 'III', 'IV'][r.tier]}` };
       const pm = deps.prof ? deps.prof.forgeMods(pr, r) : { goldK: 1, chance: 0, lose: 0.5, mw: 0 }; // профессия Мастер (server/craft.js)
       const gold = Math.round(r.gold * pm.goldK);
       if ((pr.gold || 0) < gold) return { error: `Нужно ${gold.toLocaleString('ru-RU')} 💰` };

@@ -161,6 +161,7 @@ admin.ctx.perf = () => perf;
 admin.ctx.econ = Econ;
 const S = admin.settings;
 if (!S.bal2Mig) { S.bal2 = true; S.bal2Mig = 1; admin.saveSettings(); } // ЗБТ: новый баланс включён сразу (выключить можно в админке)
+MOBX.setXpHi(S.xpHi ?? 2.5); // длина уровней 50–59 (админка → Настройки)
 MOBX.setBal2(S.bal2); // «Новый баланс» — прокачка по ступеням, монстры крепче, добыча реже (админка → Настройки)
 app.get('/admin/dl/:t/:name', (req, res) => admin.download(req, res)); // одноразовая ссылка на бэкап (для телефона)
 app.use('/admin/api', admin.router);
@@ -444,8 +445,15 @@ app.get('/api/wiki', (req, res) => {
       warPts: WAR_PTS, passDays: meta.SHOP.pass.days, passLevels: meta.SHOP.pass.levels,
     };
   }
-  res.json(wikiCache);
+  // «Зал славы»: игроки, прошедшие Перерождение (админка) — считаем раз в минуту
+  if (!hallCache || Date.now() - hallCache.at > 60e3) {
+    const list = [];
+    for (const pr of Object.values(profiles)) if (pr && pr.reborn && pr.reborn.length) list.push({ nick: pr.nick || pr.name || 'Герой', at: pr.reborn[0].at, st: (pr.cosm && pr.cosm.st) || '' });
+    hallCache = { at: Date.now(), list: list.sort((a, b) => a.at - b.at) };
+  }
+  res.json({ ...wikiCache, hall: hallCache.list });
 });
+let hallCache = null;
 // ---------- Онлайн, открытие игры, технический перерыв ----------
 // Настоящий онлайн: всего в игре, в данжах, у мировых боссов; S.onlineMin — с какого числа показывать общий онлайн
 function onlineInfo() {
@@ -1030,6 +1038,51 @@ if (!S.craftMig1) {
   try { const t = craftExchange(); console.log('[craft] обмен вещей:', JSON.stringify(t)); S.craftMig1 = Date.now(); admin.saveSettings(); }
   catch (e) { console.error('[craft] обмен вещей не прошёл', e); }
 }
+// Обмен купленных за GRAM вещей (13.12, один раз): их тоже на ступень ниже — как остальные при обмене 11.12.
+// Не трогаем вещи, купленные ПОСЛЕ обмена 11.12 (по журналу GRAM: одна вещь с таким названием на одну покупку) — они уже по новой ковке
+function craftExchange2() {
+  const since = S.craftMig1 || 0;
+  const RN = { mythic: 'Мифические', legendary: 'Легендарные', epic: 'Эпические' }, TO = { legendary: 'легендарные', epic: 'эпические', rare: 'редкие', ancient: 'древние' };
+  const paidName = (t) => {
+    t = String(t || '');
+    if (t.startsWith('Рынок: ')) return t.slice(7);
+    for (const p of ['Торговый дом: ', 'Куплено по заявке: ']) if (t.startsWith(p) && !t.startsWith('Торговый дом: продано')) { const r = t.slice(p.length), i = r.lastIndexOf(' у '); return i > 0 ? r.slice(0, i) : null; }
+    return null;
+  };
+  const fresh = (uid) => { const m = new Map(); try { for (const e of Trade.buyLog(uid)) if (e.t > since && (e.kind === 'shop' || e.kind === 'buy')) { const n = paidName(e.text); if (n) { const k = I.baseName(n); m.set(k, (m.get(k) || 0) + 1); } } } catch { /* журнала нет */ } return m; };
+  const nameOf = (i) => { try { return I.baseName(I.itemView(i).name); } catch { return null; } };
+  const skip = (m, i) => { if (!m.size) return false; const k = nameOf(i), n = k && m.get(k); if (!n) return false; m.set(k, n - 1); return true; };
+  const isOld = (i) => i && i.paid && !i.ltd && !i.craftMig && !!({ epic: 1, legendary: 1, mythic: 1 })[i.rar] && i.cat !== 'rune' && i.cat !== 'bag';
+  const down = (i) => { const p = i.paid; i.paid = 0; const r = I.downgradeItem(i); i.paid = p; return r; };
+  const total = { players: 0, items: 0, lots: 0 }, byUid = new Map(), fr = new Map();
+  const frOf = (uid) => { if (!fr.has(uid)) fr.set(uid, fresh(uid)); return fr.get(uid); };
+  const touch = (uid, r) => { const x = byUid.get(uid) || { rows: {}, runes: [], lots: [] }; byUid.set(uid, x); if (r) { const k = `${r.from}>${r.to}`; x.rows[k] = (x.rows[k] || 0) + 1; x.runes.push(...r.extra); total.items++; } return x; };
+  for (const l of Trade.takeItemLots((it) => isOld(it))) { // лоты — снять и вернуть продавцу (цена была за прежнюю редкость)
+    const r = skip(frOf(l.seller), l.item) ? null : down(l.item); const x = touch(l.seller, r); x.lots.push(l.item); total.lots++;
+  }
+  for (const [uid, pr] of Object.entries(profiles)) {
+    if (!pr || !Array.isArray(pr.items)) continue;
+    const m = frOf(uid);
+    for (const it of [...pr.items, ...(pr.mail || []).flatMap((x) => x.items || [])]) if (isOld(it) && !skip(m, it)) { const r = down(it); if (r) touch(uid, r); }
+  }
+  for (const [uid, x] of byUid) {
+    if (!profiles[uid]) continue;
+    total.players++;
+    const lines = Object.entries(x.rows).map(([k, n]) => { const [a, b] = k.split('>'); return `• ${RN[a] || a} → ${TO[b] || b}: ${n} шт.`; });
+    const text = ['Вещи, купленные за GRAM до новой ковки, теперь тоже стали на ступень ниже — как и все старые вещи. По силе они равны новым вещам той же редкости.', ...lines,
+      'Заточка, звёзды и руны сохранены.',
+      ...(x.runes.length ? [`Руны, которым не хватило гнёзд (${x.runes.length}), — во вложении.`] : []),
+      ...(x.lots.length ? [`Лоты Торгового дома с этими вещами сняты (${x.lots.length}), вещи — во вложении.`] : [])].join('\n');
+    const items = [...x.runes, ...x.lots];
+    for (let i = 0; i === 0 || i < items.length; i += 5) Mail.system(uid, { fromName: '🎖️ Команда Mystic Horizon', title: '⚒️ Обмен купленных вещей', text: i ? 'Продолжение вложений.' : text, items: items.slice(i, i + 5), keep: 1, noSave: 1 });
+  }
+  saveProfiles();
+  return total;
+}
+if (S.craftMig1 && !S.craftMig2) {
+  try { const t = craftExchange2(); console.log('[craft] обмен купленных вещей:', JSON.stringify(t)); S.craftMig2 = Date.now(); admin.saveSettings(); }
+  catch (e) { console.error('[craft] обмен купленных вещей не прошёл', e); }
+}
 // Потолок цены Торгового дома снижен до ×1,5 от Рынка (11.12, один раз): лоты дороже — вернуть продавцам
 if (!S.thCap1) {
   try {
@@ -1231,6 +1284,7 @@ const Arena = require('./arena')({
   store, notifyUid: (uid, t) => notifyUid(uid, t), broadcast: (t) => evCast(typeof t === 'string' ? { text: t } : t), save: () => saveProfiles(),
   heroResult: (heroId, win) => { try { Econ.hero(heroId, (h) => { if (win) h.aw += 1; else h.al += 1; }); } catch { /* статистика */ } },
   get gram() { return Trade; }, // GRAM-лига турнира: взносы и призы
+  push: (kind, text, filter) => Push.sendAll(kind, text, filter), maxHeroLevel: (pr) => maxHeroLevel(pr), // сообщения от бота (арены, GRAM-лига)
 });
 // Профессии и Дом ремёсел (server/craft.js)
 const Craft = require('./craft')({
@@ -2041,13 +2095,13 @@ function moveEntity(e, dx, dy) {
 // присланного в welcome) — пакет с 10 героями рядом становится в несколько раз меньше
 // Печать кары / метка на двойнике героя (арена, опасный данж) — значок над самим героем
 const pvpMarks = (p) => { const m = p.pvpProxy && monsters.get(p.pvpProxy), t = Date.now(); return m ? (m.sealUntil > t ? 1 : 0) + (m.markUntil > t ? 2 : 0) : 0; };
-const P_DEF = { pk: null, psh: undefined, tag: null, cp: null, dm: 0, sl: 0, nc: null, au: null, dead: false, form: null, rage: false, guard: false, smoke: false, sh: false, stealth: false, pact: null, elem: null, asp: null, phase: null,
+const P_DEF = { pk: null, psh: undefined, tag: null, cp: null, dm: 0, sl: 0, nc: null, au: null, st: null, dead: false, form: null, rage: false, guard: false, smoke: false, sh: false, stealth: false, pact: null, elem: null, asp: null, phase: null,
   heat: 0, abyss: false, mt: null, pcc: null, pdot: null, pslow: false, pweak: false, flame: null, ash: false, rootSelf: false, cry: null, wrune: null, might: false, stoneArmor: false, vow: null,
   bless: false, song: null, haste: false, fly: false, tree: false, emp: false };
 function slimPlayer(o) { for (const k in P_DEF) if (o[k] === P_DEF[k] || o[k] === undefined) delete o[k]; return o; }
 function publicPlayer(p) {
   return { id: p.id, name: p.name, hero: p.heroId, x: Math.round(p.x), y: Math.round(p.y), dir: p.dir,
-    hp: p.hp, maxHp: p.maxHp, lvl: p.char.level, pk: isPkZone(p.zone) && pkState(p) !== 'white' ? pkState(p) : null, psh: p.pvpShZone ? Math.round(p.pvpSh / (p.maxHp * 2) * 50) / 50 : undefined, tag: p.clanTag || null, cp: p.cp || null, dm: p.deathMarkUntil > Date.now() ? 1 : 0, sl: pvpMarks(p), nc: (p.look && p.look.nc) || null, au: (p.look && p.look.au) || null, dead: p.dead, form: p.form || null, rage: p.roarUntil > Date.now() || p.frenzyUntil > Date.now(),
+    hp: p.hp, maxHp: p.maxHp, lvl: p.char.level, pk: isPkZone(p.zone) && pkState(p) !== 'white' ? pkState(p) : null, psh: p.pvpShZone ? Math.round(p.pvpSh / (p.maxHp * 2) * 50) / 50 : undefined, tag: p.clanTag || null, cp: p.cp || null, dm: p.deathMarkUntil > Date.now() ? 1 : 0, sl: pvpMarks(p), nc: (p.look && p.look.nc) || null, au: (p.look && p.look.au) || null, st: (p.look && p.look.st) || null, dead: p.dead, form: p.form || null, rage: p.roarUntil > Date.now() || p.frenzyUntil > Date.now(),
     guard: p.packUntil > Date.now(), smoke: p.dodgeUntil > Date.now(),
     sh: p.shieldUntil > Date.now() && p.shieldHp > 0, stealth: p.stealthUntil > Date.now(),
     pact: p.pactUntil > Date.now() ? p.pactType : null, elem: p.hero.elements ? p.form : null, asp: p.hero.aspects ? p.form : null, phase: p.hero.phases ? p.form : null, heat: Math.round(p.heat || 0), abyss: p.abyssUntil > Date.now(), mt: p.match ? `${p.match}:${p.team}` : null, pcc: D.ccActive(p), pdot: (p.pdots || []).filter((x) => x.until > Date.now()).map((x) => x.kind)[0] || null, pslow: p.slowUntil > Date.now(), pweak: p.weakUntil > Date.now(), flame: p.hero.flames ? p.form : null, ash: p.ashArmorUntil > Date.now(), rootSelf: p.rootSelfUntil > Date.now(), cry: p.crystals && p.crystals.length ? p.crystals : null, wrune: p.weaponRuneUntil > Date.now() ? p.weaponRuneType : null, might: p.mightUntil > Date.now(), stoneArmor: p.stoneArmorUntil > Date.now(), vow: p.hero.vows ? p.form : null, bless: p.blessUntil > Date.now(),
@@ -2229,8 +2283,8 @@ function damageMonster(p, m, raw, opt = {}) {
     // Монстры намного ниже уровнем — меньше (как и опыт); бонусы золота, опасный данж — сверху
     const lowK = diff > 4 ? Math.max(0.1, 1 - 0.15 * (diff - 4)) : 1;
     const gold = MOBX.bal2()
-      ? Math.round((2 + 0.1 * (m.level || 1)) * (I.TIER_MULT[m.tier || 1] || 1) * ((MOBX.RANK[m.rank] || {}).xp || 1) * lowK * (0.5 + Math.random()) * rw.gold * pkRate(p) * afGoldK(p))
-      : Math.round((baseXp / 3 + 1) * (0.5 + Math.random()) * rw.gold * pkRate(p));
+      ? Math.round((2 + 0.1 * (m.level || 1)) * (I.TIER_MULT[m.tier || 1] || 1) * ((MOBX.RANK[m.rank] || {}).xp || 1) * lowK * (0.5 + Math.random()) * rw.gold * pkGold(p) * afGoldK(p))
+      : Math.round((baseXp / 3 + 1) * (0.5 + Math.random()) * rw.gold * pkGold(p));
     fx.push({ t: 'death', target: m.id, x: m.x, y: m.y, xp, gold, by: p.id, contract: !!rw.contract });
     monsters.delete(m.id);
     corpses.push({ x: m.x, y: m.y, t: Date.now(), type: m.type, zone: m.zone, level: m.level, maxHp: m.maxHp, dmg: m.dmg, speed: m.speed });
@@ -2759,6 +2813,11 @@ function grantXp(p, amount, gold, shared = false) {
   amount = Math.round(amount * (1 + ((p.gear && p.gear.xp) || 0) / 100 + sub + nb) * S.xpMult * (p.deathUntil > now ? 1 - DEATH.xp : 1));
   gold = Math.round(gold * (1 + ((p.gear && p.gear.gold) || 0) / 100 + sub + Coll.k(pr, 'gold')) * S.goldMult); // + «Память героев» (Тени)
   p.char.xp += amount;
+  { // опыт за сутки по МСК (вчера/сегодня) — замер для настройки «Длина уровней 50–59» в админке
+    const day = new Date(now + 3 * 36e5).toISOString().slice(0, 10), x = (pr.xpDay ??= { d: day, n: 0, yd: '', y: 0 });
+    if (x.d !== day) { x.yd = x.d; x.y = x.n; x.d = day; x.n = 0; }
+    x.n += amount;
+  }
   p.char.gold += gold;
   pr.gold += gold; // общий кошелёк аккаунта
   Econ.gold('kills', gold);
@@ -3060,10 +3119,13 @@ setInterval(() => {
 }, 2000);
 // Карма — очки (см. KARMA): со временем не уходит, отмывается монстрами (karmaWash)
 
-// Опасный данж: золото и добыча ×3,5, опыт ×2 (было ×8 и ×3,5 — урезано 02.12); в автобое вдвое меньше (автобойный штраф ×0,6 там не действует).
+// Опасный данж: добыча ×3,5, золото ×1,4, опыт ×2 (было ×8 и ×3,5 — урезано 02.12); в автобое вдвое меньше (автобойный штраф ×0,6 там не действует).
 // Добыча там «в мешке», пока не вынесешь (см. мешок добычи выше) — риск окупается
 const isPkZone = (zid) => { const z = world.byId.get(zid); return !!(z && z.pk); };
-const pkRate = (p) => (isPkZone(p.zone) ? (p.autofarm ? 1.75 : 3.5) : 1); // золото и добыча
+const pkRate = (p) => (isPkZone(p.zone) ? (p.autofarm ? 1.75 : 3.5) : 1); // добыча
+// Золото там — ×1,4, в автобое ×0,7 (13.12: было как добыча ×3,5 / ×1,75 — в IV мире выходило до 18 тыс. в минуту).
+// Не ниже обычного данжа: там ×1 вручную и ×0,6 в автобое
+const pkGold = (p) => (isPkZone(p.zone) ? (p.autofarm ? 0.7 : 1.4) : 1);
 // Автобой в обычных данжах: добыча ×0,6 (как опыт), золото тоже ×0,6 (13.12, было ×0,8). В опасном данже — свои рейты (pkRate)
 const afLootK = (p) => (p.autofarm && !isPkZone(p.zone) ? 0.6 : 1);
 const afGoldK = (p) => (p.autofarm && !isPkZone(p.zone) ? 0.6 : 1);
@@ -4331,6 +4393,14 @@ function adminAlert(text, loud) {
   for (const id of ids) send(id, 1);
 }
 admin.setAlert(adminAlert);
+// База перестала принимать записи (обрыв связи, обновление Postgres) — сообщить админам, не чаще раза в 30 минут
+let dbAlertAt = 0;
+setInterval(() => {
+  const i = store.info();
+  if (!i.db || !i.pending || !i.lastFlush || Date.now() - i.lastFlush < 180e3 || Date.now() - dbAlertAt < 30 * 60e3) return;
+  dbAlertAt = Date.now();
+  adminAlert(`⚠️ База не принимает записи уже ${Math.round((Date.now() - i.lastFlush) / 60e3)} мин (в очереди ${i.pending}). Сервер пробует переподключиться; если не пройдёт за 10 минут — сделайте Restart сервиса игры в Railway.`, true);
+}, 60e3).unref();
 // ---------- Наследие ЗБТ (переживает все обнуления, применяется при релизе) ----------
 // pr.zbt = { lvl — лучший уровень за ЗБТ, choice — 'keep' (оставить вложения: ×1,5 самоцветами) | 'refund' (вернуть звёзды),
 //            gifted — подарки уже выданы }. Звёзды считаются по истории оплат (она тоже переживает обнуление).

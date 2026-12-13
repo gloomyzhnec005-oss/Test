@@ -11,7 +11,7 @@ server/world.js и public/js/worldart.js), двор замка `castle/snow.webp
 `TOWNS` и `crystal.town4 = 65` в server/castle.js. Музыка города — `music/nordhalm.mp3` (прислана 13.12).
 
 **Решения владельца (13.12):** вход в город IV мира — с **45 уровня** (`minLevel: 45` в `WORLDS`, server/world.js).
-Вместе с IV миром потолок уровня — **60** (`MAX_LEVEL` в server/mobs.js); уровни 50–59 в 2,5 раза длиннее (`XP_HI` там же —
+Вместе с IV миром потолок уровня — **60** (`MAX_LEVEL` в server/mobs.js); уровни 50–59 длиннее (`XP_HI` там же, множитель — в админке: Настройки → «Длина уровней 50–59», по умолчанию 2,5 —
 включается сам, когда `MAX_LEVEL > 50`). Мастерство на 50 при этом замораживается.
 
 - **Город** (`public/assets/world/snow/`): `tiles.png` (16 тайлов), `objects/` 12, `buildings/` 12, `portals/` 6 + `pk.png` (кровавый портал).

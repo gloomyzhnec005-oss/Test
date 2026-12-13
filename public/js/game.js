@@ -119,13 +119,13 @@ window.GameScene = class GameScene extends Phaser.Scene {
         const pid = obj.getData('playerId');
         if (this.zone && this.zone.pk) {
           const proxy = [...this.monsters.values()].find((e) => e.pvp && e.data && e.data.pv === pid);
-          if (proxy) { this.targetId = proxy.data.id; this.tryAttack(true); return; }
+          if (proxy) { this.targetId = this.pickedId = proxy.data.id; this.tryAttack(true); return; }
         }
         if (this.ui.onPlayer) this.ui.onPlayer(pid);
         return;
       }
       if (obj.getData('monsterId')) {
-        this.targetId = obj.getData('monsterId');
+        this.targetId = this.pickedId = obj.getData('monsterId');
         this.tryAttack(true);
       }
     });
@@ -1044,7 +1044,7 @@ window.GameScene = class GameScene extends Phaser.Scene {
   makeEntity(texture, name, nameColor, interactiveId) {
     const sprite = this.add.sprite(0, 0, texture);
     const label = this.add.text(0, -26, name, {
-      fontSize: '10px', fontFamily: 'Arial', color: nameColor, stroke: '#000', strokeThickness: 3, resolution: 2,
+      fontSize: '10px', fontFamily: 'Arial', color: nameColor, stroke: '#000', strokeThickness: 3, resolution: 2, align: 'center',
     }).setOrigin(0.5, 1).setVisible(Settings.get('names'));
     const barBg = this.add.rectangle(0, -22, 28, 4, 0x000000).setOrigin(0.5);
     const bar = this.add.rectangle(-14, -22, 28, 4, 0xe24c4c).setOrigin(0, 0.5);
@@ -1157,7 +1157,7 @@ window.GameScene = class GameScene extends Phaser.Scene {
         e.heroId = p.hero;
       }
       e.data = p;
-      e.label.setText(`${p.tag ? `[${p.tag}] ` : ''}${p.name} [${p.lvl}]`); // тег клана перед именем
+      e.label.setText(`${p.st ? `${p.st}\n` : ''}${p.tag ? `[${p.tag}] ` : ''}${p.name} [${p.lvl}]`); // особый статус — строкой над ником, тег клана перед именем
       // Спутник рядом с героем (виден всем)
       if ((e.cpKey || null) !== (p.cp || null)) { e.cpKey = p.cp || null; if (e.cmp) { e.cmp.destroy(); e.cmp = null; } if (p.cp) this.attachComp(e, p.cp); }
 
@@ -2876,10 +2876,14 @@ window.GameScene = class GameScene extends Phaser.Scene {
     // Цель, выбранная кнопкой смены цели, держится дальше: к ней подходим, а не переключаемся на ближайшую
     const keep = cur && cur.data && cur.data.id === this.pickedId ? Math.max(range + 120, 480) : range + 120;
     if (cur && cur.pvp && ((this.players.get(cur.data.pv) || {}).data || {}).stealth) cur = null;
+    // Автобой бьёт только монстров: героя — лишь если игрок сам выбрал его (тап или кнопка смены цели)
+    const auto = !!this.autoFarm, mine = (e) => e.data && e.data.id === this.pickedId;
+    if (cur && auto && (cur.pvp || cur.heroClone) && !mine(cur)) cur = null;
     if (cur && !gone(cur) && Phaser.Math.Distance.Between(me.x, me.y, cur.c.x, cur.c.y) <= keep && seen(cur)) return cur;
     let best = null, bestD = range + 60;
     for (const [id, e] of this.monsters) {
       if (gone(e)) continue;
+      if (auto && (e.pvp || e.heroClone)) continue;
       // Опасный данж: мирных (белых) игроков сам прицел не выбирает — только тапом по герою; розовых и красных — можно
       if (e.pvp && this.zone && this.zone.pk) { const pl = this.players.get(e.data.pv); if (!pl || !pl.data || !pl.data.pk) continue; }
       if (e.pvp) { const pl = this.players.get(e.data.pv); if (pl && pl.data && pl.data.stealth) continue; } // невидимый герой — не цель
@@ -3010,6 +3014,10 @@ window.GameScene = class GameScene extends Phaser.Scene {
     const skip = this.afSkip || (this.afSkip = new Map()); // недостижимые цели (за стенами лабиринта): id → до какого времени не брать
     let t = this.targetId && this.monsters.get(this.targetId);
     const gone = (e) => e.killAt && performance.now() - e.killAt < 1200;
+    if (t && (t.pvp || t.heroClone) && t.data.id === this.pickedId && !gone(t)) { // героя игрок выбрал сам — подходим и бьём его
+      this.walkTo = null; this.autoWalk = Math.hypot(t.c.x - me.x, t.c.y - me.y) > range - 6 ? t.data.id : null;
+      return;
+    }
     if (t && (t.pvp || t.heroClone || gone(t) || skip.get(t.data.id) > time)) t = null;
     if (!t) { // ближайший монстр; видимые напрямую — в приоритете
       let bd = 1e9;

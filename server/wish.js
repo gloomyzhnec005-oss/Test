@@ -58,7 +58,10 @@ module.exports = function createWish({ C, getChar, refreshUid, addPassXp, quest,
 
   function rollOne(pr, banner, ev) {
     const s = pr.wish[banner];
-    const rar = rollRarity(s, !pr.heroes.length);
+    let rar = rollRarity(s, !pr.heroes.length);
+    // «Перерождение» (админка): следующий призыв героя — легендарный или выше, один раз
+    if (pr.legGuar > 0 && rar !== 'mythic' && rar !== 'legendary') rar = 'legendary';
+    if (pr.legGuar > 0 && (rar === 'mythic' || rar === 'legendary')) pr.legGuar -= 1;
     let hero, featured = false;
     if (banner === 'event' && rar === 'mythic') {
       featured = s.gm || Math.random() < 0.5;

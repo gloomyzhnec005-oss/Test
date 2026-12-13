@@ -448,10 +448,28 @@ window.Town = (() => {
       });
       const addM = document.createElement('button');
       addM.className = 'l2-btn wide'; addM.textContent = '＋ Выставить материалы';
-      addM.onclick = () => pickMat(async (m) => {
-        const q = await Bag.act('thQuote', { mat: m.mat, n: m.n });
+      // Материалы: сначала — сколько штук выставить (не обязательно всю стопку), потом цена за весь лот
+      const sellMat = async (m, n) => {
+        const q = await Bag.act('thQuote', { mat: m.mat, n });
         if (q.error) return toast(q.error);
-        gramPriceForm(m, `${m.name} ×${m.n}`, q, (price) => Bag.act('thSell', { mat: m.mat, n: m.n, price }), () => tradeHousePanel(1));
+        gramPriceForm({ ...m, n }, `${m.name} ×${n}`, q, (price) => Bag.act('thSell', { mat: m.mat, n, price }), () => tradeHousePanel(1));
+      };
+      addM.onclick = () => pickMat((m) => {
+        if (m.n <= 1) return sellMat(m, 1);
+        // Количество — ползунком (как в лавке), кнопки «1 / ½ / Все» — быстрые значения
+        const box = el(`<div class="tw-form"><div class="qty"><div class="qty-row"><button class="qty-pm" data-d="-1">−</button><input type="range" min="1" max="${m.n}" step="1" value="${m.n}"><button class="qty-pm" data-d="1">+</button></div></div></div>
+          <div class="btn-row"><button class="l2-btn" data-q="1">1</button><button class="l2-btn" data-q="${Math.ceil(m.n / 2)}">½</button><button class="l2-btn" data-q="${m.n}">Все · ${m.n}</button></div>
+          <p class="sheet-hint">Сколько штук выставить? У вас ${m.n}. Цену на следующем шаге укажете за весь лот.</p>
+          <button class="l2-btn wide qty-go"></button>`);
+        box.prepend(row(m, m.name, '', null));
+        const rng = box.querySelector('input[type=range]'), go = box.querySelector('.qty-go');
+        const upd = () => { go.textContent = `Выставить ×${rng.value} · дальше`; };
+        rng.oninput = upd;
+        box.querySelectorAll('.qty-pm').forEach((b) => { b.onclick = () => { rng.value = Math.min(m.n, Math.max(1, +rng.value + +b.dataset.d)); upd(); }; });
+        box.querySelectorAll('[data-q]').forEach((b) => { b.onclick = () => { rng.value = b.dataset.q; upd(); }; });
+        go.onclick = () => sellMat(m, Math.min(m.n, Math.max(1, Math.floor(+rng.value))));
+        upd();
+        open('Сколько продаём?', box);
       });
       box.append(add, addM);
       return box;
@@ -1058,10 +1076,16 @@ window.Town = (() => {
   async function bpBody(pickId) {
     const box = document.createElement('div');
     await Bag.refresh();
-    const r = await Bag.act('bpList');
+    const [r, ci] = await Promise.all([Bag.act('bpList'), cft('info').catch(() => null)]);
     if (r.error) { box.innerHTML = soon(r.error); return box; }
     if (pickId) bpPick = pickId;
     const reload = async (id) => box.replaceWith(await bpBody(id));
+    // Уровень ремесла — тут же, в кузнице (сама профессия и её задания — в Доме ремёсел)
+    if (ci && !ci.error) {
+      const P = ci.prof, line = el(`<button class="tw-banner items bp-prof" style="width:100%;text-align:left"><b>${P ? `${P.icon} ${P.title} · ${P.lv} уровень ремесла` : '🛠️ Профессия не выбрана'}</b><small>${P ? 'Подробнее — в Доме ремёсел' : 'Выберите профессию в Доме ремёсел'} ›</small></button>`);
+      line.onclick = () => craftPanel(0);
+      box.append(line);
+    }
     box.insertAdjacentHTML('beforeend', `<p class="sheet-hint">Вещи куются по чертежам. Чертёж и ресурсы падают в данжах, чертежи бывают в печатях снаряжения и ларцах. Куют в кузнице мира чертежа · 💰 ${r.gold.toLocaleString('ru-RU')}</p>`);
     if (!r.list.length) { box.insertAdjacentHTML('beforeend', soon('Чертежей пока нет. Они падают с монстров данжей — чаще с «жёлтых», полубоссов и боссов.')); return box; }
     const rec = r.list.find((x) => x.id === bpPick) || r.list[0];

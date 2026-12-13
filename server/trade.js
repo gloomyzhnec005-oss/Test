@@ -425,7 +425,7 @@ module.exports = function createTrade(deps) {
       const fees30 = -G(pr).log.filter((e) => e.kind === 'fee' && now() - e.t < 30 * 864e5).reduce((x, e) => x + e.a, 0), o = order(pr);
       const oSave = o ? null : { fees: fees30, merchant: Math.round(fees30 * byId('merchant').fee / CFG.fee), magnate: Math.round(fees30 * byId('magnate').fee / CFG.fee) };
       return { city: deps.cityName ? deps.cityName(city) : city, lots, bids, bal: bal(pr), slots: slotsOf(pr), fee: feeNow() - ((order(pr) || {}).fee || 0), bidDays: CFG.lotDays, orderSave: oSave,
-        mats: [...Object.keys(CFG.matMinStars), ...Object.keys(I.MATS).filter((m) => I.MATS[m].kind === 'res')].filter((m) => I.MATS[m]).map((m) => ({ id: m, name: I.MATS[m].name + (I.MATS[m].kind === 'res' ? ` (${['', 'I', 'II', 'III'][I.MATS[m].tier]})` : ''), icon: I.MATS[m].icon })),
+        mats: [...Object.keys(CFG.matMinStars), ...Object.keys(I.MATS).filter((m) => I.MATS[m].kind === 'res')].filter((m) => I.MATS[m]).map((m) => ({ id: m, name: I.MATS[m].name + (I.MATS[m].kind === 'res' ? ` (${['', 'I', 'II', 'III', 'IV'][I.MATS[m].tier]})` : ''), icon: I.MATS[m].icon })),
         slotsList: I.WEAR_CATS.concat('rune').map((c) => ({ id: c, name: (I.SLOT_NAMES && I.SLOT_NAMES[c]) || c })) };
     },
     thQuote(p, d, pr) {

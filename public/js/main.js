@@ -104,9 +104,10 @@
     ['myth', '🔴 Мифические вещи'], ['hero', '🌟 Мифические герои'], ['boss', '👹 Боссы'],
     ['war', '🏰 Осады, PvP, башня'], ['level', '⬆️ Уровни 30, 40, 50…'], ['loot', '🎒 Моя добыча'], ['other', '📜 Прочее'],
   ];
-  const EV_OFF_DEF = ['loot']; // своя добыча — по желанию
+  const EV_OFF_DEF = []; // всё видно; своя добыча — тоже (13.12: раньше по умолчанию была скрыта, и игроки думали, что ничего не падает)
   let evOff;
   try { evOff = new Set(JSON.parse(localStorage.getItem('evOff') || 'null') || EV_OFF_DEF); } catch { evOff = new Set(EV_OFF_DEF); }
+  try { if (!localStorage.getItem('evLoot1')) { evOff.delete('loot'); localStorage.setItem('evOff', JSON.stringify([...evOff])); localStorage.setItem('evLoot1', '1'); } } catch { /* приватный режим */ }
   function evCat(msg) {
     if (msg.ev === 'castle' || msg.ev === 'pk' || msg.ev === 'tower') return 'war';
     if (msg.ev === 'mail') return 'loot';
@@ -1741,12 +1742,13 @@
         // Уведомления от бота в Telegram (настройка хранится на сервере — у героя, а не в браузере)
         {
           const tgl = toggle(true, async (v) => { const r = await Bag.act('notify', { on: v }); if (r.error) Town.toast(r.error); });
-          const r0 = row('Уведомления в Telegram', 'Бот напишет, когда скоро боссы, появился мировой босс, продан ваш лот или выполнено задание клана — только когда вы не в игре', tgl);
+          const r0 = row('Уведомления в Telegram', 'Бот напишет, когда скоро мировой босс или общая арена, про GRAM-лигу, проданный лот и задание клана — только когда вы не в игре', tgl);
           Bag.act('notify').then((r) => { if (!r.tg) r0.classList.add('hidden'); else tgl.classList.toggle('on', !!r.notify); });
         }
         sec('💡 Подсказки');
         row('Подсказки в игре', 'У ворот босса и пояснения в окнах', opt('hints'));
         row('Обучение', 'Показать знакомство с управлением заново', btn('Начать', () => { Town.close(); Tutorial.start(true); }));
+        row('Город', 'Знакомство со зданиями города', btn('Начать', () => { Town.close(); Tutorial.town(); }));
         sec('👤 Аккаунт');
         const pr = Lobby.profile() || {};
         row('Игрок', `${Lobby.playerName()} · герой ${hero.name}`, btn('В лобби', () => location.reload()));
@@ -2057,6 +2059,15 @@
       const loginCheck = async () => {
         if (++loginTries > 60) return;
         if (!$('sheet').classList.contains('hidden') || document.querySelector('.tut')) { setTimeout(loginCheck, 3000); return; } // ждём, пока закончится обучение и закроются окна
+        const rb = await Bag.act('rbGift');
+        if (rb.rbGift) { // награда за Перерождение — окно «Забрать»
+          const box = document.createElement('div');
+          box.innerHTML = `<p class="sheet-hint">Вы начали путь заново. Такой награды больше ни у кого нет:</p><ul>${rb.rbGift.list.map((x) => `<li></li>`).join('')}</ul><button class="l2-btn wide">Забрать</button>`;
+          box.querySelectorAll('li').forEach((li, i) => { li.textContent = rb.rbGift.list[i]; });
+          box.querySelector('button').onclick = async () => { const r2 = await Bag.act('rbGift', { claim: 1 }); Town.toast(r2.toast || r2.error || ''); Town.close(); setTimeout(loginCheck, 1500); };
+          Town.open('🔥 Награда Феникса', box);
+          return;
+        }
         const r = await Bag.act('login');
         if (r.login && (!r.login.done || r.login.card)) { Town.openPlace('login'); setTimeout(nbCheck, 3000); return; }
         nbCheck();
