@@ -7,6 +7,7 @@ global.__booted = true;
 store.init().then(() => {
   delete require.cache[require.resolve('./index')]; // если первым запустили index.js — он ждал базу и вернулся пустым
   require('./index');
+  require('./watchdog')(); // зависание игрового цикла дольше 60 с — стек в журнал и перезапуск (server/watchdog.js)
 }).catch((e) => {
   console.error(e.message || e);
   process.exit(1); // база недоступна — Railway перезапустит сервер; без базы не стартуем, чтобы не разойтись с ней
