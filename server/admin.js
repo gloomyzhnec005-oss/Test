@@ -146,6 +146,15 @@ module.exports = function createAdmin(ctx) {
       sessions: online(uid).map(sessionView),
       payments: (pr.payments || []).slice(-15).reverse(),
       zbt: ctx.zbtOf ? ctx.zbtOf(pr) : null,
+      // Чертежи и ресурсы данжей: в сумке, в непрочитанной почте, на Торговом доме — проверить жалобы «пропали»
+      mats: (() => {
+        const nm = (k) => (I.MATS[k] ? `${I.MATS[k].icon || ''} ${I.MATS[k].name}${I.MATS[k].tier ? ` (мир ${I.MATS[k].tier})` : ''}` : `? ${k}`);
+        const want = (k) => I.MATS[k] && ['bp', 'res', 'blueprint'].includes(I.MATS[k].kind);
+        const bag = Object.entries(pr.mats || {}).filter(([k, n]) => n > 0 && want(k)).map(([k, n]) => `${nm(k)} ×${n}`);
+        const mail = (pr.mail || []).filter((m) => m.mats && !m.got).flatMap((m) => Object.entries(m.mats).filter(([k, n]) => n > 0 && want(k)).map(([k, n]) => `${nm(k)} ×${n} — письмо «${m.title || ''}»`));
+        const lots = ctx.trade && ctx.trade.matLots ? ctx.trade.matLots(uid).filter((l) => want(l.mat)).map((l) => `${nm(l.mat)} ×${l.n}`) : [];
+        return { bag, mail, lots };
+      })(),
       reborn: pr.reborn || [], comps: Object.entries(I.COMPANIONS).filter(([, c]) => c.art).map(([id, c]) => ({ id, name: c.name, own: !!(pr.comp && (pr.comp.owned || []).includes(id)) })),
     };
   }

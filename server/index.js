@@ -1080,8 +1080,8 @@ function craftExchange2() {
   saveProfiles();
   return total;
 }
-if (S.craftMig1 && !S.craftMig2) {
-  try { const t = craftExchange2(); console.log('[craft] обмен купленных вещей:', JSON.stringify(t)); S.craftMig2 = Date.now(); admin.saveSettings(); }
+if (S.craftMig1 && !S.craftMig3) { // свой флаг: craftMig2 уже занят переходом на чертежи (ниже) — с ним обмен на проде не запускался бы
+  try { const t = craftExchange2(); console.log('[craft] обмен купленных вещей:', JSON.stringify(t)); S.craftMig3 = Date.now(); admin.saveSettings(); }
   catch (e) { console.error('[craft] обмен купленных вещей не прошёл', e); }
 }
 // Потолок цены Торгового дома снижен до ×1,5 от Рынка (11.12, один раз): лоты дороже — вернуть продавцам
