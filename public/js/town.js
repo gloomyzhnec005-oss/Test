@@ -456,18 +456,19 @@ window.Town = (() => {
       };
       addM.onclick = () => pickMat((m) => {
         if (m.n <= 1) return sellMat(m, 1);
-        const box = el(`<div class="tw-form"><input type="number" min="1" max="${m.n}" step="1" inputmode="numeric" value="${m.n}"></div>
+        // Количество — ползунком (как в лавке), кнопки «1 / ½ / Все» — быстрые значения
+        const box = el(`<div class="tw-form"><div class="qty"><div class="qty-row"><button class="qty-pm" data-d="-1">−</button><input type="range" min="1" max="${m.n}" step="1" value="${m.n}"><button class="qty-pm" data-d="1">+</button></div></div></div>
           <div class="btn-row"><button class="l2-btn" data-q="1">1</button><button class="l2-btn" data-q="${Math.ceil(m.n / 2)}">½</button><button class="l2-btn" data-q="${m.n}">Все · ${m.n}</button></div>
           <p class="sheet-hint">Сколько штук выставить? У вас ${m.n}. Цену на следующем шаге укажете за весь лот.</p>
-          <button class="l2-btn wide">Дальше</button>`);
+          <button class="l2-btn wide qty-go"></button>`);
         box.prepend(row(m, m.name, '', null));
-        const inp = box.querySelector('input');
-        box.querySelectorAll('[data-q]').forEach((b) => { b.onclick = () => { inp.value = b.dataset.q; }; });
-        box.querySelector('button.l2-btn.wide').onclick = () => {
-          const n = Math.floor(Number(inp.value));
-          if (!(n >= 1 && n <= m.n)) return toast(`Укажите от 1 до ${m.n}`);
-          sellMat(m, n);
-        };
+        const rng = box.querySelector('input[type=range]'), go = box.querySelector('.qty-go');
+        const upd = () => { go.textContent = `Выставить ×${rng.value} · дальше`; };
+        rng.oninput = upd;
+        box.querySelectorAll('.qty-pm').forEach((b) => { b.onclick = () => { rng.value = Math.min(m.n, Math.max(1, +rng.value + +b.dataset.d)); upd(); }; });
+        box.querySelectorAll('[data-q]').forEach((b) => { b.onclick = () => { rng.value = b.dataset.q; upd(); }; });
+        go.onclick = () => sellMat(m, Math.min(m.n, Math.max(1, Math.floor(+rng.value))));
+        upd();
         open('Сколько продаём?', box);
       });
       box.append(add, addM);

@@ -1112,6 +1112,7 @@
 "Высвобождает весь накопленный мрак: урон вокруг ×1 + 0.04 за каждую единицу мрака (до ×5 при 100).":"Entfesselt die gesamte gesammelte Finsternis: Schaden ringsum ×1 + 0.04 pro Finsternispunkt (bis ×5 bei 100).",
 "Выследите и победите редких монстров (жёлтые имена) в данжах этого мира: {0}.":"Spüre seltene Monster (gelbe Namen) in den Dungeons dieser Welt auf und besiege sie: {0}.",
 "Выставить":"Einstellen",
+"Выставить ×{0} · дальше":"×{0} einstellen · weiter",
 "Выставлено на рынок":"Auf dem Markt eingestellt",
 "Высший уровень":"Höchststufe",
 "Выход в город":"In die Stadt",

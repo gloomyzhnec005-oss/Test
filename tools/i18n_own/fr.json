@@ -1112,6 +1112,7 @@
 "Высвобождает весь накопленный мрак: урон вокруг ×1 + 0.04 за каждую единицу мрака (до ×5 при 100).":"Libère toutes les ténèbres accumulées : dégâts autour ×1 + 0.04 par point de ténèbres (jusqu'à ×5 à 100).",
 "Выследите и победите редких монстров (жёлтые имена) в данжах этого мира: {0}.":"Traquez et battez des monstres rares (noms jaunes) dans les donjons de ce monde : {0}.",
 "Выставить":"Mettre en vente",
+"Выставить ×{0} · дальше":"Mettre en vente ×{0} · suivant",
 "Выставлено на рынок":"Mis en vente au Marché",
 "Высший уровень":"Niveau maximum",
 "Выход в город":"Sortir en ville",

@@ -1112,6 +1112,7 @@
 "Высвобождает весь накопленный мрак: урон вокруг ×1 + 0.04 за каждую единицу мрака (до ×5 при 100).":"Libera toda a escuridão acumulada: dano ao redor ×1 + 0.04 por ponto de escuridão (até ×5 em 100).",
 "Выследите и победите редких монстров (жёлтые имена) в данжах этого мира: {0}.":"Rastreie e derrote monstros raros (nomes amarelos) nas masmorras deste mundo: {0}.",
 "Выставить":"Anunciar",
+"Выставить ×{0} · дальше":"Anunciar ×{0} · próximo",
 "Выставлено на рынок":"Anunciado no Mercado",
 "Высший уровень":"Nível máximo",
 "Выход в город":"Sair para a cidade",

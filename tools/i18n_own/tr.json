@@ -1112,6 +1112,7 @@
 "Высвобождает весь накопленный мрак: урон вокруг ×1 + 0.04 за каждую единицу мрака (до ×5 при 100).":"Biriken tüm karanlığı salar: çevreye ×1 + karanlık birimi başına 0.04 hasar (100'de en fazla ×5).",
 "Выследите и победите редких монстров (жёлтые имена) в данжах этого мира: {0}.":"Bu dünyanın zindanlarındaki nadir canavarları (sarı isimli) bul ve yen: {0}.",
 "Выставить":"Listele",
+"Выставить ×{0} · дальше":"×{0} listele · ileri",
 "Выставлено на рынок":"Pazara konuldu",
 "Высший уровень":"En yüksek seviye",
 "Выход в город":"Şehre çık",
