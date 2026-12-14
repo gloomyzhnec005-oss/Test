@@ -264,6 +264,7 @@ module.exports = function createCraft(d) {
     pr.prof = { id, lv: 1, xp: 0, b30: null, b60: null };
     daily(pr.prof);
     d.save();
+    if (d.quest) try { d.quest(p.uid, 'prof', 1); } catch { /* проводник — не главное */ }
     return { toast: `${PROF[id].icon} Ваша профессия — ${PROF[id].name}!` };
   }
   function branch(p, id, useScroll) {

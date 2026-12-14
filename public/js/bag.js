@@ -394,8 +394,12 @@ window.Bag = (() => {
   // ---------- Инвентарь: сетка ячеек, вкладки по типам, золото и вместимость внизу ----------
   const INV_TABS = [
     ['all', 'Все', () => true], ['wpn', '⚔️ Оружие', (c) => c === 'weapon'], ['arm', '🛡️ Броня', (c) => ['helm', 'armor', 'cloak', 'gloves', 'belt', 'boots'].includes(c)],
-    ['acc', '💍 Бижутерия и сумки', (c) => ['ring', 'amulet', 'earring', 'bag'].includes(c)], ['rune', '🔮 Руны', (c) => c === 'rune'], ['mat', '🧪 Ресурсы', null],
+    ['acc', '💍 Бижутерия и сумки', (c) => ['ring', 'amulet', 'earring', 'bag'].includes(c)], ['rune', '🔮 Руны', (c) => c === 'rune'],
+    ['buff', '⚗️ Зелья', null], ['food', '🍖 Еда', null], ['mat', '🧪 Ресурсы', null],
   ];
+  // Вкладки из материалов: зелья и эликсиры, еда, остальное — ресурсы
+  const MAT_TAB = (m) => (m.kind === 'potion' || m.kind === 'elixir' ? 'buff' : m.kind === 'food' ? 'food' : 'mat');
+  const isMatTab = (c) => c === 'mat' || c === 'buff' || c === 'food';
   const SORTS = [['rar', 'по редкости'], ['type', 'по типу'], ['new', 'новые']];
   let invCat = 'all', invSort = 0;
   function bagTab() {
@@ -403,23 +407,23 @@ window.Bag = (() => {
     const draw = () => {
       const T = INV_TABS.find((t) => t[0] === invCat);
       const inBag = inv.items.filter((i) => i.loc !== 'wh');
-      let items = invCat === 'mat' ? inv.mats : inBag.filter((i) => T[2](i.cat));
+      let items = isMatTab(invCat) ? inv.mats.filter((m) => MAT_TAB(m) === invCat) : inBag.filter((i) => T[2](i.cat));
       const RO = inv.rarOrder, so = SORTS[invSort][0];
-      if (invCat !== 'mat') items = so === 'new' ? [...items].reverse() : [...items].sort((a, b) => so === 'type'
+      if (!isMatTab(invCat)) items = so === 'new' ? [...items].reverse() : [...items].sort((a, b) => so === 'type'
         ? inv.slots.indexOf(a.cat) - inv.slots.indexOf(b.cat) || RO.indexOf(b.rar) - RO.indexOf(a.rar)
         : RO.indexOf(b.rar) - RO.indexOf(a.rar) || inv.slots.indexOf(a.cat) - inv.slots.indexOf(b.cat));
-      if (invCat !== 'mat') items = [...items.filter(isEquipped), ...items.filter((i) => !isEquipped(i))]; // надетое — первым рядом
+      if (!isMatTab(invCat)) items = [...items.filter(isEquipped), ...items.filter((i) => !isEquipped(i))]; // надетое — первым рядом
       const nEq = inBag.filter(isEquipped).length;
       const used = inBag.length, cap = inv.bagSize;
       const fill = invCat === 'all' ? Math.max(cap, Math.ceil(items.length / 6) * 6) : Math.max(18, Math.ceil(items.length / 6) * 6);
       box.innerHTML = `<div class="inv-tabs">${INV_TABS.map(([k, n]) => `<button data-c="${k}" class="${k === invCat ? 'on' : ''}">${n}</button>`).join('')}</div>`
-        + (invCat !== 'mat' ? `<p class="inv-eq-note">🛡️ Надето на героя: <b>${nEq}</b> · ★ — усиление дубликатами</p>` : '');
+        + (!isMatTab(invCat) ? `<p class="inv-eq-note">🛡️ Надето на героя: <b>${nEq}</b> · ★ — усиление дубликатами</p>` : '');
       box.append(grid(items, (it) => {
         if (it.cat === 'mat') return card(it, matActions(it));
         const cur = it.cat !== 'rune' && !isEquipped(it) ? worn(it.cat) : null;
         card(it, itemActions(it, { town: Town.inTown(), after: rerender }), cur);
       }, { keepOrder: true, fill }));
-      if (!items.length) box.insertAdjacentHTML('beforeend', `<p class="sheet-hint">${invCat === 'mat' ? 'Материалы, свитки и зелья падают с монстров и продаются в лавках' : 'Пусто — побеждайте монстров за порталами'}</p>`);
+      if (!items.length) box.insertAdjacentHTML('beforeend', `<p class="sheet-hint">${invCat === 'food' ? 'Еды пока нет — скоро её будут готовить повара' : invCat === 'buff' ? 'Зелья и эликсиры продаются в лавке «Припасы» и в магазине' : invCat === 'mat' ? 'Материалы, свитки и зелья падают с монстров и продаются в лавках' : 'Пусто — побеждайте монстров за порталами'}</p>`);
       box.insertAdjacentHTML('beforeend', `<div class="inv-foot">
         <span class="gold">${ic('coins')}${inv.gold.toLocaleString('ru-RU')}</span>
         <span class="cap"><i style="width:${Math.min(100, (100 * used) / cap)}%" class="${used >= cap ? 'full' : ''}"></i><em>${used} / ${cap}</em></span>

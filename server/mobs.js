@@ -35,12 +35,16 @@ const XP2_G = (L) => (L <= 9 ? 1 : L >= 12 ? 0.5 : 1 - (L - 9) / 6);
 const XP2_D = (L) => (L <= 9 ? 1 : L < 12 ? 1 + 0.5 * (L - 9) / 3 : L <= 30 ? 1.5 : L >= 35 ? 2 : 1.5 + 0.5 * (L - 30) / 5);
 // Уровни 50–59 (после подъёма потолка до 60 вместе с IV миром) — в 2,5 раза длиннее. Пока потолок 50, опыт на 50-м не меняется:
 // по нему считается переход опыта в Мастерство (server/index.js → capOverflow)
-let XP_HI_K = 2.5; // админка → Настройки → «Длина уровней 50–59» (S.xpHi)
-const setXpHi = (v) => { const k = +v; XP_HI_K = k >= 0.3 && k <= 20 ? k : 2.5; };
-const XP_HI = (L) => (L >= 50 && MAX_LEVEL > 50 ? XP_HI_K : 1);
-const XP_NEED = (L) => (BAL2 ? Math.round(XP_NEED_OLD(L) * XP2_F(L) * XP2_G(L) * XP2_D(L) * XP_HI(L)) : XP_NEED_OLD(L));
-// Награды «в процентах уровня» (выживание, поручения NPC) — от уровня без удлинения 50–59, иначе ×2,5 их не замедляет
-const XP_BASE = (L) => Math.round(XP_NEED(L) / (BAL2 ? XP_HI(L) : 1));
+// 13.12 (вечер): уровни 50–59 — общим запасом опыта на весь путь 50→60, при любом балансе (раньше — множитель ×2,5,
+// и только с «Новым балансом»: без него 50→60 было 0,84 млн, игроки брали 7 уровней за сутки).
+// Цель — 3–4 месяца у самого активного игрока. Запас — админка → Настройки → «Длина уровней 50–59» (S.xpHiM, млн)
+let XP_HI_TOTAL = 3000e6; // замер 13.12: автобой 24 ч героем-ваншотом в опасном данже IV мира — 13,4 млн/сутки; со всеми бонусами (орден +30%, подписка +15%, клан +10%, эликсир +50%, группа +20%) — ~33 млн → 3 млрд ≈ 90 дней
+const setXpHi = (mln) => { const v = +mln; XP_HI_TOTAL = (v >= 1 && v <= 100000 ? v : 3000) * 1e6; };
+const HI_W = (L) => 1.07 ** (L - 50), HI_SUM = Array.from({ length: 10 }, (_, i) => HI_W(50 + i)).reduce((a, b) => a + b, 0);
+const XP_LOW = (L) => (BAL2 ? Math.round(XP_NEED_OLD(L) * XP2_F(L) * XP2_G(L) * XP2_D(L)) : XP_NEED_OLD(L));
+const XP_NEED = (L) => (L >= 50 && L < 60 && MAX_LEVEL > 50 ? Math.round(XP_HI_TOTAL * HI_W(L) / HI_SUM) : XP_LOW(L));
+// Награды «в процентах уровня» (выживание, поручения NPC) — от уровня без удлинения 50–59, иначе удлинение их не замедляет
+const XP_BASE = (L) => XP_LOW(L);
 // Опыт за час охоты в данже своего уровня (по замыслу баланса: 1–49 уровень ≈ 1400 ч, ~1600 обычных монстров в час,
 // с 20-го монстры крепче — ×1,5 по времени). По нему считаются награды «по времени» — например, за выживание
 const DG_KPH = 1600;
@@ -344,4 +348,4 @@ const PK_DUNGEONS = {
   town4: pkOf('town4', 'Ледяное побоище', [55, 62], 0),
 };
 
-module.exports = { PK_DUNGEONS, MOBS: M, CLASS, CLASS_NAMES, RANK, AFFIXES, DUNGEONS, WORLD_BOSSES, WORLD_BOSS_RESPAWN, TURN, PD, PH, XP_LEVEL, XP_NEED, XP_BASE, XP_HOUR, XP_NEED_OLD, LOOT_K, KILLS_PER_LEVEL, MAX_LEVEL, statsAt, setBal2, bal2, setXpHi, xpHi: () => XP_HI_K };
+module.exports = { PK_DUNGEONS, MOBS: M, CLASS, CLASS_NAMES, RANK, AFFIXES, DUNGEONS, WORLD_BOSSES, WORLD_BOSS_RESPAWN, TURN, PD, PH, XP_LEVEL, XP_NEED, XP_BASE, XP_HOUR, XP_NEED_OLD, LOOT_K, KILLS_PER_LEVEL, MAX_LEVEL, statsAt, setBal2, bal2, setXpHi, xpHi: () => XP_HI_TOTAL / 1e6 };

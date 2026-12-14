@@ -161,7 +161,7 @@ admin.ctx.perf = () => perf;
 admin.ctx.econ = Econ;
 const S = admin.settings;
 if (!S.bal2Mig) { S.bal2 = true; S.bal2Mig = 1; admin.saveSettings(); } // ЗБТ: новый баланс включён сразу (выключить можно в админке)
-MOBX.setXpHi(S.xpHi ?? 2.5); // длина уровней 50–59 (админка → Настройки)
+MOBX.setXpHi(S.xpHiM ?? 3000); // запас опыта 50→60, млн (админка → Настройки)
 MOBX.setBal2(S.bal2); // «Новый баланс» — прокачка по ступеням, монстры крепче, добыча реже (админка → Настройки)
 app.get('/admin/dl/:t/:name', (req, res) => admin.download(req, res)); // одноразовая ссылка на бэкап (для телефона)
 app.use('/admin/api', admin.router);
@@ -909,6 +909,7 @@ let fx = []; // события за тик (удары, снаряды, смер
 const Q = createQuests({
   getProfile: (uid) => getProfile(uid), notifyUid: (uid, t) => notifyUid(uid, t),
   reward: (...a) => meta.reward(...a), addPassXp: (pr, n) => meta.addPassXp(pr, n), save: () => saveProfiles(),
+  maxLv: (pr) => maxHeroLevel(pr), emitUid: (uid, ev, x) => { for (const p of players.values()) if (p.uid === uid) p.socket.emit(ev, x); },
 });
 // Задания у NPC в городах (server/npcq.js)
 const NQ = require('./npcq')({ X: MOBX, I, getProfile: (uid) => getProfile(uid), grantXp: (...a) => grantXp(...a), refreshPlayer: (p) => refreshPlayer(p), notifyUid: (uid, t) => notifyUid(uid, t), save: () => saveProfiles() });
@@ -1079,8 +1080,8 @@ function craftExchange2() {
   saveProfiles();
   return total;
 }
-if (S.craftMig1 && !S.craftMig2) {
-  try { const t = craftExchange2(); console.log('[craft] обмен купленных вещей:', JSON.stringify(t)); S.craftMig2 = Date.now(); admin.saveSettings(); }
+if (S.craftMig1 && !S.craftMig3) { // свой флаг: craftMig2 уже занят переходом на чертежи (ниже) — с ним обмен на проде не запускался бы
+  try { const t = craftExchange2(); console.log('[craft] обмен купленных вещей:', JSON.stringify(t)); S.craftMig3 = Date.now(); admin.saveSettings(); }
   catch (e) { console.error('[craft] обмен купленных вещей не прошёл', e); }
 }
 // Потолок цены Торгового дома снижен до ×1,5 от Рынка (11.12, один раз): лоты дороже — вернуть продавцам
@@ -1289,7 +1290,7 @@ const Arena = require('./arena')({
 // Профессии и Дом ремёсел (server/craft.js)
 const Craft = require('./craft')({
   I, players, store, Econ, getProfile: (uid) => getProfile(uid), profiles: () => profiles, save: () => saveProfiles(),
-  refresh: (p) => refreshPlayer(p), broadcast: (t) => evCast({ text: t }), scrollPrice: () => (meta.INVOICES.profScroll || {}).amount || 0,
+  refresh: (p) => refreshPlayer(p), quest: (...a) => Q.track(...a), broadcast: (t) => evCast({ text: t }), scrollPrice: () => (meta.INVOICES.profScroll || {}).amount || 0,
 });
 // Доска заказов Дома ремёсел (server/orders.js): ковка и копии чертежей у мастеров за ⭐ / GRAM
 const Orders = require('./orders')({
@@ -1391,7 +1392,16 @@ admin.ctx.clanCheck = () => {
     const gone = ev ? Object.entries(ev.by).filter(([u]) => !c.members.includes(u)).map(([uid, v]) => ({ uid, name: getProfile(uid).name || 'Герой', pts: Math.round(v) })) : []; // вышли из клана, а очки остались
     return { id: c.id, name: c.name, tag: c.tag, pts: ev ? Math.round(ev.pts) : 0, war: c.war && c.war.w === warWeek() ? c.war.pts : 0, members, gone };
   }).sort((a, b) => b.pts - a.pts || b.war - a.war);
-  return { live: !!r, pts: WAR_PTS, mult: Events.clanMult(), list };
+  const vaults = Object.values(clans).filter((c) => (c.vault || []).length).map((c) => ({ id: c.id, name: c.name, tag: c.tag,
+    items: c.vault.map((it) => { let n = it.tpl; try { const w = I.itemView(it); n = `${w.name} (${w.rarName || it.rar})`; } catch {} return { id: it.id, name: n, by: it.clanBy || '' }; }) }));
+  return { live: !!r, pts: WAR_PTS, mult: Events.clanMult(), list, vaults };
+};
+// Админка: убрать вещь из хранилища клана
+admin.ctx.clanVaultDel = (cid, iid) => {
+  const c = clans[cid] || Object.values(clans).find((x) => x.id === cid); if (!c) return { error: 'Клан не найден' };
+  const it = (c.vault || []).find((i) => i.id === iid); if (!it) return { error: 'Вещи уже нет' };
+  c.vault = c.vault.filter((i) => i !== it); saveClans();
+  return { text: 'Вещь удалена из хранилища' };
 };
 for (const c of Object.values(clans)) for (const it of c.vault || []) I.cleanItem(it); // старые «Золото»/«Опыт» в хранилищах кланов
 let clanSaveTm = null;
@@ -2808,9 +2818,10 @@ function lvPendClaim(p, pr, id) {
 
 function grantXp(p, amount, gold, shared = false) {
   const pr = getProfile(p.uid), now = Date.now();
-  const sub = (meta.isSub(pr) ? meta.SHOP.sub.xpBonus : 0) + (meta.SHOP.passXpGold[meta.passTier(pr)] || 0) + reignBonus(p.uid); // подписка + орден (бесплатный Странника — тоже) + клан-владыка
+  const sub = (meta.isSub(pr) ? meta.SHOP.sub.xpBonus : 0) + (meta.SHOP.passXpGold[meta.passTier(pr)] || 0) + reignBonus(p.uid);
+  const passK = meta.SHOP.passXpGold[meta.passTier(pr)] || 0, subXp = sub - passK + Math.min(0.2, passK); // подписка + орден + клан-владыка; опыт от ордена — не больше +20% (14.12), золото — как в ордене
   const nb = pr.xpNew > now ? NEWBIE_XP.k : 0; // разгон новичка
-  amount = Math.round(amount * (1 + ((p.gear && p.gear.xp) || 0) / 100 + sub + nb) * S.xpMult * (p.deathUntil > now ? 1 - DEATH.xp : 1));
+  amount = Math.round(amount * (1 + ((p.gear && p.gear.xp) || 0) / 100 + subXp + nb) * S.xpMult * (p.deathUntil > now ? 1 - DEATH.xp : 1));
   gold = Math.round(gold * (1 + ((p.gear && p.gear.gold) || 0) / 100 + sub + Coll.k(pr, 'gold')) * S.goldMult); // + «Память героев» (Тени)
   p.char.xp += amount;
   { // опыт за сутки по МСК (вчера/сегодня) — замер для настройки «Длина уровней 50–59» в админке

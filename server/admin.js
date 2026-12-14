@@ -6,6 +6,11 @@ const express = require('express');
 
 module.exports = function createAdmin(ctx) {
   const { C, I, MOBX, store, verifyInitData } = ctx;
+  // Название вещи для админки; где лежит: на герое, в сумке, на складе, в Торговом доме
+  const itName = (it) => { try { const w = I.itemView(it); return `${w.name} (${w.rarName || it.rar})`; } catch { return it.tpl || it.id; } };
+  const itemList = (pr) => { const eq = new Set(Object.values(pr.equip || {}));
+    const LOC = { wh: 'склад', lot: 'Торговый дом', clan: 'клан' };
+    return (pr.items || []).map((it) => ({ id: it.id, name: itName(it), rar: it.rar, where: eq.has(it.id) ? 'надето' : LOC[it.loc] || 'сумка' })); };
   const TG_IDS = String(process.env.ADMIN_TG_IDS || '').split(/[\s,]+/).filter(Boolean);
 
   // ---------- Пароль ----------
@@ -140,12 +145,21 @@ module.exports = function createAdmin(ctx) {
           gems: pr.refEarned || 0, gram: pr.refGram || 0, by: pr.refBy || null, list: list.slice(-100).reverse() };
       })(),
       uid, name: pr.name || null, tgInfo: pr.tgInfo || null, lastSeen: pr.lastSeen || 0, gold: pr.gold, gems: pr.gems || 0, gram: ctx.trade ? ctx.trade.bal(pr) : null, tOrder: pr.tOrder && pr.tOrder.until > Date.now() ? pr.tOrder : null, paidSpins: pr.paidSpins, itemSpins: pr.itemSpins || 0, passDeal: pr.passDeal || null,
-      freeSpinUsed: !!pr.freeSpinUsed, heroes, items: pr.items.length, itemsByRar: byRar, subUntil: pr.subUntil || 0, mastery: pr.mastery || null,
+      freeSpinUsed: !!pr.freeSpinUsed, heroes, items: pr.items.length, itemsByRar: byRar, itemList: itemList(pr), subUntil: pr.subUntil || 0, mastery: pr.mastery || null,
       pass: { tier: ctx.meta.passTier(pr), xp: pass.xp, level: Math.floor(pass.xp / ctx.meta.SHOP.pass.xpPerLevel) },
       arena: pr.arena ? pr.arena.rating : 1000, banned: pr.banned || null, test: pr.test || {},
       sessions: online(uid).map(sessionView),
       payments: (pr.payments || []).slice(-15).reverse(),
       zbt: ctx.zbtOf ? ctx.zbtOf(pr) : null,
+      // Чертежи и ресурсы данжей: в сумке, в непрочитанной почте, на Торговом доме — проверить жалобы «пропали»
+      mats: (() => {
+        const nm = (k) => (I.MATS[k] ? `${I.MATS[k].icon || ''} ${I.MATS[k].name}${I.MATS[k].tier ? ` (мир ${I.MATS[k].tier})` : ''}` : `? ${k}`);
+        const want = (k) => I.MATS[k] && ['bp', 'res', 'blueprint'].includes(I.MATS[k].kind);
+        const bag = Object.entries(pr.mats || {}).filter(([k, n]) => n > 0 && want(k)).map(([k, n]) => `${nm(k)} ×${n}`);
+        const mail = (pr.mail || []).filter((m) => m.mats && !m.got).flatMap((m) => Object.entries(m.mats).filter(([k, n]) => n > 0 && want(k)).map(([k, n]) => `${nm(k)} ×${n} — письмо «${m.title || ''}»`));
+        const lots = ctx.trade && ctx.trade.matLots ? ctx.trade.matLots(uid).filter((l) => want(l.mat)).map((l) => `${nm(l.mat)} ×${l.n}`) : [];
+        return { bag, mail, lots };
+      })(),
       reborn: pr.reborn || [], comps: Object.entries(I.COMPANIONS).filter(([, c]) => c.art).map(([id, c]) => ({ id, name: c.name, own: !!(pr.comp && (pr.comp.owned || []).includes(id)) })),
     };
   }
@@ -247,6 +261,13 @@ module.exports = function createAdmin(ctx) {
         for (const slot of I.grpSlots(tier)) ctx.meta.grant(pr, I.createSetItem(cls, tier, rar, slot));
         refresh();
         return { text: `Выдан полный комплект: ${I.SETS[I.groupOf(cls) + tier].name}` };
+      }
+      case 'delItem': { // удалить одну вещь из сумки, склада или с героя
+        const id = String(d.value || ''), it = pr.items.find((i) => i.id === id);
+        if (!it) return { error: 'Вещи уже нет' };
+        for (const [k, v] of Object.entries(pr.equip || {})) if (v === id) delete pr.equip[k];
+        pr.items = pr.items.filter((i) => i !== it); refresh();
+        return { text: `Удалено: ${itName(it)}` };
       }
       case 'clearItems': pr.items = []; pr.equip = {}; refresh(); return { text: 'Предметы и экипировка удалены' };
       case 'sub': {
@@ -609,6 +630,7 @@ module.exports = function createAdmin(ctx) {
   }, (d) => `пост ${d.id}: ${d.show ? 'показать' : 'скрыть'}`));
   // Ивенты: каталог, запуск (сразу или по расписанию), остановка, итоги и выплата GRAM (server/events.js)
   r.post('/twins', act(() => (ctx.twins ? ctx.twins() : { error: 'Недоступно' })));
+  r.post('/clanVaultDel', act((d) => (ctx.clanVaultDel ? ctx.clanVaultDel(String(d.clan || ''), String(d.item || '')) : { error: 'Недоступно' }), (d) => `хранилище клана ${d.clan}: удалена вещь`));
   r.post('/clanCheck', act(() => (ctx.clanCheck ? ctx.clanCheck() : { error: 'Недоступно' })));
   r.post('/events', act(() => (ctx.events ? ctx.events.adminView() : { error: 'Недоступно' })));
   r.post('/eventStart', act((d) => ctx.events.start(String(d.id || ''), d), (d) => `ивент ${d.id}: запуск`));
@@ -932,7 +954,7 @@ module.exports = function createAdmin(ctx) {
   r.post('/settings', act((d) => {
     if (d.set) {
       for (const k of ['xpMult', 'goldMult', 'dropMult']) if (d.set[k] !== undefined) settings[k] = num(d.set[k], 0, 100, 1);
-      if (d.set.xpHi !== undefined) { settings.xpHi = num(d.set.xpHi, 0.3, 20, 2.5); MOBX.setXpHi(settings.xpHi); } // длина уровней 50–59
+      if (d.set.xpHiM !== undefined) { settings.xpHiM = num(d.set.xpHiM, 1, 100000, 3000); MOBX.setXpHi(settings.xpHiM); } // запас опыта 50→60, млн
       for (const k of ['freeSpins', 'maintenance', 'zbt', 'bal2', 'perfMode']) if (d.set[k] !== undefined) settings[k] = !!d.set[k];
       if (d.set.maxOnline !== undefined) settings.maxOnline = num(d.set.maxOnline, 0, 5000, 0); // 0 — без предела
       if (d.set.motd !== undefined) settings.motd = String(d.set.motd).slice(0, 300);

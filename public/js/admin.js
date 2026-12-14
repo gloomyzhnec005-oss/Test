@@ -587,6 +587,8 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
           <button class="btn" data-a="fullSet">Выдать полный комплект</button></div>
         <p class="muted">Если выбран комплект, «Выдать» даёт вещи этого комплекта (слот — из категории).</p>
         <div class="row"><label>Ресурс</label><select id="matId" class="wide">${opt(M.mats)}</select><input id="matN" type="number" value="10" min="1"><button class="btn" data-a="giveMat">Выдать</button></div>
+        <details><summary><b>Список вещей (${(p.itemList || []).length})</b> — где лежит и ✕ удалить</summary>
+          <table><tr><th>Вещь</th><th>Где</th><th></th></tr>${(p.itemList || []).map((x) => `<tr><td>${esc(x.name)}</td><td><small>${esc(x.where)}</small></td><td><button class="btn danger" data-a="delItem" data-id="${esc(x.id)}" data-n="${esc(x.name)}">✕</button></td></tr>`).join('') || '<tr><td colspan="3" class="muted">Пусто</td></tr>'}</table></details>
         <div class="row"><button class="btn danger" data-a="clearItems">Удалить все предметы</button></div>
       </div>
 
@@ -613,6 +615,9 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
         <div class="row"><button class="btn" data-a="kick" ${s ? '' : 'disabled'}>Отключить из игры</button><button class="btn danger" data-a="reset">Удалить весь прогресс</button></div>
       </div>
 
+      <div class="card"><h3>📜 Чертежи и ресурсы данжей</h3>
+        ${(() => { const M = p.mats || {}, li = (a) => (a && a.length ? `<ul>${a.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p class="muted">нет</p>'); return `<b>В сумке</b>${li(M.bag)}<b>В почте (не забрано)</b>${li(M.mail)}<b>Выставлено в Торговом доме</b>${li(M.lots)}<p class="muted">Чертёж тратится только при удачной ковке; ещё уходит в залог заказа на Доске заказов (Дом ремёсел) и при продаже. Сравнить с прошлым днём — по ежедневному бэкапу из Telegram.</p>`; })()}
+      </div>
       <div class="card"><h3>♻️ Перерождение</h3>
         <p class="muted">Для игрока, который сам просит начать с нуля. Обнуляются уровень, герои, вещи, золото, материалы, задания. Остаются: GRAM, самоцветы, печати, подписка, ордена, оплаты, клан, друзья, внешний вид, спутники. Награда, которой ни у кого больше нет: имя и сияние Феникса, рамка Феникса, статус над ником, титул «🔥 Перерождённый», спутник (по умолчанию Феникс), бесплатная смена ника, гарантированный легендарный призыв героя и место в «Зале славы» энциклопедии.${(p.reborn || []).length ? `<br>Уже перерождался: ${p.reborn.map((r) => `${new Date(r.at).toLocaleDateString('ru-RU')} (было ${r.lvl} ур.)`).join(', ')}` : ''}</p>
         <div class="row"><label>Статус над ником</label><input id="rbSt" maxlength="16" value="Феникс"></div>
@@ -666,6 +671,7 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
         fullSet: () => edit('fullSet', { set: v('itSet'), rar: v('itRar'), tier: v('itTier') }),
         giveMat: () => edit('giveMat', { mat: v('matId'), count: v('matN') }),
         clearItems: () => confirm('Удалить все предметы игрока?') && edit('clearItems'),
+        delItem: () => confirm(`Удалить «${b.dataset.n}»?`) && edit('delItem', { value: b.dataset.id }),
         psCmp: async () => {
           const id = v('psSnap'); if (!id) return toast('Выберите снимок', true);
           const r = await api('snapPlayer', { uid: cur.uid, id: Number(id) }); if (r.error) return;
@@ -763,10 +769,10 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
         <div class="row"><label class="grow">Шанс добычи с обычных монстров</label><input id="sDrop" type="number" step="0.1" value="${s.dropMult}"></div>
         <p class="muted">1 — обычно, 2 — вдвое больше. Удобно для событий «двойной опыт» и для тестов.</p></div>
       <div class="card"><h3>⏳ Длина уровней 50–59</h3>
-        <div class="row"><label class="grow">Опыт на уровень 50–59 ×</label><input id="sXpHi" type="number" step="0.1" min="0.3" max="20" value="${s.xpHi ?? 2.5}"></div>
+        <div class="row"><label class="grow">Опыт с 50 до 60 уровня, млн</label><input id="sXpHi" type="number" step="10" min="1" max="100000" value="${s.xpHiM ?? 3000}"></div>
         ${(() => { const x = r.xpInfo || {}, mln = (v) => (v / 1e6).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' млн', days = (v) => (v > 0 ? Math.round(x.need / v) + ' дн.' : '—');
           return `<p class="muted">Сейчас 50→60 = <b>${mln(x.need || 0)}</b> опыта. Опыт за вчера у игроков 45+ уровня (их ${x.n || 0}): медиана ${mln(x.med || 0)} — до 60 за ${days(x.med)}; активные (верхние 10%) ${mln(x.top || 0)} — за ${days(x.top)}; самый активный ${mln(x.max || 0)} — за ${days(x.max)}</p>
-          <p class="muted">Чтобы активный дошёл с 50 до 60 за ~75 дней: множитель × (75 ÷ дней сейчас). Пример: при 2,5 выходит 30 дней → ставьте 2,5 × 75 ÷ 30 ≈ 6,3. Меняется сразу, без выкладки; накопленный опыт героев не пропадает.</p>`; })()}</div>
+          <p class="muted">Цель — самый активный доходит с 50 до 60 за 90–120 дней. Если «самый активный … за N дн.» меньше 90 — увеличьте запас: новый = запас × 105 ÷ N. Каждый следующий уровень на 7% длиннее предыдущего. Меняется сразу, без выкладки; уровни и накопленный опыт героев не пропадают.</p>`; })()}</div>
       <div class="card"><h3>🛡 Нагрузка</h3>
         <div class="row"><label class="grow">Предел онлайна (0 — без предела)</label><input id="sMaxOn" type="number" step="10" value="${s.maxOnline ?? 160}"></div>
         <div class="row"><label><input type="checkbox" id="sPerf" ${s.perfMode ? 'checked' : ''}> <b>Эконом-режим</b>: реже рассылка состояния мира — сервер держит больше игроков, движение чуть менее плавное</label></div>
@@ -796,7 +802,7 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
       <div class="row"><button id="sSave" class="btn primary">Сохранить</button><button id="sDisk" class="btn">Записать данные игроков на диск</button></div>`;
     $('sSave').onclick = async () => {
       if ($('sMaint').checked && !s.maintenance && !confirm('Включить техработы? Все игроки, кроме тестеров, будут отключены.')) return;
-      await api('settings', { set: { maxOnline: $('sMaxOn').value, perfMode: $('sPerf').checked, xpMult: $('sXp').value, xpHi: $('sXpHi').value, goldMult: $('sGold').value, dropMult: $('sDrop').value, freeSpins: $('sFree').checked, maintenance: $('sMaint').checked, zbt: $('sZbt').checked, bal2: $('sBal2').checked } });
+      await api('settings', { set: { maxOnline: $('sMaxOn').value, perfMode: $('sPerf').checked, xpMult: $('sXp').value, xpHiM: $('sXpHi').value, goldMult: $('sGold').value, dropMult: $('sDrop').value, freeSpins: $('sFree').checked, maintenance: $('sMaint').checked, zbt: $('sZbt').checked, bal2: $('sBal2').checked } });
       drawSettings();
     };
     $('sDisk').onclick = () => api('save');
@@ -929,6 +935,17 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
           </table></details>`).join('') || '<p class="muted">Очков пока ни у кого нет</p>'}`;
       c.onclick = (e) => { const it = e.target.closest('tr[data-uid]'); if (it) openPlayer(it.dataset.uid); };
       holder.replaceWith(c);
+      // Хранилища кланов: что лежит, кто положил, удалить вещь
+      const v = document.createElement('div'); v.className = 'card';
+      v.innerHTML = `<h3>🏰 Хранилища кланов</h3>
+        ${(cc.vaults || []).map((k) => `<details><summary><b>[${esc(k.tag)}] ${esc(k.name)}</b> — ${k.items.length} вещ.</summary>
+          <table><tr><th>Вещь</th><th>Положил</th><th></th></tr>${k.items.map((x) => `<tr><td>${esc(x.name)}</td><td>${esc(x.by)}</td><td><button class="btn danger" data-clan="${esc(k.id)}" data-item="${esc(x.id)}" data-n="${esc(x.name)}">✕</button></td></tr>`).join('')}</table></details>`).join('') || '<p class="muted">Во всех хранилищах пусто</p>'}`;
+      v.onclick = async (e) => {
+        const b = e.target.closest('button[data-item]'); if (!b || !confirm(`Удалить «${b.dataset.n}» из хранилища клана?`)) return;
+        const r = await api('clanVaultDel', { clan: b.dataset.clan, item: b.dataset.item });
+        toast(r.error || r.text, !!r.error); if (!r.error) b.closest('tr').remove();
+      };
+      c.after(v);
     });
     box.onclick = async (e) => {
       const tr = e.target.closest('tr[data-uid]'); if (tr && !e.target.closest('#bloodCard, #clanCheckCard')) return openPlayer(tr.dataset.uid);
