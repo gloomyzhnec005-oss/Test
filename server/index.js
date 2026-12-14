@@ -909,7 +909,7 @@ let fx = []; // события за тик (удары, снаряды, смер
 const Q = createQuests({
   getProfile: (uid) => getProfile(uid), notifyUid: (uid, t) => notifyUid(uid, t),
   reward: (...a) => meta.reward(...a), addPassXp: (pr, n) => meta.addPassXp(pr, n), save: () => saveProfiles(),
-  maxLv: (pr) => maxHeroLevel(pr), emitUid: (uid, ev, x) => { for (const p of players.values()) if (p.uid === uid) p.socket.emit(ev, x); },
+  maxLv: (pr) => maxHeroLevel(pr), afBonus: (pr, off, min) => afAddBonus(pr, off, min), afUnlim: (pr, off) => afLimitMs(null, pr, off) === Infinity, emitUid: (uid, ev, x) => { for (const p of players.values()) if (p.uid === uid) p.socket.emit(ev, x); },
 });
 // Задания у NPC в городах (server/npcq.js)
 const NQ = require('./npcq')({ X: MOBX, I, getProfile: (uid) => getProfile(uid), grantXp: (...a) => grantXp(...a), refreshPlayer: (p) => refreshPlayer(p), notifyUid: (uid, t) => notifyUid(uid, t), save: () => saveProfiles() });
@@ -2604,7 +2604,10 @@ const skillCtx = {
 // и фармит сам (сервер ведёт его, afBotTick), пока не кончится время или его не убьют. Счёт — по дням МСК
 const afDay = () => new Date(Date.now() + 3 * 36e5).toISOString().slice(0, 10);
 // Два запаса в день: автобой в игре (autofarmMin) и автобой без игрока, когда он вышел (autofarmOffMin, бесплатно 1 ч). −1 — без ограничений
-function afLimitMs(p, pr, off = !!(p && p.afBot)) { const m = meta.SHOP[off ? 'autofarmOffMin' : 'autofarmMin'][meta.passTier(pr)] ?? (off ? 0 : 15); return m < 0 ? Infinity : m * 60e3; }
+function afLimitMs(p, pr, off = !!(p && p.afBot)) { const m = meta.SHOP[off ? 'autofarmOffMin' : 'autofarmMin'][meta.passTier(pr)] ?? (off ? 0 : 15); return m < 0 ? Infinity : (m + afBonusMin(pr, off)) * 60e3; }
+// Бонус за задания на автобой (server/quests.js): минуты к запасу на сегодняшний день МСК
+function afBonusMin(pr, off) { const b = pr.afBonus; return b && b.day === afDay() ? (off ? b.off : b.on) || 0 : 0; }
+function afAddBonus(pr, off, min) { if (!pr.afBonus || pr.afBonus.day !== afDay()) pr.afBonus = { day: afDay(), on: 0, off: 0 }; pr.afBonus[off ? 'off' : 'on'] += min; }
 function afUsed(pr, off = false) { if (!pr.afUse || pr.afUse.day !== afDay()) pr.afUse = { day: afDay(), ms: 0, off: 0 }; return off ? pr.afUse.off || 0 : pr.afUse.ms; }
 function afLeftMs(p, off = !!p.afBot) { const pr = getProfile(p.uid), lim = afLimitMs(p, pr, off); return lim === Infinity ? -1 : Math.max(0, lim - afUsed(pr, off)); }
 setInterval(() => {

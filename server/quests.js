@@ -99,6 +99,17 @@ const NOVICE = [
   ['n7', '🌱', 'Путь новичка · день 7', 'Победите 20 монстров в группе (союзник рядом)', 'partyKill', 20, null, { gold: 600, gems: 160, itemSpins: 1 }],
 ];
 DEFS.daily.push(...NOVICE);
+// Задания на автобой (14.12): каждое — +1 ч к запасу на сегодня. В игре — по ~10 минут, без вас — по ~20 минут (сложнее).
+// Скрыты, если этот запас у игрока и так без ограничений (орден)
+const AF_Q = [
+  ['af_on1', '🤖', 'Автобой: разминка', 'Победите 60 монстров', 'kill', 60, null, { af: 60 }],
+  ['af_on2', '🤖', 'Автобой: сильный враг', 'Победите 4 усиленных, редких монстров или полубоссов', 'elite', 4, null, { af: 60 }],
+  ['af_on3', '🤖', 'Автобой: вылазка', 'Победите полубосса или босса в данже', 'dungeon', 1, null, { af: 60 }],
+  ['af_off1', '🌙', 'Автобой без вас: охота', 'Победите 120 монстров', 'kill', 120, null, { afOff: 60 }],
+  ['af_off2', '🌙', 'Автобой без вас: сильные враги', 'Победите 8 усиленных, редких монстров или полубоссов', 'elite', 8, null, { afOff: 60 }],
+  ['af_off3', '🌙', 'Автобой без вас: зачистка', 'Победите полубоссов или боссов в данжах: 3', 'dungeon', 3, null, { afOff: 60 }],
+];
+DEFS.daily.push(...AF_Q);
 for (const per of PERIODS) for (const d of DEFS[per]) BY_ID[d[0]] = { per, id: d[0], icon: d[1], name: d[2], desc: d[3], type: d[4], goal: d[5], tier: d[6], reward: d[7] };
 NOVICE.forEach((d, i) => { BY_ID[d[0]].nov = i; });
 const freeGems = (n) => (n > 0 ? Math.max(5, Math.round(n * require('./config').FREE_GEMS_K / 5) * 5) : n); // бесплатные самоцветы ×0,6, кратно 5
@@ -215,6 +226,7 @@ module.exports = function createQuests(deps) {
       out[per] = {
         endsIn: periodEnd(per) - Date.now(),
         list: DEFS[per].map((d) => BY_ID[d[0]])
+          .filter((q) => !(q.reward.af && deps.afUnlim && deps.afUnlim(pr, false)) && !(q.reward.afOff && deps.afUnlim && deps.afUnlim(pr, true)))
           .filter((q) => (q.nov === undefined ? !q.tier || q.tier === tier || (st.prog[q.id] || 0) > 0 : q.nov === novDay(pr)))
           .map((q) => ({ id: q.id, icon: q.icon, name: q.name, desc: q.desc, goal: q.goal, prog: Math.min(q.goal, progOf(pr, q)), claimed: !!st.claimed[q.id],
             reward: rewardText(q.reward, tier), points: POINTS[per] })),
@@ -229,6 +241,8 @@ module.exports = function createQuests(deps) {
     if (r.itemSpins) parts.push(`🎁 ×${r.itemSpins}`);
     if (r.mats) parts.push(...Object.entries(r.mats).map(([k, n]) => `${{ ore: '⛏️', ess: '✨', core: '💠', chestWander: '🧳', bpBox: '📜' }[k] || '📦'} ×${n}`));
     if (r.passXp) parts.push(`🎟️ +${r.passXp}`);
+    if (r.af) parts.push('🤖 +1 ч автобоя');
+    if (r.afOff) parts.push('🌙 +1 ч автобоя без вас');
     return parts.join(' · ');
   }
 
@@ -243,13 +257,14 @@ module.exports = function createQuests(deps) {
     const r = q.reward;
     const msg = deps.reward(pr, { gold: qGold(r.gold || 0, tier), gems: r.gems, itemSpins: r.itemSpins, mats: r.mats }, tier);
     if (r.passXp) deps.addPassXp(pr, r.passXp);
+    if ((r.af || r.afOff) && deps.afBonus) deps.afBonus(pr, !!r.afOff, r.af || r.afOff);
     if (POINTS[q.per]) {
       const m = state(pr, 'monthly');
       const pq = BY_ID.m_points;
       m.prog.m_points = Math.min(pq.goal, (m.prog.m_points || 0) + POINTS[q.per]);
     }
     deps.save();
-    return { toast: `Награда: ${msg}${r.passXp ? ` · опыт пропуска +${r.passXp}` : ''}`, gold: pr.gold };
+    return { toast: `Награда: ${[msg, r.passXp && `опыт пропуска +${r.passXp}`, r.af && '🤖 +1 ч автобоя на сегодня', r.afOff && '🌙 +1 ч автобоя без вас на сегодня'].filter(Boolean).join(' · ')}`, gold: pr.gold };
   }
 
   // Операции окна: quests — список, questClaim — забрать награду
