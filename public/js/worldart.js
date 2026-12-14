@@ -10,7 +10,8 @@ window.WorldArt = (() => {
     sky: ['tree', 'goldTree', 'bush', 'crystal', 'boulder', 'dragonStatue', 'nest', 'lantern', 'fountain', 'column', 'harp', 'floatStone'],
     snow: ['tree', 'goldTree', 'bush', 'crystal', 'boulder', 'dragonStatue', 'lantern', 'sled', 'totem', 'fountain', 'logs', 'runeStone'],
   };
-  const PORTALS = ['teleport', 'arch', 'boss', 'exit', 'sign', 'chest', 'pk']; // pk — врата опасного данжа
+  const SEAL_TH = ['green', 'abyss', 'sky', 'snow']; // свой пол Чертога трёх печатей (остальные миры — пол данжей)
+  const PORTALS = ['teleport', 'arch', 'boss', 'exit', 'sign', 'chest', 'pk', 'seal']; // pk — врата опасного данжа
   // Украшения (assets/world/<тема>/deco/): какие где стоят — решает сервер (server/world.js, DECO)
   const DECO = {
     green: ['fountain', 'deerStatue', 'dragonStatue2', 'hoodStatue', 'chapel', 'vineArch', 'pond', 'dragonNest', 'amberCrystal', 'pillar', 'stall', 'chest', 'banner', 'signpost', 'cart',
@@ -60,6 +61,7 @@ window.WorldArt = (() => {
     for (const g of GROUND[th] || []) img(`gnd_${th}_${g}`, `${base(th)}/ground/${g}.png?v=${GROUND_V[th] || 1}`);
     if (th === 'sky') img('sky_clouds', `${base(th)}/ground/clouds.png`); // облака под парящим городом (за краем карты)
     for (const d of DUN_DECALS) img(`dun_${th}_${d}`, `${base(th)}/dungeon/${d}.png`);
+    if (SEAL_TH.includes(th)) for (const d of ['floor', 'floor2', ...DUN_DECALS]) img(`seal_${th}_${d}`, `${base(th)}/seal/${d}.png`); // Чертог трёх печатей
     scene.textures.generate(`gnd_${th}_loaded`, { data: ['1'], pixelWidth: 1 }); // метка «мир загружен»
     return true;
   }
@@ -113,7 +115,9 @@ window.WorldArt = (() => {
   const HIGH = new Set([6, 7, 12, 14]);          // скалы и стены: рисуются поверх, с тенью
   const ORDER = [0, 15, 10, 11, 2, 4, 5, 3, 8, 13, 17, 1, 6, 12, 7, 14]; // снизу вверх
   const FLIP = new Set([0, 1, 2, 4, 5, 10, 11, 13, 15, 17]); // природные тайлы можно отражать — меньше заметен повтор
-  function pattern(ctx, src, id, rnd, scene, th) {
+  function pattern(ctx, src, id, rnd, scene, th, seal) {
+    const sk = seal && (id === 13 || id === 17) && `seal_${th}_${id === 13 ? 'floor' : 'floor2'}`;
+    if (sk && scene && scene.textures.exists(sk)) return ctx.createPattern(scene.textures.get(sk).getSourceImage(), 'repeat');
     const have = GROUND[th] || [];
     let name = GROUND_NAMES[id];
     if (!have.includes(name)) name = GROUND_ALIAS[name];
@@ -182,11 +186,11 @@ window.WorldArt = (() => {
     const ids = ORDER.filter((t) => count[t]).concat(Object.keys(count).map(Number).filter((t) => !ORDER.includes(t)));
     const low = ids.filter((t) => !HIGH.has(t)), high = ids.filter((t) => HIGH.has(t));
     const base = low.length ? low.reduce((a, b) => (count[a] >= count[b] ? a : b)) : ids[0];
-    o.fillStyle = pattern(o, src, base, rnd, scene, z.theme); o.fillRect(0, 0, out.width, out.height);
+    o.fillStyle = pattern(o, src, base, rnd, scene, z.theme, z.seal); o.fillRect(0, 0, out.width, out.height);
     for (const t of low) {
       if (t === base) continue;
       if (t === 1) paintLayer('rgba(0,0,0,1)', makeMask((v) => v === 1, 0.16, 0.12), 0.35); // тёмный берег
-      paintLayer(pattern(o, src, t, rnd, scene, z.theme), makeMask((v) => v === t));
+      paintLayer(pattern(o, src, t, rnd, scene, z.theme, z.seal), makeMask((v) => v === t));
     }
     // Маска воды (в Морграте — разломы Бездны) для живого слоя поверх: вода течёт, разломы пульсируют
     if (count[1]) { const wm = makeMask((v) => v === 1, 0.12, -0.04), c = document.createElement('canvas'); c.width = mw; c.height = mh; c.getContext('2d', { willReadFrequently: true }).drawImage(wm, 0, 0); out.waterMask = c; out.maskScale = T / K; }
@@ -198,7 +202,7 @@ window.WorldArt = (() => {
       l.fillStyle = '#000'; l.fillRect(0, 0, layer.width, layer.height);
       l.globalCompositeOperation = 'destination-in'; l.drawImage(m, 0, 0, out.width, out.height);
       o.drawImage(layer, 3, 10); o.restore();
-      for (const t of high) paintLayer(pattern(o, src, t, rnd, scene, z.theme), makeMask((v) => v === t));
+      for (const t of high) paintLayer(pattern(o, src, t, rnd, scene, z.theme, z.seal), makeMask((v) => v === t));
       // Стены темнее пола — сразу видно, где можно пройти
       paintLayer('#000', makeMask((v) => HIGH.has(v), 0.1, -0.08), 0.42);
     }

@@ -389,6 +389,9 @@ function buildWorld() {
     const pkd = PK_DUNGEONS[w.id], pkp = town.abs(15, 37.2);
     if (pkd) objs.push({ id: 'pkportal', kind: 'portal', pk: true, to: `pk_${w.id}`, name: pkd.name, lv: pkd.lv, icon: '☠️', x: pkp.x, y: pkp.y,
       mobs: [...new Set([...pkd.pool, ...pkd.minis, ...pkd.bosses])] });
+    // Чертог трёх печатей (14.12): групповой данж по билетам — справа от мирового босса, зеркально опасному данжу
+    const slp = town.abs(33, 37.2);
+    objs.push({ id: 'sealportal', kind: 'portal', seal: true, name: 'Чертог трёх печатей', icon: '🔮', x: slp.x, y: slp.y });
     const wb = town.abs(24, 37.2);
     objs.push({ id: 'worldboss', kind: 'portal', to: `wb_${w.id}`, name: 'Мировой босс', lv: [WORLD_BOSSES[w.id].lv, WORLD_BOSSES[w.id].lv], icon: '👹', x: wb.x, y: wb.y, world: true, mobs: WORLD_BOSSES[w.id].list });
     // Поручители (задания у NPC) — у площади, рядом с местом появления героя
@@ -563,6 +566,21 @@ function buildWorld() {
     // Выхода нет: данж выживания идёт до гибели
     return z;
   };
+  // Чертог трёх печатей: уровень (1–3) — отдельная копия лабиринта 4×3 = 12 комнат на каждый заход группы.
+  // В комнате босса — портал на следующий уровень (на 3-м — выход в город); у входа — выход в город (заход сгорает)
+  const addSeal = (townId, level, seed, dg) => {
+    const town = byId.get(townId);
+    const m = mazeMap(seed, town.theme, 1, { cc: 4, cr: 3, loops: 2 });
+    const z = add({ id: `seal${instSeq++}`, kind: 'dungeon', seal: { level }, name: `Чертог трёх печатей · уровень ${level}`, sub: `${town.name} · испытание группы`,
+      theme: town.theme, tier: town.tier, w: m.w, h: m.h, tiles: m.tiles, spawnTile: m.spawn, town: townId, objs: [], rooms: m.rooms, maxD: m.maxD, dg, dgIndex: 'seal', decoTiles: m.deco });
+    const bt = wallSpot(m), back = z.abs(bt.tx, bt.ty);
+    z.objs.push({ id: 'back', kind: 'portal', to: townId, name: `В город ${town.name}`, icon: '🏰', x: back.x, y: back.y });
+    const br = m.rooms.find((r) => r.role === 'boss'), bs = wallSpot(m, br), nx = z.abs(bs.tx, bs.ty);
+    z.objs.push(level < 3 ? { id: 'sealNext', kind: 'portal', sealNext: true, name: `Портал на уровень ${level + 1}`, icon: '🔮', x: nx.x, y: nx.y }
+      : { id: 'exit', kind: 'portal', sealExit: true, to: townId, name: `В город ${town.name}`, icon: '🏰', x: nx.x, y: nx.y });
+    z.gates = [];
+    return z;
+  };
   // Арена матча (дуэль, команды, клон): отдельная копия на каждый бой
   const addPvpInstance = (townId, size = 24) => { // size — сторона карты в клетках (арена на выбывание — больше, по числу бойцов)
     const town = byId.get(townId);
@@ -610,10 +628,10 @@ function buildWorld() {
     return [];
   };
   // Данные зоны для клиента
-  const payload = (z) => ({ id: z.id, idx: z.idx, kind: z.kind, pk: !!z.pk, tower: !!z.tower, castle: z.castle || null, inst: !!z.inst, name: z.name, sub: z.sub, theme: z.theme, tier: z.tier, level: z.level || null,
+  const payload = (z) => ({ id: z.id, idx: z.idx, kind: z.kind, pk: !!z.pk, seal: z.seal ? z.seal.level : 0, tower: !!z.tower, castle: z.castle || null, inst: !!z.inst, name: z.name, sub: z.sub, theme: z.theme, tier: z.tier, level: z.level || null,
     town: z.town, w: z.w, h: z.h, ox: z.ox, oy: z.oy, tiles: z.tiles, objs: z.objs, deco: z.deco || [], solid: [...SOLID], fog: z.kind === 'dungeon', mobs: zoneMobs(z), npcs: z.npcs || [], gates: (z.gates || []).map((g) => ({ i: g.i, x: g.x, y: g.y, w: g.w, n: g.n, side: g.side, state: g.state })) });
 
-  return { zones, byId, zoneAtX, isSolidAt, lineOfSight, freeSpot, payload, addSurvival, addDungeon, addPvpInstance, removeZone, towns: WORLDS.map((w) => ({ id: w.id, name: w.name, sub: w.sub, theme: w.theme, level: w.level, minLevel: w.minLevel || 1 })) };
+  return { zones, byId, zoneAtX, isSolidAt, lineOfSight, freeSpot, payload, addSurvival, addDungeon, addPvpInstance, addSeal, removeZone, towns: WORLDS.map((w) => ({ id: w.id, name: w.name, sub: w.sub, theme: w.theme, level: w.level, minLevel: w.minLevel || 1 })) };
 }
 
 module.exports = { buildWorld, T, SOLID: [...SOLID], ZONE_STRIDE, PLACES, DECO };

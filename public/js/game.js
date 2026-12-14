@@ -707,7 +707,7 @@ window.GameScene = class GameScene extends Phaser.Scene {
     // Пятна на полу данжей: решётки, кровь, руны, кости (под ногами, поверх земли)
     if (art && dungeon) {
       for (let y = 0; y < z.h; y++) for (let x = 0; x < z.w; x++) {
-        const t = data2d[y][x], k = (t === 13 || t === 17) && WorldArt.decalAt(x, y), key = k && `dun_${z.theme}_${k}`;
+        const t = data2d[y][x], k = (t === 13 || t === 17) && WorldArt.decalAt(x, y), key = k && (z.seal && this.textures.exists(`seal_${z.theme}_${k}`) ? `seal_${z.theme}_${k}` : `dun_${z.theme}_${k}`);
         if (key && this.textures.exists(key)) this.zoneObjs.push(this.add.image(z.ox + x * T + T / 2, z.oy + y * T + T / 2, key).setDisplaySize(64, 64).setAngle((WorldArt.hash(x, y) % 4) * 90).setDepth(1));
       }
     }
@@ -782,12 +782,12 @@ window.GameScene = class GameScene extends Phaser.Scene {
         this.tweens.add({ targets: beam, alpha: 0.05, duration: 1200, yoyo: true, repeat: -1 });
         placeLabel(o, o.x, o.y - 30);
       } else if (o.kind === 'portal') {
-        const col = o.pk ? 0xb0103c : o.world ? 0xff3a3a : o.id === 'exit' ? 0x7dff8a : !o.num ? 0xffd36a : PORTAL_COL[(o.num - 1) % 6]; // опасный данж — багровый
+        const col = o.seal || o.sealNext ? 0xb070ff : o.pk ? 0xb0103c : o.world ? 0xff3a3a : o.id === 'exit' ? 0x7dff8a : !o.num ? 0xffd36a : PORTAL_COL[(o.num - 1) % 6]; // опасный данж — багровый
         keep(this.add.ellipse(o.x, o.y + 22, 50, 14, 0x000000, 0.3).setDepth(1));
         let top = o.y - 32;
         if (art) {
           // Нарисованная арка: обычная, выход из данжа или драконьи врата мирового босса
-          const kind = o.pk && this.textures.exists(`ptl_${z.theme}_pk`) ? 'pk' : o.world ? 'boss' : o.id === 'exit' ? 'exit' : 'arch';
+          const kind = (o.seal || o.sealNext) && this.textures.exists(`ptl_${z.theme}_seal`) ? 'seal' : o.pk && this.textures.exists(`ptl_${z.theme}_pk`) ? 'pk' : o.world ? 'boss' : o.id === 'exit' ? 'exit' : 'arch';
           // Возврат в город из данжа — алтарь с порталом
           const tex = z.kind === 'dungeon' && o.id === 'back' && this.textures.exists('prop_exitAltar') ? 'prop_exitAltar' : `ptl_${z.theme}_${kind}`;
           const arch = keep(this.add.image(o.x, o.y + 26, tex).setOrigin(0.5, 1).setDepth(10 + o.y + 20));

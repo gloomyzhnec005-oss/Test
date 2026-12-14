@@ -60,18 +60,18 @@ const SHOP = {
   // Бесплатный орден — у всех игроков автоматически
   passFree: { tier: 0, id: 'free', icon: '🎖️', name: 'Орден Странника', price: 0, perks: ['Бесплатные награды всех 30 уровней сезона', 'Автобой 2 ч в день', 'Автобой без вас 1 ч в день'] },
   passTiers: [
-    { tier: 1, id: 'bronze', icon: '🥉', name: 'Бронзовый орден', price: 149, perks: ['Премиум-награды всех 30 уровней сезона', '+5% опыта и золота', 'Автобой 4 ч в день', 'Автобой без вас 2 ч в день'] },
-    { tier: 2, id: 'silver', icon: '🥈', name: 'Серебряный орден', price: 299, perks: ['Опыт ордена +15%', '+1 бесплатный призыв снаряжения в день', '+8% опыта и золота', 'Автобой 6 ч в день', 'Автобой без вас 3 ч в день'] },
-    { tier: 3, id: 'gold', icon: '🥇', name: 'Золотой орден', price: 599, perks: ['Автобой 10 ч в день', 'Автобой без вас 5 ч в день: выйдите из игры, герой фармит в данже сам', '+12% опыта и золота'] },
-    { tier: 4, id: 'champion', icon: '👑', name: 'Орден Чемпиона', price: 1199, perks: ['Премиум-награды ×2', 'Мифический предмет на 30 уровне', '+20% опыта и золота', 'Автобой без ограничений', 'Автобой без вас 8 ч в день'] },
+    { tier: 1, id: 'bronze', icon: '🥉', name: 'Бронзовый орден', price: 104, perks: ['Премиум-награды всех 30 уровней сезона', '+5% опыта и золота', 'Автобой 4 ч в день', 'Автобой без вас 2 ч в день'] },
+    { tier: 2, id: 'silver', icon: '🥈', name: 'Серебряный орден', price: 209, perks: ['Опыт ордена +15%', '+1 бесплатный призыв снаряжения в день', '+8% опыта и золота', 'Автобой 6 ч в день', 'Автобой без вас 3 ч в день'] },
+    { tier: 3, id: 'gold', icon: '🥇', name: 'Золотой орден', price: 419, perks: ['Автобой 10 ч в день', 'Автобой без вас 5 ч в день: выйдите из игры, герой фармит в данже сам', '+12% опыта и золота'] },
+    { tier: 4, id: 'champion', icon: '👑', name: 'Орден Чемпиона', price: 839, perks: ['Ресурсы и чертежи премиум-наград ×2', '+20% опыта и золота', 'Автобой без ограничений', 'Автобой без вас 8 ч в день'] },
     // Торговые ордена — только поверх Ордена Чемпиона: в цену входят все предыдущие ордена (server/trade.js — скидки комиссий)
-    { tier: 5, id: 'merchant', icon: '🟢', name: 'Орден Купца', price: 1499, trade: true, perks: ['Включает Орден Чемпиона и все предыдущие ордена', 'Автобой без ограничений', 'Автобой без вас 10 ч в день', 'Комиссия Торгового дома 17.5% вместо 20%', 'Комиссия вывода 9% вместо 10%', '+5 лотов в Торговом доме', 'Лоты висят 14 дней', 'Знак купца у ваших лотов', 'Выплаты — в первую очередь', '+1 печать снаряжения сразу'] },
-    { tier: 6, id: 'magnate', icon: '🏦', name: 'Орден Магната', price: 1899, trade: true, perks: ['Включает Орден Купца, Орден Чемпиона и все предыдущие ордена', 'Автобой без вас 13 ч в день', 'Комиссия Торгового дома 15% вместо 20%', 'Комиссия вывода 7.5% вместо 10%', '+15 лотов в Торговом доме', 'Лоты висят 30 дней', 'Ваши лоты — вверху списка', 'Золотой знак магната у лотов', 'Выплаты — в первую очередь', '+3 печати снаряжения сразу'] },
+    { tier: 5, id: 'merchant', icon: '🟢', name: 'Орден Купца', price: 1049, trade: true, perks: ['Включает Орден Чемпиона и все предыдущие ордена', 'Автобой без ограничений', 'Автобой без вас 10 ч в день', 'Комиссия Торгового дома 17.5% вместо 20%', 'Комиссия вывода 9% вместо 10%', '+5 лотов в Торговом доме', 'Лоты висят 14 дней', 'Знак купца у ваших лотов', 'Выплаты — в первую очередь', '+1 печать снаряжения сразу'] },
+    { tier: 6, id: 'magnate', icon: '🏦', name: 'Орден Магната', price: 1329, trade: true, perks: ['Включает Орден Купца, Орден Чемпиона и все предыдущие ордена', 'Ресурсы и чертежи премиум-наград ×3', 'Автобой без вас 13 ч в день', 'Комиссия Торгового дома 15% вместо 20%', 'Комиссия вывода 7.5% вместо 10%', '+15 лотов в Торговом доме', 'Лоты висят 30 дней', 'Ваши лоты — вверху списка', 'Золотой знак магната у лотов', 'Выплаты — в первую очередь', '+3 печати снаряжения сразу'] },
     // Старшие ордена: больше автобоя и бонуса, комиссия снижается ступенями; полная скидка — в Ордене Вечности
-    { tier: 7, id: 'warden', icon: '🛡️', name: 'Орден Хранителя', price: 2499, trade: true, perks: ['Включает Орден Магната и все предыдущие ордена', 'Автобой без вас 16 ч в день', '+20% опыта, +22% золота', 'Комиссия Торгового дома 14% вместо 20%', 'Комиссия вывода 7% вместо 10%', '+20 лотов в Торговом доме', '+5 печатей снаряжения сразу', '+1 бесплатный призыв снаряжения в день'] },
-    { tier: 8, id: 'archon', icon: '⚜️', name: 'Орден Архонта', price: 3299, trade: true, perks: ['Включает Орден Хранителя и все предыдущие ордена', 'Автобой без вас 18 ч в день', '+20% опыта, +24% золота', 'Комиссия Торгового дома 13% вместо 20%', 'Комиссия вывода 6.5% вместо 10%', '+25 лотов в Торговом доме', '+7 печатей снаряжения сразу', '+500 💎 сразу'] },
-    { tier: 9, id: 'dragon', icon: '🐉', name: 'Орден Дракона', price: 4299, trade: true, perks: ['Включает Орден Архонта и все предыдущие ордена', 'Автобой без вас 20 ч в день', '+20% опыта, +27% золота', 'Комиссия Торгового дома 12% вместо 20%', 'Комиссия вывода 6% вместо 10%', '+30 лотов в Торговом доме', '+10 печатей снаряжения сразу', '+1000 💎 сразу', 'Ещё +1 бесплатный призыв снаряжения в день'] },
-    { tier: 10, id: 'eternal', icon: '💠', name: 'Орден Вечности', price: 5499, trade: true, perks: ['Включает все ордена сезона', 'Автобой без вас без ограничений', '+20% опыта, +30% золота', 'Комиссия Торгового дома 10% вместо 20%', 'Комиссия вывода 5% вместо 10%', '+40 лотов в Торговом доме', '+15 печатей снаряжения сразу', '+2000 💎 сразу', 'Второй мифический предмет сезона'] },
+    { tier: 7, id: 'warden', icon: '🛡️', name: 'Орден Хранителя', price: 1749, trade: true, perks: ['Включает Орден Магната и все предыдущие ордена', 'Ресурсы и чертежи премиум-наград ×3', 'Автобой без вас 16 ч в день', '+20% опыта, +22% золота', 'Комиссия Торгового дома 14% вместо 20%', 'Комиссия вывода 7% вместо 10%', '+20 лотов в Торговом доме', '+5 печатей снаряжения сразу', '+1 бесплатный призыв снаряжения в день'] },
+    { tier: 8, id: 'archon', icon: '⚜️', name: 'Орден Архонта', price: 2309, trade: true, perks: ['Включает Орден Хранителя и все предыдущие ордена', 'Ресурсы и чертежи премиум-наград ×4', 'Автобой без вас 18 ч в день', '+20% опыта, +24% золота', 'Комиссия Торгового дома 13% вместо 20%', 'Комиссия вывода 6.5% вместо 10%', '+25 лотов в Торговом доме', '+7 печатей снаряжения сразу', '+500 💎 сразу'] },
+    { tier: 9, id: 'dragon', icon: '🐉', name: 'Орден Дракона', price: 3009, trade: true, perks: ['Включает Орден Архонта и все предыдущие ордена', 'Ресурсы и чертежи премиум-наград ×5', 'Мифический чертёж на 30 уровне', 'Автобой без вас 20 ч в день', '+20% опыта, +27% золота', 'Комиссия Торгового дома 12% вместо 20%', 'Комиссия вывода 6% вместо 10%', '+30 лотов в Торговом доме', '+10 печатей снаряжения сразу', '+1000 💎 сразу', 'Ещё +1 бесплатный призыв снаряжения в день'] },
+    { tier: 10, id: 'eternal', icon: '💠', name: 'Орден Вечности', price: 3849, trade: true, perks: ['Включает все ордена сезона', 'Ресурсы и чертежи премиум-наград ×6', 'Автобой без вас без ограничений', '+20% опыта, +30% золота', 'Комиссия Торгового дома 10% вместо 20%', 'Комиссия вывода 5% вместо 10%', '+40 лотов в Торговом доме', '+15 печатей снаряжения сразу', '+2000 💎 сразу', 'Два мифических чертежа на 30 уровне'] },
   ],
   autofarmTier: 3, // (старое) с какого ордена автобой был без лимита
   autofarmMin: { 0: 120, 1: 240, 2: 360, 3: 600, 4: -1, 5: -1, 6: -1, 7: -1, 8: -1, 9: -1, 10: -1 }, // минут автобоя в игре в день по ордену (−1 — без ограничений)
@@ -109,13 +109,18 @@ const relAt = () => relAtFn() || 0;
 const SEASON_MS = SHOP.pass.days * DAY;
 const passSeason = (t = Date.now()) => { const r = relAt(); return r && t >= r ? 1000 + Math.floor((t - r) / SEASON_MS) : Math.floor(t / SEASON_MS); };
 const passEnds = (t = Date.now()) => { const r = relAt(); if (r && t >= r) return r + (Math.floor((t - r) / SEASON_MS) + 1) * SEASON_MS; const e = (Math.floor(t / SEASON_MS) + 1) * SEASON_MS; return r && r > t ? Math.min(e, r) : e; };
+// Множитель ресурсов и чертежей премиум-наград по ордену (14.12) — по цене ордена; мифических чертежей на 30 уровне: Дракон 1, Вечность 2
+const ORDER_K = { 1: 1, 2: 1, 3: 1, 4: 2, 5: 2, 6: 3, 7: 3, 8: 4, 9: 5, 10: 6 };
+const PASS_MYTH = (tier) => (tier >= 10 ? 2 : tier >= 9 ? 1 : 0);
 const PASS_REWARDS = Array.from({ length: SHOP.pass.levels }, (_, i) => {
   const lvl = i + 1;
   const free = lvl % 10 === 0 ? { heroSpins: 1 } : lvl % 5 === 0 ? { itemSpins: 1 } : lvl % 3 === 0 ? { gems: 50 } : { gold: 80 + lvl * 20 };
-  const RARE = { 5: 'rare', 10: 'epic', 15: 'epic', 20: 'legendary', 25: 'legendary', 30: 'legendary' }; // мифик на 30-м — только Орден Чемпиона (passClaim)
+  // 14.12: вместо готовых вещей — чертежи мира героя (не старше III мира): lo — младшей редкости мира, hi — старшей, box — 30% старшей.
+  // Мифические чертежи — только Орден Дракона (1) и Орден Вечности (2) на 30 уровне (passClaim)
+  const RARE = { 5: 'lo', 10: 'lo', 15: 'lo', 20: 'hi', 25: 'hi', 30: 'hi' };
   // Материалы ордена ×1,5 к прежним (ковка стала ×2): за сезон 6 свитков мастера (было 4), 3 грандмастера (было 2), 8 сердец (было 5)
-  const MATS = { 3: { chestWander: 2 }, 7: { ore: 30, ess: 15 }, 9: { bpBox: 1 }, 12: { core: 3 }, 17: { chestWander: 3 }, 21: { bpBox: 2 }, 24: { core: 5 }, 27: { bpBox: 1 }, 29: { bpBox: 2 } }; // свитки → ларцы странника и свёртки с чертежами (12.12)
-  const prem = RARE[lvl] ? { item: RARE[lvl] } : MATS[lvl] ? { mats: MATS[lvl] } : lvl % 2 ? { gold: 250 + lvl * 50 } : { itemSpins: 1 };
+  const MATS = { 3: { chestWander: 2 }, 7: { ore: 30, ess: 15 }, 9: 'box1', 12: { core: 3 }, 17: { chestWander: 3 }, 21: 'box2', 24: { core: 5 }, 27: 'box1', 29: 'box2' }; // свитки → ларцы странника и свёртки с чертежами (12.12)
+  const prem = RARE[lvl] ? { bp: RARE[lvl], n: 1 } : typeof MATS[lvl] === 'string' ? { bp: 'box', n: +MATS[lvl].slice(3) } : MATS[lvl] ? { mats: MATS[lvl] } : lvl % 2 ? { gold: 250 + lvl * 50 } : { itemSpins: 1 };
   return { lvl, free, prem };
 });
 function passOf(pr) {
@@ -243,6 +248,29 @@ module.exports = function createMeta(deps) {
   const matName = (id, n) => `${I.MATS[id].icon} ${I.MATS[id].name}${n > 1 ? ` ×${n}` : ''}`;
   // Подпись награды пропуска с материалами (свитки, руда, сердца — для мира игрока); у остальных наград подпись строит клиент
   const rwT = (r, tier) => (r.mats ? { ...r, t: Object.entries(r.mats).map(([k, n]) => matName(matKey(k, tier), n)).join(', ') } : r);
+  // Премиум-награды ордена (14.12): ресурсы и чертежи × множитель ордена (ORDER_K), золото и печати ×2 с Ордена Чемпиона
+  const passPrem = (r, tier) => { const k = ORDER_K[tier] || 1, g = tier >= 4 ? 2 : 1;
+    return { ...r, n: r.n && r.n * k, gold: r.gold && r.gold * g, itemSpins: r.itemSpins && r.itemSpins * g,
+      mats: r.mats && Object.fromEntries(Object.entries(r.mats).map(([m, n]) => [m, n * k])) }; };
+  const bpWorld = (p) => Math.min(3, heroTier(p)); // чертежи ордена — не старше III мира; мифические (IV мир) — только на 30 уровне старших орденов
+  const rarLow = (r) => I.ITEM_RARITIES[r].name.toLowerCase();
+  const bpLabel = (p, kind, n) => { const R = I.BP_RAR[bpWorld(p)];
+    const t = kind === 'myth' ? 'мифический' : kind === 'hi' ? rarLow(R[R.length - 1]) : kind === 'lo' ? rarLow(R[0]) : `${rarLow(R[0])} или ${rarLow(R[R.length - 1])}`;
+    return R[0] === R[R.length - 1] && kind === 'box' ? `📜 ${rarLow(R[0])} чертёж${n > 1 ? ` ×${n}` : ''}` : `📜 ${t} чертёж${n > 1 ? ` ×${n}` : ''}`; };
+  function passBp(p, pr, kind, n) {
+    const bt = kind === 'myth' ? 4 : bpWorld(p), R = I.BP_RAR[bt], cls = I.classOf(p.heroId), out = [];
+    for (let i = 0; i < n; i++) {
+      const rar = kind === 'myth' ? 'mythic' : kind === 'hi' || (kind === 'box' && Math.random() < 0.3) ? R[R.length - 1] : R[0];
+      const bp = I.rollBlueprint(bt, rar, false, cls); if (!bp) continue;
+      I.addMat(pr, bp, 1); out.push(`${matName(bp, 1)} (${rarLow(rar)})`);
+    }
+    return out.join(', ');
+  }
+  function passPremView(p, r, tier) {
+    const x = passPrem(r.prem, tier || 1), myth = r.lvl === SHOP.pass.levels ? PASS_MYTH(tier) : 0;
+    const t = (x.bp ? bpLabel(p, x.bp, x.n) : rwT(x, heroTier(p)).t || '') + (myth ? ` + ${bpLabel(p, 'myth', myth)}` : '');
+    return t ? { ...x, t } : x;
+  }
   // Ключи 'ore' / 'ess' / 'core' в наградах — материал мира tier
   const matKey = (k, tier) => (['ore', 'ess', 'core'].includes(k) ? `${k}${tier}` : k);
   // Цена материала в лавке мира tier (у материалов мира цена своя, свитки и зелья дорожают по миру лавки)
@@ -476,6 +504,14 @@ module.exports = function createMeta(deps) {
       delete pr.rbGift;
       refreshPlayer(p);
       return { rbGift: null, claimed: true, toast: '🔥 Награда Феникса получена' };
+    },
+    // Открытие Чертога трёх печатей (14.12): каждому игроку — один билет «Печать испытания», окном «Забрать» при входе
+    sealGift(p, d, pr) {
+      if (pr.sealGift) return { sealGift: null };
+      if (!d.claim) return { sealGift: { n: 1 } };
+      pr.sealGift = 1; I.addMat(pr, 'sealTicket', 1);
+      refreshPlayer(p);
+      return { sealGift: null, claimed: true, toast: '🎟️ Билет «Печать испытания» — в сумке' };
     },
     newbieClaim(p, d, pr) { return deps.newbieClaim(p, pr, d.lvl, d.id ? String(d.id) : null); },
     loginClaim(p, d, pr) {
@@ -1025,7 +1061,7 @@ module.exports = function createMeta(deps) {
       const ps = passOf(pr);
       const paid = ps.tier ? SHOP.passTiers[ps.tier - 1].price : 0;
       return { pass: { ...ps, premium: ps.tier >= 1, level: Math.floor(ps.xp / SHOP.pass.xpPerLevel), xpPerLevel: SHOP.pass.xpPerLevel,
-        ends: passEnds(), rewards: PASS_REWARDS.map((r) => ({ ...r, free: rwT(r.free, tierOf(p)), prem: rwT(r.prem, tierOf(p)) })),
+        ends: passEnds(), rewards: PASS_REWARDS.map((r) => ({ ...r, free: rwT(r.free, tierOf(p)), prem: passPremView(p, r, ps.tier) })),
         freeOrder: SHOP.passFree, tiers: SHOP.passTiers.map((t) => { const deal = passDeal(pr, t.tier); return { ...t, cost: deal ? deal.stars : Math.max(0, t.price - paid), deal: !!deal, owned: ps.tier >= t.tier }; }) } };
     },
     passClaim(p, d, pr) {
@@ -1036,10 +1072,10 @@ module.exports = function createMeta(deps) {
       if (ps[track].includes(lvl)) return { error: 'Уже получено' };
       ps[track].push(lvl);
       const wt = heroTier(p); // вещи ордена — мира героя по уровню (1–14 → I, 15–29 → II, 30+ → III), где бы он ни забирал награду
-      let msg = reward(pr, rw[track], wt);
-      // Орден Чемпиона: премиум-награды дважды, а на 30 уровне вторая награда — мифический предмет
-      if (track === 'prem' && ps.tier >= 4) msg += ' · ' + reward(pr, lvl === SHOP.pass.levels ? { item: 'mythic' } : rw[track], wt);
-      if (track === 'prem' && ps.tier >= 10 && lvl === SHOP.pass.levels) msg += ' · ' + reward(pr, { item: 'mythic' }, wt); // Орден Вечности — второй мифический
+      const r = track === 'prem' ? passPrem(rw.prem, ps.tier) : rw.free;
+      let msg = r.bp ? passBp(p, pr, r.bp, r.n) : reward(pr, r, wt);
+      const myth = track === 'prem' && lvl === SHOP.pass.levels ? PASS_MYTH(ps.tier) : 0; // мифические чертежи — Дракон и Вечность
+      if (myth) msg += ' · ' + passBp(p, pr, 'myth', myth);
       refreshPlayer(p);
       return { toast: `Награда: ${msg}` };
     },
@@ -1047,7 +1083,7 @@ module.exports = function createMeta(deps) {
     shopInfo(p, d, pr) {
       return { firstBuy: !pr.paidOnce, sub: isSub(pr) ? pr.subUntil : 0, subPrice: SHOP.sub.price, passTier: passTier(pr), passTiers: SHOP.passTiers,
         itemSpin: SHOP.itemSpin, gemPacks: Object.entries(SHOP.gems).map(([id, g]) => ({ id, ...g, x2: !(pr.gemFirst || {})[id] })), gems: pr.gems || 0, gold: pr.gold,
-        chests: Object.entries(CHESTS).filter(([, c]) => !c.special && !c.prof).map(([k, c]) => ({ id: k, title: c.title, desc: c.description, amount: c.amount, bag: !!c.bag, elixir: !!c.elixir })),
+        chests: Object.entries(CHESTS).filter(([, c]) => !c.special && !c.prof).map(([k, c]) => ({ id: k, title: c.title, desc: c.description, amount: c.amount, bag: !!c.bag, elixir: !!c.elixir, ticket: !!c.ticket })),
         starter: canBuy('starter', pr) ? null : { left: starterFrom(pr) + STARTER_MS - Date.now(), amount: CHESTS.starter.amount, desc: CHESTS.starter.description },
         card: { amount: CHESTS.card30.amount, desc: CHESTS.card30.description, until: pr.card && pr.card.until > Date.now() ? pr.card.until : 0, ready: cardReady(pr) } };
     },
@@ -1204,6 +1240,9 @@ module.exports = function createMeta(deps) {
     bagLegend: { n: 1, amount: 499, bag: 'legendary', title: 'Сума гномьего торговца', description: 'Легендарная сумка: +35 ячеек инвентаря' },
     kitSmith: { n: 1, amount: 49, title: 'Сундук кузнеца', description: '45 руды, 23 эссенции, 10 ресурсов данжей и 1 редкий ресурс' },
     chestSet: { n: 1, amount: 199, title: 'Ларец мастера', description: 'Чертёж вещи комплекта вашего класса и все ресурсы данжей к нему; 15% — старшей редкости мира' },
+    // Билет в Чертог трёх печатей (14.12): 50 ⭐ (~0,7 GRAM) за штуку, 5 штук — со скидкой 10%
+    sealTicket: { n: 1, amount: 33, ticket: true, title: 'Печать испытания', description: 'Билет в Чертог трёх печатей: вход для одного героя группы' },
+    sealTicket5: { n: 5, amount: 150, ticket: true, title: 'Печати испытания ×5', description: 'Пять билетов в Чертог трёх печатей со скидкой 10%' },
     chestSet5: { n: 5, amount: 899, title: 'Ларцы мастера ×5', description: 'Пять ларцов мастера со скидкой 10%' },
     // Свиток перемены пути (профессии): 5 400 ⭐ без наценки → 8 100 ⭐ / ~130 GRAM (≈ $100 чистыми). Продаётся только в Доме ремёсел
     profScroll: { n: 1, amount: 5400, prof: true, title: 'Свиток перемены пути', description: 'Смена ветки профессии с сохранением уровня ремесла' },
@@ -1221,6 +1260,7 @@ module.exports = function createMeta(deps) {
   };
   const CHESTS = Object.fromEntries(Object.entries(CHESTS_BASE).map(([k, c]) => [k, { ...c, amount: starPrice(c.amount) }])); // цены за ⭐ — с наценкой
   CHESTS.chestSet5.mat = 'chestSet';
+  CHESTS.sealTicket5.mat = 'sealTicket';
   CHESTS.elxXp2x5.mat = 'elxXp2';
   const INVOICES = {
     ...Object.fromEntries(Object.entries(CHESTS).map(([k, c]) => [k, { title: c.title, description: c.description, amount: c.amount }])),

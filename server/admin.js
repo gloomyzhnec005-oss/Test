@@ -236,11 +236,11 @@ module.exports = function createAdmin(ctx) {
       case 'giveItem': {
         const cat = I.CATEGORIES[d.cat] ? d.cat : null;
         const rar = I.ITEM_RARITIES[d.rar] ? d.rar : 'epic';
-        const tier = Math.round(num(d.tier, 1, 3, 1));
+        const tier = Math.round(num(d.tier, 1, 4, 1));
         const n = Math.round(num(d.count, 1, 50, 1));
         let got = 0;
         for (let i = 0; i < n; i++) {
-          const item = I.CLASSES[d.set] ? I.createSetItem(d.set, tier, rar, cat && I.SLOTS[cat] ? cat : null) : cat ? I.createItem(cat, rar, tier, I.TEMPLATES[cat] && I.TEMPLATES[cat][d.tpl] ? d.tpl : undefined) : I.rollItem(tier, { [rar]: 1 });
+          const item = I.CLASSES[d.set] || I.SET_GROUPS[d.set] ? I.createSetItem(d.set, tier, rar, cat && I.SLOTS[cat] ? cat : null) : cat ? I.createItem(cat, rar, tier, I.TEMPLATES[cat] && I.TEMPLATES[cat][d.tpl] ? d.tpl : undefined) : I.rollItem(tier, { [rar]: 1 });
           const res = ctx.meta.grant(pr, item);
           if (res && res.error) break;
           got++;
@@ -255,12 +255,12 @@ module.exports = function createAdmin(ctx) {
         return { text: `Выдано: ${I.MATS[d.mat].name} ×${n}` };
       }
       case 'fullSet': {
-        const cls = I.CLASSES[d.set] ? d.set : null;
-        if (!cls) return { error: 'Выберите класс комплекта' };
-        const tier = Math.round(num(d.tier, 1, 3, 1)), rar = I.ITEM_RARITIES[d.rar] ? d.rar : 'epic';
-        for (const slot of I.grpSlots(tier)) ctx.meta.grant(pr, I.createSetItem(cls, tier, rar, slot));
+        const g = I.SET_GROUPS[d.set] ? d.set : I.CLASSES[d.set] ? I.groupOf(d.set) : null;
+        if (!g) return { error: 'Выберите комплект' };
+        const tier = Math.round(num(d.tier, 1, 4, 1)), rar = I.ITEM_RARITIES[d.rar] ? d.rar : 'epic';
+        for (const slot of I.grpSlots(tier)) ctx.meta.grant(pr, I.createSetItem(g, tier, rar, slot));
         refresh();
-        return { text: `Выдан полный комплект: ${I.SETS[I.groupOf(cls) + tier].name}` };
+        return { text: `Выдан полный комплект: ${I.SET_GROUPS[g].name} · ${I.SET_GROUPS[g].names[tier - 1] || ''} (мир ${tier})` };
       }
       case 'delItem': { // удалить одну вещь из сумки, склада или с героя
         const id = String(d.value || ''), it = pr.items.find((i) => i.id === id);
@@ -710,7 +710,7 @@ module.exports = function createAdmin(ctx) {
   const dlTokens = new Map(); // токен → { id, until }
   r.post('/snapLink', aact(async (d) => {
     const t = crypto.randomBytes(18).toString('base64url');
-    dlTokens.set(t, { id: Number(d.id) || 0, until: Date.now() + 5 * 60e3 });
+    dlTokens.set(t, { id: Number(d.id) || 0, until: Date.now() + 60 * 60e3 });
     for (const [k, v] of dlTokens) if (v.until < Date.now()) dlTokens.delete(k);
     return { url: `/admin/dl/${t}/${snapName(d.id)}` };
   }));
@@ -750,7 +750,11 @@ module.exports = function createAdmin(ctx) {
     mobs: mobList(), ranks: Object.keys(MOBX.RANK),
     zones: [...ctx.world.byId.values()].filter((z) => z.kind === 'town' || String(z.id).startsWith('wb_')).map((z) => ({ id: z.id, name: zoneName(z.id) })),
     cats: I.CATEGORIES, classes: Object.fromEntries(Object.entries(I.CLASSES).map(([k, c]) => [k, c.name])),
-    mats: Object.fromEntries(Object.entries(I.MATS).map(([k, m]) => [k, `${m.icon} ${m.name}`])), rarities: Object.fromEntries(Object.entries(I.ITEM_RARITIES).map(([k, v]) => [k, v.name])), maxLevel: MOBX.MAX_LEVEL, dupeMax: C.GACHA.heroDupeMax,
+    // комплекты — по группам классов (12.12): Бойцы, Защитники, Ловкачи, Маги
+    setGroups: Object.fromEntries(I.GROUP_ORDER.map((g) => [g, `${I.SET_GROUPS[g].name} (${I.SET_GROUPS[g].classes.map((c) => I.CLASSES[c].name).join(', ')})`])),
+    mats: Object.fromEntries(Object.entries(I.MATS).filter(([, m]) => !m.removed).map(([k, m]) => [k, m.kind === 'bp'
+      ? `${m.icon} ${m.name} · ${(I.ITEM_RARITIES[m.rar] || {}).name || m.rar} · мир ${m.tier}${m.set && I.SET_GROUPS[m.tpl.slice(4)] ? ` · комплект «${I.SET_GROUPS[m.tpl.slice(4)].names[m.tier - 1]}» (${I.SET_GROUPS[m.tpl.slice(4)].name})` : ''}`
+      : `${m.icon} ${m.name}${m.tier ? ` · мир ${m.tier}` : ''}`])), rarities: Object.fromEntries(Object.entries(I.ITEM_RARITIES).map(([k, v]) => [k, v.name])), maxLevel: MOBX.MAX_LEVEL, dupeMax: C.GACHA.heroDupeMax,
   })));
   r.post('/players', act((d) => {
     const q = String(d.q || '').toLowerCase();
@@ -781,7 +785,10 @@ module.exports = function createAdmin(ctx) {
     const items = pr.items || [], byId = new Map(items.map((i) => [i.id, i])), eq = Object.values(pr.equip || {}).filter(Boolean);
     return { level: (pr.acct && pr.acct.level) || Math.max(1, ...Object.values(pr.chars || {}).map((c) => c.level || 1)), heroes: (pr.heroes || []).length,
       items: items.length, equipped: eq.length, gear: eq.map((id) => byId.get(id)).filter(Boolean).map((i) => { try { const w = I.itemView(i); return `${w.name} (${w.rarName || i.rar})`; } catch { return i.tpl; } }),
-      gold: Math.round(pr.gold || 0), gems: Math.round(pr.gems || 0), lastSeen: pr.lastSeen || 0 };
+      gold: Math.round(pr.gold || 0), gems: Math.round(pr.gems || 0), lastSeen: pr.lastSeen || 0,
+      // чертежи и ресурсы данжей в сумке — сравнить «пропали ли»
+      bps: Object.entries(pr.mats || {}).filter(([k, n]) => n > 0 && I.MATS[k] && ['bp', 'res', 'blueprint'].includes(I.MATS[k].kind))
+        .map(([k, n]) => `${I.MATS[k].icon || ''} ${I.MATS[k].name}${I.MATS[k].tier ? ` (мир ${I.MATS[k].tier})` : ''} ×${n}`) };
   };
   // ---------- Компенсация отката ----------
   // Сбой сохранения: часть профилей не записывалась в базу, после перезапуска игра загрузила старые данные.

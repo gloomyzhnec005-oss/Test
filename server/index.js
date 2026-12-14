@@ -909,7 +909,7 @@ let fx = []; // события за тик (удары, снаряды, смер
 const Q = createQuests({
   getProfile: (uid) => getProfile(uid), notifyUid: (uid, t) => notifyUid(uid, t),
   reward: (...a) => meta.reward(...a), addPassXp: (pr, n) => meta.addPassXp(pr, n), save: () => saveProfiles(),
-  maxLv: (pr) => maxHeroLevel(pr), emitUid: (uid, ev, x) => { for (const p of players.values()) if (p.uid === uid) p.socket.emit(ev, x); },
+  maxLv: (pr) => maxHeroLevel(pr), afBonus: (pr, off, min) => afAddBonus(pr, off, min), afUnlim: (pr, off) => afLimitMs(null, pr, off) === Infinity, emitUid: (uid, ev, x) => { for (const p of players.values()) if (p.uid === uid) p.socket.emit(ev, x); },
 });
 // Задания у NPC в городах (server/npcq.js)
 const NQ = require('./npcq')({ X: MOBX, I, getProfile: (uid) => getProfile(uid), grantXp: (...a) => grantXp(...a), refreshPlayer: (p) => refreshPlayer(p), notifyUid: (uid, t) => notifyUid(uid, t), save: () => saveProfiles() });
@@ -2242,6 +2242,7 @@ function damageMonster(p, m, raw, opt = {}) {
   const tMult = D.overDmg(p, m) * (ps && ps.targetMult ? pasScale(p, ps.targetMult(p, m)) : 1) * (m.brokenUntil > now0 ? 1.25 : 1)
     * (m.curseUntil > now0 ? 1 + (m.curseAmp || 0.2) : 1) // проклятие Гидеона
     * (m.charmUntil > now0 ? 1.3 : 1) // очарование Галатеи
+    * D.sealBack(p, m) // удар в спину Стража печатей — ×1,5
     * D.takenMult(m, opt, now0); // защита монстра: броня, иммунитеты, «Каменная кожа»
   // Следующая атака из дыма — критическая (Кира)
   if (opt.basic && p.nextCritUntil > now0) { crit = true; p.nextCritUntil = 0; }
@@ -2293,8 +2294,8 @@ function damageMonster(p, m, raw, opt = {}) {
     // Монстры намного ниже уровнем — меньше (как и опыт); бонусы золота, опасный данж — сверху
     const lowK = diff > 4 ? Math.max(0.1, 1 - 0.15 * (diff - 4)) : 1;
     const gold = MOBX.bal2()
-      ? Math.round((2 + 0.1 * (m.level || 1)) * (I.TIER_MULT[m.tier || 1] || 1) * ((MOBX.RANK[m.rank] || {}).xp || 1) * lowK * (0.5 + Math.random()) * rw.gold * pkGold(p) * afGoldK(p))
-      : Math.round((baseXp / 3 + 1) * (0.5 + Math.random()) * rw.gold * pkGold(p));
+      ? Math.round((2 + 0.1 * (m.level || 1)) * (I.TIER_MULT[m.tier || 1] || 1) * ((MOBX.RANK[m.rank] || {}).xp || 1) * lowK * (0.5 + Math.random()) * rw.gold * pkGold(p) * afGoldK(p) * (m.goldK || 1))
+      : Math.round((baseXp / 3 + 1) * (0.5 + Math.random()) * rw.gold * pkGold(p) * (m.goldK || 1)); // goldK — Чертог печатей (×3)
     fx.push({ t: 'death', target: m.id, x: m.x, y: m.y, xp, gold, by: p.id, contract: !!rw.contract });
     monsters.delete(m.id);
     corpses.push({ x: m.x, y: m.y, t: Date.now(), type: m.type, zone: m.zone, level: m.level, maxHp: m.maxHp, dmg: m.dmg, speed: m.speed });
@@ -2538,6 +2539,7 @@ function hurtPlayer(target, raw, m, now, viaVow = false) {
         victim.socket.emit('correct', { x: victim.x, y: victim.y, respawn: true });
         return;
       }
+      if (vz.seal) victim.socket.emit('chat', { sys: true, text: '🔮 Вы погибли в Чертоге трёх печатей — вы в городе. Группа проходит дальше без вас' });
       const home = world.byId.get(vz.town);
       if (home.id !== victim.zone) moveToZone(victim, home.id);
       else { victim.x = home.spawn.x; victim.y = home.spawn.y; }
@@ -2604,7 +2606,10 @@ const skillCtx = {
 // и фармит сам (сервер ведёт его, afBotTick), пока не кончится время или его не убьют. Счёт — по дням МСК
 const afDay = () => new Date(Date.now() + 3 * 36e5).toISOString().slice(0, 10);
 // Два запаса в день: автобой в игре (autofarmMin) и автобой без игрока, когда он вышел (autofarmOffMin, бесплатно 1 ч). −1 — без ограничений
-function afLimitMs(p, pr, off = !!(p && p.afBot)) { const m = meta.SHOP[off ? 'autofarmOffMin' : 'autofarmMin'][meta.passTier(pr)] ?? (off ? 0 : 15); return m < 0 ? Infinity : m * 60e3; }
+function afLimitMs(p, pr, off = !!(p && p.afBot)) { const m = meta.SHOP[off ? 'autofarmOffMin' : 'autofarmMin'][meta.passTier(pr)] ?? (off ? 0 : 15); return m < 0 ? Infinity : (m + afBonusMin(pr, off)) * 60e3; }
+// Бонус за задания на автобой (server/quests.js): минуты к запасу на сегодняшний день МСК
+function afBonusMin(pr, off) { const b = pr.afBonus; return b && b.day === afDay() ? (off ? b.off : b.on) || 0 : 0; }
+function afAddBonus(pr, off, min) { if (!pr.afBonus || pr.afBonus.day !== afDay()) pr.afBonus = { day: afDay(), on: 0, off: 0 }; pr.afBonus[off ? 'off' : 'on'] += min; }
 function afUsed(pr, off = false) { if (!pr.afUse || pr.afUse.day !== afDay()) pr.afUse = { day: afDay(), ms: 0, off: 0 }; return off ? pr.afUse.off || 0 : pr.afUse.ms; }
 function afLeftMs(p, off = !!p.afBot) { const pr = getProfile(p.uid), lim = afLimitMs(p, pr, off); return lim === Infinity ? -1 : Math.max(0, lim - afUsed(pr, off)); }
 setInterval(() => {
@@ -3149,7 +3154,7 @@ function xpBonusK(p) {
     if (o === p || o.dead || !D.groupNear(p, o)) continue; // бонус — только за тех, кто в той же или соседней комнате
     if (myClan && !myClan.system && clanOf(o.uid) === myClan) clan++; else other++; // Академия — не соклановцы для бонуса
   }
-  // В группе до 4 героев (3 союзника): чужие — до +10%, соклановцы — до +20%, всего не больше +20%
+  // В группе до 5 героев: 5-й бонуса не добавляет (потолки ниже): чужие — до +10%, соклановцы — до +20%, всего не больше +20%
   const grp = Math.min(0.2, Math.min(0.1, (0.1 / 3) * other) + Math.min(0.2, (0.2 / 3) * clan)); // вдвое меньше прежнего: чужие до +10%, соклановцы до +20%
   return (1 + grp) * (p.autofarm ? 0.6 : 1) * pkXpRate(p); // автобой ×0,6 и в опасном данже (10.12; раньше там штрафа не было — топ качался автобоем)
 }
@@ -3687,6 +3692,8 @@ io.on('connection', (socket) => {
     }
     if (obj.dungeon !== undefined) return D.startDungeon(p, z.id, obj.dungeon);
     if (obj.pk) return D.startPk(p, z.id); // опасный данж
+    if (obj.seal) return D.startSeal(p, z.id); // Чертог трёх печатей
+    if (obj.sealNext) return D.sealNext(p);
     if (z.pk && pkState(p) !== 'white') return socket.emit('skillFail', pkState(p) === 'red' ? '🔴 Вы красный — из опасного данжа не уйти, пока не очистится карма' : '🩷 Вы розовый — выход недоступен, пока не спадёт флаг');
     let to = obj.to;
     if (obj.id === 'teleport') {
@@ -3706,11 +3713,12 @@ io.on('connection', (socket) => {
       if (!st || !st.bossId) return socket.emit('skillFail', `Мирового босса нет · ${D.worldBossInfo(z.id)}`);
       // Крампус — только для героев своего мира: от «уровень босса − 5» до порога следующего мира (у каждого героя — один Крампус)
       const boss = monsters.get(st.bossId);
-      if (boss && boss.krampus) {
+      // 14.12: любой мировой босс — тоже только для героев своего мира (старшие не добивают боссов младших миров)
+      if (boss) {
         const next = Object.values(MOBX.WORLD_BOSSES).map((w) => w.lv - 5).filter((lv) => lv > need).sort((a, b) => a - b)[0];
         if (next && p.char.level >= next) {
           const home = Object.entries(MOBX.WORLD_BOSSES).filter(([, w]) => p.char.level >= w.lv - 5).pop();
-          return socket.emit('skillFail', `😈 Этот Крампус — для героев ${need}–${next - 1} уровня. Ваш — в мире ${(world.byId.get(home[0]) || {}).name || ''}`);
+          return socket.emit('skillFail', `${boss.krampus ? '😈 Этот Крампус' : '👹 Этот мировой босс'} — для героев ${need}–${next - 1} уровня. Ваш — в мире ${(world.byId.get(home[0]) || {}).name || ''}`);
         }
       }
     }
@@ -3768,7 +3776,7 @@ io.on('connection', (socket) => {
     } catch (e) { console.error('act', d && d.op, e); cb({ error: 'Ошибка сервера' }); }
   });
 
-  // Группа: приглашение игрока (из профиля или по нику в чате), до 4 человек
+  // Группа: приглашение игрока (из профиля или по нику в чате), до 5 человек
   socket.on('party', (d = {}) => {
     const p = players.get(socket.id);
     if (!p) return;
@@ -3778,14 +3786,14 @@ io.on('connection', (socket) => {
       if (t.party) return socket.emit('skillFail', `${t.name} уже в группе`);
       let pt = partyOf(p);
       if (!pt) { pt = { id: partySeq++, leader: p.id, members: new Set([p.id]), invited: new Set() }; parties.set(pt.id, pt); p.party = pt.id; sendParty(pt); }
-      if (pt.members.size >= 4) return socket.emit('skillFail', 'В группе уже 4 игрока');
+      if (pt.members.size >= 5) return socket.emit('skillFail', 'В группе уже 5 игроков');
       pt.invited.add(t.id);
       t.socket.emit('partyInvite', { id: pt.id, from: p.name });
       socket.emit('chat', { sys: true, text: `Приглашение отправлено: ${t.name}` });
     } else if (d.op === 'accept') {
       const pt = parties.get(d.id);
       if (!pt || !pt.invited.has(p.id)) return socket.emit('skillFail', 'Приглашение устарело');
-      if (pt.members.size >= 4) return socket.emit('skillFail', 'Группа заполнена');
+      if (pt.members.size >= 5) return socket.emit('skillFail', 'Группа заполнена');
       leaveParty(p);
       pt.invited.delete(p.id);
       pt.members.add(p.id);

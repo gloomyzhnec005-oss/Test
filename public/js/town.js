@@ -797,7 +797,7 @@ window.Town = (() => {
       <div class="tw-banner items has-art"><img class="tw-art" src="assets/ui/shop/gems3.webp" alt=""><b>🎁 Печати снаряжения</b><small>Гарантированный легендарный предмет каждые 50 круток</small>
         <div class="btn-row"><button class="l2-btn" data-buy="ispin">+1 · ${Pay.price(s.itemSpin.price)}</button><button class="l2-btn" data-buy="ispin10">+10 · ${Pay.price(s.itemSpin.price10)}</button></div></div>
       <div class="tw-banner pass has-art"><img class="tw-art" src="assets/ui/shop/pass.webp" alt=""><b>🎟️ Сезонные ордена</b>
-        <small>${s.passTiers.map((t) => `${orderIc(t, 'sm')} ${t.name} · ${Pay.price(t.price)}`).join('<br>')}<br>Мифический предмет на 30 уровне — в Ордене Чемпиона · автобой без вас — 1 ч бесплатно, с орденом больше</small>
+        <small>${s.passTiers.map((t) => `${orderIc(t, 'sm')} ${t.name} · ${Pay.price(t.price)}`).join('<br>')}<br>Мифический чертёж на 30 уровне — в Ордене Дракона и Ордене Вечности · автобой без вас — 1 ч бесплатно, с орденом больше</small>
         ${s.passTier ? `<small class="ok">${orderIc(s.passTiers[s.passTier - 1], 'sm')} ${s.passTiers[s.passTier - 1].name} активен</small>` : ''}
         <button class="l2-btn" id="openOrders">${s.passTier >= 4 ? 'Награды сезона' : s.passTier ? 'Улучшить орден' : 'Выбрать орден'}</button></div>
       <div class="tw-banner items"><b>💎 GRAM-кошелёк · торговые ордена</b><small>Баланс для Рынка и Торгового дома, пополнение, вывод денег с продаж. Торговые ордена (от Купца до Вечности) — меньше комиссии и больше лотов.</small>
@@ -805,7 +805,7 @@ window.Town = (() => {
       <div class="tw-banner pass"><b>⚗️ Великие эликсиры · 1 час</b><small>Намного сильнее эликсиров из лавки и действуют вместе с ними. Попадают в сумку — выпейте, когда нужно. Сгорают при гибели героя.</small></div>
       ${(s.chests || []).filter((c) => c.elixir).map((c) => `<div class="tw-banner items elx has-art"><img class="tw-art" src="assets/items/mat_${c.id === 'elxXp2x5' ? 'elxXp2' : c.id}.webp" alt=""><b>${c.title}</b><small>${c.desc}</small>
         <button class="l2-btn" data-buy="${c.id}">${Pay.price(c.amount)}</button></div>`).join('')}
-      ${(s.chests || []).filter((c) => !c.elixir).map((c) => `<div class="tw-banner items ${shopArt(c) ? 'has-art' : ''}">${shopArt(c) ? `<img class="tw-art" src="assets/ui/shop/${shopArt(c)}.webp" alt="">` : ''}<b>${{ kitSmith: '🧰', chestSet: '🎁', chestSet5: '🎁', chestLegend: '👑', bagEpic: '🎒', bagLegend: '🎒' }[c.id] || '🎁'} ${c.title}</b><small>${c.desc}${c.bag ? ' · надевается в слот «Сумка» на герое' : ' · открывается в сумке, награда — мира, где вы его открыли'}</small>
+      ${(s.chests || []).filter((c) => !c.elixir).map((c) => `<div class="tw-banner items ${shopArt(c) ? 'has-art' : ''}">${shopArt(c) ? `<img class="tw-art" src="assets/ui/shop/${shopArt(c)}.webp" alt="">` : ''}<b>${{ kitSmith: '🧰', chestSet: '🎁', chestSet5: '🎁', chestLegend: '👑', bagEpic: '🎒', bagLegend: '🎒', sealTicket: '🎟️', sealTicket5: '🎟️' }[c.id] || '🎁'} ${c.title}</b><small>${c.desc}${c.ticket ? ' · сразу в сумку, нужен каждому в группе' : c.bag ? ' · надевается в слот «Сумка» на герое' : ' · открывается в сумке, награда — мира, где вы его открыли'}</small>
         <button class="l2-btn" data-buy="${c.id}">${Pay.price(c.amount)}</button></div>`).join('')}`);
     box.querySelectorAll('[data-buy]').forEach((b) => { b.onclick = () => buyStars(b.dataset.buy, storePanel); });
     box.querySelector('#openOrders').onclick = () => passPanel();
