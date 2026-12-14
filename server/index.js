@@ -2539,11 +2539,7 @@ function hurtPlayer(target, raw, m, now, viaVow = false) {
         victim.socket.emit('correct', { x: victim.x, y: victim.y, respawn: true });
         return;
       }
-      if (vz.seal) { // Чертог печатей: возрождение у входа на этот же уровень
-        victim.x = vz.spawn.x; victim.y = vz.spawn.y;
-        victim.socket.emit('correct', { x: victim.x, y: victim.y, respawn: true });
-        return;
-      }
+      if (vz.seal) victim.socket.emit('chat', { sys: true, text: '🔮 Вы погибли в Чертоге трёх печатей — вы в городе. Группа проходит дальше без вас' });
       const home = world.byId.get(vz.town);
       if (home.id !== victim.zone) moveToZone(victim, home.id);
       else { victim.x = home.spawn.x; victim.y = home.spawn.y; }

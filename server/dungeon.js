@@ -890,7 +890,7 @@ module.exports = function createDungeons(d) {
     if (all.length < SEAL.minGroup) return p.socket.emit('skillFail', `🔮 Чертог трёх печатей — только группой от ${SEAL.minGroup} героев (сейчас рядом ${all.length}). У каждого нужен билет «Печать испытания»`);
     const noTicket = all.filter((o) => !((d.getProfile(o.uid).mats || {}).sealTicket > 0));
     if (noTicket.length) {
-      const msg = `🔮 Нет билета «Печать испытания»: ${noTicket.map((o) => o.name).join(', ')}. Билеты — с мировых боссов и боссов данжей`;
+      const msg = `🔮 Нет билета «Печать испытания»: ${noTicket.map((o) => o.name).join(', ')}. Билеты — с мировых боссов, боссов данжей и в магазине`;
       for (const o of all) o.socket.emit('skillFail', msg);
       return;
     }
@@ -901,7 +901,7 @@ module.exports = function createDungeons(d) {
     const z = sealLevel(run, 1);
     for (const o of all) {
       d.moveToZone(o, z.id);
-      o.socket.emit('chat', { sys: true, text: `🔮 Чертог трёх печатей: 3 уровня, в конце 1-го и 2-го — босс, портал дальше откроется после его гибели. На 3-м — Страж печатей. Монстры не возрождаются. На всё — ${SEAL.limitMs / 60e3} мин. Вышли в город — вернуться нельзя` });
+      o.socket.emit('chat', { sys: true, text: `🔮 Чертог трёх печатей: 3 уровня, в конце 1-го и 2-го — босс, портал дальше откроется после его гибели. На 3-м — Страж печатей. Монстры не возрождаются. На всё — ${SEAL.limitMs / 60e3} мин. Погибли или вышли в город — вернуться нельзя, группа идёт дальше` });
     }
     const h = halls.get(z.id); tickHall(h, Date.now()); sendHall(h);
   }

@@ -10,7 +10,7 @@ window.WorldArt = (() => {
     sky: ['tree', 'goldTree', 'bush', 'crystal', 'boulder', 'dragonStatue', 'nest', 'lantern', 'fountain', 'column', 'harp', 'floatStone'],
     snow: ['tree', 'goldTree', 'bush', 'crystal', 'boulder', 'dragonStatue', 'lantern', 'sled', 'totem', 'fountain', 'logs', 'runeStone'],
   };
-  const SEAL_TH = ['green', 'abyss']; // свой пол Чертога трёх печатей (остальные миры — пол данжей)
+  const SEAL_TH = ['green', 'abyss', 'sky', 'snow']; // свой пол Чертога трёх печатей (остальные миры — пол данжей)
   const PORTALS = ['teleport', 'arch', 'boss', 'exit', 'sign', 'chest', 'pk', 'seal']; // pk — врата опасного данжа
   // Украшения (assets/world/<тема>/deco/): какие где стоят — решает сервер (server/world.js, DECO)
   const DECO = {

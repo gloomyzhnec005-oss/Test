@@ -1083,7 +1083,7 @@ module.exports = function createMeta(deps) {
     shopInfo(p, d, pr) {
       return { firstBuy: !pr.paidOnce, sub: isSub(pr) ? pr.subUntil : 0, subPrice: SHOP.sub.price, passTier: passTier(pr), passTiers: SHOP.passTiers,
         itemSpin: SHOP.itemSpin, gemPacks: Object.entries(SHOP.gems).map(([id, g]) => ({ id, ...g, x2: !(pr.gemFirst || {})[id] })), gems: pr.gems || 0, gold: pr.gold,
-        chests: Object.entries(CHESTS).filter(([, c]) => !c.special && !c.prof).map(([k, c]) => ({ id: k, title: c.title, desc: c.description, amount: c.amount, bag: !!c.bag, elixir: !!c.elixir })),
+        chests: Object.entries(CHESTS).filter(([, c]) => !c.special && !c.prof).map(([k, c]) => ({ id: k, title: c.title, desc: c.description, amount: c.amount, bag: !!c.bag, elixir: !!c.elixir, ticket: !!c.ticket })),
         starter: canBuy('starter', pr) ? null : { left: starterFrom(pr) + STARTER_MS - Date.now(), amount: CHESTS.starter.amount, desc: CHESTS.starter.description },
         card: { amount: CHESTS.card30.amount, desc: CHESTS.card30.description, until: pr.card && pr.card.until > Date.now() ? pr.card.until : 0, ready: cardReady(pr) } };
     },
@@ -1240,6 +1240,9 @@ module.exports = function createMeta(deps) {
     bagLegend: { n: 1, amount: 499, bag: 'legendary', title: 'Сума гномьего торговца', description: 'Легендарная сумка: +35 ячеек инвентаря' },
     kitSmith: { n: 1, amount: 49, title: 'Сундук кузнеца', description: '45 руды, 23 эссенции, 10 ресурсов данжей и 1 редкий ресурс' },
     chestSet: { n: 1, amount: 199, title: 'Ларец мастера', description: 'Чертёж вещи комплекта вашего класса и все ресурсы данжей к нему; 15% — старшей редкости мира' },
+    // Билет в Чертог трёх печатей (14.12): 50 ⭐ (~0,7 GRAM) за штуку, 5 штук — со скидкой 10%
+    sealTicket: { n: 1, amount: 33, ticket: true, title: 'Печать испытания', description: 'Билет в Чертог трёх печатей: вход для одного героя группы' },
+    sealTicket5: { n: 5, amount: 150, ticket: true, title: 'Печати испытания ×5', description: 'Пять билетов в Чертог трёх печатей со скидкой 10%' },
     chestSet5: { n: 5, amount: 899, title: 'Ларцы мастера ×5', description: 'Пять ларцов мастера со скидкой 10%' },
     // Свиток перемены пути (профессии): 5 400 ⭐ без наценки → 8 100 ⭐ / ~130 GRAM (≈ $100 чистыми). Продаётся только в Доме ремёсел
     profScroll: { n: 1, amount: 5400, prof: true, title: 'Свиток перемены пути', description: 'Смена ветки профессии с сохранением уровня ремесла' },
@@ -1257,6 +1260,7 @@ module.exports = function createMeta(deps) {
   };
   const CHESTS = Object.fromEntries(Object.entries(CHESTS_BASE).map(([k, c]) => [k, { ...c, amount: starPrice(c.amount) }])); // цены за ⭐ — с наценкой
   CHESTS.chestSet5.mat = 'chestSet';
+  CHESTS.sealTicket5.mat = 'sealTicket';
   CHESTS.elxXp2x5.mat = 'elxXp2';
   const INVOICES = {
     ...Object.fromEntries(Object.entries(CHESTS).map(([k, c]) => [k, { title: c.title, description: c.description, amount: c.amount }])),
