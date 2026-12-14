@@ -1563,6 +1563,14 @@
         const at = (t) => new Date(t).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
         const mi = (d.minis || []).map((m) => (m.alive ? '⭐ здесь' : `⭐ ${mins(m.in)} мин`)).join(' ');
         const bs = d.boss ? (d.boss.alive ? '👑 здесь!' : d.boss.in < 36e5 ? `👑 ${mins(d.boss.in)} мин` : `👑 в ${at(d.boss.at)}`) : '';
+        if (d.seal) { // Чертог трёх печатей: уровень, полубосс и босс уровня, Страж, время
+          const L = d.minis || [], boss = L.find((m) => m.name.startsWith('👑')), mini = L.filter((m) => !m.name.startsWith('👑'));
+          const tm = Math.ceil((d.left || 0) / 60000);
+          b.dataset.pkBase = '';
+          b.textContent = `🔮 Ур. ${d.seal}/3 · ⭐ ${mini.filter((m) => m.alive).length}/${mini.length} · 👑 ${boss ? (boss.alive ? (d.task || 'жив') : 'повержен') : '—'} · ⏳ ${tm} мин`;
+          b.classList.remove('hidden');
+          return;
+        }
         if (d.pk) { // опасный данж: игроков не видно, коротко — сколько полубоссов и боссов живы
           const L = d.minis || [], boss = L.filter((m) => m.name.startsWith('👑')), mini = L.filter((m) => !m.name.startsWith('👑'));
           b.dataset.pkBase = `☠️ PvP · ⭐ ${mini.filter((m) => m.alive).length}/${mini.length} · 👑 ${boss.filter((m) => m.alive).length}/${boss.length}`;
@@ -2068,6 +2076,14 @@
           box.querySelectorAll('li').forEach((li, i) => { li.textContent = rb.rbGift.list[i]; });
           box.querySelector('button').onclick = async () => { const r2 = await Bag.act('rbGift', { claim: 1 }); Town.toast(r2.toast || r2.error || ''); Town.close(); setTimeout(loginCheck, 1500); };
           Town.open('🔥 Награда Феникса', box);
+          return;
+        }
+        const sg = await Bag.act('sealGift');
+        if (sg.sealGift) { // открытие Чертога трёх печатей — подарочный билет
+          const box = document.createElement('div');
+          box.innerHTML = `<div style="text-align:center;font-size:56px">🎟️</div><p class="sheet-hint" style="text-align:center"><b>Открылся Чертог трёх печатей!</b></p><p class="sheet-hint">В каждом городе, справа от логова мирового босса, — новый данж для группы от 3 героев: 3 уровня, боссы и Страж печатей. В честь открытия — подарок каждому герою:</p><p style="text-align:center;font-size:18px"><b>🎟️ Печать испытания ×1</b></p><p class="sheet-hint">Это билет на вход. Подробности — в энциклопедии, раздел «Чертог трёх печатей».</p><button class="l2-btn wide">Забрать</button>`;
+          box.querySelector('button').onclick = async () => { const r2 = await Bag.act('sealGift', { claim: 1 }); Town.toast(r2.toast || r2.error || ''); Town.close(); setTimeout(loginCheck, 1500); };
+          Town.open('🔮 Чертог трёх печатей', box);
           return;
         }
         const r = await Bag.act('login');

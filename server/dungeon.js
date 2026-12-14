@@ -500,6 +500,7 @@ module.exports = function createDungeons(d) {
     if (m.phase === 'stone') k *= 0.4;
     if (m.wbShield) k *= 0.1; // щит задания мирового босса
     if (m.wbImmune) k = 0; // дракон в небе
+    if (m.sealDome) k = 0; // Страж печатей под куполом — бить кристаллы
     if (m.vulnUntil > now) k *= 1.5; // щит разбит — босс уязвим
     return k;
   }
@@ -535,6 +536,7 @@ module.exports = function createDungeons(d) {
       if (od.harvest && o.zone === m.zone && dist(o, m) < 320 && !od.devour) { o.hp = Math.min(o.maxHp, o.hp + o.maxHp * od.harvest); fx({ t: 'mtext', x: o.x, y: o.y, text: 'Жатва!', color: '#ff3a3a' }); }
     }
     // Легион: при потере 50% все монстры зоны злее
+    if (m.sealWarden) return rewardSeal(m); // Страж печатей: своя награда (ранг «мировой» — только ради опыта)
     if (m.hall && (m.rank === 'boss' || m.rank === 'mini')) rewardHallBoss(m);
     if (m.rank === 'world') rewardWorldBoss(m);
   }
@@ -563,6 +565,13 @@ module.exports = function createDungeons(d) {
   // Итог по расчёту: опасный данж даёт ~в 2 раза больше опыта и ~в 4 раза больше добычи в час, чем безопасный, —
   // монстры там в 1,6 раза крепче, но опыт ×2, добыча ×3,5
   const SAFE_MOB = { hp: 0.8, dmg: 0.75 };
+  // Чертог трёх печатей: монстры трёх последних данжей мира — втрое крепче, урон ×1,5, опыт и золото ×3.
+  // Боссы уровней и Страж печатей рассчитаны на группу из трёх; на 4–5 героев здоровье растёт (sealHeads)
+  const SEAL = { mob: { hp: 3, dmg: 1.5, xp: 3, gold: 3 }, mini: { hp: 2, dmg: 1.2 }, boss: { hp: 1.35, dmg: 1.3 }, warden: { hp: 0.225, dmg: 0.75 },
+    minGroup: 3, limitMs: 90 * 60e3, emptyMs: 2 * 60e3 };
+  const sealHeads = (n) => Math.max(1, (n || 3) / 3);
+  const sealRuns = new Map();
+  let sealSeq = 1;
   const nextHour = (t) => Math.floor(t / 36e5) * 36e5 + 36e5;
   function nextBossAt(t) {
     const x = new Date(t), day = Date.UTC(x.getUTCFullYear(), x.getUTCMonth(), x.getUTCDate());
@@ -613,6 +622,20 @@ module.exports = function createDungeons(d) {
       if (dg.pk) continue; // полубоссы и боссы опасного данжа — ниже, по глубине комнат
       if (room.role === 'mini') h.minis.push({ c, type: dg.minis[mi++ % dg.minis.length], lv: lv + 1, id: null, at: now, ri });
       if (room.role === 'boss') h.boss = { c, type: dg.boss, lv: dg.lv[1] + 1, id: null, at: (bossSt.dg[z.id] || 0) < prevBossAt(now) ? now : nextBossAt(now), warned: false, ri };
+    }
+    if (dg.seal) {
+      // Чертог печатей: в комнате полубосса — полубосс, в комнате босса — босс уровня (на 3-м — Страж печатей); никто не возрождается
+      h.minis = []; h.boss = null;
+      z.rooms.forEach((room, ri) => {
+        if (room.role !== 'mini' && room.role !== 'boss') return;
+        const c = z.abs(room.cx, room.cy);
+        if (room.role === 'mini') h.minis.push({ c, type: dg.minis[Math.floor(Math.random() * dg.minis.length)], lv: dg.lv[1], id: null, at: now, ri, respawn: 1e15,
+          opts: { rank: 'mini', hpMult: MINI_K.hp * SEAL.mini.hp * sealHeads(dg.n), dmgMult: MINI_K.dmg * SEAL.mini.dmg, xpMult: MINI_K.xp * SEAL.mob.xp } });
+        else h.minis.push({ c, type: dg.boss, name: dg.bossName, rank: 'boss', lv: dg.lv[1] + (dg.final ? 2 : 1), id: null, at: now, ri, respawn: 1e15, seal: true,
+          opts: dg.final ? { rank: 'world', name: dg.bossName, hpMult: SEAL.warden.hp * sealHeads(dg.n), dmgMult: SEAL.warden.dmg, aggro: 380 }
+            : { rank: 'boss', name: dg.bossName, hpMult: SEAL.boss.hp * sealHeads(dg.n), dmgMult: SEAL.boss.dmg } });
+      });
+      return h;
     }
     if (dg.pk) {
       // Самая дальняя комната и две следующие по глубине — боссы (возрождаются через PK_BOSS_RESPAWN), остальные — полубоссы
@@ -692,10 +715,11 @@ module.exports = function createDungeons(d) {
     let t = helpers.length && !hasHelper && Math.random() < 0.2 ? helpers[Math.floor(Math.random() * helpers.length)]
       : Math.random() < 0.6 ? r.type : fighters[Math.floor(Math.random() * fighters.length)] || r.type;
     let rank = rollRank(r.depthK);
-    const ny = !dg.pk && d.ny && d.ny() ? d.ny().roomMob(h.z) : null; // Новый год: часть монстров — праздничные (server/newyear.js)
+    const ny = !dg.pk && !dg.seal && d.ny && d.ny() ? d.ny().roomMob(h.z) : null; // Новый год: часть монстров — праздничные (server/newyear.js)
     if (ny) { t = ny.type; rank = ny.rank || 'normal'; }
     const affixes = rank === 'rare' ? Object.keys(AFFIXES).sort(() => Math.random() - 0.5).slice(0, (X.bal2() ? 2 : 1) + (Math.random() < 0.5 ? 1 : 0)) : []; // новый баланс: 2–3 свойства
-    const m = create(h.z, t, spawnPoint(h.z, r, heroes), r.lv, { rank, affixes, ...(dg.pk ? { hpMult: PK_MOB.hp, dmgMult: PK_MOB.dmg } : X.bal2() ? { hpMult: SAFE_MOB.hp, dmgMult: SAFE_MOB.dmg } : {}) });
+    const m = create(h.z, t, spawnPoint(h.z, r, heroes), r.lv, { rank, affixes, ...(dg.seal ? { hpMult: SEAL.mob.hp, dmgMult: SEAL.mob.dmg, xpMult: SEAL.mob.xp } : dg.pk ? { hpMult: PK_MOB.hp, dmgMult: PK_MOB.dmg } : X.bal2() ? { hpMult: SAFE_MOB.hp, dmgMult: SAFE_MOB.dmg } : {}) });
+    if (dg.seal) m.goldK = SEAL.mob.gold; // золото с монстров чертога — втрое
     if (ny) { m.ny = true; if (ny.ttl) m.nyGone = Date.now() + ny.ttl; }
     m.room = r.ri; // монстр «живёт» в своей комнате (агр и погоня — server/dungeon.js → canAggro/inLeash)
     r.ids.add(m.id);
@@ -719,6 +743,7 @@ module.exports = function createDungeons(d) {
     }
   }
   function tellHall(h, text) {
+    if (h.dg.seal) { for (const p of inZone(h.z.id)) p.socket.emit('chat', { sys: true, text }); return; } // чертог — только своей группе
     const town = world.byId.get(h.z.town);
     for (const p of players.values()) if (p.zone === h.z.id || p.zone === h.z.town) p.socket.emit('chat', { sys: true, text: `${text} — ${h.dg.name} (${town.name})` });
   }
@@ -727,7 +752,7 @@ module.exports = function createDungeons(d) {
     if (heroes.length) {
       h.lastPlayerAt = now;
       if (!h.populated) { h.populated = true; for (const r of h.rooms) while (r.ids.size < r.target) spawnInRoom(h, r, heroes); }
-    } else if (h.populated && now - h.lastPlayerAt > IDLE_MS) {
+    } else if (h.populated && !h.dg.seal && now - h.lastPlayerAt > IDLE_MS) {
       // Зал пуст 5 минут: обычные монстры исчезают (полубоссы и босс остаются)
       for (const r of h.rooms) { for (const id of r.ids) monsters.delete(id); r.ids.clear(); r.nextAt = 0; }
       h.populated = false;
@@ -737,20 +762,21 @@ module.exports = function createDungeons(d) {
       for (const id of r.ids) if (!monsters.has(id)) r.ids.delete(id);
       // Комната босса за запечатанными воротами пуста — охрана появляется вместе с боссом
       if (bossRoomShut && r.ri === h.boss.ri) { for (const id of r.ids) monsters.delete(id); r.ids.clear(); r.nextAt = 0; continue; }
-      if (r.ids.size >= r.target) { r.nextAt = 0; continue; }
+      if (r.ids.size >= r.target || h.dg.seal) { r.nextAt = 0; continue; } // в чертоге монстры не возрождаются
       if (!r.nextAt) r.nextAt = now + RESPAWN[0] + Math.random() * (RESPAWN[1] - RESPAWN[0]) + (X.bal2() ? 2000 + Math.random() * 1000 : 0); // новый баланс: +2–3 с
       else if (now >= r.nextAt && heroes.length) { spawnInRoom(h, r, heroes); r.nextAt = 0; }
     }
     for (const mi of h.minis) {
       if (mi.id && !monsters.has(mi.id)) { mi.id = null; mi.at = now + (mi.respawn || MINI_RESPAWN); }
       if (!mi.id && now >= mi.at) {
-        const nyMini = mi.rank !== 'boss' && !h.dg.pk && d.ny && d.ny() && d.ny().miniSwap(); // Новый год: иногда вместо полубосса — Ледяной голем
+        const nyMini = mi.rank !== 'boss' && !h.dg.pk && !h.dg.seal && d.ny && d.ny() && d.ny().miniSwap(); // Новый год: иногда вместо полубосса — Ледяной голем
         if (nyMini) { mi.orig ??= mi.type; mi.type = 'nyIceGolem'; } else if (mi.orig) { mi.type = mi.orig; }
-        const m = mi.rank === 'boss'
+        const m = mi.opts ? create(h.z, mi.type, mi.c, mi.lv, mi.opts) : mi.rank === 'boss'
           ? create(h.z, mi.type, mi.c, mi.lv, { rank: 'boss', name: mi.name, hpMult: bossHpMult(3) * PK_MOB.hp, dmgMult: PK_MOB.dmg }) // рассчитан на группу из ~3
           : create(h.z, mi.type, mi.c, mi.lv, { rank: 'mini', hpMult: MINI_K.hp * (h.dg.pk ? PK_MOB.hp : 1), dmgMult: MINI_K.dmg * (h.dg.pk ? PK_MOB.dmg : 1), xpMult: MINI_K.xp }); // полубосс данжа — втрое крепче
         m.room = mi.ri;
         mi.id = m.id; m.hall = h.z.id;
+        if (h.dg.seal) { m.seal = h.z.id; if (h.dg.final && mi.seal) { m.sealWarden = true; m.scaledFor = h.dg.n; } }
         tellHall(h, mi.rank === 'boss' ? `👑 Босс «${m.name || MOBS[mi.type].name}» пробудился` : `⭐ Полубосс «${MOBS[mi.type].name}» появился`);
         h.sentAt = 0;
       }
@@ -842,6 +868,149 @@ module.exports = function createDungeons(d) {
     tickHall(h, Date.now());
     sendHall(h);
   }
+  // ---------- Чертог трёх печатей: группа от 3 героев, у каждого билет «Печать испытания»; 3 уровня по 12 комнат ----------
+  function sealDg(townId, level, maxLv, n) {
+    const list = X.DUNGEONS[townId], last = list.slice(-3), tier = world.byId.get(townId).tier;
+    const uniq = (a) => [...new Set(a)];
+    const boss = level === 1 ? last[1] : level === 2 ? last[2] : null;
+    return { seal: true, name: 'Чертог трёх печатей', lv: [Math.max(1, maxLv - 2), maxLv], n, final: level === 3,
+      pool: uniq(last.flatMap((x) => x.pool)), minis: uniq(last.flatMap((x) => x.minis)),
+      boss: boss ? boss.boss : `sealWarden${tier}`, bossName: boss ? boss.bossName || MOBS[boss.boss].name : MOBS[`sealWarden${tier}`].name };
+  }
+  function sealLevel(run, level) {
+    if (run.zones[level]) return world.byId.get(run.zones[level]);
+    const z = world.addSeal(run.town, level, (Math.random() * 1e9) | 0, sealDg(run.town, level, run.maxLv, run.n));
+    z.sealRun = run.id; run.zones[level] = z.id;
+    hallOf(z);
+    return z;
+  }
+  function startSeal(p, townId) {
+    if (!world.byId.get(townId) || !X.DUNGEONS[townId]) return;
+    const all = d.partyMembers(p).filter((o) => o.zone === p.zone && !o.dead);
+    if (all.length < SEAL.minGroup) return p.socket.emit('skillFail', `🔮 Чертог трёх печатей — только группой от ${SEAL.minGroup} героев (сейчас рядом ${all.length}). У каждого нужен билет «Печать испытания»`);
+    const noTicket = all.filter((o) => !((d.getProfile(o.uid).mats || {}).sealTicket > 0));
+    if (noTicket.length) {
+      const msg = `🔮 Нет билета «Печать испытания»: ${noTicket.map((o) => o.name).join(', ')}. Билеты — с мировых боссов и боссов данжей`;
+      for (const o of all) o.socket.emit('skillFail', msg);
+      return;
+    }
+    for (const o of all) { I.takeMats(d.getProfile(o.uid), { sealTicket: 1 }); d.markDirty(o); }
+    const run = { id: `sr${sealSeq++}`, town: townId, members: new Set(all.map((o) => o.uid)), n: all.length, maxLv: Math.max(...all.map((o) => o.char.level)),
+      zones: {}, until: Date.now() + SEAL.limitMs, emptyAt: null };
+    sealRuns.set(run.id, run);
+    const z = sealLevel(run, 1);
+    for (const o of all) {
+      d.moveToZone(o, z.id);
+      o.socket.emit('chat', { sys: true, text: `🔮 Чертог трёх печатей: 3 уровня, в конце 1-го и 2-го — босс, портал дальше откроется после его гибели. На 3-м — Страж печатей. Монстры не возрождаются. На всё — ${SEAL.limitMs / 60e3} мин. Вышли в город — вернуться нельзя` });
+    }
+    const h = halls.get(z.id); tickHall(h, Date.now()); sendHall(h);
+  }
+  // Портал на следующий уровень: открыт, когда босс уровня повержен
+  function sealNext(p) {
+    const z = world.byId.get(p.zone), run = z && sealRuns.get(z.sealRun);
+    if (!run) return;
+    const h = halls.get(z.id), bm = h && h.minis.find((mi) => mi.seal);
+    if (!bm || bm.id || bm.at < Date.now() + 1e12) return p.socket.emit('skillFail', `🔒 Портал запечатан: сначала победите босса уровня — «${(h && h.dg.bossName) || ''}»`);
+    const nz = sealLevel(run, z.seal.level + 1);
+    d.moveToZone(p, nz.id);
+    p.socket.emit('chat', { sys: true, text: nz.seal.level === 3 ? '🔮 Уровень 3: Страж печатей. На 75/50/25% здоровья он уходит под купол — разбейте 3 кристалла за 10 с. Удары в спину — ×1,5. Бегите из фиолетового круга «Удар печати»' : `🔮 Уровень ${nz.seal.level}` });
+    const nh = halls.get(nz.id); tickHall(nh, Date.now()); sendHall(nh);
+  }
+  // Удар в спину Стража: герой с противоположной стороны от цели Стража — урон ×1,5
+  function sealBack(p, m) {
+    if (!m.sealWarden) return 1;
+    const t = players.get(m.target) || pets.get(m.target);
+    if (!t || t === p) return 1;
+    const ax = t.x - m.x, ay = t.y - m.y, bx = p.x - m.x, by = p.y - m.y;
+    const cos = (ax * bx + ay * by) / ((Math.hypot(ax, ay) * Math.hypot(bx, by)) || 1);
+    return cos < -0.35 ? 1.5 : 1;
+  }
+  // Механики Стража: купол с кристаллами на 75/50/25%, «Удар печати» по случайному герою
+  function sealMechanics(b, now) {
+    const frac = b.hp / b.maxHp;
+    b.sealPh ??= 0;
+    if (!b.sealDome && b.sealPh < 3 && frac <= [0.75, 0.5, 0.25][b.sealPh]) {
+      b.sealPh++; b.sealDome = true; b.still = true;
+      const z = world.byId.get(b.zone);
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * Math.PI * 2 + Math.random();
+        const pt = freeNear({ x: b.x + Math.cos(a) * 150, y: b.y + Math.sin(a) * 150 });
+        const o = create(z, 'sealCrystal', pt, b.level, { rank: 'normal', lootMult: 0 });
+        o.hp = o.maxHp = Math.round(b.maxHp * 0.02); o.wbOf = b.id; o.still = true; o.xp = 1; o.room = b.room;
+      }
+      b.sealEnd = now + 10000;
+      zmsg(b.zone, '🔮 Страж ушёл под купол! Разбейте 3 кристалла за 10 секунд — иначе они вырастут снова, а Страж исцелится на 5%');
+    }
+    if (b.sealDome) {
+      const left = adds(b).filter((o) => o.type === 'sealCrystal');
+      if (!left.length) { b.sealDome = false; b.still = false; b.vulnUntil = now + 6000; zmsg(b.zone, '💥 Купол разбит! Страж 6 секунд получает +50% урона'); }
+      else if (now >= b.sealEnd) {
+        for (const o of left) o.hp = o.maxHp;
+        const z = world.byId.get(b.zone);
+        for (let i = left.length; i < 3; i++) {
+          const a = Math.random() * Math.PI * 2, pt = freeNear({ x: b.x + Math.cos(a) * 150, y: b.y + Math.sin(a) * 150 });
+          const o = create(z, 'sealCrystal', pt, b.level, { rank: 'normal', lootMult: 0 });
+          o.hp = o.maxHp = left[0].maxHp; o.wbOf = b.id; o.still = true; o.xp = 1; o.room = b.room;
+        }
+        b.hp = Math.min(b.maxHp, b.hp + b.maxHp * 0.05); b.sealEnd = now + 10000;
+        zmsg(b.zone, '🔮 Кристаллы выросли снова, Страж исцелился на 5%. Ещё 10 секунд — бейте все три!');
+      }
+      b.taskText = `🔮 Кристаллы: ${left.length} из 3 · ${secLeft(b.sealEnd, now)} с`;
+    } else b.taskText = '';
+    if (b.hp < b.maxHp && now - (b.hudAt || 0) > 1000) { b.hudAt = now; const h = halls.get(b.zone); if (h) sendHall(h); } // HUD: здоровье Стража и кристаллы — раз в секунду
+    if (now >= (b.sealRuneAt || 0) && b.hp < b.maxHp) {
+      b.sealRuneAt = now + 12000;
+      const alive = inZone(b.zone).filter((p) => !p.dead && roomAt(world.byId.get(b.zone), p.x, p.y, true) === b.room);
+      const t = alive[Math.floor(Math.random() * alive.length)];
+      if (t) telegraph(b, t.x, t.y, 150, 2200, 0xb070ff, (p) => hit(b, p, 2.2, Date.now()), 'Удар печати');
+    }
+  }
+  // Награда за Стража: каждому в группе — чертёж (1% миф., 9% древн., 20% лег., 30% эпич., 40% редк.), редкие ресурсы, 0,3% — готовая вещь
+  const SEAL_RAR = [['mythic', 0.01], ['ancient', 0.09], ['legendary', 0.2], ['epic', 0.3], ['rare', 0.4]];
+  const RAR_TIER = { rare: 1, epic: 2, legendary: 2, ancient: 3, mythic: 4 };
+  function rollSealRar() { let r = Math.random(); for (const [k, c] of SEAL_RAR) { if (r < c) return k; r -= c; } return 'rare'; }
+  function rewardSeal(m) {
+    const z = world.byId.get(m.zone), run = z && sealRuns.get(z.sealRun);
+    const tier = (z && z.tier) || 1, uids = new Set([...(run ? run.members : []), ...Object.keys(m.contrib || {})]);
+    for (const uid of uids) {
+      if (!/^(tg|guest)/.test(uid)) continue;
+      const pr = d.getProfile(uid), p = [...players.values()].find((o) => o.uid === uid) || null;
+      if (!p || p.zone !== m.zone) { if (!((m.contrib || {})[uid] > 0)) continue; } // ушедшие без урона — без награды
+      const cls = I.classOf(p ? p.heroId : (pr.heroes || [])[0]);
+      const rar = rollSealRar(), bt = RAR_TIER[rar];
+      const mats = {}, items = [];
+      const bp = I.rollBlueprint(bt, rar, Math.random() < 0.35, cls) || I.rollBlueprint(bt, rar, false, cls);
+      if (bp) mats[bp] = 1;
+      mats[`core${tier}`] = 2;
+      for (let i = 0; i < 2; i++) { const r = I.resId(tier, Math.floor(Math.random() * 6), true); mats[r] = (mats[r] || 0) + 1; }
+      if (Math.random() < 0.3) mats.luckStone = 1;
+      if (Math.random() < 0.003) { const cats = I.WEAR_CATS || ['weapon']; items.push(d.bindLoot(I.createItem(cats[Math.floor(Math.random() * cats.length)], rar, bt, null, cls))); }
+      const gold = Math.round(400 * tier * 1.5);
+      d.addPassXp(pr, 40);
+      if (d.quest) { d.quest(uid, 'dungeon', 1, { zone: m.zone, rank: 'boss' }); d.quest(uid, 'boss', 1, { zone: m.zone }); }
+      const text = `Страж печатей повержен! Чертёж: ${bp ? `${I.MATS[bp].icon} ${I.MATS[bp].name}` : '—'}${items.length ? ' · и готовая вещь!' : ''}. Заберите награду кнопкой «Забрать».`;
+      if (d.mail) d.mail(uid, { fromName: '🔮 Чертог трёх печатей', title: 'Награда за Стража печатей', text, items, mats, gold });
+      if (p) { p.socket.emit('chat', { sys: true, ev: 'mail', text: `📬 ${text.split('.')[0]} — награда на почте (${gold} 💰, чертёж и ресурсы). Меню → Почта` }); d.markDirty(p); }
+    }
+    if (run) run.done = true;
+    if (z) setImmediate(() => { const h = halls.get(z.id); if (h) sendHall(h); });
+  }
+  // Пустой чертог (2 мин) или вышло время — уровни удаляются, кто внутри — в город
+  function tickSeals(now) {
+    for (const [id, run] of sealRuns) {
+      const zids = Object.values(run.zones), inside = zids.flatMap((zid) => inZone(zid));
+      if (now > run.until && inside.length) for (const o of inside) { d.moveToZone(o, run.town); o.socket.emit('chat', { sys: true, text: '⌛ Время в Чертоге трёх печатей вышло — вы в городе' }); }
+      if (inside.length && now <= run.until) { run.emptyAt = null; continue; }
+      run.emptyAt ??= now;
+      if (now - run.emptyAt < SEAL.emptyMs && now <= run.until) continue;
+      for (const zid of zids) {
+        for (const m of [...monsters.values()]) if (m.zone === zid) monsters.delete(m.id);
+        halls.delete(zid);
+        const z = world.byId.get(zid); if (z) world.removeZone(z);
+      }
+      sealRuns.delete(id);
+    }
+  }
   // Админка: боссы и полубоссы во всех данжах — сейчас, а не по расписанию (для проверки)
   function summonHallBosses() {
     const now = Date.now();
@@ -849,6 +1018,7 @@ module.exports = function createDungeons(d) {
     for (const z of world.zones) {
       if (!z || z.kind !== 'dungeon') continue;
       const h = hallOf(z);
+      if (z.seal) continue;
       if (h.boss && !h.boss.id) { h.boss.at = now; h.boss.warned = true; n++; }
       for (const mi of h.minis) if (!mi.id) mi.at = now;
       tickHall(h, now); sendHall(h);
@@ -857,6 +1027,13 @@ module.exports = function createDungeons(d) {
   }
   function hallInfo(h) {
     const now = Date.now(), b = h.boss;
+    if (h.dg.seal) {
+      const run = sealRuns.get(h.z.sealRun);
+      return { name: h.z.name, hall: true, seal: h.z.seal.level, online: inZone(h.z.id).length,
+        minis: h.minis.map((mi) => ({ name: (mi.seal ? '👑 ' : '') + (mi.name || MOBS[mi.type].name), alive: !!mi.id, done: !mi.id && mi.at > now + 1e12, in: 0 })),
+        left: run ? Math.max(0, run.until - now) : 0, boss: null, done: !!(run && run.done),
+        task: (() => { const bm = h.minis.find((mi) => mi.seal), m = bm && bm.id && monsters.get(bm.id); return m ? `${Math.round(m.hp / m.maxHp * 100)}%${m.taskText ? ' · ' + m.taskText : ''}` : ''; })() };
+    }
     return { name: h.dg.name, hall: true, pk: !!h.dg.pk, online: h.dg.pk ? null : inZone(h.z.id).length, // в опасном данже не видно, сколько там игроков
       minis: h.minis.map((mi) => ({ name: (mi.rank === 'boss' ? '👑 ' : '') + (mi.name || MOBS[mi.type].name), alive: !!mi.id, in: mi.id ? 0 : Math.max(0, mi.at - now) })),
       boss: b ? { name: h.dg.bossName || MOBS[b.type].name, alive: !!b.id, at: b.at, in: b.id ? 0 : Math.max(0, b.at - now) } : null };
@@ -908,6 +1085,7 @@ module.exports = function createDungeons(d) {
       const key = `${h.z.town}:${h.z.dgIndex}`;
       const first = boss && !h.dg.pk && !pr.dungeonClears[key];
       if (boss) pr.dungeonClears[key] = (pr.dungeonClears[key] || 0) + 1;
+      if (boss && !h.dg.pk && !h.dg.seal && Math.random() < 0.1) { I.addMat(pr, 'sealTicket', 1); p.socket.emit('chat', { sys: true, text: '🎟️ Выпал билет «Печать испытания» — вход в Чертог трёх печатей' }); }
       p.socket.emit('chat', { sys: true, text: `${boss ? '🏆 Босс' : '⭐ Полубосс'} «${m.name || MOBS[m.type].name}» повержен! Ваш вклад ${Math.round(part * 100)}% · +${gold} 💰${first ? ' · первая победа над боссом данжа' : ''}` });
       // Готовой вещи за босса больше нет (новая ковка, 12.12): добыча — из сундука (чертежи, ресурсы данжа, редко вещь)
       if (first) { // первая победа: чертёж мира данжа и самоцветы
@@ -916,7 +1094,7 @@ module.exports = function createDungeons(d) {
         pr.gems = (pr.gems || 0) + 100; p.socket.emit('chat', { sys: true, text: `💎 Первая победа над боссом данжа: +100 самоцветов${bp ? ` и ${I.MATS[bp].icon} ${I.MATS[bp].name}` : ''}` }); }
       d.markDirty(p);
     }
-    if (boss && !h.dg.pk) d.broadcast({ ev: 'boss', title: `🏆 ${m.name || MOBS[m.type].name} повержен`, text: `Данж «${h.dg.name}» · следующий босс в ${hhmm(nextBossAt(Date.now() + 60000))}` });
+    if (boss && !h.dg.pk && !h.dg.seal) d.broadcast({ ev: 'boss', title: `🏆 ${m.name || MOBS[m.type].name} повержен`, text: `Данж «${h.dg.name}» · следующий босс в ${hhmm(nextBossAt(Date.now() + 60000))}` });
     if (boss && h.dg.pk) tellHall(h, `🏆 Босс «${m.name || MOBS[m.type].name}» повержен — вернётся через ${Math.round(PK_BOSS_RESPAWN / 60000)} мин`);
     setImmediate(() => { tickHall(h, Date.now()); sendHall(h); });
   }
@@ -1395,6 +1573,7 @@ module.exports = function createDungeons(d) {
       const wd = d.rollMats({ rank: 'world' }, m.tier, null, 1, I.classOf(heroId)); // материалы, ресурсы данжей, чертежи, редко — вещь
       addM(wd.mats); items.push(...wd.items.map((it) => d.bindLoot(it)));
       if (place) addM(TOP_MATS(place));
+      if (Math.random() < 0.25) addM({ sealTicket: 1 }); // билет в Чертог трёх печатей — 25%
       d.addPassXp(pr, 40);
       if (p && d.companionDrop) { d.companionDrop(p, 0.01); d.companionDrop(p, 0.002, true); } // спутник — сразу (обычный 1%, редкий 0,2%)
       const lines = [`Ваш вклад: ${share}% урона${place ? ` · ${place} место${place <= 3 ? ' ' + ['🥇', '🥈', '🥉'][place - 1] : ''}` : ''}.`,
@@ -1423,6 +1602,8 @@ module.exports = function createDungeons(d) {
       if ((h.sentAt || 0) + 5000 < now && inZone(z.id).length) { h.sentAt = now; sendHall(h); }
     }
     unstickArena(now);
+    try { tickSeals(now); } catch (e) { console.error('seal runs', e); }
+    for (const m of monsters.values()) if (m.sealWarden) { try { sealMechanics(m, now); } catch (e) { console.error('seal warden', e); } }
     for (const [id, s] of survivals) {
       const inside = inZone(id);
       // Испытание дня: кто выбыл (погиб или вышел) — получает награду по достигнутой волне
@@ -1505,6 +1686,6 @@ module.exports = function createDungeons(d) {
 
   return {
     create, act, melee, meleeRange, canAggro, inLeash, curSpeed, takenMult, onHurt, preventDeath, onKilled, onMonsterHp,
-    groupNear, startDungeon, startPk, startSurvival, trialInfo, summonHallBosses, worldBossInfo, ccActive, ccPlayer, tickPlayer, halls, hallInfo, survivals, wbState, overDmg, overFor, overTaken, HCAP, OVER_LV, nextWbAt, wbTimeText,
+    groupNear, startDungeon, startPk, startSeal, sealNext, sealBack, sealRuns, startSurvival, trialInfo, summonHallBosses, worldBossInfo, ccActive, ccPlayer, tickPlayer, halls, hallInfo, survivals, wbState, overDmg, overFor, overTaken, HCAP, OVER_LV, nextWbAt, wbTimeText,
   };
 };

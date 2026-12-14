@@ -505,6 +505,14 @@ module.exports = function createMeta(deps) {
       refreshPlayer(p);
       return { rbGift: null, claimed: true, toast: '🔥 Награда Феникса получена' };
     },
+    // Открытие Чертога трёх печатей (14.12): каждому игроку — один билет «Печать испытания», окном «Забрать» при входе
+    sealGift(p, d, pr) {
+      if (pr.sealGift) return { sealGift: null };
+      if (!d.claim) return { sealGift: { n: 1 } };
+      pr.sealGift = 1; I.addMat(pr, 'sealTicket', 1);
+      refreshPlayer(p);
+      return { sealGift: null, claimed: true, toast: '🎟️ Билет «Печать испытания» — в сумке' };
+    },
     newbieClaim(p, d, pr) { return deps.newbieClaim(p, pr, d.lvl, d.id ? String(d.id) : null); },
     loginClaim(p, d, pr) {
       const L = loginState(pr), today = mskDay();

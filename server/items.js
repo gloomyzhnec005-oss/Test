@@ -512,6 +512,7 @@ const SKILL_UP = { per: 0.03 };
 const skillUpCost = (L) => ({ dust: 1 + Math.floor(L / 3), skillCrystal: (L + 1) % 10 === 0 ? (L + 1) / 10 : 0, gold: 525 * L }); // золото ×3,5 к прежнему
 const skillMul = (L) => 1 + SKILL_UP.per * (Math.max(1, L) - 1);
 MATS.luckStone = { name: 'Камень удачи', icon: '🔷', color: '#5ad8ff', kind: 'mat', desc: 'Кладётся в кузнице к рецепту: +10% к шансу успешной ковки (до 3 камней). Редко падает с полубоссов, боссов и мировых боссов.', price: 0, buy: 500 };
+MATS.sealTicket = { name: 'Печать испытания', icon: '🎟️', color: '#c080ff', kind: 'mat', desc: 'Билет в Чертог трёх печатей: нужен каждому в группе (от 3 героев), сгорает при входе. Падает с мировых боссов (25%) и боссов данжей (10%).', price: 0, buy: 0 };
 // Расходники
 Object.assign(MATS, {
   potHp: { name: 'Зелье здоровья', icon: '🧪', color: '#ff6a6a', kind: 'potion', heal: 0.35, desc: 'Сразу восстанавливает 35% здоровья. Раз в 8 с.', price: 90, buy: 6 },

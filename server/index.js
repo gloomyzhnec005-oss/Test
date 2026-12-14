@@ -2242,6 +2242,7 @@ function damageMonster(p, m, raw, opt = {}) {
   const tMult = D.overDmg(p, m) * (ps && ps.targetMult ? pasScale(p, ps.targetMult(p, m)) : 1) * (m.brokenUntil > now0 ? 1.25 : 1)
     * (m.curseUntil > now0 ? 1 + (m.curseAmp || 0.2) : 1) // проклятие Гидеона
     * (m.charmUntil > now0 ? 1.3 : 1) // очарование Галатеи
+    * D.sealBack(p, m) // удар в спину Стража печатей — ×1,5
     * D.takenMult(m, opt, now0); // защита монстра: броня, иммунитеты, «Каменная кожа»
   // Следующая атака из дыма — критическая (Кира)
   if (opt.basic && p.nextCritUntil > now0) { crit = true; p.nextCritUntil = 0; }
@@ -2293,8 +2294,8 @@ function damageMonster(p, m, raw, opt = {}) {
     // Монстры намного ниже уровнем — меньше (как и опыт); бонусы золота, опасный данж — сверху
     const lowK = diff > 4 ? Math.max(0.1, 1 - 0.15 * (diff - 4)) : 1;
     const gold = MOBX.bal2()
-      ? Math.round((2 + 0.1 * (m.level || 1)) * (I.TIER_MULT[m.tier || 1] || 1) * ((MOBX.RANK[m.rank] || {}).xp || 1) * lowK * (0.5 + Math.random()) * rw.gold * pkGold(p) * afGoldK(p))
-      : Math.round((baseXp / 3 + 1) * (0.5 + Math.random()) * rw.gold * pkGold(p));
+      ? Math.round((2 + 0.1 * (m.level || 1)) * (I.TIER_MULT[m.tier || 1] || 1) * ((MOBX.RANK[m.rank] || {}).xp || 1) * lowK * (0.5 + Math.random()) * rw.gold * pkGold(p) * afGoldK(p) * (m.goldK || 1))
+      : Math.round((baseXp / 3 + 1) * (0.5 + Math.random()) * rw.gold * pkGold(p) * (m.goldK || 1)); // goldK — Чертог печатей (×3)
     fx.push({ t: 'death', target: m.id, x: m.x, y: m.y, xp, gold, by: p.id, contract: !!rw.contract });
     monsters.delete(m.id);
     corpses.push({ x: m.x, y: m.y, t: Date.now(), type: m.type, zone: m.zone, level: m.level, maxHp: m.maxHp, dmg: m.dmg, speed: m.speed });
@@ -2535,6 +2536,11 @@ function hurtPlayer(target, raw, m, now, viaVow = false) {
       if (vz.pk && (vpr0.karma || 0) > 0) {
         victim.x = vz.spawn.x; victim.y = vz.spawn.y;
         victim.socket.emit('chat', { sys: true, text: `🔴 Вы красный — возрождение у входа в данж. Карма: ${vpr0.karma} — отмывается охотой на монстров` });
+        victim.socket.emit('correct', { x: victim.x, y: victim.y, respawn: true });
+        return;
+      }
+      if (vz.seal) { // Чертог печатей: возрождение у входа на этот же уровень
+        victim.x = vz.spawn.x; victim.y = vz.spawn.y;
         victim.socket.emit('correct', { x: victim.x, y: victim.y, respawn: true });
         return;
       }
@@ -3690,6 +3696,8 @@ io.on('connection', (socket) => {
     }
     if (obj.dungeon !== undefined) return D.startDungeon(p, z.id, obj.dungeon);
     if (obj.pk) return D.startPk(p, z.id); // опасный данж
+    if (obj.seal) return D.startSeal(p, z.id); // Чертог трёх печатей
+    if (obj.sealNext) return D.sealNext(p);
     if (z.pk && pkState(p) !== 'white') return socket.emit('skillFail', pkState(p) === 'red' ? '🔴 Вы красный — из опасного данжа не уйти, пока не очистится карма' : '🩷 Вы розовый — выход недоступен, пока не спадёт флаг');
     let to = obj.to;
     if (obj.id === 'teleport') {

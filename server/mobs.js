@@ -302,6 +302,15 @@ mob('nyDeer', 'Ледяной олень', 'melee', { hpK: 3.5, dmgK: 0.015, spe
 mob('nyIceGolem', 'Ледяной голем', 'tank', { rank: 'mini', ny: true, ab: { type: 'aoe', r: 130, mult: 1.6, delay: 900, cd: 9000, color: 0x8ad3ff }, look: { b: 'golem', col: '#bfe8ff', glow: '#ff3a3a', sz: 1.2 } });
 mob('krampus', 'Крампус', 'melee', { rank: 'world', ny: true, ab: { type: 'aoe', r: 190, mult: 2.4, delay: 1200, cd: 8000, color: 0xff8a2a }, look: { b: 'beast', fur: '#3a2a1e', eye: '#ff8a2a', upright: true } });
 mob('nySack', 'Мешок с подарками', 'tank', { hpK: 1, still: true, ny: true, look: { b: 'ghost', col: '#c0202a', eye: '#ffd36a', sz: 0.9 } });
+// Чертог трёх печатей (14.12): Страж печатей — финальный босс 3-го уровня, свой облик в каждом мире (картинки ПЧ-9…12 — позже).
+// Ранг «мировой» (опыт и золото как с мирового босса), здоровье подбирается под группу (server/dungeon.js → SEAL).
+// «Удар печати» — круг рун под героем; на 75/50/25% — купол и 3 кристалла-печати (разбить все за 10 с)
+const SEAL_AB = (color) => ({ type: 'aoe', r: 120, mult: 2.4, delay: 1500, cd: 8000, color, onTarget: true });
+mob('sealWarden1', 'Страж печатей рощи', 'tank', { rank: 'world', sealWarden: true, ab: SEAL_AB(0xb070ff), look: { b: 'golem', col: '#cbbf9a', glow: '#c080ff', sz: 1.1 } });
+mob('sealWarden2', 'Страж печатей бездны', 'tank', { rank: 'world', sealWarden: true, fire: true, ab: SEAL_AB(0xb070ff), look: { b: 'golem', col: '#2a1a1a', glow: '#ff6a3a', sz: 1.1 } });
+mob('sealWarden3', 'Страж печатей небес', 'tank', { rank: 'world', sealWarden: true, ab: SEAL_AB(0xb070ff), look: { b: 'golem', col: '#f0ead8', glow: '#ffd36a', sz: 1.1 } });
+mob('sealWarden4', 'Страж печатей севера', 'tank', { rank: 'world', sealWarden: true, ab: SEAL_AB(0xb070ff), look: { b: 'golem', col: '#9ab0c8', glow: '#8ad3ff', sz: 1.1 } });
+mob('sealCrystal', 'Кристалл-печать', 'tank', { hpK: 1, still: true, look: { b: 'golem', col: '#8a5ad0', glow: '#e0c0ff', sz: 0.75 } });
 
 const WORLD_BOSSES = {
   town1: { lv: 17, list: ['legion'] },
