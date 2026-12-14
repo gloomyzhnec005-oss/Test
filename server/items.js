@@ -518,15 +518,15 @@ Object.assign(MATS, {
   potHp2: { name: 'Большое зелье здоровья', icon: '⚗️', color: '#ff3a3a', kind: 'potion', heal: 0.7, desc: 'Сразу восстанавливает 70% здоровья. Раз в 8 с.', price: 360, buy: 24 },
   potRes: { name: 'Зелье энергии', icon: '🫙', color: '#5a9aff', kind: 'potion', res: 0.5, desc: 'Восстанавливает 50% маны, энергии или ярости. Раз в 8 с.', price: 150, buy: 8 },
   // Эликсиры за золото (лавка эликсиров): 30 минут, сгорают при гибели
-  elxAtk: { name: 'Эликсир силы', icon: '🍷', color: '#ff8a5a', kind: 'elixir', buff: 'atk', desc: '+10% урона на 30 минут.', price: 900, buy: 120 },
-  elxDef: { name: 'Эликсир стойкости', icon: '🛡️', color: '#c8d8e8', kind: 'elixir', buff: 'def', desc: '+8% защиты и +10% здоровья на 30 минут.', price: 900, buy: 120 },
-  elxAgi: { name: 'Эликсир ловкости', icon: '🌀', color: '#7ad8a0', kind: 'elixir', buff: 'agi', desc: '+10% скорости атаки и +5% шанса крита на 30 минут.', price: 900, buy: 120 },
-  elxMind: { name: 'Эликсир мудрости', icon: '🔮', color: '#b88aff', kind: 'elixir', buff: 'mind', desc: '+12% силы умений и −5% перезарядки на 30 минут.', price: 900, buy: 120 },
+  elxAtk: { name: 'Эликсир силы', icon: '🍷', color: '#ff8a5a', kind: 'elixir', buff: 'atk', desc: '+4% урона на 30 минут.', price: 900, buy: 120 },
+  elxDef: { name: 'Эликсир стойкости', icon: '🛡️', color: '#c8d8e8', kind: 'elixir', buff: 'def', desc: '+3% защиты и +4% здоровья на 30 минут.', price: 900, buy: 120 },
+  elxAgi: { name: 'Эликсир ловкости', icon: '🌀', color: '#7ad8a0', kind: 'elixir', buff: 'agi', desc: '+4% скорости атаки и +2% шанса крита на 30 минут.', price: 900, buy: 120 },
+  elxMind: { name: 'Эликсир мудрости', icon: '🔮', color: '#b88aff', kind: 'elixir', buff: 'mind', desc: '+5% силы умений и −2% перезарядки на 30 минут.', price: 900, buy: 120 },
   elxXp: { removed: true, name: 'Эликсир опыта', icon: '📘', color: '#8ad3ff', kind: 'elixir', buff: 'xp', desc: '+20% опыта на 30 минут.', price: 1200, buy: 150 },
   elxLuck: { removed: true, name: 'Эликсир удачи', icon: '🍀', color: '#7dff8a', kind: 'elixir', buff: 'luck', desc: 'Предметы и материалы падают на 15% чаще 30 минут.', price: 1500, buy: 180 },
-  elxWind: { name: 'Эликсир ветра', icon: '🪶', color: '#bfe8ff', kind: 'elixir', buff: 'wind', desc: '+12% скорости бега на 30 минут.', price: 800, buy: 100 },
-  elxVamp: { name: 'Эликсир вампира', icon: '🩸', color: '#d0304a', kind: 'elixir', buff: 'vamp', desc: '3% нанесённого урона лечит героя, 30 минут.', price: 1300, buy: 160 },
-  elxFury: { name: 'Эликсир ярости', icon: '💢', color: '#ff5a2a', kind: 'elixir', buff: 'fury', desc: '+20% критического урона на 30 минут.', price: 1100, buy: 140 },
+  elxWind: { name: 'Эликсир ветра', icon: '🪶', color: '#bfe8ff', kind: 'elixir', buff: 'wind', desc: '+5% скорости бега на 30 минут.', price: 800, buy: 100 },
+  elxVamp: { name: 'Эликсир вампира', icon: '🩸', color: '#d0304a', kind: 'elixir', buff: 'vamp', desc: '1% нанесённого урона лечит героя, 30 минут.', price: 1300, buy: 160 },
+  elxFury: { name: 'Эликсир ярости', icon: '💢', color: '#ff5a2a', kind: 'elixir', buff: 'fury', desc: '+8% критического урона на 30 минут.', price: 1100, buy: 140 },
   elxGold: { removed: true, name: 'Эликсир богатства', icon: '🪙', color: '#ffd36a', kind: 'elixir', buff: 'gold', desc: '+40% золота с монстров на 30 минут.', price: 600, buy: 130 },
   // Великие эликсиры (Telegram Stars или GRAM, магазин): 1 час, сильнее обычных; действуют вместе с ними
   elxXp2: { name: 'Великий эликсир опыта', icon: '📗', color: '#4dffb0', kind: 'elixir', buff: 'xp2', mins: 60, desc: '+20% опыта на 1 час.', price: 0, buy: 0 },
@@ -546,8 +546,9 @@ Object.assign(MATS, {
   bpBox: { name: 'Свёрток с чертежом', icon: '📜', color: '#ffd36a', kind: 'chest', desc: 'Случайный чертёж вещи мира, где вы его открыли: младшей редкости (70%) или старшей (30%).', price: 0, buy: 0 },
 });
 // Бонусы эликсиров (добавляются к статам экипировки, пока действуют)
-const BUFF_STATS = { atk: { atkP: 10 }, def: { def: 8, hpP: 10 }, agi: { aspd: 10, crit: 5 }, mind: { skill: 12, cdr: 5 },
-  xp: { xp: 20 }, wind: { ms: 12 }, vamp: { ls: 3 }, fury: { critDmg: 20 }, gold: { gold: 40 },
+// 14.12: эликсиры лавки ослаблены (~÷2,5) — сильные будет варить алхимик
+const BUFF_STATS = { atk: { atkP: 4 }, def: { def: 3, hpP: 4 }, agi: { aspd: 4, crit: 2 }, mind: { skill: 5, cdr: 2 },
+  xp: { xp: 20 }, wind: { ms: 5 }, vamp: { ls: 1 }, fury: { critDmg: 8 }, gold: { gold: 40 },
   xp2: { xp: 20 }, gold2: { gold: 50 }, hero: { atkP: 15, hpP: 15, crit: 5, aspd: 10 }, titan: { def: 15, hpP: 25, ls: 2 } };
 // Удача эликсиров: прибавка к шансу добычи
 const BUFF_LUCK = { luck: 0.15, luck2: 0.3 };
