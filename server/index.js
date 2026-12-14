@@ -1392,7 +1392,16 @@ admin.ctx.clanCheck = () => {
     const gone = ev ? Object.entries(ev.by).filter(([u]) => !c.members.includes(u)).map(([uid, v]) => ({ uid, name: getProfile(uid).name || 'Герой', pts: Math.round(v) })) : []; // вышли из клана, а очки остались
     return { id: c.id, name: c.name, tag: c.tag, pts: ev ? Math.round(ev.pts) : 0, war: c.war && c.war.w === warWeek() ? c.war.pts : 0, members, gone };
   }).sort((a, b) => b.pts - a.pts || b.war - a.war);
-  return { live: !!r, pts: WAR_PTS, mult: Events.clanMult(), list };
+  const vaults = Object.values(clans).filter((c) => (c.vault || []).length).map((c) => ({ id: c.id, name: c.name, tag: c.tag,
+    items: c.vault.map((it) => { let n = it.tpl; try { const w = I.itemView(it); n = `${w.name} (${w.rarName || it.rar})`; } catch {} return { id: it.id, name: n, by: it.clanBy || '' }; }) }));
+  return { live: !!r, pts: WAR_PTS, mult: Events.clanMult(), list, vaults };
+};
+// Админка: убрать вещь из хранилища клана
+admin.ctx.clanVaultDel = (cid, iid) => {
+  const c = clans[cid] || Object.values(clans).find((x) => x.id === cid); if (!c) return { error: 'Клан не найден' };
+  const it = (c.vault || []).find((i) => i.id === iid); if (!it) return { error: 'Вещи уже нет' };
+  c.vault = c.vault.filter((i) => i !== it); saveClans();
+  return { text: 'Вещь удалена из хранилища' };
 };
 for (const c of Object.values(clans)) for (const it of c.vault || []) I.cleanItem(it); // старые «Золото»/«Опыт» в хранилищах кланов
 let clanSaveTm = null;

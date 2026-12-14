@@ -6,6 +6,11 @@ const express = require('express');
 
 module.exports = function createAdmin(ctx) {
   const { C, I, MOBX, store, verifyInitData } = ctx;
+  // Название вещи для админки; где лежит: на герое, в сумке, на складе, в Торговом доме
+  const itName = (it) => { try { const w = I.itemView(it); return `${w.name} (${w.rarName || it.rar})`; } catch { return it.tpl || it.id; } };
+  const itemList = (pr) => { const eq = new Set(Object.values(pr.equip || {}));
+    const LOC = { wh: 'склад', lot: 'Торговый дом', clan: 'клан' };
+    return (pr.items || []).map((it) => ({ id: it.id, name: itName(it), rar: it.rar, where: eq.has(it.id) ? 'надето' : LOC[it.loc] || 'сумка' })); };
   const TG_IDS = String(process.env.ADMIN_TG_IDS || '').split(/[\s,]+/).filter(Boolean);
 
   // ---------- Пароль ----------
@@ -140,7 +145,7 @@ module.exports = function createAdmin(ctx) {
           gems: pr.refEarned || 0, gram: pr.refGram || 0, by: pr.refBy || null, list: list.slice(-100).reverse() };
       })(),
       uid, name: pr.name || null, tgInfo: pr.tgInfo || null, lastSeen: pr.lastSeen || 0, gold: pr.gold, gems: pr.gems || 0, gram: ctx.trade ? ctx.trade.bal(pr) : null, tOrder: pr.tOrder && pr.tOrder.until > Date.now() ? pr.tOrder : null, paidSpins: pr.paidSpins, itemSpins: pr.itemSpins || 0, passDeal: pr.passDeal || null,
-      freeSpinUsed: !!pr.freeSpinUsed, heroes, items: pr.items.length, itemsByRar: byRar, subUntil: pr.subUntil || 0, mastery: pr.mastery || null,
+      freeSpinUsed: !!pr.freeSpinUsed, heroes, items: pr.items.length, itemsByRar: byRar, itemList: itemList(pr), subUntil: pr.subUntil || 0, mastery: pr.mastery || null,
       pass: { tier: ctx.meta.passTier(pr), xp: pass.xp, level: Math.floor(pass.xp / ctx.meta.SHOP.pass.xpPerLevel) },
       arena: pr.arena ? pr.arena.rating : 1000, banned: pr.banned || null, test: pr.test || {},
       sessions: online(uid).map(sessionView),
@@ -256,6 +261,13 @@ module.exports = function createAdmin(ctx) {
         for (const slot of I.grpSlots(tier)) ctx.meta.grant(pr, I.createSetItem(cls, tier, rar, slot));
         refresh();
         return { text: `Выдан полный комплект: ${I.SETS[I.groupOf(cls) + tier].name}` };
+      }
+      case 'delItem': { // удалить одну вещь из сумки, склада или с героя
+        const id = String(d.value || ''), it = pr.items.find((i) => i.id === id);
+        if (!it) return { error: 'Вещи уже нет' };
+        for (const [k, v] of Object.entries(pr.equip || {})) if (v === id) delete pr.equip[k];
+        pr.items = pr.items.filter((i) => i !== it); refresh();
+        return { text: `Удалено: ${itName(it)}` };
       }
       case 'clearItems': pr.items = []; pr.equip = {}; refresh(); return { text: 'Предметы и экипировка удалены' };
       case 'sub': {
@@ -618,6 +630,7 @@ module.exports = function createAdmin(ctx) {
   }, (d) => `пост ${d.id}: ${d.show ? 'показать' : 'скрыть'}`));
   // Ивенты: каталог, запуск (сразу или по расписанию), остановка, итоги и выплата GRAM (server/events.js)
   r.post('/twins', act(() => (ctx.twins ? ctx.twins() : { error: 'Недоступно' })));
+  r.post('/clanVaultDel', act((d) => (ctx.clanVaultDel ? ctx.clanVaultDel(String(d.clan || ''), String(d.item || '')) : { error: 'Недоступно' }), (d) => `хранилище клана ${d.clan}: удалена вещь`));
   r.post('/clanCheck', act(() => (ctx.clanCheck ? ctx.clanCheck() : { error: 'Недоступно' })));
   r.post('/events', act(() => (ctx.events ? ctx.events.adminView() : { error: 'Недоступно' })));
   r.post('/eventStart', act((d) => ctx.events.start(String(d.id || ''), d), (d) => `ивент ${d.id}: запуск`));

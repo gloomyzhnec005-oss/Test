@@ -587,6 +587,8 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
           <button class="btn" data-a="fullSet">Выдать полный комплект</button></div>
         <p class="muted">Если выбран комплект, «Выдать» даёт вещи этого комплекта (слот — из категории).</p>
         <div class="row"><label>Ресурс</label><select id="matId" class="wide">${opt(M.mats)}</select><input id="matN" type="number" value="10" min="1"><button class="btn" data-a="giveMat">Выдать</button></div>
+        <details><summary><b>Список вещей (${(p.itemList || []).length})</b> — где лежит и ✕ удалить</summary>
+          <table><tr><th>Вещь</th><th>Где</th><th></th></tr>${(p.itemList || []).map((x) => `<tr><td>${esc(x.name)}</td><td><small>${esc(x.where)}</small></td><td><button class="btn danger" data-a="delItem" data-id="${esc(x.id)}" data-n="${esc(x.name)}">✕</button></td></tr>`).join('') || '<tr><td colspan="3" class="muted">Пусто</td></tr>'}</table></details>
         <div class="row"><button class="btn danger" data-a="clearItems">Удалить все предметы</button></div>
       </div>
 
@@ -669,6 +671,7 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
         fullSet: () => edit('fullSet', { set: v('itSet'), rar: v('itRar'), tier: v('itTier') }),
         giveMat: () => edit('giveMat', { mat: v('matId'), count: v('matN') }),
         clearItems: () => confirm('Удалить все предметы игрока?') && edit('clearItems'),
+        delItem: () => confirm(`Удалить «${b.dataset.n}»?`) && edit('delItem', { value: b.dataset.id }),
         psCmp: async () => {
           const id = v('psSnap'); if (!id) return toast('Выберите снимок', true);
           const r = await api('snapPlayer', { uid: cur.uid, id: Number(id) }); if (r.error) return;
@@ -932,6 +935,17 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
           </table></details>`).join('') || '<p class="muted">Очков пока ни у кого нет</p>'}`;
       c.onclick = (e) => { const it = e.target.closest('tr[data-uid]'); if (it) openPlayer(it.dataset.uid); };
       holder.replaceWith(c);
+      // Хранилища кланов: что лежит, кто положил, удалить вещь
+      const v = document.createElement('div'); v.className = 'card';
+      v.innerHTML = `<h3>🏰 Хранилища кланов</h3>
+        ${(cc.vaults || []).map((k) => `<details><summary><b>[${esc(k.tag)}] ${esc(k.name)}</b> — ${k.items.length} вещ.</summary>
+          <table><tr><th>Вещь</th><th>Положил</th><th></th></tr>${k.items.map((x) => `<tr><td>${esc(x.name)}</td><td>${esc(x.by)}</td><td><button class="btn danger" data-clan="${esc(k.id)}" data-item="${esc(x.id)}" data-n="${esc(x.name)}">✕</button></td></tr>`).join('')}</table></details>`).join('') || '<p class="muted">Во всех хранилищах пусто</p>'}`;
+      v.onclick = async (e) => {
+        const b = e.target.closest('button[data-item]'); if (!b || !confirm(`Удалить «${b.dataset.n}» из хранилища клана?`)) return;
+        const r = await api('clanVaultDel', { clan: b.dataset.clan, item: b.dataset.item });
+        toast(r.error || r.text, !!r.error); if (!r.error) b.closest('tr').remove();
+      };
+      c.after(v);
     });
     box.onclick = async (e) => {
       const tr = e.target.closest('tr[data-uid]'); if (tr && !e.target.closest('#bloodCard, #clanCheckCard')) return openPlayer(tr.dataset.uid);
