@@ -2818,9 +2818,10 @@ function lvPendClaim(p, pr, id) {
 
 function grantXp(p, amount, gold, shared = false) {
   const pr = getProfile(p.uid), now = Date.now();
-  const sub = (meta.isSub(pr) ? meta.SHOP.sub.xpBonus : 0) + (meta.SHOP.passXpGold[meta.passTier(pr)] || 0) + reignBonus(p.uid); // подписка + орден (бесплатный Странника — тоже) + клан-владыка
+  const sub = (meta.isSub(pr) ? meta.SHOP.sub.xpBonus : 0) + (meta.SHOP.passXpGold[meta.passTier(pr)] || 0) + reignBonus(p.uid);
+  const passK = meta.SHOP.passXpGold[meta.passTier(pr)] || 0, subXp = sub - passK + Math.min(0.2, passK); // подписка + орден + клан-владыка; опыт от ордена — не больше +20% (14.12), золото — как в ордене
   const nb = pr.xpNew > now ? NEWBIE_XP.k : 0; // разгон новичка
-  amount = Math.round(amount * (1 + ((p.gear && p.gear.xp) || 0) / 100 + sub + nb) * S.xpMult * (p.deathUntil > now ? 1 - DEATH.xp : 1));
+  amount = Math.round(amount * (1 + ((p.gear && p.gear.xp) || 0) / 100 + subXp + nb) * S.xpMult * (p.deathUntil > now ? 1 - DEATH.xp : 1));
   gold = Math.round(gold * (1 + ((p.gear && p.gear.gold) || 0) / 100 + sub + Coll.k(pr, 'gold')) * S.goldMult); // + «Память героев» (Тени)
   p.char.xp += amount;
   { // опыт за сутки по МСК (вчера/сегодня) — замер для настройки «Длина уровней 50–59» в админке
