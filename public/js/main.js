@@ -1481,7 +1481,7 @@
       const openParty = () => {
         const box = document.createElement('div');
         const me = socket.id;
-        box.innerHTML = `<p class="sheet-hint">Группа до 4 игроков: общий опыт (70% каждому рядом), добыча с боссов — каждому, данж выживания — вместе.</p>
+        box.innerHTML = `<p class="sheet-hint">Группа до 5 игроков: общий опыт (70% каждому рядом), добыча с боссов — каждому, данж выживания — вместе.</p>
           ${party ? `<div class="ic-sec">Ваша группа</div>${party.members.map((m) => `<div class="tw-ev"><div><b>${m.id === party.leader ? '<img class="ui-ic" src="assets/ui/ic_crown.webp" alt="👑">' : ''}${m.name}</b><small>${m.hero} · ур. ${m.lvl} · ${m.zone}</small></div></div>`).join('')}
             <button class="l2-btn wide" id="pLeave">Покинуть группу</button>` : ''}
           <div class="ic-sec">Игроки рядом</div>`;
@@ -1830,7 +1830,7 @@
             ], true],
             ['🧙 Герой и группа', [
               ['party', 'Сменить героя', 'Без выхода из игры', openHeroSwitch],
-              ['party', 'Группа', 'До 4 игроков: общий опыт и добыча', openParty],
+              ['party', 'Группа', 'До 5 игроков: общий опыт и добыча', openParty],
               ['friends', 'Друзья', 'Заявки, кто в игре, телепорт к другу', () => openFriends()],
             ]],
             ['🎁 Награды', [

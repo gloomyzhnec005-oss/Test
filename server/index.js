@@ -3152,7 +3152,7 @@ function xpBonusK(p) {
     if (o === p || o.dead || !D.groupNear(p, o)) continue; // бонус — только за тех, кто в той же или соседней комнате
     if (myClan && !myClan.system && clanOf(o.uid) === myClan) clan++; else other++; // Академия — не соклановцы для бонуса
   }
-  // В группе до 4 героев (3 союзника): чужие — до +10%, соклановцы — до +20%, всего не больше +20%
+  // В группе до 5 героев: 5-й бонуса не добавляет (потолки ниже): чужие — до +10%, соклановцы — до +20%, всего не больше +20%
   const grp = Math.min(0.2, Math.min(0.1, (0.1 / 3) * other) + Math.min(0.2, (0.2 / 3) * clan)); // вдвое меньше прежнего: чужие до +10%, соклановцы до +20%
   return (1 + grp) * (p.autofarm ? 0.6 : 1) * pkXpRate(p); // автобой ×0,6 и в опасном данже (10.12; раньше там штрафа не было — топ качался автобоем)
 }
@@ -3709,11 +3709,12 @@ io.on('connection', (socket) => {
       if (!st || !st.bossId) return socket.emit('skillFail', `Мирового босса нет · ${D.worldBossInfo(z.id)}`);
       // Крампус — только для героев своего мира: от «уровень босса − 5» до порога следующего мира (у каждого героя — один Крампус)
       const boss = monsters.get(st.bossId);
-      if (boss && boss.krampus) {
+      // 14.12: любой мировой босс — тоже только для героев своего мира (старшие не добивают боссов младших миров)
+      if (boss) {
         const next = Object.values(MOBX.WORLD_BOSSES).map((w) => w.lv - 5).filter((lv) => lv > need).sort((a, b) => a - b)[0];
         if (next && p.char.level >= next) {
           const home = Object.entries(MOBX.WORLD_BOSSES).filter(([, w]) => p.char.level >= w.lv - 5).pop();
-          return socket.emit('skillFail', `😈 Этот Крампус — для героев ${need}–${next - 1} уровня. Ваш — в мире ${(world.byId.get(home[0]) || {}).name || ''}`);
+          return socket.emit('skillFail', `${boss.krampus ? '😈 Этот Крампус' : '👹 Этот мировой босс'} — для героев ${need}–${next - 1} уровня. Ваш — в мире ${(world.byId.get(home[0]) || {}).name || ''}`);
         }
       }
     }
@@ -3771,7 +3772,7 @@ io.on('connection', (socket) => {
     } catch (e) { console.error('act', d && d.op, e); cb({ error: 'Ошибка сервера' }); }
   });
 
-  // Группа: приглашение игрока (из профиля или по нику в чате), до 4 человек
+  // Группа: приглашение игрока (из профиля или по нику в чате), до 5 человек
   socket.on('party', (d = {}) => {
     const p = players.get(socket.id);
     if (!p) return;
@@ -3781,14 +3782,14 @@ io.on('connection', (socket) => {
       if (t.party) return socket.emit('skillFail', `${t.name} уже в группе`);
       let pt = partyOf(p);
       if (!pt) { pt = { id: partySeq++, leader: p.id, members: new Set([p.id]), invited: new Set() }; parties.set(pt.id, pt); p.party = pt.id; sendParty(pt); }
-      if (pt.members.size >= 4) return socket.emit('skillFail', 'В группе уже 4 игрока');
+      if (pt.members.size >= 5) return socket.emit('skillFail', 'В группе уже 5 игроков');
       pt.invited.add(t.id);
       t.socket.emit('partyInvite', { id: pt.id, from: p.name });
       socket.emit('chat', { sys: true, text: `Приглашение отправлено: ${t.name}` });
     } else if (d.op === 'accept') {
       const pt = parties.get(d.id);
       if (!pt || !pt.invited.has(p.id)) return socket.emit('skillFail', 'Приглашение устарело');
-      if (pt.members.size >= 4) return socket.emit('skillFail', 'Группа заполнена');
+      if (pt.members.size >= 5) return socket.emit('skillFail', 'Группа заполнена');
       leaveParty(p);
       pt.invited.delete(p.id);
       pt.members.add(p.id);

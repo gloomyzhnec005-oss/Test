@@ -509,7 +509,8 @@ module.exports = function createDungeons(d) {
     if (m.inv) { m.inv = false; m.revealUntil = now + 6000; }
     if (m.contrib && p.uid) m.contrib[p.uid] = (m.contrib[p.uid] || 0) + dmg;
     if (opt.fixed || opt.pet || opt.reflect || !p.socket) return;
-    if (def.reflect && dmg > 0) d.hurtPlayer(p, dmg * def.reflect, m, now, false, 'reflect');
+    // 14.12: отражение мягче — не больше 3% здоровья героя за удар (маги с большим уроном и малым здоровьем умирали от своих же ударов)
+    if (def.reflect && dmg > 0) d.hurtPlayer(p, Math.min(dmg * def.reflect, (p.maxHp || 0) * 0.03), m, now, false, 'reflect');
     if (def.freezeOnHit && dist(p, m) < 90 && now > (m.freezeAt || 0)) { m.freezeAt = now + 4000; ccPlayer(p, 'freeze', def.freezeOnHit, now); }
     if (def.mirror && !opt.basic && p.lastSkill) m.mirrorName = `Зеркало: ${p.lastSkill}`;
   }

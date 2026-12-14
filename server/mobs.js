@@ -140,7 +140,7 @@ mob('necromancer', 'Некромант', 'summoner', { undead: true, ab: { type:
 mob('elementalist', 'Элементалист', 'mage', { ab: { type: 'element', cd: 5000 }, proj: 'spark', look: { b: 'hum', skin: '#e0c8a8', cloth: '#3a6a8a', head: 'wizard', wpn: 'staff', gem: '#ffe94a' } });
 mob('cursedPriest', 'Проклятый жрец', 'mage', { dmgK: 0.0126, ab: { type: 'curse', ms: 3 * TURN, cd: 10000 }, proj: 'dark', look: { b: 'hum', skin: '#a8a0a0', cloth: '#3a1a2a', head: 'hood', wpn: 'staff', gem: '#c0304a' } });
 mob('chaosMage', 'Маг хаоса', 'mage', { ab: { type: 'chaos', cd: 6000 }, proj: 'illusion', look: { b: 'hum', skin: '#d8c8e8', cloth: '#5a1a6a', head: 'wizard', wpn: 'staff', gem: '#ff6ad8' } });
-mob('druid', 'Друид-отступник', 'mage', { reflect: 0.2, proj: 'leaf', look: { b: 'hum', skin: '#c8a880', cloth: '#3a5a2a', head: 'antlers', wpn: 'staff', gem: '#7fe08a' } });
+mob('druid', 'Друид-отступник', 'mage', { reflect: 0.1, proj: 'leaf', look: { b: 'hum', skin: '#c8a880', cloth: '#3a5a2a', head: 'antlers', wpn: 'staff', gem: '#7fe08a' } });
 mob('pyromancer', 'Пиромант', 'mage', { fire: true, proj: 'fireball', ab: { type: 'aoe', r: 110, mult: 1.8, delay: 1000, cd: 9000, color: 0xff6a1a, dot: { dot: 0.01, ms: 3 * TURN, kind: 'burn' } }, look: { b: 'hum', skin: '#e8b080', cloth: '#c0401a', head: 'none', wpn: 'staff', gem: '#ffb030' } });
 mob('cryomancer', 'Криомант', 'mage', { proj: 'frost', ab: { type: 'aoe', r: 160, mult: 0.8, delay: 1000, cd: 10000, color: 0x8ad3ff, slow: 4000 }, look: { b: 'hum', skin: '#d8f0ff', cloth: '#5a8ac0', head: 'wizard', wpn: 'staff', gem: '#bfe8ff' } });
 // ---------- ТАНКИ ----------
@@ -148,7 +148,7 @@ mob('stoneGuard', 'Каменный страж', 'tank', { taken: 0.85, ab: { ty
 mob('ironGolem', 'Железный голем', 'tank', { physImmune: 0.75, ab: { type: 'selfDef', mult: 0.5, ms: TURN, physOnly: true, cd: 8000 }, look: { b: 'golem', col: '#6a7080', glow: '#ff6a3a' } });
 mob('ent', 'Древний энт', 'tank', { speed: 35, regen: 0.005, ab: { type: 'trap', ms: TURN, heal: 0.08, range: 200, cd: 9000 }, look: { b: 'tree', col: '#5a3a20', leaf: '#3f8a2f' } });
 mob('boneTitan', 'Костяной титан', 'tank', { undead: true, hpK: 8.5, ab: { type: 'shield', frac: 0.25, cd: 10000 }, look: { b: 'golem', col: '#e8e2cc', glow: '#5fffb0', bones: true } });
-mob('hellGuard', 'Демонический страж', 'tank', { fire: true, reflect: 0.15, look: { b: 'hum', skin: '#8a1a1a', cloth: '#2a2a2a', head: 'horns', wpn: 'shield', sz: 1.2 } });
+mob('hellGuard', 'Демонический страж', 'tank', { fire: true, reflect: 0.07, look: { b: 'hum', skin: '#8a1a1a', cloth: '#2a2a2a', head: 'horns', wpn: 'shield', sz: 1.2 } });
 mob('iceColossus', 'Ледяной колосс', 'tank', { hpK: 8.5, speed: 40, freezeOnHit: TURN / 2, look: { b: 'golem', col: '#a8d8f0', glow: '#ffffff' } });
 mob('cursedKnight', 'Проклятый рыцарь', 'tank', { taken: 0.9, lifesteal: 0.25, dmgK: 0.0158, look: { b: 'hum', skin: '#2a2a32', cloth: '#3a3a48', head: 'helm', wpn: 'greatsword', eye: '#ff3a3a' } });
 // ---------- АССАСИНЫ ----------

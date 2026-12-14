@@ -581,9 +581,9 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
       <div class="card"><h3>🎒 Предметы (${p.items})</h3>
         <p class="muted">${Object.entries(p.itemsByRar).map(([k, n]) => `${esc(M.rarities[k] || k)}: ${n}`).join(' · ') || 'Сумка пуста'}</p>
         <div class="row"><select id="itCat"><option value="">Любая категория</option>${opt(M.cats)}</select><select id="itRar">${opt(M.rarities, 'legendary')}</select>
-          <select id="itTier"><option value="1">Мир I</option><option value="2">Мир II</option><option value="3">Мир III</option></select>
+          <select id="itTier"><option value="1">Мир I</option><option value="2">Мир II</option><option value="3">Мир III</option><option value="4">Мир IV</option></select>
           <input id="itCount" type="number" value="1" min="1" max="50"><button class="btn" data-a="giveItem">Выдать</button></div>
-        <div class="row"><label>Комплект</label><select id="itSet"><option value="">— без комплекта —</option>${opt(M.classes)}</select>
+        <div class="row"><label>Комплект</label><select id="itSet"><option value="">— без комплекта —</option>${opt(M.setGroups || M.classes)}</select>
           <button class="btn" data-a="fullSet">Выдать полный комплект</button></div>
         <p class="muted">Если выбран комплект, «Выдать» даёт вещи этого комплекта (слот — из категории).</p>
         <div class="row"><label>Ресурс</label><select id="matId" class="wide">${opt(M.mats)}</select><input id="matN" type="number" value="10" min="1"><button class="btn" data-a="giveMat">Выдать</button></div>
@@ -680,7 +680,8 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
           $('psOut').innerHTML = `<table><tr><th></th><th>В снимке (${D(r.at)})</th><th>Сейчас</th></tr>
             ${row('Уровень', r.snap.level, r.now.level)}${row('Героев', r.snap.heroes, r.now.heroes)}${row('Вещей / надето', `${r.snap.items} / ${r.snap.equipped}`, `${r.now.items} / ${r.now.equipped}`)}
             ${row('Золото', r.snap.gold, r.now.gold)}${row('Самоцветы', r.snap.gems, r.now.gems)}${row('Был в игре', D(r.snap.lastSeen), D(r.now.lastSeen))}
-            ${row('Надето', `<small>${r.snap.gear.map(esc).join('<br>')}</small>`, `<small>${r.now.gear.map(esc).join('<br>')}</small>`)}</table>
+            ${row('Надето', `<small>${r.snap.gear.map(esc).join('<br>')}</small>`, `<small>${r.now.gear.map(esc).join('<br>')}</small>`)}
+            ${row('Чертежи и ресурсы данжей', `<small>${(r.snap.bps || []).map(esc).join('<br>') || 'нет'}</small>`, `<small>${(r.now.bps || []).map(esc).join('<br>') || 'нет'}</small>`)}</table>
             <div class="row"><button class="btn danger" data-a="psBack">Вернуть игрока к снимку</button></div>`;
         },
         psBack: async () => {
