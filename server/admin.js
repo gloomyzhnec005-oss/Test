@@ -717,7 +717,7 @@ module.exports = function createAdmin(ctx) {
   async function download(req, res) {
     const v = dlTokens.get(req.params.t);
     if (!v || v.until < Date.now()) return res.status(404).send('Ссылка устарела — получите новую в админке');
-    dlTokens.delete(req.params.t);
+    // 15.12: ссылка больше не одноразовая — Telegram открывает её сам для предпросмотра и «съедал» токен, админ получал «Ссылка устарела»
     try {
       const buf = await snapBuf(v.id);
       if (!buf) return res.status(404).send('Снимок не найден');
@@ -790,6 +790,41 @@ module.exports = function createAdmin(ctx) {
       bps: Object.entries(pr.mats || {}).filter(([k, n]) => n > 0 && I.MATS[k] && ['bp', 'res', 'blueprint'].includes(I.MATS[k].kind))
         .map(([k, n]) => `${I.MATS[k].icon || ''} ${I.MATS[k].name}${I.MATS[k].tier ? ` (мир ${I.MATS[k].tier})` : ''} ×${n}`) };
   };
+  // ---------- Проверка наград «Боссы недели» по снимкам базы ----------
+  // Для каждого понедельника 00:00 МСК, вокруг которого есть снимки: тройка по урону за прошлую неделю (из снимка ПОСЛЕ — там итог недели),
+  // самоцветы до/после, неделя в ranks.json (сменилась = выдача сработала), журнал выдач (с 15.12)
+  const WB_PRIZE = [500, 300, 150];
+  const mskWeek = (t) => Math.floor((t + 3 * 36e5 - Date.UTC(2024, 0, 1)) / (7 * 864e5));
+  r.post('/wbAudit', aact(async () => {
+    const list = (await store.listSnapshots()).filter((x) => x.kind === 'hour' || x.kind === 'day' || x.kind === 'manual').sort((a, b) => new Date(a.at) - new Date(b.at));
+    if (!list.length) return { error: 'В базе нет снимков' };
+    const cache = new Map();
+    const load = async (id) => {
+      if (!cache.has(id)) { const buf = await store.getSnapshot(id); const j = buf ? JSON.parse(require('zlib').gunzipSync(buf).toString('utf8')) : null; cache.set(id, j ? j.docs || {} : null); }
+      return cache.get(id);
+    };
+    const out = [];
+    for (let i = 1; i < list.length; i++) {
+      const a = list[i - 1], b = list[i], ta = new Date(a.at).getTime(), tb = new Date(b.at).getTime();
+      if (mskWeek(ta) === mskWeek(tb)) continue;
+      const prev = mskWeek(tb) - 1, A = await load(a.id), B = await load(b.id);
+      if (!A || !B) continue;
+      const PA = A['players.json'] || {}, PB = B['players.json'] || {};
+      const dmg = new Map();
+      for (const P of [PA, PB]) for (const [uid, pr] of Object.entries(P)) if (pr.wbWeek && pr.wbWeek.w === prev) dmg.set(uid, Math.max(dmg.get(uid) || 0, pr.wbWeek.dmg || 0));
+      const top = [...dmg.entries()].sort((x, y) => y[1] - x[1]).slice(0, 3);
+      const boundary = (prev + 1) * 7 * 864e5 + Date.UTC(2024, 0, 1) - 3 * 36e5;
+      const rk = B['ranks.json'] || null;
+      out.push({ boundary, before: { id: a.id, at: a.at }, after: { id: b.id, at: b.at }, ranksWeek: rk ? rk.week : null, newWeek: prev + 1,
+        rows: top.map(([uid, v], k) => {
+          const pa = PA[uid] || {}, pb = PB[uid] || {}, d = Math.round((pb.gems || 0) - (pa.gems || 0)), seen = pb.lastSeen || 0;
+          const verdict = d >= WB_PRIZE[k] ? 'ok' : seen < boundary ? 'no' : 'unknown';
+          return { place: k + 1, uid, name: pb.name || pa.name || uid, dmg: v, prize: WB_PRIZE[k], gemsBefore: Math.round(pa.gems || 0), gemsAfter: Math.round(pb.gems || 0), delta: d, seen, verdict };
+        }) });
+    }
+    const paid = (ctx.wbPrizeLog ? ctx.wbPrizeLog() : []);
+    return { weeks: out, paid, first: list[0].at };
+  }));
   // ---------- Компенсация отката ----------
   // Сбой сохранения: часть профилей не записывалась в базу, после перезапуска игра загрузила старые данные.
   // Снимки пишутся из памяти, поэтому снимок ДО перезапуска (A) хранит верный прогресс, а первый ПОСЛЕ (B) — то, что загрузилось.

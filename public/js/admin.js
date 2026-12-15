@@ -132,7 +132,7 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
     const r = await api('snapshots');
     ov.innerHTML = `<div class="card" style="max-width:720px;margin:0 auto">
       <div class="row"><h3 class="grow" style="margin:0">💾 Бэкапы и восстановление</h3><button class="btn small" data-close="1">Закрыть</button></div>
-      ${r.db ? '<div class="row"><button class="btn" data-rb="1">🩹 Компенсация отката</button></div>' : ''}
+      ${r.db ? '<div class="row"><button class="btn" data-rb="1">🩹 Компенсация отката</button><button class="btn" data-wba="1">🏆 Проверить награды «Боссы недели»</button></div><div id="wbaOut"></div>' : ''}
       <p class="muted"><small>На телефоне удобнее «📩 Прислать в Telegram» — бот пришлёт файл в чат, там его можно сохранить («Сохранить в Файлы»).<br>Восстановление заменяет ВСЕ данные игры (игроки, рынок, кланы…) содержимым бэкапа. Текущее состояние перед этим сохраняется снимком «перед восстановлением» — им можно откатить. Игроков выкинет, сервер перезапустится примерно за минуту.</small></p>
       <div class="row" style="flex-wrap:wrap;gap:6px"><button class="btn primary" data-tg="0">📩 Прислать в Telegram</button><button class="btn" data-dl="0">Скачать текущее состояние</button>${r.db ? '<button class="btn" data-now="1">Сделать снимок сейчас</button>' : ''}</div>
       <div class="row" style="flex-wrap:wrap"><label class="grow" style="min-width:0;max-width:100%">Восстановить из файла (.json.gz из Telegram или «Скачать»)<input type="file" id="snapFile" style="max-width:100%;display:block" accept=".gz,.json,application/gzip,application/json"></label><button class="btn danger" data-file="1">Восстановить</button></div>
@@ -147,6 +147,19 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
       if (t === ov || t.closest('[data-close]')) return ov.remove();
       if (t.closest('[data-now]')) { await api('snapshotNow'); return openSnaps(); }
       if (t.closest('[data-rb]')) return openRb(r.list || []);
+      if (t.closest('[data-wba]')) {
+        const box = document.getElementById('wbaOut'); box.innerHTML = '<p class="muted">Проверяю снимки…</p>';
+        const w = await api('wbAudit'); if (w.error) { box.innerHTML = ''; return; }
+        const dt = (x) => new Date(x).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+        const V = { ok: '✅ пришло', no: '❌ не пришло (не заходил, самоцветы не прибавились)', unknown: '❓ заходил в игру — по самоцветам точно не понять' };
+        box.innerHTML = `<div class="card"><p class="muted"><small>Снимки в базе — с ${dt(w.first)}. Для каждого понедельника берутся снимки до и после 00:00 МСК: тройка по урону за прошлую неделю и их самоцветы до/после.</small></p>`
+          + (w.weeks.length ? w.weeks.map((x) => `<h4>Понедельник ${dt(x.boundary)} · снимки №${x.before.id} (${dt(x.before.at)}) → №${x.after.id} (${dt(x.after.at)})</h4>
+            <p><small>Неделя рейтинга после понедельника: ${x.ranksWeek === x.newWeek ? '✅ сменилась — выдача запускалась' : x.ranksWeek == null ? '⚠️ нет записи рейтинга в снимке' : '❌ не сменилась — выдачи не было'}</small></p>`
+            + (x.rows.length ? x.rows.map((p) => `<div style="border-top:1px solid rgba(255,255,255,.08);padding:6px 0">${['🥇', '🥈', '🥉'][p.place - 1]} <b>${esc(p.name)}</b> <small class="muted">${esc(p.uid)}</small><br><small>урон ${p.dmg.toLocaleString('ru-RU')} · приз ${p.prize} 💎 · самоцветы ${p.gemsBefore} → ${p.gemsAfter} (${p.delta >= 0 ? '+' : ''}${p.delta})</small><br>${V[p.verdict]}</div>`).join('') : '<p class="muted">Никто не бил мировых боссов</p>')).join('')
+            : '<p class="muted">Нет снимков вокруг понедельника</p>')
+          + (w.paid.length ? `<h4>Журнал выдач</h4>${w.paid.map((x) => `<div><small>${dt(x.at)}: ${x.rows.map((p) => `${p.place}. ${esc(p.name)} +${p.prize} 💎`).join(' · ')}</small></div>`).join('')}` : '') + '</div>';
+        return;
+      }
       const tgb = t.closest('[data-tg]'); if (tgb) return api('snapToTg', { id: Number(tgb.dataset.tg) || 0 });
       const dl = t.closest('[data-dl]'); if (dl) return saveSnap(Number(dl.dataset.dl) || 0);
       const rs = t.closest('[data-rs]');

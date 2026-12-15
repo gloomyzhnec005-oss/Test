@@ -1397,6 +1397,7 @@ admin.ctx.clanCheck = () => {
   return { live: !!r, pts: WAR_PTS, mult: Events.clanMult(), list, vaults };
 };
 // Админка: убрать вещь из хранилища клана
+admin.ctx.wbPrizeLog = () => Ranks.prizeLog(); // журнал выдач «Боссы недели» (админка → Бэкапы → проверка)
 admin.ctx.clanVaultDel = (cid, iid) => {
   const c = clans[cid] || Object.values(clans).find((x) => x.id === cid); if (!c) return { error: 'Клан не найден' };
   const it = (c.vault || []).find((i) => i.id === iid); if (!it) return { error: 'Вещи уже нет' };
@@ -1790,7 +1791,17 @@ const Ranks = (() => {
     if (state.week === w) return;
     const prev = state.week; state.week = w;
     const rows = Object.entries(profiles).filter(([, pr]) => pr.wbWeek && pr.wbWeek.w === prev).sort((a, b) => b[1].wbWeek.dmg - a[1].wbWeek.dmg).slice(0, 3);
-    rows.forEach(([uid, pr], i) => { pr.gems = (pr.gems || 0) + PRIZE[i]; notifyUid(uid, `🏆 Рейтинг недели «Мировые боссы»: ${i + 1} место! +${PRIZE[i]} 💎`); });
+    // 15.12: приз — письмом на почту (видно в игре, кнопка «Забрать»), каждая выдача — в журнал админки и в ranks.json (победители прошлой недели)
+    const done = rows.map(([uid, pr], i) => ({ place: i + 1, uid, name: pr.name || 'Герой', dmg: pr.wbWeek.dmg, prize: PRIZE[i] }));
+    for (const x of done) {
+      try { Mail.system(x.uid, { fromName: '🏆 Рейтинг недели', title: `«Мировые боссы»: ${x.place} место`, text: `Ваш урон по мировым боссам за неделю — ${x.dmg.toLocaleString('ru-RU')}, ${x.place} место. Награда — ${x.prize} 💎. Заберите её кнопкой «Забрать».`, gems: x.prize, keep: 1 }); }
+      catch (e) { console.error('wb prize mail', e); getProfile(x.uid).gems = (getProfile(x.uid).gems || 0) + x.prize; }
+      store.touch(x.uid);
+      notifyUid(x.uid, `🏆 Рейтинг недели «Мировые боссы»: ${x.place} место! ${x.prize} 💎 — на почте`);
+    }
+    state.last = { week: prev, at: Date.now(), rows: done.map(({ uid, ...x }) => x) };
+    state.log = [{ at: Date.now(), week: prev, rows: done }, ...(state.log || [])].slice(0, 20);
+    try { admin.log('ranks', done.length ? `🏆 Боссы недели: ${done.map((x) => `${x.place}. ${x.name} (${x.uid}) +${x.prize} 💎`).join(' · ')}` : '🏆 Боссы недели: никто не бил мировых боссов — призов нет'); } catch (e) { console.error('ranks log', e.message); }
     if (rows.length) evCast({ ev: 'boss', title: '🏆 Охотники недели на мировых боссов', text: rows.map(([uid, pr], i) => `${['🥇', '🥈', '🥉'][i]} ${pr.name || 'Герой'}`).join(' · ') });
     try { store.writeJSON('ranks.json', state); } catch (e) { console.error('ranks save', e.message); }
     saveProfiles(); cache = null;
@@ -1798,9 +1809,9 @@ const Ranks = (() => {
   function view(uid, tab) {
     const R = get(), list = R[tab] || R.lvl, key = tab === 'cl' || tab === 'war' ? ((clanOf(uid) || {}).id) : uid;
     const mine = list.find((x) => x.uid === key);
-    return { tab, list: list.slice(0, 50).map(({ name, val, place }) => ({ name, val, place })), me: mine ? { place: mine.place, val: mine.val } : null, weekEnds: R.weekEnds, prize: PRIZE };
+    return { tab, list: list.slice(0, 50).map(({ name, val, place }) => ({ name, val, place })), me: mine ? { place: mine.place, val: mine.val } : null, weekEnds: R.weekEnds, prize: PRIZE, last: tab === 'wb' && state.last ? state.last.rows : null };
   }
-  return { view, weekNo, reset: () => { cache = null; } };
+  return { view, weekNo, prizeLog: () => state.log || [], reset: () => { cache = null; } };
 })();
 // Уведомления в Telegram (server/push.js)
 const Push = require('./push')({

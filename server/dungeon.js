@@ -1543,7 +1543,7 @@ module.exports = function createDungeons(d) {
   function rewardWorldBoss(m) {
     const town = world.byId.get(m.zone)?.town;
     const st = wbState[town];
-    if (m.krampus) { if (st) st.bossId = null; if (d.ny && d.ny()) d.ny().krampusDown(m); return; } // Крампус: своя награда, расписание вечернего босса не трогаем
+    if (m.krampus) { if (st) st.bossId = null; if (d.wbWeek) for (const [uid, dmg] of Object.entries(m.contrib || {})) d.wbWeek(uid, dmg); if (d.ny && d.ny()) d.ny().krampusDown(m); return; } // 15.12: урон по Крампусу — тоже в рейтинг недели // Крампус: своя награда, расписание вечернего босса не трогаем
     if (st) { st.bossId = null; st.nextAt = nextWbAt(Date.now() + 60000); delete bossSt.wb[town]; bossSave(); }
     const total = Object.values(m.contrib).reduce((s, v) => s + v, 0) || 1;
     // Топ-10 по урону: редкие ресурсы (ядра мира, свитки грандмастера/легенды, камень удачи)
