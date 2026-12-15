@@ -242,8 +242,8 @@ module.exports = function createMeta(deps) {
   // Где добыть материал рецепта (подсказка в кузнице)
   // Обмен осколков: какой осколок нужен рецептам → из каких (3 штуки любого мира ступенью ниже) и за сколько золота
   const SHARD_SWAP = {
-    shardL2: { from: ['shardE1', 'shardE2', 'shardE3', 'shardE4'], n: 3, gold: 5000 },
-    shardA3: { from: ['shardL1', 'shardL2', 'shardL3', 'shardL4'], n: 3, gold: 15000 },
+    shardL2: { from: ['shardE1', 'shardE2', 'shardE3', 'shardE4'], n: 3, gold: 10000 },
+    shardA3: { from: ['shardL1', 'shardL2', 'shardL3', 'shardL4'], n: 3, gold: 30000 },
   };
   const srcOf = (k) => { const m = I.MATS[k]; if (!m) return ''; if (m.kind === 'res') return `Данж «${I.DG_NAMES[m.tier][m.dg]}»${m.rareRes ? ', полубосс и босс' : ''}`; if (m.kind === 'shard') return 'Разбор вещей'; return ''; };
   const UPGRADE_OFF = 'Повышения редкости больше нет: вещи куются по чертежам';
