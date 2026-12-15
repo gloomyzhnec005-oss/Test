@@ -1091,7 +1091,7 @@ window.Town = (() => {
     const rec = r.list.find((x) => x.id === bpPick) || r.list[0];
     bpPick = rec.id;
     const slot = (inner, ok, label, cls = '') => `<div class="cr-slot ${ok ? 'ok' : 'no'} ${cls}"><div class="cr-cell">${inner}</div><small>${label}</small></div>`;
-    const need = rec.mats.map((m) => slot(Bag.cell({ ...m, n: 1 }), m.have >= m.need, `${m.name} <b>${m.have}/${m.need}</b>${m.src ? `<i class="bp-src">${m.src}</i>` : ''}`));
+    const need = rec.mats.map((m) => slot(Bag.cell({ ...m, n: 1 }), m.have >= m.need, `${m.name} <b>${m.have}/${m.need}</b>${m.src ? `<i class="bp-src">${m.src}</i>` : ''}${m.swap && m.have < m.need ? `<button type="button" class="bp-swap" data-swap="${m.swap.to}" ${m.swap.have >= m.swap.n && r.gold >= m.swap.gold ? '' : 'disabled'}>🔄 Обмен: ${m.swap.n} × «${m.swap.from}» (у вас ${m.swap.have}) + 💰 ${m.swap.gold.toLocaleString('ru-RU')}</button>` : ''}`));
     need.push(slot(`<button class="it" style="--rc:#d4a63c"><span><img class="it-art" src="assets/ui/ic_coin.webp" alt=""></span></button>`, r.gold >= rec.gold, `Золото <b>${rec.gold.toLocaleString('ru-RU')}</b>`));
     crStones = Math.max(0, Math.min(crStones, r.stones, r.stone.max));
     const chance = Math.min(rec.chance >= 1 ? 1 : r.stone.cap, rec.chance + crStones * r.stone.per);
@@ -1104,6 +1104,7 @@ window.Town = (() => {
         <div><b>Камень удачи</b><small>${r.stones ? `+${Math.round(r.stone.per * 100)}% за камень, до ${r.stone.max} · у вас ${r.stones}` : 'Нет камней — редко падают с полубоссов и боссов'}</small></div>
         <button type="button" data-st="-1" ${crStones ? '' : 'disabled'}>−</button><em>${crStones}</em><button type="button" data-st="1" ${crStones < Math.min(r.stones, r.stone.max) ? '' : 'disabled'}>+</button></div>` : ''}
       <button class="l2-btn cr-go" ${rec.ok && rec.here ? '' : 'disabled'}>⚒️ ${rec.here ? (rec.ok ? 'Выковать' : 'Не хватает того, что тусклое') : `Ковать можно только в ${WORLD_IN[rec.tier]}`}</button>`);
+    view.querySelectorAll('[data-swap]').forEach((b) => { b.onclick = async () => { const out = await Bag.act('shardSwap', { to: b.dataset.swap }); toast(out.error || out.toast); if (!out.error) reload(); }; });
     const stone = view.querySelector('.cr-stone');
     if (stone) stone.onclick = (e) => { const b = e.target.closest('[data-st]'); if (!b || b.disabled) return; crStones += +b.dataset.st; reload(); };
     view.querySelector('.cr-go').onclick = async () => {

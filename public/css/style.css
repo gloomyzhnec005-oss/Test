@@ -1781,6 +1781,7 @@ canvas.skin { object-fit: contain; }
 .bp-ic .bp-it { position: absolute; left: 22%; top: 22%; width: 56%; height: 56%; }
 .bp-ic .bp-em { position: absolute; inset: 0; display: grid; place-items: center; font-size: 1.1em; }
 .bp-src { display: block; font-size: 10px; opacity: .7; }
+.bp-swap { display: block; margin: 4px auto 0; padding: 3px 6px; font-size: 10px; border-radius: 6px; border: 1px solid #d4a63c; background: #3a2c12; color: #ffd36a; cursor: pointer; } .bp-swap:disabled { opacity: .45; cursor: default; }
 /* Таверна: кости и драка */
 .dice-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
 .dice-row .l2-btn { flex: 1 1 auto; min-width: 70px; }

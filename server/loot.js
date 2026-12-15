@@ -15,6 +15,9 @@ const BP_DROP = {
   3: [['ancient', 0, 0.001, 0.005, 0.015, 0.04]],
   4: [['mythic', 0, 0.0005, 0.003, 0.01, 0.03]],
 };
+// Чертежи младшего мира в старшем (15.12): легендарные II мира падают и в III — героям выше 40 уровня не нужно
+// возвращаться во II мир за цепочкой «легендарная → древняя → мифическая». [редкость, мир чертежа, ...шансы как в BP_DROP]
+const BP_DROP_LOW = { 3: [['legendary', 2, 0, 0, 0.005, 0.015, 0.04]] };
 const BP_COL = { normal: 1, summon: 1, magic: 1, rare: 2, mini: 3, boss: 4, world: 5 };
 // Готовые вещи: босс данжа 1%, мировой босс 3% (× DROP_K). Редкость — старшая в мире (30%) или младшая
 const ITEM_P = { boss: 0.01, world: 0.03 };
@@ -38,6 +41,10 @@ function rollMats(m, tier, dungeon, luck = 1, cls = null, luckN = luck) {
     let p = ps[BP_COL[rank] - 1] || 0;
     if (!big) p *= rank === 'rare' ? 1 : RANK_K[rank] || 1;
     if (p && chanceN(p * DROP_K)) { const bp = I.rollBlueprint(tier, rar, (rank === 'boss' || rank === 'world') && Math.random() < 0.3, cls); if (bp) add(bp); }
+  }
+  for (const [rar, bt, ...ps] of BP_DROP_LOW[tier] || []) {
+    const p = ps[BP_COL[rank] - 1] || 0;
+    if (p && chanceN(p * DROP_K)) { const bp = I.rollBlueprint(bt, rar, (rank === 'boss' || rank === 'world') && Math.random() < 0.3, cls); if (bp) add(bp); }
   }
   // Готовые вещи — только боссы
   if (ITEM_P[rank] && chanceN(ITEM_P[rank] * DROP_K)) {
@@ -80,4 +87,4 @@ function rollMats(m, tier, dungeon, luck = 1, cls = null, luckN = luck) {
   return { mats, items };
 }
 
-module.exports = { rollMats, BP_DROP, DROP_K, RES_P };
+module.exports = { rollMats, BP_DROP, BP_DROP_LOW, DROP_K, RES_P };
