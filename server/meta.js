@@ -291,7 +291,7 @@ module.exports = function createMeta(deps) {
   const RUNE_PRICE = { common: 800, rare: 3500, epic: 12000 };
   // Вставка и извлечение рун — дорогие, чтобы руны не переставляли «когда захочется»: [золото вставки, золото извлечения, 💎 извлечения]
   // по редкости руны, × множитель мира руны. Извлечение в тот же день (МСК) дорожает: 2-е ×2, 3-е ×3…
-  const RUNE_SOCK = { common: [300, 1000, 0], rare: [1200, 4000, 0], epic: [4000, 12000, 0], legendary: [12000, 30000, 50], mythic: [30000, 75000, 150] };
+  const RUNE_SOCK = { common: [300, 1000, 0], rare: [1200, 4000, 0], epic: [4000, 12000, 0], legendary: [12000, 30000, 50], ancient: [20000, 50000, 100], mythic: [30000, 75000, 150] };
   const sockCost = (rune) => Math.round((RUNE_SOCK[rune.rar] || RUNE_SOCK.common)[0] * F(rune.tier || 1));
   const unsockCost = (pr, rune) => {
     const day = new Date(Date.now() + 3 * 36e5).toISOString().slice(0, 10);

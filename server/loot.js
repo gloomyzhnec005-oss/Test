@@ -24,7 +24,7 @@ const ITEM_P = { boss: 0.01, world: 0.03 };
 const ITEM_RAR = { 1: ['rare', 'common'], 2: ['legendary', 'epic'], 3: ['ancient', 'ancient'], 4: ['mythic', 'ancient'] };
 // Руны (16.12): снова падают — с «жёлтых», полубоссов, боссов и мировых боссов (× DROP_K). Редкость — по миру
 const RUNE_P = { rare: 0.01, mini: 0.05, boss: 0.1, world: 0.12 };
-const RUNE_RAR = { 1: { common: 70, rare: 30 }, 2: { rare: 60, epic: 35, legendary: 5 }, 3: { rare: 30, epic: 55, legendary: 15 }, 4: { epic: 60, legendary: 35, mythic: 5 } };
+const RUNE_RAR = { 1: { common: 70, rare: 30 }, 2: { rare: 60, epic: 35, legendary: 5 }, 3: { rare: 25, epic: 50, legendary: 18, ancient: 7 }, 4: { epic: 50, legendary: 30, ancient: 15, mythic: 5 } };
 // Ресурс обычного монстра данжа: ~8% (× DROP_K)
 const RES_P = 0.08;
 
