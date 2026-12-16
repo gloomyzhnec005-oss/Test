@@ -1288,7 +1288,7 @@ const Arena = require('./arena')({
   push: (kind, text, filter) => Push.sendAll(kind, text, filter), maxHeroLevel: (pr) => maxHeroLevel(pr), // сообщения от бота (арены, GRAM-лига)
 });
 // Профессии и Дом ремёсел (server/craft.js)
-const Craft = require('./craft')({
+const Craft = require('./craft')({ wsLevel: (uid) => wsLevel(uid),
   I, players, store, Econ, getProfile: (uid) => getProfile(uid), profiles: () => profiles, save: () => saveProfiles(),
   refresh: (p) => refreshPlayer(p), quest: (...a) => Q.track(...a), broadcast: (t) => evCast({ text: t }), scrollPrice: () => (meta.INVOICES.profScroll || {}).amount || 0,
 });
@@ -1409,6 +1409,18 @@ admin.ctx.clanVaultDel = (cid, iid) => {
 for (const c of Object.values(clans)) for (const it of c.vault || []) I.cleanItem(it); // старые «Золото»/«Опыт» в хранилищах кланов
 let clanSaveTm = null;
 const saveClans = () => { if (clanSaveTm) return; clanSaveTm = setTimeout(() => { clanSaveTm = null; try { store.writeJSON('clans.json', clans); } catch (e) { console.error('clans save', e.message); } }, 500); };
+// Мастерская клана (16.12): участники вкладывают золото и руду / эссенцию / ядра любого мира, 5 уровней.
+// Бонусы всем участникам: +5% опыта ремесла за уровень и −3% золота на ковку, слияние и вырезание рун, варку и готовку
+const WS = { need: [[300e3, 300], [800e3, 800], [2e6, 2000], [5e6, 5000], [10e6, 10000]], xp: 0.05, gold: 0.03 }; // xp и gold — те же, что в server/craft.js (WS_XP, WS_GOLD)
+const wsPts = (id) => { const m = /^(ore|ess|core)([1-4])$/.exec(id); return m ? ({ ore: 1, ess: 2, core: 20 })[m[1]] * +m[2] : 0; }; // очки ресурса: × мир
+const wsLevel = (x) => { const pr = typeof x === 'string' ? getProfile(x) : x, c = pr && pr.clan && clans[pr.clan]; return c && !c.system && c.ws ? c.ws.lv || 0 : 0; }; // x — uid или профиль
+function wsView(c, uid) {
+  const w = c.ws || { lv: 0, gold: 0, pts: 0, by: {} }, nd = WS.need[w.lv];
+  const top = Object.entries(w.by || {}).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([u, v]) => ({ name: getProfile(u).name || 'Герой', v }));
+  const M = getProfile(uid).mats || {};
+  return { lv: w.lv || 0, max: WS.need.length, gold: w.gold || 0, pts: w.pts || 0, need: nd ? { gold: nd[0], pts: nd[1] } : null, xp: Math.round(WS.xp * 100), disc: Math.round(WS.gold * 100), top,
+    mine: Object.keys(M).filter((k) => M[k] > 0 && wsPts(k)).map((k) => ({ id: k, n: M[k], pts: wsPts(k), name: I.MATS[k].name, icon: I.MATS[k].icon })).sort((a, b) => b.pts - a.pts) };
+}
 const clanOf = (uid) => { const id = getProfile(uid).clan; const c = id && clans[id]; return c && c.members.includes(uid) ? c : null; };
 // Замы главы (16.12): принимают заявки и разрешают брать из хранилища. Назначает и снимает только глава
 const isDep = (c, uid) => !!c && (c.deps || []).includes(uid);
@@ -1530,6 +1542,36 @@ function clanAct(p, d) {
     return { toast: `${req.name} принят в клан`, clan: clanView(mine) };
   }
   // Клановое хранилище: вложить вещь из сумки / забрать (участник — до 3 вещей в день, глава — без лимита)
+  if (d.op === 'ws') { if (!mine || mine.system) return { error: 'Мастерская есть в обычных кланах' }; return { ws: wsView(mine, p.uid) }; }
+  if (d.op === 'wsGive') {
+    if (!mine || mine.system) return { error: 'Мастерская есть в обычных кланах' };
+    const w = mine.ws ??= { lv: 0, gold: 0, pts: 0, by: {} }, nd = WS.need[w.lv];
+    if (!nd) return { error: 'Мастерская уже на высшем уровне' };
+    let v = 0;
+    if (d.gold) {
+      const g = Math.min(Math.floor(+d.gold) || 0, nd[0] - w.gold);
+      if (!(g > 0)) return { error: 'Золота на этот уровень уже хватает — нужны ресурсы' };
+      if (pr.gold < g) return { error: 'Не хватает золота' };
+      pr.gold -= g; Econ.gold('clanWs', -g); w.gold += g; v = g / 1000;
+    } else {
+      const id = String(d.mat || ''), pt = wsPts(id), have = (pr.mats || {})[id] || 0;
+      if (!pt) return { error: 'В мастерскую принимают руду, эссенцию и ядра' };
+      if (w.pts >= nd[1]) return { error: 'Ресурсов на этот уровень уже хватает — нужно золото' };
+      const n = Math.min(have, Math.max(1, Math.floor(+d.n) || 1), Math.ceil((nd[1] - w.pts) / pt));
+      if (!(n > 0)) return { error: 'Не хватает ресурса' };
+      I.takeMats(pr, { [id]: n }); w.pts += n * pt; v = n * pt;
+    }
+    w.by[p.uid] = Math.round((w.by[p.uid] || 0) + v);
+    let up = '';
+    if (w.gold >= nd[0] && w.pts >= nd[1]) {
+      w.lv++; w.gold = 0; w.pts = 0;
+      up = ` Мастерская клана — ${w.lv} уровень!`;
+      clanNotify(mine, `🔨 Мастерская клана достигла ${w.lv} уровня: +${Math.round(WS.xp * 100 * w.lv)}% опыта ремесла и −${Math.round(WS.gold * 100 * w.lv)}% золота на ремесло для всех`);
+      (mine.log ??= []).push(`🔨 Мастерская — ${w.lv} уровень`); if (mine.log.length > 50) mine.log.shift();
+    }
+    saveClans(); saveProfiles(); refreshPlayer(p);
+    return { toast: `🔨 Вклад принят.${up}`, ws: wsView(mine, p.uid) };
+  }
   if (d.op === 'vaultPut') {
     if (!mine) return { error: 'Вы не в клане' };
     if (mine.system) return { error: 'В Академии героев нет хранилища — оно есть в обычных кланах' };

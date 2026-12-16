@@ -82,6 +82,8 @@ const DQ_TEXT = {
   mini: (n) => `Победите ${n} полубоссов`, art: (n) => `Сделайте ${n} слияние рун, руну или варку`, cook: (n) => `Приготовьте еду ${n} раза`, ench: (n) => `Сделайте ${n} попыток заточки`, none: () => '',
 };
 const SCROLL = 'profScroll';
+// Мастерская клана (server/index.js → WS): за уровень +5% опыта ремесла и −3% золота на ремесло
+const WS_XP = 0.05, WS_GOLD = 0.03;
 
 module.exports = function createCraft(d) {
   const { I, players } = d;
@@ -95,6 +97,8 @@ module.exports = function createCraft(d) {
   const online = (uid) => [...players.values()].filter((o) => o.uid === uid && !o.offline);
   const chat = (uid, text) => { for (const o of online(uid)) o.socket.emit('chat', { sys: true, keep: true, text }); };
   const fmt = (n) => Math.round(n).toLocaleString('ru-RU');
+  const wsLv = (x) => (d.wsLevel && x ? d.wsLevel(x) || 0 : 0); // x — uid или профиль
+  const wsGoldK = (pr) => 1 - WS_GOLD * wsLv(pr); // скидка мастерской клана
 
   // ---------- Опыт и уровни ----------
   // Уровень упирается в выбор ветки (на 60 — только если у ветки 30 уровня есть ветки 60-го)
@@ -102,6 +106,7 @@ module.exports = function createCraft(d) {
   function gain(uid, pr, n) {
     const pf = pfOf(pr);
     if (!pf || !(n > 0) || pf.lv >= MAX) return;
+    n *= 1 + WS_XP * wsLv(uid); // мастерская клана
     pf.xp = (pf.xp || 0) + n;
     let up = 0;
     while (pf.lv < MAX && pf.xp >= need(pf)) {
@@ -213,9 +218,9 @@ module.exports = function createCraft(d) {
   // Ковка по чертежу: скидка на золото, прибавка к шансу, доля сгорающих ресурсов, «работа мастера»
   function forgeMods(pr, r) {
     const pf = pfOf(pr), s = pf && pf.id === 'craft' ? step(pf) : 0;
-    const mods = { goldK: 1, chance: 0, lose: 0.5, mw: 0 };
+    const mods = { goldK: wsGoldK(pr), chance: 0, lose: 0.5, mw: 0 };
     if (!s) return mods;
-    mods.goldK = 1 - 0.01 * s;
+    mods.goldK *= 1 - 0.01 * s;
     mods.chance = 0.005 * s + (pf.b30 === 'smith' ? 0.0025 * s : 0);
     if (pf.b30 === 'smith') mods.lose = 0.25;
     if ((pf.b60 === 'wpn' && r.cat === 'weapon') || (pf.b60 === 'arm' && r.cat !== 'weapon')) mods.mw = 0.5 * s;
@@ -315,7 +320,7 @@ module.exports = function createCraft(d) {
   // Самая старшая редкость, которую Мистик может слить (ключ — редкость входных рун)
   const topFuse = (pf) => Object.keys(FUSE_LV).filter((r) => pf.lv >= FUSE_LV[r] && (r !== 'ancient' || pf.b30 === 'runer')).pop();
   const canFuse = (pf, rar) => !!FUSE_LV[rar] && pf.lv >= FUSE_LV[rar] && (rar !== 'ancient' || pf.b30 === 'runer');
-  const fuseGold = (pf, rar, tier) => Math.round(FUSE_GOLD[rar] * (I.TIER_MULT[tier] || 1) * fuseGoldK(pf));
+  const fuseGold = (pf, rar, tier, pr) => Math.round(FUSE_GOLD[rar] * (I.TIER_MULT[tier] || 1) * fuseGoldK(pf) * wsGoldK(pr));
   const freeRunes = (pr) => (pr.items || []).filter((i) => i.cat === 'rune' && i.loc !== 'wh');
   const runeView = (it) => { const v = I.itemView(it); return { id: it.id, tpl: it.tpl, rar: it.rar, tier: it.tier || 1, n: 1 + (it.dupes || 0), bound: !!it.bound, name: v.name, icon: v.icon, color: v.color }; };
   function runeList(p) {
@@ -323,9 +328,9 @@ module.exports = function createCraft(d) {
     if (!isMyst(pf)) return { list: [] };
     const list = freeRunes(pr).map(runeView).sort((a, b) => b.tier - a.tier || (I.RAR_RANK[b.rar] || 0) - (I.RAR_RANK[a.rar] || 0));
     const cost = {};
-    for (const r of Object.keys(FUSE_LV)) cost[r] = { lv: FUSE_LV[r], ok: canFuse(pf, r), gold: [1, 2, 3, 4].map((t) => fuseGold(pf, r, t)), to: NEXT_RUNE[r] };
+    for (const r of Object.keys(FUSE_LV)) cost[r] = { lv: FUSE_LV[r], ok: canFuse(pf, r), gold: [1, 2, 3, 4].map((t) => fuseGold(pf, r, t, pr)), to: NEXT_RUNE[r] };
     const tpls = Object.entries(I.TEMPLATES.rune).map(([id, t]) => ({ id, name: t.name, icon: t.icon }));
-    const carve = pf.b30 === 'runer' ? Object.fromEntries(Object.entries(CARVE).map(([r, c]) => [r, [1, 2, 3, 4].map((t) => ({ ess: c.ess, gold: Math.round(c.gold * (I.TIER_MULT[t] || 1) * fuseGoldK(pf)), have: (pr.mats || {})[`ess${t}`] || 0 }))])) : null;
+    const carve = pf.b30 === 'runer' ? Object.fromEntries(Object.entries(CARVE).map(([r, c]) => [r, [1, 2, 3, 4].map((t) => ({ ess: c.ess, gold: Math.round(c.gold * (I.TIER_MULT[t] || 1) * fuseGoldK(pf) * wsGoldK(pr)), have: (pr.mats || {})[`ess${t}`] || 0 }))])) : null;
     return { list, used: fuseUsed(pf), max: fuseMax(pf), cost, runer: pf.b30 === 'runer', tpls, carve };
   }
   // Взять одну копию руны: со звёздами — минус звезда, иначе руна уходит
@@ -346,7 +351,7 @@ module.exports = function createCraft(d) {
     if (all.some((i) => i.rar !== rar || (i.tier || 1) !== tier)) return { error: 'Нужны три руны одной редкости и одного мира' };
     if (!NEXT_RUNE[rar]) return { error: 'Мифические руны не сливаются' };
     if (!canFuse(pf, rar)) return { error: rar === 'ancient' ? 'Древние руны сливает Рунолог с 80 уровня ремесла' : `Такие руны сливают с ${FUSE_LV[rar]} уровня ремесла` };
-    const gold = fuseGold(pf, rar, tier);
+    const gold = fuseGold(pf, rar, tier, pr);
     if (pr.gold < gold) return { error: `Нужно ${fmt(gold)} 💰` };
     const pickTpl = pf.b30 === 'runer' && I.TEMPLATES.rune[tpl] ? tpl : null;
     pr.gold -= gold; d.Econ.gold('craft', -gold);
@@ -364,7 +369,7 @@ module.exports = function createCraft(d) {
     if (!pf || pf.b30 !== 'runer') return { error: 'Руны вырезает Рунолог' };
     if (!C || !(tier >= 1 && tier <= 4)) return { error: 'Нет такой руны' };
     if (fuseUsed(pf) >= fuseMax(pf)) return { error: 'Работа с рунами на сегодня закончилась — завтра продолжите' };
-    const gold = Math.round(C.gold * (I.TIER_MULT[tier] || 1) * fuseGoldK(pf)), ess = `ess${tier}`;
+    const gold = Math.round(C.gold * (I.TIER_MULT[tier] || 1) * fuseGoldK(pf) * wsGoldK(pr)), ess = `ess${tier}`;
     if (pr.gold < gold) return { error: `Нужно ${fmt(gold)} 💰` };
     if (((pr.mats || {})[ess] || 0) < C.ess) return { error: `Нужно: ${I.MATS[ess].name} ×${C.ess}` };
     pr.gold -= gold; d.Econ.gold('craft', -gold);
@@ -381,17 +386,17 @@ module.exports = function createCraft(d) {
     const pr = d.getProfile(p.uid), pf = pfOf(pr), M = pr.mats || {};
     if (!pf || pf.b30 !== 'alch') return { list: [] };
     return { herbs: HERBS.map((h) => ({ ...I.matView(h, M[h] || 0), have: M[h] || 0 })), double: step(pf),
-      list: Object.entries(BREW).map(([id, r]) => ({ id, ...I.matView(id, r.n), need: Object.entries(r.need).map(([h, n]) => ({ icon: I.MATS[h].icon, name: I.MATS[h].name, n, have: M[h] || 0 })), gold: r.gold, n: r.n, have: M[id] || 0 })) };
+      list: Object.entries(BREW).map(([id, r]) => ({ id, ...I.matView(id, r.n), need: Object.entries(r.need).map(([h, n]) => ({ icon: I.MATS[h].icon, name: I.MATS[h].name, n, have: M[h] || 0 })), gold: Math.round(r.gold * wsGoldK(pr)), n: r.n, have: M[id] || 0 })) };
   }
   function brew(p, id, times) {
     const pr = d.getProfile(p.uid), pf = pfOf(pr), r = BREW[id];
     if (!pf || pf.b30 !== 'alch') return { error: 'Зелья варит Алхимик' };
     if (!r) return { error: 'Нет такого рецепта' };
-    const k = Math.max(1, Math.min(10, Math.floor(+times || 1)));
+    const k = Math.max(1, Math.min(10, Math.floor(+times || 1))), bg = Math.round(r.gold * wsGoldK(pr));
     const miss = Object.entries(r.need).find(([h, n]) => ((pr.mats || {})[h] || 0) < n * k);
     if (miss) return { error: `Нужно: ${I.MATS[miss[0]].name} ×${miss[1] * k}` };
-    if (pr.gold < r.gold * k) return { error: `Нужно ${fmt(r.gold * k)} 💰` };
-    pr.gold -= r.gold * k; d.Econ.gold('craft', -r.gold * k);
+    if (pr.gold < bg * k) return { error: `Нужно ${fmt(bg * k)} 💰` };
+    pr.gold -= bg * k; d.Econ.gold('craft', -bg * k);
     I.takeMats(pr, Object.fromEntries(Object.entries(r.need).map(([h, n]) => [h, n * k])));
     let n = 0, dbl = 0;
     for (let i = 0; i < k; i++) { const two = Math.random() < 0.01 * step(pf); n += r.n * (two ? 2 : 1); dbl += two; }
@@ -403,19 +408,19 @@ module.exports = function createCraft(d) {
 
   // ---------- Повар: готовка ----------
   const isCook = (pf) => !!pf && pf.id === 'cook';
-  const cookGoldK = (pf) => (pf.b30 === 'chef' ? 0.6 : 1);
+  const cookGoldK = (pf, pr) => (pf.b30 === 'chef' ? 0.6 : 1) * wsGoldK(pr);
   const cookDouble = (pf) => step(pf) * (pf.b30 === 'chef' ? 2 : 1); // %
   function cookList(p) {
     const pr = d.getProfile(p.uid), pf = pfOf(pr), M = pr.mats || {};
     if (!isCook(pf)) return { list: [] };
     return { ingr: ['meat', 'mushroom', 'spices'].map((h) => ({ ...I.matView(h, M[h] || 0), have: M[h] || 0 })), double: cookDouble(pf), spice: SPICE_PRICE,
-      list: Object.entries(COOK).map(([id, r]) => ({ id, ...I.matView(id, r.n), desc: I.MATS[id].desc, need: Object.entries(r.need).map(([h, n]) => ({ icon: I.MATS[h].icon, name: I.MATS[h].name, n, have: M[h] || 0 })), gold: Math.round(r.gold * cookGoldK(pf)), n: r.n, have: M[id] || 0 })) };
+      list: Object.entries(COOK).map(([id, r]) => ({ id, ...I.matView(id, r.n), desc: I.MATS[id].desc, need: Object.entries(r.need).map(([h, n]) => ({ icon: I.MATS[h].icon, name: I.MATS[h].name, n, have: M[h] || 0 })), gold: Math.round(r.gold * cookGoldK(pf, pr)), n: r.n, have: M[id] || 0 })) };
   }
   function cook(p, id, times) {
     const pr = d.getProfile(p.uid), pf = pfOf(pr), r = COOK[id];
     if (!isCook(pf)) return { error: 'Еду готовит Повар' };
     if (!r) return { error: 'Нет такого рецепта' };
-    const k = Math.max(1, Math.min(10, Math.floor(+times || 1))), gold = Math.round(r.gold * cookGoldK(pf)) * k;
+    const k = Math.max(1, Math.min(10, Math.floor(+times || 1))), gold = Math.round(r.gold * cookGoldK(pf, pr)) * k;
     const miss = Object.entries(r.need).find(([h, n]) => ((pr.mats || {})[h] || 0) < n * k);
     if (miss) return { error: `Нужно: ${I.MATS[miss[0]].name} ×${miss[1] * k}` };
     if (pr.gold < gold) return { error: `Нужно ${fmt(gold)} 💰` };
@@ -525,7 +530,7 @@ module.exports = function createCraft(d) {
     return {
       prof: pf ? { id: pf.id, name: PROF[pf.id].name, icon: PROF[pf.id].icon, title: title(pf), lv: pf.lv, xp: Math.floor(pf.xp || 0), need: pf.lv >= MAX ? 0 : need(pf), step: step(pf),
         b30: pf.b30, b60: pf.b60, pick30: pf.lv >= 30 ? PROF[pf.id].b30.map(brView) : null, pick60: pf.lv >= 60 && pf.b30 && BR[pf.b30] && BR[pf.b30].b60.length ? BR[pf.b30].b60.map(brView) : null,
-        effects: effects(pf), next: pf.lv < MAX ? effects({ ...pf, lv: (step(pf) + 1) * 5 }) : [], nextLv: (step(pf) + 1) * 5,
+        effects: effects(pf).concat(wsLv(pr) ? [`🔨 Мастерская клана ${wsLv(pr)} ур.: +${Math.round(WS_XP * 100 * wsLv(pr))}% опыта ремесла, −${Math.round(WS_GOLD * 100 * wsLv(pr))}% золота на ремесло`] : []), next: pf.lv < MAX ? effects({ ...pf, lv: (step(pf) + 1) * 5 }) : [], nextLv: (step(pf) + 1) * 5,
         daily: q && { ...q, reward: dqReward(pf) }, copies: pf.b30 === 'draft' ? { used: copiesUsed(pf), max: copiesMax(pf) } : null,
         runes: isMyst(pf), brew: pf.b30 === 'alch', cook: isCook(pf) } : null,
       profs: Object.entries(PROF).map(([id, x]) => ({ id, name: x.name, icon: x.icon, desc: x.desc, soon: !!x.soon, b30: x.b30.map((b) => ({ id: b, name: BR[b].name, desc: BR[b].desc, soon: !!BR[b].soon, b60: BR[b].b60.map((c) => ({ id: c, name: BR[c].name, desc: BR[c].desc })) })) })),

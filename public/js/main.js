@@ -1065,9 +1065,45 @@
           }
           return box;
         };
+        // Мастерская клана: вклады золотом и ресурсами, 5 уровней, бонус ремесла всем участникам
+        const workshop = async () => {
+          const r = await clanAct({ op: 'ws' }), W = r.ws;
+          const box = document.createElement('div');
+          if (!W) { box.innerHTML = `<p class="sheet-hint">${r.error || 'Нет связи'}</p>`; return box; }
+          const pct = (a, b) => Math.min(100, Math.floor((a / b) * 100));
+          box.innerHTML = `<div class="pass-head"><img src="assets/ui/clan_workshop.webp" alt="" style="width:110px;display:block;margin:0 auto 4px"><b>🔨 Мастерская клана · ${W.lv} / ${W.max} уровень</b>
+            <small>Бонус всем участникам: +${W.xp * W.lv}% опыта ремесла и −${W.disc * W.lv}% золота на ковку, слияние и вырезание рун, варку и готовку. Каждый уровень: +${W.xp}% и −${W.disc}%.</small></div>
+            ${W.need ? `<div class="ic-sec">До ${W.lv + 1} уровня</div>
+            <small>💰 Золото: ${W.gold.toLocaleString('ru-RU')} / ${W.need.gold.toLocaleString('ru-RU')}</small><div class="br-hp" style="height:8px;margin:3px 0 8px"><i style="width:${pct(W.gold, W.need.gold)}%"></i></div>
+            <small>⛏️ Ресурсы: ${W.pts.toLocaleString('ru-RU')} / ${W.need.pts.toLocaleString('ru-RU')} очков</small><div class="br-hp" style="height:8px;margin:3px 0 8px"><i style="width:${pct(W.pts, W.need.pts)}%"></i></div>
+            <div class="cl-btns" style="max-width:none;justify-content:flex-start"><button class="l2-btn ws-g" data-g="10000">💰 10 000</button><button class="l2-btn ws-g" data-g="100000">💰 100 000</button><button class="l2-btn ws-g" data-g="1000000">💰 1 000 000</button></div>
+            <p class="sheet-hint">Очки ресурсов: руда — 1 × мир, эссенция — 2 × мир, ядро — 20 × мир.</p><div class="ws-mats"></div>` : '<p class="sheet-hint">Мастерская на высшем уровне.</p>'}
+            <div class="ic-sec">Больше всех вложили</div><div class="ws-top"></div>`;
+          box.querySelectorAll('.ws-g').forEach((b) => { b.onclick = async () => { const x = await clanAct({ op: 'wsGive', gold: +b.dataset.g }); Town.toast(x.error || x.toast); if (!x.error) reopen(WS_TAB); }; });
+          const mm = box.querySelector('.ws-mats');
+          if (mm) {
+            if (!W.mine.length) mm.innerHTML = '<small>У вас нет руды, эссенции или ядер.</small>';
+            for (const x of W.mine) {
+              const row = document.createElement('div'); row.className = 'nb-step';
+              row.innerHTML = `<div class="nb-txt"><b>${x.icon} ${x.name}</b><small>у вас ${x.n} · ${x.pts} очк. за штуку</small></div><button class="l2-btn nb-go">×10</button><button class="l2-btn nb-go">Всё</button>`;
+              const [b1, b2] = row.querySelectorAll('button');
+              const give = async (n) => { const q = await clanAct({ op: 'wsGive', mat: x.id, n }); Town.toast(q.error || q.toast); if (!q.error) reopen(WS_TAB); };
+              b1.onclick = () => give(10); b2.onclick = () => give(x.n);
+              mm.append(row);
+            }
+          }
+          const tp = box.querySelector('.ws-top');
+          if (!W.top.length) tp.innerHTML = '<small>Пока никто — станьте первым!</small>';
+          W.top.forEach((t, i) => { const row = document.createElement('div'); row.className = 'top-row'; row.innerHTML = `<span>${i + 1}</span><b class="notr"></b><em>${t.v.toLocaleString('ru-RU')}</em>`; row.querySelector('b').textContent = t.name; tp.append(row); });
+          box.insertAdjacentHTML('beforeend', '<p class="sheet-hint">Вклад засчитывается так: 1 000 💰 = 1 очко, ресурсы — по очкам.</p>');
+          return box;
+        };
+        const tabList = [['Участники', members], ...(c.system ? [] : [['Задания' + (ready ? ` (${ready})` : ''), quests]]), ...(c.system && !c.vault.length ? [] : [[`Хранилище (${c.vault.length})`, vault]]),
+          ...(boss ? [[`Заявки${c.reqs.length ? ` (${c.reqs.length})` : ''}`, reqs]] : []), ['Рейтинг кланов', clanList(c.system ? c.id : false)]];
+        const WS_TAB = tabList.length;
+        if (!c.system) tabList.push(['🔨 Мастерская', workshop]);
         // Академия героев — клан для обучения: только участники и чат, без заданий и хранилища (оставшиеся там вещи можно забрать)
-        Town.open('🛡️ Клан', Town.tabs([['Участники', members], ...(c.system ? [] : [['Задания' + (ready ? ` (${ready})` : ''), quests]]), ...(c.system && !c.vault.length ? [] : [[`Хранилище (${c.vault.length})`, vault]]),
-          ...(boss ? [[`Заявки${c.reqs.length ? ` (${c.reqs.length})` : ''}`, reqs]] : []), ['Рейтинг кланов', clanList(c.system ? c.id : false)]], tabIdx));
+        Town.open('🛡️ Клан', Town.tabs(tabList, tabIdx));
       };
       socket.on('clanInvite', (d) => {
         const box = $('partyInvite');
