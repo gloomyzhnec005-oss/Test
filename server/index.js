@@ -431,7 +431,7 @@ app.get('/api/wiki', (req, res) => {
       itemRar: I.ITEM_RARITIES, rarOrder: I.RARITY_ORDER, drops: MOBX.bal2() ? { ...C.DROPS, chance: C.DROPS.chance * 0.25, weights: Object.fromEntries(Object.entries(C.DROPS.weights).map(([t, w]) => [t, dropW2(w, 'normal')])) } : C.DROPS, bal2: MOBX.bal2(), slots: I.SLOT_NAMES, attrs: I.ATTRS, caps: I.CAPS,
       wish: { rates: Wish.RATES, soft: Wish.SOFT, hard: Wish.HARD, legEvery: Wish.LEG_EVERY, gemsPerWish: Wish.GEMS_PER_WISH, dupeMax: C.GACHA.heroDupeMax },
       gear: { pity: meta.SHOP.pity, free: meta.SHOP.freeItemSpins, freeSub: meta.SHOP.freeItemSpinsSub, gemsPerWish: meta.SHOP.gemsPerWish },
-      bp: { recipe: I.BP_RECIPE, rar: I.BP_RAR, drop: Loot.BP_DROP, k: Loot.DROP_K, res: Loot.RES_P, dg: I.DG_NAMES, items: I.DG_RES },
+      bp: { recipe: I.BP_RECIPE, rar: I.BP_RAR, drop: Loot.BP_DROP, low: Loot.BP_DROP_LOW, k: Loot.DROP_K, res: Loot.RES_P, dg: I.DG_NAMES, items: I.DG_RES },
       craft: I.WORLD_CRAFT, luck: I.LUCK_STONE, upgrade: I.UPGRADE, craftSlots: I.CRAFT_SLOTS, mats: Object.fromEntries(Object.entries(I.MATS).filter(([, m]) => !m.removed).map(([k, m]) => [k, { name: m.name, icon: m.icon, kind: m.kind, desc: m.desc, buy: m.buy }])),
       runes: Object.entries(I.TEMPLATES.rune).map(([id, r]) => ({ id, name: r.name, icon: r.icon, base: r.base })),
       sets: Object.values(I.SETS).filter((s) => !s.old).map((s) => ({ ...I.setView(s), slots: I.grpSlots(s.tier) })), setSlots: I.SET_SLOTS, groups: Object.fromEntries(I.GROUP_ORDER.map((g) => [g, { name: I.SET_GROUPS[g].name, classes: I.SET_GROUPS[g].classes }])), // энциклопедия → Комплекты (10.12)
@@ -1288,10 +1288,12 @@ const Arena = require('./arena')({
   push: (kind, text, filter) => Push.sendAll(kind, text, filter), maxHeroLevel: (pr) => maxHeroLevel(pr), // сообщения от бота (арены, GRAM-лига)
 });
 // Профессии и Дом ремёсел (server/craft.js)
-const Craft = require('./craft')({
+const Craft = require('./craft')({ wsLevel: (uid) => wsLevel(uid),
   I, players, store, Econ, getProfile: (uid) => getProfile(uid), profiles: () => profiles, save: () => saveProfiles(),
   refresh: (p) => refreshPlayer(p), quest: (...a) => Q.track(...a), broadcast: (t) => evCast({ text: t }), scrollPrice: () => (meta.INVOICES.profScroll || {}).amount || 0,
 });
+// Точки сбора: травы, руда, кристаллы (server/gather.js)
+const Gather = require('./gather')({ world, I, Craft, getProfile: (uid) => getProfile(uid), giveMats: (...a) => giveMats(...a), save: () => saveProfiles() });
 // Доска заказов Дома ремёсел (server/orders.js): ковка и копии чертежей у мастеров за ⭐ / GRAM
 const Orders = require('./orders')({
   I, players, store, Econ, getProfile: (uid) => getProfile(uid), profiles: () => profiles, notifyUid: (uid, t) => notifyUid(uid, t),
@@ -1312,7 +1314,7 @@ const Tavern = require('./tavern')({
   get gram() { return Trade; },
 });
 // ---------- Кланы (data/clans.json): название, тег, глава, участники, история кланового чата ----------
-const CLAN = { price: 10000, max: 30, vault: 50, takesPerDay: 3, takeWaitDays: 7 };
+const CLAN = { price: 10000, max: 30, vault: 50, takesPerDay: 3, takeWaitDays: 7, deps: 2 };
 // Хранилище: брать могут глава и те, кому он разрешил, — не раньше 7 дней после вступления (не обход Торгового дома: вступил, взял, вышел).
 // c.joined[uid] — когда вступил (у вступивших до 13.12 записи нет — срок уже прошёл), c.takers — кому глава разрешил брать
 const clanJoin = (c, uid) => { (c.joined ??= {})[uid] = Date.now(); };
@@ -1397,6 +1399,7 @@ admin.ctx.clanCheck = () => {
   return { live: !!r, pts: WAR_PTS, mult: Events.clanMult(), list, vaults };
 };
 // Админка: убрать вещь из хранилища клана
+admin.ctx.wbPrizeLog = () => Ranks.prizeLog(); // журнал выдач «Боссы недели» (админка → Бэкапы → проверка)
 admin.ctx.clanVaultDel = (cid, iid) => {
   const c = clans[cid] || Object.values(clans).find((x) => x.id === cid); if (!c) return { error: 'Клан не найден' };
   const it = (c.vault || []).find((i) => i.id === iid); if (!it) return { error: 'Вещи уже нет' };
@@ -1406,12 +1409,27 @@ admin.ctx.clanVaultDel = (cid, iid) => {
 for (const c of Object.values(clans)) for (const it of c.vault || []) I.cleanItem(it); // старые «Золото»/«Опыт» в хранилищах кланов
 let clanSaveTm = null;
 const saveClans = () => { if (clanSaveTm) return; clanSaveTm = setTimeout(() => { clanSaveTm = null; try { store.writeJSON('clans.json', clans); } catch (e) { console.error('clans save', e.message); } }, 500); };
+// Мастерская клана (16.12): участники вкладывают золото и руду / эссенцию / ядра любого мира, 5 уровней.
+// Бонусы всем участникам: +5% опыта ремесла за уровень и −3% золота на ковку, слияние и вырезание рун, варку и готовку
+const WS = { need: [[300e3, 300], [800e3, 800], [2e6, 2000], [5e6, 5000], [10e6, 10000]], xp: 0.05, gold: 0.03 }; // xp и gold — те же, что в server/craft.js (WS_XP, WS_GOLD)
+const wsPts = (id) => { const m = /^(ore|ess|core)([1-4])$/.exec(id); return m ? ({ ore: 1, ess: 2, core: 20 })[m[1]] * +m[2] : 0; }; // очки ресурса: × мир
+const wsLevel = (x) => { const pr = typeof x === 'string' ? getProfile(x) : x, c = pr && pr.clan && clans[pr.clan]; return c && !c.system && c.ws ? c.ws.lv || 0 : 0; }; // x — uid или профиль
+function wsView(c, uid) {
+  const w = c.ws || { lv: 0, gold: 0, pts: 0, by: {} }, nd = WS.need[w.lv];
+  const top = Object.entries(w.by || {}).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([u, v]) => ({ name: getProfile(u).name || 'Герой', v }));
+  const M = getProfile(uid).mats || {};
+  return { lv: w.lv || 0, max: WS.need.length, gold: w.gold || 0, pts: w.pts || 0, need: nd ? { gold: nd[0], pts: nd[1] } : null, xp: Math.round(WS.xp * 100), disc: Math.round(WS.gold * 100), top,
+    mine: Object.keys(M).filter((k) => M[k] > 0 && wsPts(k)).map((k) => ({ id: k, n: M[k], pts: wsPts(k), name: I.MATS[k].name, icon: I.MATS[k].icon })).sort((a, b) => b.pts - a.pts) };
+}
 const clanOf = (uid) => { const id = getProfile(uid).clan; const c = id && clans[id]; return c && c.members.includes(uid) ? c : null; };
+// Замы главы (16.12): принимают заявки и разрешают брать из хранилища. Назначает и снимает только глава
+const isDep = (c, uid) => !!c && (c.deps || []).includes(uid);
+const canManage = (c, uid) => !!c && (c.leader === uid || isDep(c, uid));
 const clanNotify = (c, text) => { for (const o of players.values()) if (c.members.includes(o.uid)) o.socket.emit('chat', { sys: true, ch: 'clan', text }); };
 function clanView(c) {
   const online = new Set([...players.values()].map((o) => o.uid));
   return { id: c.id, name: c.name, tag: c.tag, leader: c.leader, max: c.system ? 999 : CLAN.max, system: !!c.system,
-    members: c.members.map((uid) => { const pr = getProfile(uid); return { uid, name: pr.name || 'Герой', online: online.has(uid), leader: uid === c.leader, take: (c.takers || []).includes(uid), wait: takeWait(c, uid), lvl: (pr.acct || {}).level || 1, seen: pr.lastSeen || 0 }; }), // уровень и последний вход — глава видит, кто играет
+    members: c.members.map((uid) => { const pr = getProfile(uid); return { uid, name: pr.name || 'Герой', online: online.has(uid), leader: uid === c.leader, dep: isDep(c, uid), take: (c.takers || []).includes(uid), wait: takeWait(c, uid), lvl: (pr.acct || {}).level || 1, seen: pr.lastSeen || 0 }; }), // уровень и последний вход — глава видит, кто играет
     war: { pts: c.war && c.war.w === warWeek() ? c.war.pts : 0, reign: c.reignUntil > Date.now() ? c.reignUntil : 0, reigns: c.reigns || 0, pool: c.reignPool || 0 },
     log: (c.log || []).slice(-30), vault: (c.vault || []).map((it) => ({ ...I.itemView(it), by: it.clanBy || '' })), vaultMax: CLAN.vault,
     rating: clanRating(c), reqs: (c.reqs || []).map((r) => ({ uid: r.uid, name: r.name, lvl: r.lvl, at: r.at })) };
@@ -1506,11 +1524,11 @@ function clanAct(p, d) {
     if (c.reqs.length >= 50) return { error: 'У клана слишком много заявок — попробуйте позже' };
     c.reqs.push({ uid: p.uid, name: p.name, lvl: p.char ? p.char.level : 1, at: Date.now() });
     saveClans();
-    notifyUid(c.leader, `🛡️ Заявка в клан «${c.name}» от ${p.name} (ур. ${p.char ? p.char.level : 1}) — Игра → Клан → Заявки`);
+    for (const u of [c.leader, ...(c.deps || [])]) notifyUid(u, `🛡️ Заявка в клан «${c.name}» от ${p.name} (ур. ${p.char ? p.char.level : 1}) — Игра → Клан → Заявки`);
     return { toast: `Заявка в клан «${c.name}» отправлена — ждите ответа главы` };
   }
   if (d.op === 'reqAccept' || d.op === 'reqDecline') {
-    if (!mine || mine.leader !== p.uid) return { error: 'Заявки рассматривает глава клана' };
+    if (!canManage(mine, p.uid)) return { error: 'Заявки рассматривают глава клана и его замы' };
     const uid = String(d.uid || ''), req = (mine.reqs || []).find((r) => r.uid === uid);
     if (!req) return { error: 'Заявки уже нет' };
     mine.reqs = mine.reqs.filter((r) => r.uid !== uid);
@@ -1524,6 +1542,36 @@ function clanAct(p, d) {
     return { toast: `${req.name} принят в клан`, clan: clanView(mine) };
   }
   // Клановое хранилище: вложить вещь из сумки / забрать (участник — до 3 вещей в день, глава — без лимита)
+  if (d.op === 'ws') { if (!mine || mine.system) return { error: 'Мастерская есть в обычных кланах' }; return { ws: wsView(mine, p.uid) }; }
+  if (d.op === 'wsGive') {
+    if (!mine || mine.system) return { error: 'Мастерская есть в обычных кланах' };
+    const w = mine.ws ??= { lv: 0, gold: 0, pts: 0, by: {} }, nd = WS.need[w.lv];
+    if (!nd) return { error: 'Мастерская уже на высшем уровне' };
+    let v = 0;
+    if (d.gold) {
+      const g = Math.min(Math.floor(+d.gold) || 0, nd[0] - w.gold);
+      if (!(g > 0)) return { error: 'Золота на этот уровень уже хватает — нужны ресурсы' };
+      if (pr.gold < g) return { error: 'Не хватает золота' };
+      pr.gold -= g; Econ.gold('clanWs', -g); w.gold += g; v = g / 1000;
+    } else {
+      const id = String(d.mat || ''), pt = wsPts(id), have = (pr.mats || {})[id] || 0;
+      if (!pt) return { error: 'В мастерскую принимают руду, эссенцию и ядра' };
+      if (w.pts >= nd[1]) return { error: 'Ресурсов на этот уровень уже хватает — нужно золото' };
+      const n = Math.min(have, Math.max(1, Math.floor(+d.n) || 1), Math.ceil((nd[1] - w.pts) / pt));
+      if (!(n > 0)) return { error: 'Не хватает ресурса' };
+      I.takeMats(pr, { [id]: n }); w.pts += n * pt; v = n * pt;
+    }
+    w.by[p.uid] = Math.round((w.by[p.uid] || 0) + v);
+    let up = '';
+    if (w.gold >= nd[0] && w.pts >= nd[1]) {
+      w.lv++; w.gold = 0; w.pts = 0;
+      up = ` Мастерская клана — ${w.lv} уровень!`;
+      clanNotify(mine, `🔨 Мастерская клана достигла ${w.lv} уровня: +${Math.round(WS.xp * 100 * w.lv)}% опыта ремесла и −${Math.round(WS.gold * 100 * w.lv)}% золота на ремесло для всех`);
+      (mine.log ??= []).push(`🔨 Мастерская — ${w.lv} уровень`); if (mine.log.length > 50) mine.log.shift();
+    }
+    saveClans(); saveProfiles(); refreshPlayer(p);
+    return { toast: `🔨 Вклад принят.${up}`, ws: wsView(mine, p.uid) };
+  }
   if (d.op === 'vaultPut') {
     if (!mine) return { error: 'Вы не в клане' };
     if (mine.system) return { error: 'В Академии героев нет хранилища — оно есть в обычных кланах' };
@@ -1545,10 +1593,11 @@ function clanAct(p, d) {
     saveClans(); saveProfiles();
     return { toast: 'Предмет в хранилище клана', clan: clanView(mine) };
   }
-  if (d.op === 'vaultAllow') { // глава: разрешить или запретить участнику брать из хранилища
-    if (!mine || mine.leader !== p.uid) return { error: 'Разрешать может только глава клана' };
+  if (d.op === 'vaultAllow') { // глава и замы: разрешить или запретить участнику брать из хранилища
+    if (!canManage(mine, p.uid)) return { error: 'Разрешают глава клана и его замы' };
     const uid = String(d.uid || '');
     if (uid === p.uid || !mine.members.includes(uid)) return { error: 'Нет такого участника' };
+    if (uid === mine.leader || (mine.leader !== p.uid && isDep(mine, uid))) return { error: 'Разрешения главы и замов меняет только глава' };
     mine.takers = (mine.takers || []).filter((u) => u !== uid);
     if (d.on) mine.takers.push(uid);
     saveClans();
@@ -1627,16 +1676,47 @@ function clanAct(p, d) {
     if (mine.system) { leaveAcademy(p.uid); pr.academyLeft = true; setClanTag(p.uid); return { toast: 'Вы вышли из Академии героев' }; }
     mine.members = mine.members.filter((u) => u !== p.uid); clanOut(mine, p.uid); pr.clan = null;
     if (!mine.members.length) delete clans[mine.id];
-    else { if (mine.leader === p.uid) mine.leader = mine.members[0]; clanNotify(mine, `🛡️ ${p.name} покинул клан`); }
+    else {
+      mine.deps = (mine.deps || []).filter((u) => u !== p.uid);
+      if (mine.leader === p.uid) { mine.leader = mine.deps[0] || mine.members[0]; mine.deps = mine.deps.filter((u) => u !== mine.leader); clanNotify(mine, `👑 Новый глава клана — ${getProfile(mine.leader).name || 'Герой'}`); }
+      clanNotify(mine, `🛡️ ${p.name} покинул клан`);
+    }
     if (!mine.members.length) for (const it of mine.vault || []) { delete it.clanBy; it.loc = 'wh'; pr.items.push(it); } // последний забирает хранилище на склад
     saveClans(); saveProfiles(); setClanTag(p.uid);
     return { toast: 'Вы покинули клан' };
+  }
+  if (d.op === 'deputy') { // глава: назначить или снять зама
+    if (!mine || mine.system || mine.leader !== p.uid) return { error: 'Замов назначает только глава клана' };
+    const uid = String(d.uid || '');
+    if (uid === p.uid || !mine.members.includes(uid)) return { error: 'Нет такого участника' };
+    mine.deps = (mine.deps || []).filter((u) => u !== uid);
+    if (d.on) {
+      if (mine.deps.length >= CLAN.deps) return { error: `Замов не больше ${CLAN.deps}` };
+      mine.deps.push(uid);
+    }
+    const nm = getProfile(uid).name || 'Игрок';
+    clanNotify(mine, d.on ? `🎖️ ${nm} — теперь зам главы` : `🎖️ ${nm} больше не зам главы`);
+    if (d.on) notifyUid(uid, `🎖️ Вы — зам главы клана «${mine.name}»: можете принимать заявки и выдавать разрешения на хранилище`);
+    saveClans();
+    return { toast: d.on ? `${nm} — зам главы` : `${nm} больше не зам`, clan: clanView(mine) };
+  }
+  if (d.op === 'transfer') { // глава: передать главенство участнику (сам становится обычным участником)
+    if (!mine || mine.system || mine.leader !== p.uid) return { error: 'Передать клан может только глава' };
+    const uid = String(d.uid || '');
+    if (uid === p.uid || !mine.members.includes(uid)) return { error: 'Нет такого участника' };
+    mine.leader = uid;
+    mine.deps = (mine.deps || []).filter((u) => u !== uid);
+    const nm = getProfile(uid).name || 'Игрок';
+    clanNotify(mine, `👑 ${p.name} передал клан: новый глава — ${nm}`);
+    notifyUid(uid, `👑 Вы — новый глава клана «${mine.name}»`);
+    saveClans();
+    return { toast: `Новый глава клана — ${nm}`, clan: clanView(mine) };
   }
   if (d.op === 'kick') {
     if (!mine || mine.leader !== p.uid) return { error: 'Исключать может только глава клана' };
     const uid = String(d.uid || '');
     if (uid === p.uid || !mine.members.includes(uid)) return { error: 'Нет такого участника' };
-    mine.members = mine.members.filter((u) => u !== uid); clanOut(mine, uid); getProfile(uid).clan = null;
+    mine.members = mine.members.filter((u) => u !== uid); mine.deps = (mine.deps || []).filter((u) => u !== uid); clanOut(mine, uid); getProfile(uid).clan = null;
     clanNotify(mine, `🛡️ ${getProfile(uid).name || 'Игрок'} исключён из клана`); notifyUid(uid, `🛡️ Вас исключили из клана «${mine.name}»`);
     saveClans(); saveProfiles(); setClanTag(uid);
     return { toast: 'Участник исключён', clan: clanView(mine) };
@@ -1790,7 +1870,17 @@ const Ranks = (() => {
     if (state.week === w) return;
     const prev = state.week; state.week = w;
     const rows = Object.entries(profiles).filter(([, pr]) => pr.wbWeek && pr.wbWeek.w === prev).sort((a, b) => b[1].wbWeek.dmg - a[1].wbWeek.dmg).slice(0, 3);
-    rows.forEach(([uid, pr], i) => { pr.gems = (pr.gems || 0) + PRIZE[i]; notifyUid(uid, `🏆 Рейтинг недели «Мировые боссы»: ${i + 1} место! +${PRIZE[i]} 💎`); });
+    // 15.12: приз — письмом на почту (видно в игре, кнопка «Забрать»), каждая выдача — в журнал админки и в ranks.json (победители прошлой недели)
+    const done = rows.map(([uid, pr], i) => ({ place: i + 1, uid, name: pr.name || 'Герой', dmg: pr.wbWeek.dmg, prize: PRIZE[i] }));
+    for (const x of done) {
+      try { Mail.system(x.uid, { fromName: '🏆 Рейтинг недели', title: `«Мировые боссы»: ${x.place} место`, text: `Ваш урон по мировым боссам за неделю — ${x.dmg.toLocaleString('ru-RU')}, ${x.place} место. Награда — ${x.prize} 💎. Заберите её кнопкой «Забрать».`, gems: x.prize, keep: 1 }); }
+      catch (e) { console.error('wb prize mail', e); getProfile(x.uid).gems = (getProfile(x.uid).gems || 0) + x.prize; }
+      store.touch(x.uid);
+      notifyUid(x.uid, `🏆 Рейтинг недели «Мировые боссы»: ${x.place} место! ${x.prize} 💎 — на почте`);
+    }
+    state.last = { week: prev, at: Date.now(), rows: done.map(({ uid, ...x }) => x) };
+    state.log = [{ at: Date.now(), week: prev, rows: done }, ...(state.log || [])].slice(0, 20);
+    try { admin.log('ranks', done.length ? `🏆 Боссы недели: ${done.map((x) => `${x.place}. ${x.name} (${x.uid}) +${x.prize} 💎`).join(' · ')}` : '🏆 Боссы недели: никто не бил мировых боссов — призов нет'); } catch (e) { console.error('ranks log', e.message); }
     if (rows.length) evCast({ ev: 'boss', title: '🏆 Охотники недели на мировых боссов', text: rows.map(([uid, pr], i) => `${['🥇', '🥈', '🥉'][i]} ${pr.name || 'Герой'}`).join(' · ') });
     try { store.writeJSON('ranks.json', state); } catch (e) { console.error('ranks save', e.message); }
     saveProfiles(); cache = null;
@@ -1798,9 +1888,9 @@ const Ranks = (() => {
   function view(uid, tab) {
     const R = get(), list = R[tab] || R.lvl, key = tab === 'cl' || tab === 'war' ? ((clanOf(uid) || {}).id) : uid;
     const mine = list.find((x) => x.uid === key);
-    return { tab, list: list.slice(0, 50).map(({ name, val, place }) => ({ name, val, place })), me: mine ? { place: mine.place, val: mine.val } : null, weekEnds: R.weekEnds, prize: PRIZE };
+    return { tab, list: list.slice(0, 50).map(({ name, val, place }) => ({ name, val, place })), me: mine ? { place: mine.place, val: mine.val } : null, weekEnds: R.weekEnds, prize: PRIZE, last: tab === 'wb' && state.last ? state.last.rows : null };
   }
-  return { view, weekNo, reset: () => { cache = null; } };
+  return { view, weekNo, prizeLog: () => state.log || [], reset: () => { cache = null; } };
 })();
 // Уведомления в Telegram (server/push.js)
 const Push = require('./push')({
@@ -1901,6 +1991,7 @@ function playerEffects(p, now = Date.now()) {
   if (p.tox > 0) { const tx = Math.round(p.tox); out.push({ k: 'tox', b: 0, i: 'poison', n: `Токсичность ${tx}%`, d: tx >= 70 ? 'От 70% — герой теряет здоровье. Больше 100% — отравление: −15% здоровья, токсичность сбрасывается' : 'От 40% — урон выше. От 70% — герой теряет здоровье. Больше 100% — отравление', l: 0, tox: tx }); }
   const pr = getProfile(p.uid);
   if (pr.xpNew > now) out.push({ k: 'xpNew', b: 1, art: 'mat_elxXp2', ic: '📗', n: 'Разгон новичка', d: 'Опыт ×1,5', l: left(pr.xpNew) });
+  if (pr.food && pr.food.until > now && I.MATS[pr.food.id]) { const m = I.MATS[pr.food.id]; out.push({ k: 'food', b: 1, art: 'mat_' + pr.food.id, ic: m.icon, n: m.name, d: m.desc, l: left(pr.food.until) }); }
   for (const [buff, until] of Object.entries(pr.buffs || {})) if (until > now && FX_ELX[buff]) { const m = I.MATS[FX_ELX[buff]]; out.push({ k: 'elx_' + buff, b: 1, art: 'mat_' + FX_ELX[buff], ic: m.icon, n: m.name, d: m.desc, l: left(until) }); }
   return out;
 }
@@ -3082,7 +3173,7 @@ setInterval(() => { const now = Date.now(); for (const [id, g] of groundLoot) if
 // При гибели в данже из мешка выпадает: белый — 30%, розовый — 50%, красный — всё (сверх обычных правил для сумки).
 // Чужое из мешка, подобранное с земли, — личное для подобравшего. Вышел из данжа — мешок «вынесен», добыча обычная
 const SACK_DROP = { white: 0.3, pink: 0.5, red: 1 };
-const SACK_MAT_KINDS = new Set(['mat', 'scroll', 'blueprint', 'shard', 'res', 'bp']); // зелья и эликсиры в мешок не идут
+const SACK_MAT_KINDS = new Set(['mat', 'scroll', 'blueprint', 'shard', 'res', 'bp', 'herb', 'ingr']); // зелья и эликсиры в мешок не идут
 function sackInfo(pr) {
   if (!pr.sackOn) return null;
   const items = (pr.items || []).filter((i) => i.sack).length;
@@ -3911,6 +4002,12 @@ io.on('connection', (socket) => {
     try { cb(Tavern.act(p, String(d.op || ''), d)); } catch (e) { console.error('tavern', e); cb({ error: 'Ошибка таверны' }); }
   });
 
+  socket.on('gather', (d = {}, cb) => {
+    const p = players.get(socket.id);
+    let r;
+    try { r = !p ? { error: 'Недоступно' } : d.op === 'done' ? Gather.done(p, d.id) : Gather.start(p, d.id); } catch (e) { console.error('gather', e); r = { error: 'Ошибка сервера' }; }
+    if (typeof cb === 'function') cb(r);
+  });
   socket.on('pickup', (d = {}, cb) => {
     const p = players.get(socket.id);
     const r = p && !p.dead ? pickupGround(p, Number(d.id)) : { error: 'Недоступно' };
@@ -4255,10 +4352,11 @@ setInterval(() => {
   for (const Z of byZone.values()) {
   const state = {
     gl: groundList(Z.p[0] && Z.p[0].zone, now), // вещи на земле (опасный данж)
+    gn: Gather.list(Z.p[0] && Z.p[0].zone, now), // точки сбора
     p: Z.p.map((pl) => { const o = slimPlayer(publicPlayer(pl)); o.hp = Math.ceil(o.hp); return o; }),
     m: Z.m.map((m) => slim(m.pvpOf ? { id: m.id, pv: m.pvpOf, nm: '⚔️ ' + m.nm, lv: m.level, tm: (players.get(m.pvpOf) || {}).match ? `${players.get(m.pvpOf).match}:${players.get(m.pvpOf).team}` : null, x: Math.round(m.x), y: Math.round(m.y), hp: Math.ceil(m.hp), maxHp: m.maxHp } : ({ id: m.id, type: m.type, tr: m.tier, lv: m.level, rk: m.rank, nm: m.name, inv: m.inv ? 1 : 0, sz: m.size, sh: m.shieldHp > 0 ? 1 : 0, fm: m.form || m.phase || m.element || null, x: Math.round(m.x), y: Math.round(m.y),
       hs: m.heroSkin || undefined, hp: Math.ceil(m.hp), maxHp: m.maxHp, st: m.stunUntil > now ? 1 : 0, wk: m.weakUntil > now ? 1 : 0,
-      mk: m.markUntil > now ? m.markedBy : null, sl: m.sealUntil > now ? 1 : 0,
+      mk: m.markUntil > now ? m.markedBy : null, sl: m.sealUntil > now ? 1 : 0, dm: m.sealDome ? 1 : 0,
       sw: m.slowUntil > now ? 1 : 0, tn: m.tauntUntil > now ? 1 : 0,
       ws: m.weakSpotUntil > now ? 1 : 0, br: m.brokenUntil > now ? 1 : 0, ps: m.poisonUntil > now ? 1 : 0,
       bn: m.burnUntil > now ? 1 : 0, bc: m.bloodCurseUntil > now ? 1 : 0, rt: m.rootUntil > now ? 1 : 0,
@@ -4610,6 +4708,7 @@ admin.setWipe((keep, opt = {}) => {
   for (const [id, c] of Object.entries(clans)) {
     c.members = c.members.filter((u) => keep.has(u));
     if (!c.members.length) { delete clans[id]; nC++; continue; }
+    if (c.deps) c.deps = c.deps.filter((u) => keep.has(u));
     if (!c.system && !keep.has(c.leader)) c.leader = c.members[0];
   }
   saveProfiles(); saveClans(); Ranks.reset();

@@ -423,7 +423,7 @@ window.Bag = (() => {
         const cur = it.cat !== 'rune' && !isEquipped(it) ? worn(it.cat) : null;
         card(it, itemActions(it, { town: Town.inTown(), after: rerender }), cur);
       }, { keepOrder: true, fill }));
-      if (!items.length) box.insertAdjacentHTML('beforeend', `<p class="sheet-hint">${invCat === 'food' ? 'Еды пока нет — скоро её будут готовить повара' : invCat === 'buff' ? 'Зелья и эликсиры продаются в лавке «Припасы» и в магазине' : invCat === 'mat' ? 'Материалы, свитки и зелья падают с монстров и продаются в лавках' : 'Пусто — побеждайте монстров за порталами'}</p>`);
+      if (!items.length) box.insertAdjacentHTML('beforeend', `<p class="sheet-hint">${invCat === 'food' ? 'Еды пока нет — её готовят повара в Доме ремёсел' : invCat === 'buff' ? 'Зелья и эликсиры продаются в лавке «Припасы» и в магазине' : invCat === 'mat' ? 'Материалы, свитки и зелья падают с монстров и продаются в лавках' : 'Пусто — побеждайте монстров за порталами'}</p>`);
       box.insertAdjacentHTML('beforeend', `<div class="inv-foot">
         <span class="gold">${ic('coins')}${inv.gold.toLocaleString('ru-RU')}</span>
         <span class="cap"><i style="width:${Math.min(100, (100 * used) / cap)}%" class="${used >= cap ? 'full' : ''}"></i><em>${used} / ${cap}</em></span>

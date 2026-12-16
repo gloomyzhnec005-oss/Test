@@ -1,6 +1,7 @@
 // Нарисованные предметы: public/assets/items/<категория>_<шаблон>.webp и mat_<ресурс>.webp (нарезка — tools/cut_items.py).
 // Чего нет в списке — показывается эмодзи.
 window.ITEM_ART = [
+  'mat_sealTicket', // Печать испытания (медальон)
   'slot_bag', // сумки (пока одна картинка на все)
   'weapon_greatsword', 'weapon_mace', 'weapon_crossbow', 'weapon_claws', 'weapon_orb', 'weapon_scythe', 'weapon_scepter',
   'helm_horned', 'helm_bandana', 'helm_crown', 'armor_brigandine', 'armor_studded', 'armor_vestment',
@@ -16,7 +17,7 @@ window.ITEM_ART = [
   'ring_ringPow', 'ring_ringAgi', 'ring_ringWind', 'ring_bracer', 'amulet_amuLife', 'amulet_amuMind', 'amulet_amuBlood',
   'armor_leather', 'armor_chain', 'armor_plate', 'armor_robe', 'armor_cloak', 'armor_scale', 'boots_boots', 'boots_greaves', 'boots_sandals',
   'rune_fury', 'rune_life', 'rune_edge', 'rune_haste', 'rune_blood', 'rune_wisdom', 'rune_time', 'rune_stone', 'rune_wind', 'rune_fortune',
-  'mat_ore1', 'mat_ore2', 'mat_ore3', 'mat_ore4', 'mat_ess1', 'mat_ess2', 'mat_ess3', 'mat_ess4', 'mat_core1', 'mat_core2', 'mat_core3', 'mat_core4',
+  'mat_meat', 'mat_mushroom', 'mat_spices', 'mat_foodStew', 'mat_foodPie', 'mat_foodSoup', 'mat_foodCakes', 'mat_moonLeaf', 'mat_fireBloom', 'mat_bloodRoot', 'mat_ore1', 'mat_ore2', 'mat_ore3', 'mat_ore4', 'mat_ess1', 'mat_ess2', 'mat_ess3', 'mat_ess4', 'mat_core1', 'mat_core2', 'mat_core3', 'mat_core4',
   'mat_scrollR', 'mat_scrollE', 'mat_scrollL', 'mat_scrollM', 'mat_bp', 'mat_tpScroll', 'mat_kitSmith', 'mat_chestSet', 'mat_chestLegend',
   'mat_luckStone', 'mat_potHp', 'mat_potHp2', 'mat_potRes', 'mat_elxAtk', 'mat_elxDef', 'mat_elxAgi', 'mat_elxMind', 'mat_elxXp', 'mat_elxLuck', 'mat_dust', 'mat_skillCrystal', 'mat_elxWind', 'mat_elxVamp', 'mat_elxFury', 'mat_elxGold', 'mat_elxXp2', 'mat_elxGold2', 'mat_elxLuck2', 'mat_elxHero', 'mat_elxTitan',
 ];

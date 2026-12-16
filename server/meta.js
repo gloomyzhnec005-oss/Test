@@ -240,6 +240,11 @@ module.exports = function createMeta(deps) {
   const MERGE_OFF = 'Соединения вещей больше нет: ненужные вещи разберите в кузнице — осколки идут в ковку';
   const FORGE_OFF = 'Кузница обновилась: вещи куются по чертежам — вкладка «📜 Ковка»';
   // Где добыть материал рецепта (подсказка в кузнице)
+  // Обмен осколков: какой осколок нужен рецептам → из каких (3 штуки любого мира ступенью ниже) и за сколько золота
+  const SHARD_SWAP = {
+    shardL2: { from: ['shardE1', 'shardE2', 'shardE3', 'shardE4'], n: 3, gold: 10000 },
+    shardA3: { from: ['shardL1', 'shardL2', 'shardL3', 'shardL4'], n: 3, gold: 30000 },
+  };
   const srcOf = (k) => { const m = I.MATS[k]; if (!m) return ''; if (m.kind === 'res') return `Данж «${I.DG_NAMES[m.tier][m.dg]}»${m.rareRes ? ', полубосс и босс' : ''}`; if (m.kind === 'shard') return 'Разбор вещей'; return ''; };
   const UPGRADE_OFF = 'Повышения редкости больше нет: вещи куются по чертежам';
   const forgePts = (p, rar) => { if (FORGE_PTS[rar] && deps.quest) try { deps.quest(p.uid, 'forge', FORGE_PTS[rar]); } catch { /* ивент — не главное */ } }; // добыча и призыв: дубликат усиливает оригинал
@@ -286,7 +291,7 @@ module.exports = function createMeta(deps) {
   const RUNE_PRICE = { common: 800, rare: 3500, epic: 12000 };
   // Вставка и извлечение рун — дорогие, чтобы руны не переставляли «когда захочется»: [золото вставки, золото извлечения, 💎 извлечения]
   // по редкости руны, × множитель мира руны. Извлечение в тот же день (МСК) дорожает: 2-е ×2, 3-е ×3…
-  const RUNE_SOCK = { common: [300, 1000, 0], rare: [1200, 4000, 0], epic: [4000, 12000, 0], legendary: [12000, 30000, 50], mythic: [30000, 75000, 150] };
+  const RUNE_SOCK = { common: [300, 1000, 0], rare: [1200, 4000, 0], epic: [4000, 12000, 0], legendary: [12000, 30000, 50], ancient: [20000, 50000, 100], mythic: [30000, 75000, 150] };
   const sockCost = (rune) => Math.round((RUNE_SOCK[rune.rar] || RUNE_SOCK.common)[0] * F(rune.tier || 1));
   const unsockCost = (pr, rune) => {
     const day = new Date(Date.now() + 3 * 36e5).toISOString().slice(0, 10);
@@ -675,7 +680,7 @@ module.exports = function createMeta(deps) {
       const M = pr.mats || {}, here = tierOf(p);
       const list = Object.keys(M).filter((k) => M[k] > 0 && I.MATS[k] && I.MATS[k].kind === 'bp').map((id) => {
         const r = I.bpRecipe(id), B = I.MATS[id], T = I.TEMPLATES[B.cat][B.tpl];
-        const mats = Object.entries(r.need).map(([k, n]) => ({ ...I.matView(k, n), need: n, have: M[k] || 0, src: srcOf(k) }));
+        const mats = Object.entries(r.need).map(([k, n]) => ({ ...I.matView(k, n), need: n, have: M[k] || 0, src: srcOf(k), ...(SHARD_SWAP[k] ? { swap: { to: k, n: SHARD_SWAP[k].n, gold: SHARD_SWAP[k].gold, from: I.MATS[SHARD_SWAP[k].from[0]].name.replace(/ [IV]+$/, ''), have: SHARD_SWAP[k].from.reduce((a, x) => a + (M[x] || 0), 0) } } : {}) }));
         return { id, n: M[id], name: T.name, cat: B.cat, tpl: B.tpl, slotName: I.SLOT_NAMES[B.cat], rar: B.rar, rarName: I.ITEM_RARITIES[B.rar].name, color: I.ITEM_RARITIES[B.rar].color,
           tier: B.tier, set: B.set, setName: B.set ? I.SETS[`${T.setGrp}${B.tier}`].name : '', icon: T.icon, gold: r.gold, chance: r.chance, mats, here: B.tier === here,
           wear: (I.classesFor({ cat: B.cat, tpl: B.tpl }) || []).map((c) => I.CLASSES[c] && I.CLASSES[c].name).filter(Boolean),
@@ -683,6 +688,20 @@ module.exports = function createMeta(deps) {
       }).sort((a, b) => b.here - a.here || a.tier - b.tier || I.RARITY_ORDER.indexOf(b.rar) - I.RARITY_ORDER.indexOf(a.rar) || a.name.localeCompare(b.name));
       if (deps.prof) for (const b of list) { const pm = deps.prof.forgeMods(pr, b); b.gold = Math.round(b.gold * pm.goldK); if (b.chance < 1) b.chance = Math.min(1, b.chance + pm.chance); b.ok = b.mats.every((m) => m.have >= m.need) && pr.gold >= b.gold; b.lose = pm.lose; b.mw = pm.mw; }
       return { tier: here, gold: pr.gold, stones: M.luckStone || 0, stone: { ...I.LUCK_STONE, ...I.matView('luckStone') }, list };
+    },
+    // Обмен осколков (15.12): 3 осколка ступенью ниже (любого мира) + золото → осколок, нужный рецепту
+    shardSwap(p, d, pr) {
+      const to = String(d.to || ''), S = SHARD_SWAP[to];
+      if (!S) return { error: 'Такой осколок не обменивают' };
+      const M = pr.mats || {}, have = S.from.reduce((a, k) => a + (M[k] || 0), 0);
+      if (have < S.n) return { error: `Нужно ${S.n} осколка: ${I.MATS[S.from[0]].name.replace(/ [IV]+$/, '')} (любого мира), у вас ${have}` };
+      if ((pr.gold || 0) < S.gold) return { error: `Нужно ${S.gold.toLocaleString('ru-RU')} 💰` };
+      pr.gold -= S.gold;
+      let left = S.n;
+      for (const k of [...S.from].sort((x, y) => (M[y] || 0) - (M[x] || 0))) { const n = Math.min(left, M[k] || 0); if (n) { I.takeMats(pr, { [k]: n }); left -= n; } if (!left) break; }
+      I.addMat(pr, to, 1);
+      refreshPlayer(p);
+      return { ok: true, toast: `🔄 Получен: ${I.MATS[to].icon} ${I.MATS[to].name}` };
     },
     // Ковка по чертежу: удача — вещь (свободная, её можно продать), чертёж расходуется; неудача — чертёж остаётся, половина ресурсов сгорает
     bpCraft(p, d, pr) {
@@ -846,6 +865,13 @@ module.exports = function createMeta(deps) {
         const mins = Math.round((m.mins || 30) * (1 + require('./collection').k(pr, 'elixir'))); // Стихийники в коллекции — дольше
         pr.buffs[m.buff] = Math.max(now, pr.buffs[m.buff] || 0) + mins * 60000;
         msg = `${m.icon} ${m.name}: ещё ${mins >= 60 ? `${mins / 60} ч` : `${mins} минут`}`;
+      } else if (m.kind === 'food') {
+        if (/^surv\d/.test(String(p.zone)) || /^pvp/.test(String(p.zone))) return { error: 'Здесь есть нельзя — только сила героя' };
+        const cur = pr.food && pr.food.until > now ? pr.food : null;
+        // То же блюдо — продлевает (до 3 часов), другое — заменяет прежнее
+        const until = cur && cur.k === m.food ? Math.min(now + 3 * 3600e3, cur.until + I.FOOD_MIN * 60e3) : now + I.FOOD_MIN * 60e3;
+        pr.food = { k: m.food, id, until };
+        msg = `${m.icon} ${m.name}: ${Math.round((until - now) / 60e3)} минут${cur && cur.k !== m.food ? ' (прежняя еда заменена)' : ''}`;
       } else if (m.kind === 'scrollTp') {
         if (!deps.toTown(p)) return { error: /^pk_/.test(String(p.zone)) ? '☠️ Из опасного данжа — только через порталы «В город» (их 4 на карте)' : 'Вы уже в городе' };
         msg = `${m.icon} Возвращение в город`;
@@ -1183,7 +1209,7 @@ module.exports = function createMeta(deps) {
     const now = Date.now();
     for (const p of players.values()) {
       const pr = getProfile(p.uid);
-      const sig = Object.keys(I.BUFF_STATS).filter((k) => (pr.buffs || {})[k] > now).join();
+      const sig = Object.keys(I.BUFF_STATS).filter((k) => (pr.buffs || {})[k] > now).join() + (pr.food && pr.food.until > now ? '|' + pr.food.k : '');
       if (p.buffSig !== undefined && p.buffSig !== sig) refreshPlayer(p);
       p.buffSig = sig;
     }

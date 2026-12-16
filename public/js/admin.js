@@ -132,7 +132,7 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
     const r = await api('snapshots');
     ov.innerHTML = `<div class="card" style="max-width:720px;margin:0 auto">
       <div class="row"><h3 class="grow" style="margin:0">💾 Бэкапы и восстановление</h3><button class="btn small" data-close="1">Закрыть</button></div>
-      ${r.db ? '<div class="row"><button class="btn" data-rb="1">🩹 Компенсация отката</button></div>' : ''}
+      ${r.db ? '<div class="row"><button class="btn" data-rb="1">🩹 Компенсация отката</button><button class="btn" data-wba="1">🏆 Проверить награды «Боссы недели»</button></div><div id="wbaOut"></div>' : ''}
       <p class="muted"><small>На телефоне удобнее «📩 Прислать в Telegram» — бот пришлёт файл в чат, там его можно сохранить («Сохранить в Файлы»).<br>Восстановление заменяет ВСЕ данные игры (игроки, рынок, кланы…) содержимым бэкапа. Текущее состояние перед этим сохраняется снимком «перед восстановлением» — им можно откатить. Игроков выкинет, сервер перезапустится примерно за минуту.</small></p>
       <div class="row" style="flex-wrap:wrap;gap:6px"><button class="btn primary" data-tg="0">📩 Прислать в Telegram</button><button class="btn" data-dl="0">Скачать текущее состояние</button>${r.db ? '<button class="btn" data-now="1">Сделать снимок сейчас</button>' : ''}</div>
       <div class="row" style="flex-wrap:wrap"><label class="grow" style="min-width:0;max-width:100%">Восстановить из файла (.json.gz из Telegram или «Скачать»)<input type="file" id="snapFile" style="max-width:100%;display:block" accept=".gz,.json,application/gzip,application/json"></label><button class="btn danger" data-file="1">Восстановить</button></div>
@@ -147,6 +147,19 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
       if (t === ov || t.closest('[data-close]')) return ov.remove();
       if (t.closest('[data-now]')) { await api('snapshotNow'); return openSnaps(); }
       if (t.closest('[data-rb]')) return openRb(r.list || []);
+      if (t.closest('[data-wba]')) {
+        const box = document.getElementById('wbaOut'); box.innerHTML = '<p class="muted">Проверяю снимки…</p>';
+        const w = await api('wbAudit'); if (w.error) { box.innerHTML = ''; return; }
+        const dt = (x) => new Date(x).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+        const V = { ok: '✅ пришло', no: '❌ не пришло (не заходил, самоцветы не прибавились)', unknown: '❓ заходил в игру — по самоцветам точно не понять' };
+        box.innerHTML = `<div class="card"><p class="muted"><small>Снимки в базе — с ${dt(w.first)}. Для каждого понедельника берутся снимки до и после 00:00 МСК: тройка по урону за прошлую неделю и их самоцветы до/после.</small></p>`
+          + (w.weeks.length ? w.weeks.map((x) => `<h4>Понедельник ${dt(x.boundary)} · снимки №${x.before.id} (${dt(x.before.at)}) → №${x.after.id} (${dt(x.after.at)})</h4>
+            <p><small>Неделя рейтинга после понедельника: ${x.ranksWeek === x.newWeek ? '✅ сменилась — выдача запускалась' : x.ranksWeek == null ? '⚠️ нет записи рейтинга в снимке' : '❌ не сменилась — выдачи не было'}</small></p>`
+            + (x.rows.length ? x.rows.map((p) => `<div style="border-top:1px solid rgba(255,255,255,.08);padding:6px 0">${['🥇', '🥈', '🥉'][p.place - 1]} <b>${esc(p.name)}</b> <small class="muted">${esc(p.uid)}</small><br><small>урон ${p.dmg.toLocaleString('ru-RU')} · приз ${p.prize} 💎 · самоцветы ${p.gemsBefore} → ${p.gemsAfter} (${p.delta >= 0 ? '+' : ''}${p.delta})</small><br>${V[p.verdict]}</div>`).join('') : '<p class="muted">Никто не бил мировых боссов</p>')).join('')
+            : '<p class="muted">Нет снимков вокруг понедельника</p>')
+          + (w.paid.length ? `<h4>Журнал выдач</h4>${w.paid.map((x) => `<div><small>${dt(x.at)}: ${x.rows.map((p) => `${p.place}. ${esc(p.name)} +${p.prize} 💎`).join(' · ')}</small></div>`).join('')}` : '') + '</div>';
+        return;
+      }
       const tgb = t.closest('[data-tg]'); if (tgb) return api('snapToTg', { id: Number(tgb.dataset.tg) || 0 });
       const dl = t.closest('[data-dl]'); if (dl) return saveSnap(Number(dl.dataset.dl) || 0);
       const rs = t.closest('[data-rs]');
@@ -256,9 +269,9 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
         <div class="row"><input id="gAdjUid" placeholder="uid игрока (tg…)"><input id="gAdjSum" type="number" step="0.01" placeholder="GRAM, напр. 5 или -2"><input id="gAdjText" class="wide" placeholder="Причина"><button class="btn primary" id="gAdjGo">Применить</button></div>
         <div class="row"><input id="gRefUid" placeholder="uid игрока (tg…)"><input id="gRefAddr" class="wide" placeholder="Кошелёк (пусто — последний кошелёк игрока)"><button class="btn" id="gRefGo">↩️ Вернуть пополнения GRAM</button></div>
         <small class="muted">Возврат: нетронутая часть пополнений игрока уходит заявкой на вывод без комиссии — выплатите её в списке заявок</small></div>
-      <div class="card"><h3>🎟️ Донат тестеров (ЗБТ)</h3><p class="muted">Кредит ЗБТ — вложения тестеров, которыми они платят в игре. Тестовый кредит ×1 — чтобы проверить покупки до релиза; на релизе (Сервер → Обнуление с галочкой «Релиз») — ×1,5.</p>
+      <details class="card"><summary class="muted">🗄 Архив ЗБТ: донат тестеров</summary><h3>🎟️ Донат тестеров (ЗБТ)</h3><p class="muted">Кредит ЗБТ — вложения тестеров, которыми они платят в игре. Тестовый кредит ×1 — чтобы проверить покупки до релиза; на релизе (Сервер → Обнуление с галочкой «Релиз») — ×1,5.</p>
         <div class="row"><button class="btn" id="zbtRef">Кто просит вернуть донат</button><button class="btn" id="zbtTest">🎟️ Тестовый кредит ×1 донатерам</button></div>
-        <div id="zbtRefBox"></div></div>
+        <div id="zbtRefBox"></div></details>
       <div class="card"><h3>Журнал GRAM (последние 200)</h3><table><tr><th>Когда (МСК)</th><th>Игрок</th><th>Что</th><th>GRAM</th></tr>
         ${o.log.map((e) => `<tr><td>${msk(e.t)}</td><td>${esc(e.name)}</td><td>${esc(GKIND[e.kind] || e.kind)}<br><small class="muted">${esc(e.text)}</small></td><td style="color:${e.a < 0 ? 'var(--red)' : 'inherit'}">${e.a ? (e.a > 0 ? '+' : '') + G(e.a) : '—'}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Пока пусто</td></tr>'}</table></div>`;
     box.onclick = async (e) => {
@@ -565,8 +578,8 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
           <button class="btn" data-a="freeSpin" ${p.freeSpinUsed ? '' : 'disabled'}>Вернуть бесплатную</button></div>
         <div class="row"><label>Крутки предметов</label><input id="iSpinsVal" type="number" value="${p.itemSpins}"><button class="btn" data-a="itemSpins">Сохранить</button></div>
       </div>
-      ${p.zbt ? `<div class="card"><h3>🎟️ ЗБТ</h3><div class="row"><small class="grow">Вложения: ⭐ звёзды/кошелёк <b>${p.zbt.stars}</b> · GRAM в игре ≈ <b>${p.zbt.gramStars}</b> ⭐ · выбор: ${p.zbt.choice === 'refund' ? 'вернуть' : 'оставить'}</small></div>
-        <div class="row"><small class="grow">Кредит сейчас: <b>${p.zbt.credit}</b> ⭐${p.zbt.test ? ` · тестовый выдан ${p.zbt.test} ⭐` : ''}${p.zbt.gifted ? ' · подарки релиза выданы' : ''}</small></div></div>` : ''}
+      ${p.zbt ? `<details class="card"><summary class="muted">🗄 Архив ЗБТ: вложения тестера</summary><h3>🎟️ ЗБТ</h3><div class="row"><small class="grow">Вложения: ⭐ звёзды/кошелёк <b>${p.zbt.stars}</b> · GRAM в игре ≈ <b>${p.zbt.gramStars}</b> ⭐ · выбор: ${p.zbt.choice === 'refund' ? 'вернуть' : 'оставить'}</small></div>
+        <div class="row"><small class="grow">Кредит сейчас: <b>${p.zbt.credit}</b> ⭐${p.zbt.test ? ` · тестовый выдан ${p.zbt.test} ⭐` : ''}${p.zbt.gifted ? ' · подарки релиза выданы' : ''}</small></div></details>` : ''}
       <div class="card"><h3>⭐ Покупки</h3>${(p.payments || []).length ? p.payments.map((x) => `<div class="row"><small class="grow">${new Date(x.t).toLocaleString('ru')} · ${esc(x.kind)}${x.id ? ' ' + esc(x.id) : ''} · ${x.amount ?? '?'} ${esc(x.cur || '')}${x.refunded ? ` · <b>возврат${x.refundManual ? ' (вручную)' : ''}</b>` : ''}${x.from ? ` · с кошелька <code>${esc(x.from)}</code>` : ''}</small>${x.charge && !x.refunded && x.cur === 'XTR' ? `<button class="btn small danger" data-a="refund" data-charge="${esc(x.charge)}" data-amount="${x.amount ?? ''}">↩️ Вернуть Stars</button>` : ''}${!x.refunded && (x.cur === 'GRAM' || x.cur === 'TON') ? `<button class="btn small danger" data-a="gramRefund" data-t="${x.t}" data-amount="${x.amount ?? ''}">✔️ GRAM вернул вручную</button>` : ''}</div>`).join('') : '<small>Покупок нет</small>'}</div>
 
       <div class="card"><h3>🦸 Герои (${p.heroes.filter((h) => h.owned).length} / ${p.heroes.length})</h3>
@@ -758,12 +771,16 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
 
   // ---------- Настройки ----------
   // ---------- ⚙️ Сервер: множители, нагрузка, режимы, открытие игры, обнуление ----------
+  let setSub = 'bal'; // подвкладка «⚙️ Сервер»: bal — баланс, srv — работа сервера, zbt — архив ЗБТ
   async function drawSettings() {
-    const r = await api('settings');
+    const [r, ov] = await Promise.all([api('settings'), api('overview').catch(() => ({}))]);
     if (r.error) return;
     const s = r.settings;
+    const SUBS = [['bal', '📈 Баланс'], ['srv', '🛡 Работа сервера'], ['zbt', '🗄 Архив ЗБТ']];
     $('tab-settings').innerHTML = `
-      <p class="muted tab-hint">Как работает сервер: множители опыта и золота, предел онлайна, режимы, дата открытия, обнуление. Изменения — кнопкой «Сохранить» внизу.</p>
+      <p class="muted tab-hint">Как работает сервер. Изменения во вкладках «Баланс» и «Работа сервера» — кнопкой «Сохранить» внизу.</p>
+      <div class="row" id="setSubs">${SUBS.map(([k, n]) => `<button class="btn${k === setSub ? ' primary' : ''}" data-sub="${k}">${n}</button>`).join('')}</div>
+      <div data-part="bal">
       <div class="card"><h3>📈 Множители</h3>
         <div class="row"><label class="grow">Опыт</label><input id="sXp" type="number" step="0.1" value="${s.xpMult}"></div>
         <div class="row"><label class="grow">Золото</label><input id="sGold" type="number" step="0.1" value="${s.goldMult}"></div>
@@ -774,16 +791,19 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
         ${(() => { const x = r.xpInfo || {}, mln = (v) => (v / 1e6).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' млн', days = (v) => (v > 0 ? Math.round(x.need / v) + ' дн.' : '—');
           return `<p class="muted">Сейчас 50→60 = <b>${mln(x.need || 0)}</b> опыта. Опыт за вчера у игроков 45+ уровня (их ${x.n || 0}): медиана ${mln(x.med || 0)} — до 60 за ${days(x.med)}; активные (верхние 10%) ${mln(x.top || 0)} — за ${days(x.top)}; самый активный ${mln(x.max || 0)} — за ${days(x.max)}</p>
           <p class="muted">Цель — самый активный доходит с 50 до 60 за 90–120 дней. Если «самый активный … за N дн.» меньше 90 — увеличьте запас: новый = запас × 105 ÷ N. Каждый следующий уровень на 7% длиннее предыдущего. Меняется сразу, без выкладки; уровни и накопленный опыт героев не пропадают.</p>`; })()}</div>
+      </div><div data-part="srv">
       <div class="card"><h3>🛡 Нагрузка</h3>
         <div class="row"><label class="grow">Предел онлайна (0 — без предела)</label><input id="sMaxOn" type="number" step="10" value="${s.maxOnline ?? 160}"></div>
         <div class="row"><label><input type="checkbox" id="sPerf" ${s.perfMode ? 'checked' : ''}> <b>Эконом-режим</b>: реже рассылка состояния мира — сервер держит больше игроков, движение чуть менее плавное</label></div>
         <p class="muted">Сверх предела игроки ждут в очереди (видят своё место, входят сами). Админы и тестеры — без очереди. Ориентир: следите за «Нагрузкой» (задержка p99 выше 50 мс — сервер не успевает).</p></div>
-      <div class="card"><h3>🎛 Режимы</h3>
-        <label class="switch"><input id="sFree" type="checkbox" ${s.freeSpins ? 'checked' : ''}> Бесплатные крутки героев для всех</label>
+      <div class="card"><h3>🔧 Технические работы</h3>
         <label class="switch"><input id="sMaint" type="checkbox" ${s.maintenance ? 'checked' : ''}> Технические работы (вход только тестерам)</label></div>
+      ${ov && ov.storage ? storageCard(ov.storage) : ''}
+      </div><div data-part="zbt">
+      <p class="muted">Старые настройки закрытого теста и открытия игры. Обычно сюда заходить не нужно.</p>
       <div class="card"><h3>🧪 Режим ЗБТ</h3><p class="muted">Включён — перед каждой покупкой (Stars и GRAM, в игре и в лобби) игрок видит предупреждение: идёт ЗБТ, будет вайп, покупки до вайпа вернём. Сохраняется кнопкой «Сохранить» внизу вкладки.</p>
         <div class="row"><label><input type="checkbox" id="sZbt" ${s.zbt ? 'checked' : ''}> Предупреждать о ЗБТ перед покупкой</label></div>
-        <div class="row"><label><input type="checkbox" id="sBal2" ${s.bal2 ? 'checked' : ''}> <b>Новый баланс</b> (ЗБТ, включён): прокачка по ступеням: ~160 ч до 30, ~1300–1500 ч до 50, монстры крепче с 10 ур., опыт группы и клана, автобой ×0,6, добыча и золото реже</label></div></div>
+        <div class="row" style="display:none"><label><input type="checkbox" id="sBal2" ${s.bal2 ? 'checked' : ''}> <b>Новый баланс</b> (ЗБТ, включён): прокачка по ступеням: ~160 ч до 30, ~1300–1500 ч до 50, монстры крепче с 10 ур., опыт группы и клана, автобой ×0,6, добыча и золото реже</label></div></div>
       <div class="card"><h3>🚀 Релиз (конец ЗБТ)</h3>${(() => { const msk = (t) => new Date(t).toLocaleString('ru-RU', { timeZone: 'Europe/Moscow' }); const R = s.relRem || {};
           if (s.zbtReleased) return `<p>✅ Релиз проведён ${msk(s.zbtReleased)} МСК. Сезон орденов идёт от этого момента.</p>`;
           return `<p class="muted">${s.releaseAt ? `Релиз: <b>${msk(s.releaseAt)} МСК</b>` : 'Дата не задана'}. В лобби — отсчёт. Бот напомнит всем за 3 дня, за сутки и за час${['d3', 'd1', 'h1'].some((k) => R[k]) ? ` (уже отправлено: ${['d3', 'd1', 'h1'].filter((k) => R[k]).map((k) => ({ d3: '3 дня', d1: 'сутки', h1: 'час' })[k]).join(', ')})` : ''}; в чат игры — за 30, 10 и 1 минуту.</p>
@@ -800,13 +820,22 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
         <div class="row"><label>Оставить</label><input id="sWipeKeep" class="wide" placeholder="tg80769030 (через запятую)"></div>
         <label class="switch"><input type="checkbox" id="sWipeRel"> Релиз: выдать подарки «Ветеран ЗБТ» (рамка, титул, 💎 по уровню: 50/100/150/250/350/500) и самоцветы ×1,5 за оставленные вложения; выбор «вернуть/оставить» закроется. Без галочки — тестовое обнуление, наследие ЗБТ копится дальше</label>
         <div class="row"><button class="btn danger" id="sWipe">Обнулить всех, кроме указанных</button></div></div>
-      <div class="row"><button id="sSave" class="btn primary">Сохранить</button><button id="sDisk" class="btn">Записать данные игроков на диск</button></div>`;
+      </div>
+      <div class="row" id="sSaveRow"><button id="sSave" class="btn primary">Сохранить</button>${ov && ov.storage && ov.storage.db ? '' : '<button id="sDisk" class="btn">Записать данные игроков на диск</button>'}</div>`;
+    const showSub = () => {
+      document.querySelectorAll('#tab-settings [data-part]').forEach((x) => { x.hidden = x.dataset.part !== setSub; });
+      document.querySelectorAll('#setSubs [data-sub]').forEach((b) => b.classList.toggle('primary', b.dataset.sub === setSub));
+      $('sSaveRow').hidden = setSub === 'zbt';
+    };
+    $('setSubs').onclick = (e) => { const b = e.target.closest('[data-sub]'); if (b) { setSub = b.dataset.sub; showSub(); } };
+    $('tab-settings').onclick = (e) => { if (e.target.closest('[data-snaps]')) openSnaps(); };
+    showSub();
     $('sSave').onclick = async () => {
       if ($('sMaint').checked && !s.maintenance && !confirm('Включить техработы? Все игроки, кроме тестеров, будут отключены.')) return;
-      await api('settings', { set: { maxOnline: $('sMaxOn').value, perfMode: $('sPerf').checked, xpMult: $('sXp').value, xpHiM: $('sXpHi').value, goldMult: $('sGold').value, dropMult: $('sDrop').value, freeSpins: $('sFree').checked, maintenance: $('sMaint').checked, zbt: $('sZbt').checked, bal2: $('sBal2').checked } });
+      await api('settings', { set: { maxOnline: $('sMaxOn').value, perfMode: $('sPerf').checked, xpMult: $('sXp').value, xpHiM: $('sXpHi').value, goldMult: $('sGold').value, dropMult: $('sDrop').value, freeSpins: false, maintenance: $('sMaint').checked, zbt: $('sZbt').checked, bal2: $('sBal2').checked } });
       drawSettings();
     };
-    $('sDisk').onclick = () => api('save');
+    if ($('sDisk')) $('sDisk').onclick = () => api('save');
     $('sWipe').onclick = async () => {
       const keep = $('sWipeKeep').value.split(/[\s,]+/).filter(Boolean);
       if (!keep.length) return toast('Укажите, кого оставить (например tg80769030)', true);

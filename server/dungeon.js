@@ -1031,7 +1031,7 @@ module.exports = function createDungeons(d) {
       const run = sealRuns.get(h.z.sealRun);
       return { name: h.z.name, hall: true, seal: h.z.seal.level, online: inZone(h.z.id).length,
         minis: h.minis.map((mi) => ({ name: (mi.seal ? '👑 ' : '') + (mi.name || MOBS[mi.type].name), alive: !!mi.id, done: !mi.id && mi.at > now + 1e12, in: 0 })),
-        left: run ? Math.max(0, run.until - now) : 0, boss: null, done: !!(run && run.done),
+        left: run ? Math.max(0, run.until - now) : 0, boss: null, done: !!(run && run.done), open: (() => { const bm = h.minis.find((mi) => mi.seal); return !!bm && !bm.id && bm.at > now + 1e12; })(),
         task: (() => { const bm = h.minis.find((mi) => mi.seal), m = bm && bm.id && monsters.get(bm.id); return m ? `${Math.round(m.hp / m.maxHp * 100)}%${m.taskText ? ' · ' + m.taskText : ''}` : ''; })() };
     }
     return { name: h.dg.name, hall: true, pk: !!h.dg.pk, online: h.dg.pk ? null : inZone(h.z.id).length, // в опасном данже не видно, сколько там игроков
@@ -1543,7 +1543,7 @@ module.exports = function createDungeons(d) {
   function rewardWorldBoss(m) {
     const town = world.byId.get(m.zone)?.town;
     const st = wbState[town];
-    if (m.krampus) { if (st) st.bossId = null; if (d.ny && d.ny()) d.ny().krampusDown(m); return; } // Крампус: своя награда, расписание вечернего босса не трогаем
+    if (m.krampus) { if (st) st.bossId = null; if (d.wbWeek) for (const [uid, dmg] of Object.entries(m.contrib || {})) d.wbWeek(uid, dmg); if (d.ny && d.ny()) d.ny().krampusDown(m); return; } // 15.12: урон по Крампусу — тоже в рейтинг недели // Крампус: своя награда, расписание вечернего босса не трогаем
     if (st) { st.bossId = null; st.nextAt = nextWbAt(Date.now() + 60000); delete bossSt.wb[town]; bossSave(); }
     const total = Object.values(m.contrib).reduce((s, v) => s + v, 0) || 1;
     // Топ-10 по урону: редкие ресурсы (ядра мира, свитки грандмастера/легенды, камень удачи)

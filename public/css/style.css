@@ -1781,6 +1781,7 @@ canvas.skin { object-fit: contain; }
 .bp-ic .bp-it { position: absolute; left: 22%; top: 22%; width: 56%; height: 56%; }
 .bp-ic .bp-em { position: absolute; inset: 0; display: grid; place-items: center; font-size: 1.1em; }
 .bp-src { display: block; font-size: 10px; opacity: .7; }
+.bp-swap { display: block; margin: 4px auto 0; padding: 3px 6px; font-size: 10px; border-radius: 6px; border: 1px solid #d4a63c; background: #3a2c12; color: #ffd36a; cursor: pointer; } .bp-swap:disabled { opacity: .45; cursor: default; }
 /* Таверна: кости и драка */
 .dice-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
 .dice-row .l2-btn { flex: 1 1 auto; min-width: 70px; }
@@ -1823,3 +1824,4 @@ canvas.skin { object-fit: contain; }
 .guide-x { background: none; border: 0; color: #a8987a; font-size: 14px; padding: 4px; }
 .guide-hl { animation: guideHl 1s ease-in-out infinite; position: relative; z-index: 2; }
 @keyframes guideHl { 0%, 100% { box-shadow: 0 0 0 2px #ffd36a, 0 0 10px rgba(255,210,100,.7); } 50% { box-shadow: 0 0 0 4px #ffd36a, 0 0 22px rgba(255,210,100,1); } }
+.tw-ev .cl-btns { flex-wrap: wrap; justify-content: flex-end; max-width: 62%; gap: 4px; } .tw-ev .cl-btns .l2-btn { flex: 0 0 auto; }

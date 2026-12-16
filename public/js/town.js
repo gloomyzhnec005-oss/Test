@@ -1091,7 +1091,7 @@ window.Town = (() => {
     const rec = r.list.find((x) => x.id === bpPick) || r.list[0];
     bpPick = rec.id;
     const slot = (inner, ok, label, cls = '') => `<div class="cr-slot ${ok ? 'ok' : 'no'} ${cls}"><div class="cr-cell">${inner}</div><small>${label}</small></div>`;
-    const need = rec.mats.map((m) => slot(Bag.cell({ ...m, n: 1 }), m.have >= m.need, `${m.name} <b>${m.have}/${m.need}</b>${m.src ? `<i class="bp-src">${m.src}</i>` : ''}`));
+    const need = rec.mats.map((m) => slot(Bag.cell({ ...m, n: 1 }), m.have >= m.need, `${m.name} <b>${m.have}/${m.need}</b>${m.src ? `<i class="bp-src">${m.src}</i>` : ''}${m.swap && m.have < m.need ? `<button type="button" class="bp-swap" data-swap="${m.swap.to}" ${m.swap.have >= m.swap.n && r.gold >= m.swap.gold ? '' : 'disabled'}>🔄 Обмен: ${m.swap.n} × «${m.swap.from}» (у вас ${m.swap.have}) + 💰 ${m.swap.gold.toLocaleString('ru-RU')}</button>` : ''}`));
     need.push(slot(`<button class="it" style="--rc:#d4a63c"><span><img class="it-art" src="assets/ui/ic_coin.webp" alt=""></span></button>`, r.gold >= rec.gold, `Золото <b>${rec.gold.toLocaleString('ru-RU')}</b>`));
     crStones = Math.max(0, Math.min(crStones, r.stones, r.stone.max));
     const chance = Math.min(rec.chance >= 1 ? 1 : r.stone.cap, rec.chance + crStones * r.stone.per);
@@ -1104,6 +1104,7 @@ window.Town = (() => {
         <div><b>Камень удачи</b><small>${r.stones ? `+${Math.round(r.stone.per * 100)}% за камень, до ${r.stone.max} · у вас ${r.stones}` : 'Нет камней — редко падают с полубоссов и боссов'}</small></div>
         <button type="button" data-st="-1" ${crStones ? '' : 'disabled'}>−</button><em>${crStones}</em><button type="button" data-st="1" ${crStones < Math.min(r.stones, r.stone.max) ? '' : 'disabled'}>+</button></div>` : ''}
       <button class="l2-btn cr-go" ${rec.ok && rec.here ? '' : 'disabled'}>⚒️ ${rec.here ? (rec.ok ? 'Выковать' : 'Не хватает того, что тусклое') : `Ковать можно только в ${WORLD_IN[rec.tier]}`}</button>`);
+    view.querySelectorAll('[data-swap]').forEach((b) => { b.onclick = async () => { const out = await Bag.act('shardSwap', { to: b.dataset.swap }); toast(out.error || out.toast); if (!out.error) reload(); }; });
     const stone = view.querySelector('.cr-stone');
     if (stone) stone.onclick = (e) => { const b = e.target.closest('[data-st]'); if (!b || b.disabled) return; crStones += +b.dataset.st; reload(); };
     view.querySelector('.cr-go').onclick = async () => {
@@ -1427,6 +1428,79 @@ window.Town = (() => {
       }
       return box;
     };
+    // Мистик: слияние рун (Рунолог ещё выбирает вид и вырезает руны)
+    const RN = { common: 'обычные', rare: 'редкие', epic: 'эпические', legendary: 'легендарные', ancient: 'древние' };
+    const WN = ['I', 'II', 'III', 'IV'];
+    const runes = async () => {
+      const C = await cft('runeList'), sel = [];
+      const box = el(`<p class="sheet-hint">Три руны одной редкости и одного мира → одна руна следующей редкости того же мира. Руны должны лежать в сумке. Из личной руны выходит личная.<br>Сегодня: ${C.used || 0} / ${C.max || 0}</p>
+        <div class="tw-banner items">${Object.entries(C.cost || {}).map(([r, c]) => `<small>${c.ok ? '•' : '🔒'} ${RN[r]} → ${RN[c.to] || 'мифическая'}: ${c.ok ? `${c.gold.map((g, i) => `${WN[i]} ${g.toLocaleString('ru-RU')}`).join(' · ')} 💰` : r === 'ancient' ? 'Рунолог с 80 уровня' : `с ${c.lv} уровня`}</small>`).join('')}</div>
+        <div class="ic-sec">Выбрано: <span class="fu-n">0</span> / 3</div><div class="fu-sel"></div>
+        ${C.runer ? `<select class="fu-tpl"><option value="">Вид новой руны — случайный</option>${C.tpls.map((t) => `<option value="${t.id}">${t.icon} ${t.name}</option>`).join('')}</select>` : ''}
+        <button class="l2-btn wide fu-go" disabled>✨ Слить</button><div class="ic-sec">Ваши руны</div><div class="fu-list"></div>`);
+      const left = (r) => r.n - sel.filter((x) => x === r).length;
+      const draw = () => {
+        box.querySelector('.fu-n').textContent = sel.length;
+        box.querySelector('.fu-sel').innerHTML = sel.map((r) => `<small style="color:${r.color}">${r.icon} ${r.name}${r.bound ? ' 🔒' : ''}</small>`).join('<br>');
+        box.querySelector('.fu-go').disabled = sel.length !== 3;
+        box.querySelectorAll('.fu-list .nb-step').forEach((row, i) => { row.querySelector('em').textContent = `×${left(C.list[i])}`; });
+      };
+      if (!C.list.length) box.querySelector('.fu-list').insertAdjacentHTML('beforeend', soon('Нет рун в сумке — они падают с «жёлтых» монстров, полубоссов и боссов, продаются в лавке'));
+      for (const r of C.list) {
+        const row = el(`<div class="nb-step"><div class="nb-txt"><b style="color:${r.color}">${r.icon} ${r.name}</b><small>${RN[r.rar] || r.rar} · мир ${WN[r.tier - 1]}${r.bound ? ' · личная' : ''}</small></div><em>×${r.n}</em></div>`).firstElementChild;
+        row.onclick = () => {
+          const i = sel.lastIndexOf(r);
+          if (left(r) > 0 && sel.length < 3) sel.push(r); else if (i >= 0) sel.splice(i, 1);
+          draw();
+        };
+        box.querySelector('.fu-list').append(row);
+      }
+      box.querySelector('.fu-go').onclick = () => doIt('fuse', { ids: sel.map((r) => r.id), tpl: (box.querySelector('.fu-tpl') || {}).value || '' }, RUNE_TAB);
+      if (C.carve) {
+        const cv = el(`<div><div class="ic-sec">🔪 Вырезать руну (личная, тратит слияние дня)</div>
+          <select class="cv-r">${Object.keys(C.carve).map((r) => `<option value="${r}">${RN[r]}</option>`).join('')}</select>
+          <select class="cv-t">${WN.map((w, i) => `<option value="${i + 1}">мир ${w}</option>`).join('')}</select>
+          <select class="cv-tpl"><option value="">случайная</option>${C.tpls.map((t) => `<option value="${t.id}">${t.icon} ${t.name}</option>`).join('')}</select>
+          <small class="cv-c"></small><button class="l2-btn wide cv-go">🔪 Вырезать</button></div>`).firstElementChild;
+        const q = (c) => cv.querySelector(c);
+        const cost = () => { const c = C.carve[q('.cv-r').value][q('.cv-t').value - 1]; q('.cv-c').textContent = `Цена: ${c.gold.toLocaleString('ru-RU')} 💰 и эссенция мира ×${c.ess} (у вас ${c.have})`; };
+        q('.cv-r').onchange = cost; q('.cv-t').onchange = cost; cost();
+        q('.cv-go').onclick = () => doIt('carve', { rar: q('.cv-r').value, tier: +q('.cv-t').value, tpl: q('.cv-tpl').value }, RUNE_TAB);
+        box.append(cv);
+      }
+      return box;
+    };
+    // Алхимик: зелья и эликсиры из трав
+    const alchemy = async () => {
+      const B = await cft('brewList');
+      const box = el(`<p class="sheet-hint">Травы собирают на точках «Лунные травы» в городах и данжах (Травнику — больше), их продают в Торговом доме.${B.double ? ` Шанс двойной порции: ${B.double}%.` : ''}</p>
+        <div class="tw-banner items">${(B.herbs || []).map((h) => `<small>${h.icon} ${h.name}: ${h.have}</small>`).join('')}</div>`);
+      for (const r of B.list || []) {
+        const row = el(`<div class="nb-step"><div class="nb-txt"><b style="color:${r.color}">${r.icon} ${r.name}${r.n > 1 ? ` ×${r.n}` : ''}</b><small>${r.need.map((h) => `${h.icon} ${h.have}/${h.n}`).join(' · ')} · ${r.gold.toLocaleString('ru-RU')} 💰 · у вас ${r.have}</small></div><button class="l2-btn nb-go">Сварить</button><button class="l2-btn nb-go">×5</button></div>`).firstElementChild;
+        const [b1, b5] = row.querySelectorAll('button');
+        b1.onclick = () => doIt('brew', { id: r.id, n: 1 }, BREW_TAB);
+        b5.onclick = () => doIt('brew', { id: r.id, n: 5 }, BREW_TAB);
+        box.append(row);
+      }
+      return box;
+    };
+    // Повар: готовка еды и покупка специй
+    const kitchen = async () => {
+      const K = await cft('cookList');
+      const box = el(`<p class="sheet-hint">Еда — баф на 1 час: действует вместе с эликсирами и не пропадает при гибели. Одновременно — одно блюдо: то же продлевает, другое заменяет.${K.double ? ` Шанс двойной порции: ${K.double}%.` : ''}</p>
+        <div class="tw-banner items">${(K.ingr || []).map((h) => `<small>${h.icon} ${h.name}: ${h.have}</small>`).join('')}<small>🥩 мясо — с монстров данжей, 🍄 грибы — у точек трав, 🧂 специи — с «жёлтых», полубоссов и боссов или здесь</small>
+        <button class="l2-btn ck-sp1">🧂 Купить ×1 · ${(K.spice || 0).toLocaleString('ru-RU')} 💰</button><button class="l2-btn ck-sp5">×5</button></div>`);
+      box.querySelector('.ck-sp1').onclick = () => doIt('spice', { n: 1 }, COOK_TAB);
+      box.querySelector('.ck-sp5').onclick = () => doIt('spice', { n: 5 }, COOK_TAB);
+      for (const r of K.list || []) {
+        const row = el(`<div class="nb-step"><div class="nb-txt"><b style="color:${r.color}">${r.icon} ${r.name} ×${r.n}</b><small>${r.need.map((h) => `${h.icon} ${h.have}/${h.n}`).join(' · ')} · ${r.gold.toLocaleString('ru-RU')} 💰 · у вас ${r.have}<br>${r.desc}</small></div><button class="l2-btn nb-go">Готовить</button><button class="l2-btn nb-go">×5</button></div>`).firstElementChild;
+        const [b1, b5] = row.querySelectorAll('button');
+        b1.onclick = () => doIt('cook', { id: r.id, n: 1 }, COOK_TAB);
+        b5.onclick = () => doIt('cook', { id: r.id, n: 5 }, COOK_TAB);
+        box.append(row);
+      }
+      return box;
+    };
     // Лучшие мастера и Зал славы
     const masters = async () => {
       const T = await cft('top');
@@ -1514,6 +1588,9 @@ window.Town = (() => {
     };
     const list = [['🛠️ Моё ремесло', mine]];
     if (P && P.copies) list.push(['📜 Копии чертежей', copies]);
+    const RUNE_TAB = list.length; if (P && P.runes) list.push(['🔮 Руны', runes]);
+    const BREW_TAB = list.length; if (P && P.brew) list.push(['⚗️ Алхимия', alchemy]);
+    const COOK_TAB = list.length; if (P && P.cook) list.push(['🍲 Кухня', kitchen]);
     const ORD_TAB = list.length; list.push(['📋 Заказы', orders]);
     list.push(['🏆 Мастера', masters]);
     open('🛠️ Дом ремёсел', tabs(list, Math.min(tab, list.length - 1)));
