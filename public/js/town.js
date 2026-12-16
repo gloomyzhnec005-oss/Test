@@ -1484,6 +1484,23 @@ window.Town = (() => {
       }
       return box;
     };
+    // Повар: готовка еды и покупка специй
+    const kitchen = async () => {
+      const K = await cft('cookList');
+      const box = el(`<p class="sheet-hint">Еда — баф на 1 час: действует вместе с эликсирами и не пропадает при гибели. Одновременно — одно блюдо: то же продлевает, другое заменяет.${K.double ? ` Шанс двойной порции: ${K.double}%.` : ''}</p>
+        <div class="tw-banner items">${(K.ingr || []).map((h) => `<small>${h.icon} ${h.name}: ${h.have}</small>`).join('')}<small>🥩 мясо — с монстров данжей, 🍄 грибы — у точек трав, 🧂 специи — с «жёлтых», полубоссов и боссов или здесь</small>
+        <button class="l2-btn ck-sp1">🧂 Купить ×1 · ${(K.spice || 0).toLocaleString('ru-RU')} 💰</button><button class="l2-btn ck-sp5">×5</button></div>`);
+      box.querySelector('.ck-sp1').onclick = () => doIt('spice', { n: 1 }, COOK_TAB);
+      box.querySelector('.ck-sp5').onclick = () => doIt('spice', { n: 5 }, COOK_TAB);
+      for (const r of K.list || []) {
+        const row = el(`<div class="nb-step"><div class="nb-txt"><b style="color:${r.color}">${r.icon} ${r.name} ×${r.n}</b><small>${r.need.map((h) => `${h.icon} ${h.have}/${h.n}`).join(' · ')} · ${r.gold.toLocaleString('ru-RU')} 💰 · у вас ${r.have}<br>${r.desc}</small></div><button class="l2-btn nb-go">Готовить</button><button class="l2-btn nb-go">×5</button></div>`).firstElementChild;
+        const [b1, b5] = row.querySelectorAll('button');
+        b1.onclick = () => doIt('cook', { id: r.id, n: 1 }, COOK_TAB);
+        b5.onclick = () => doIt('cook', { id: r.id, n: 5 }, COOK_TAB);
+        box.append(row);
+      }
+      return box;
+    };
     // Лучшие мастера и Зал славы
     const masters = async () => {
       const T = await cft('top');
@@ -1573,6 +1590,7 @@ window.Town = (() => {
     if (P && P.copies) list.push(['📜 Копии чертежей', copies]);
     const RUNE_TAB = list.length; if (P && P.runes) list.push(['🔮 Руны', runes]);
     const BREW_TAB = list.length; if (P && P.brew) list.push(['⚗️ Алхимия', alchemy]);
+    const COOK_TAB = list.length; if (P && P.cook) list.push(['🍲 Кухня', kitchen]);
     const ORD_TAB = list.length; list.push(['📋 Заказы', orders]);
     list.push(['🏆 Мастера', masters]);
     open('🛠️ Дом ремёсел', tabs(list, Math.min(tab, list.length - 1)));

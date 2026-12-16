@@ -547,6 +547,14 @@ Object.assign(MATS, {
   moonLeaf: { name: 'Лунный лист', icon: '🍃', color: '#bcd8ff', kind: 'herb', desc: 'Трава с точек сбора «Лунные травы». Алхимик варит из неё зелья здоровья и энергии и Эликсир мудрости.', price: 0, buy: 10 },
   fireBloom: { name: 'Огнецвет', icon: '🌺', color: '#ff7a3a', kind: 'herb', desc: 'Трава с точек сбора «Лунные травы». Алхимик варит из неё эликсиры силы, ярости и ловкости.', price: 0, buy: 10 },
   bloodRoot: { name: 'Кровяной корень', icon: '🫚', color: '#d0304a', kind: 'herb', desc: 'Трава с точек сбора «Лунные травы». Алхимик варит из неё эликсиры стойкости и вампира.', price: 0, buy: 10 },
+  // Повар (16.12): ингредиенты и блюда. Еда — свой баф на 1 час, отдельно от эликсиров, при гибели не пропадает
+  meat: { name: 'Мясо зверя', icon: '🥩', color: '#e06a5a', kind: 'ingr', desc: 'Ингредиент для повара. Падает с монстров данжей.', price: 0, buy: 8 },
+  mushroom: { name: 'Лесные грибы', icon: '🍄', color: '#c89a6a', kind: 'ingr', desc: 'Ингредиент для повара. Иногда растут у точек «Лунные травы» — собираются вместе с травой.', price: 0, buy: 8 },
+  spices: { name: 'Мешочек специй', icon: '🧂', color: '#e8b04a', kind: 'ingr', desc: 'Ингредиент для повара. Падает с «жёлтых» монстров, полубоссов и боссов данжей, повар может купить в Доме ремёсел.', price: 0, buy: 15 },
+  foodStew: { name: 'Мясное рагу', icon: '🍲', color: '#ff9a5a', kind: 'food', food: 'stew', desc: '+6% здоровья и +3% урона на 1 час. Еда не пропадает при гибели и действует вместе с эликсирами.', price: 0, buy: 20 },
+  foodPie: { name: 'Пирог охотника', icon: '🥧', color: '#e8c070', kind: 'food', food: 'pie', desc: '+4% защиты и +5% здоровья на 1 час. Еда не пропадает при гибели и действует вместе с эликсирами.', price: 0, buy: 20 },
+  foodSoup: { name: 'Грибной суп', icon: '🥣', color: '#c8b48a', kind: 'food', food: 'soup', desc: '+6% силы умений и −2% перезарядки на 1 час. Еда не пропадает при гибели и действует вместе с эликсирами.', price: 0, buy: 20 },
+  foodCakes: { name: 'Медовые лепёшки', icon: '🥞', color: '#ffd36a', kind: 'food', food: 'cakes', desc: '+4% скорости атаки, +4% скорости бега и +1% крита на 1 час. Еда не пропадает при гибели и действует вместе с эликсирами.', price: 0, buy: 20 },
   profScroll: { name: 'Свиток перемены пути', icon: '📜', color: '#ff4d6a', kind: 'scroll', personal: true, desc: 'Позволяет сменить ветку профессии, выбранную на 30 или 60 уровне ремесла, сохранив уровень. Используется в Доме ремёсел.', price: 0, buy: 0 },
   bpBox: { name: 'Свёрток с чертежом', icon: '📜', color: '#ffd36a', kind: 'chest', desc: 'Случайный чертёж вещи мира, где вы его открыли: младшей редкости (70%) или старшей (30%).', price: 0, buy: 0 },
 });
@@ -556,6 +564,9 @@ const BUFF_STATS = { atk: { atkP: 4 }, def: { def: 3, hpP: 4 }, agi: { aspd: 4, 
   xp: { xp: 20 }, wind: { ms: 5 }, vamp: { ls: 1 }, fury: { critDmg: 8 }, gold: { gold: 40 },
   xp2: { xp: 20 }, gold2: { gold: 50 }, hero: { atkP: 15, hpP: 15, crit: 5, aspd: 10 }, titan: { def: 15, hpP: 25, ls: 2 } };
 // Удача эликсиров: прибавка к шансу добычи
+// Еда повара (одна за раз, 1 час): ключ — MATS[...].food
+const FOOD_STATS = { stew: { hpP: 6, atkP: 3 }, pie: { def: 4, hpP: 5 }, soup: { skill: 6, cdr: 2 }, cakes: { aspd: 4, ms: 4, crit: 1 } };
+const FOOD_MIN = 60;
 const BUFF_LUCK = { luck: 0.15, luck2: 0.3 };
 const buffLuck = (pr, now = Date.now()) => 1 + Object.entries(BUFF_LUCK).reduce((s, [k, v]) => s + ((pr.buffs || {})[k] > now ? v : 0), 0) + require('./collection').k(pr, 'luck'); // + Охотники в коллекции
 // Эликсир по ключу баффа (значок в HUD)
@@ -571,7 +582,7 @@ const matView = (id, n = 1, tier = 1) => {
   return { id: 'mat:' + id, mat: id, cat: 'mat', kind: m.kind, name: m.name + (m.tier && m.kind === 'mat' ? '' : ''), icon: m.icon, color: m.color,
     rarName: { bp: 'Чертёж', res: m.rareRes ? 'Редкий ресурс данжа' : 'Ресурс данжа', shard: 'Осколок', mat: 'Материал', scroll: 'Свиток', blueprint: 'Чертёж', potion: 'Зелье', elixir: 'Эликсир', scrollTp: 'Свиток', chest: 'Ларец' }[m.kind] || '',
     desc: m.desc, n, tier: m.tier || 0, personal: !!m.personal, dupes: 0, attrs: [], stats: {}, runes: [], sockets: 0, sell: Math.round(m.buy || 0), // скупка — одна во всех мирах (см. meta.sellMat)
-    usable: ['potion', 'elixir', 'scrollTp', 'chest'].includes(m.kind),
+    usable: ['potion', 'elixir', 'scrollTp', 'chest', 'food'].includes(m.kind),
     ...(m.kind === 'bp' ? { rar: m.rar, set: m.set, bpCat: m.cat, bpTpl: m.tpl } : {}) };
 };
 function addMat(pr, id, n = 1) {
@@ -763,6 +774,7 @@ function gearStats(pr, heroId = null, raw = null) { // raw — объект: т�
   if (heroId) for (const b of setState(pr, heroId).active) add(b.stats);
   const now = Date.now();
   for (const [k, st] of Object.entries(BUFF_STATS)) if ((pr.buffs || {})[k] > now) add(st);
+  if (pr.food && pr.food.until > now && FOOD_STATS[pr.food.k]) add(FOOD_STATS[pr.food.k]); // еда повара
   const cmp = companionOf(pr); if (cmp) add(cmp.bonus); // бонус спутника
   if (heroId) add(treeStats(pr, heroId)); // ветка характеристик и мастерство пассивки из Зала мастеров
   if (heroId) { const hp = require('./collection').perks(pr).hpP; if (hp) add({ hpP: hp }); } // «Память героев»: Воители — здоровье
@@ -992,7 +1004,7 @@ module.exports = {
   ENCH, enchCost, repairCost,
   LUCK_STONE, WORLD_CRAFT, worldRecipes, findRecipe, CRAFT_SLOTS, refineItem,
   RARITY_ORDER, RAR_RANK, NEXT_RAR, ITEM_RARITIES, TEMPLATES, ATTRS, CATEGORIES, SLOTS, SLOT_ORDER, SLOT_NAMES, SET_SLOTS, WEAR_CATS, slotCat, TIER_MULT, DUPE_MAX, DUPE_STEP,
-  SKILL_UP, skillUpCost, absorbCost, STAR_CAP, starCap, skillMul, buffLuck, ELIXIR_OF, COMPANIONS, TREE, TREE_MAX, treeReq, treeCost, treeCostOld, TREE_RESET, PAS_MAX, PAS_STEP, pasReq, pasCost, CAPS, BUFF_LUCK,
+  SKILL_UP, skillUpCost, absorbCost, STAR_CAP, starCap, skillMul, buffLuck, ELIXIR_OF, FOOD_STATS, FOOD_MIN, COMPANIONS, TREE, TREE_MAX, treeReq, treeCost, treeCostOld, TREE_RESET, PAS_MAX, PAS_STEP, pasReq, pasCost, CAPS, BUFF_LUCK,
   DG_RES, DG_NAMES, resId, BP_RAR, BP_TIER, BP_RECIPE, BP_LIST, bpId, bpItems, rollBlueprint, bpRecipe,
   CLASSES, CLASS_ORDER, classOf, SETS, setIdOf, downgradeItem, baseName, SET_GROUPS, GROUP_ORDER, groupOf, grpSlots, setView, NEW_TPLS, MATS, BUFF_STATS, UPGRADE, SET_CRAFT,
   createItem, createSetItem, rollItem, rollRarity, rollAttrs, rollAttr, itemStats, gearStats, setState, findItem, addItem, detach, mergeItems,

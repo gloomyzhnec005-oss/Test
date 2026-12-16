@@ -13,12 +13,15 @@ const dayKey = () => new Date(Date.now() + MSK).toISOString().slice(0, 10);
 const PROF = {
   gath: { name: 'Добытчик', icon: '⛏️', desc: 'Больше руды, эссенции и ресурсов данжей с монстров.', b30: ['miner', 'herb'] },
   craft: { name: 'Мастер', icon: '⚒️', desc: 'Куёт по чертежам дешевле и с большим шансом, чем обычный кузнец.', b30: ['smith', 'draft'] },
+  cook: { name: 'Повар', icon: '🍲', desc: 'Готовит еду: баф на час, который действует вместе с эликсирами и не пропадает при гибели.', b30: ['chef', 'hunter'] },
   myst: { name: 'Мистик', icon: '✨', desc: 'Сливает три руны в одну руну следующей редкости. Дальше — руны или зелья.', b30: ['runer', 'alch'] },
 };
 // k — во сколько раз больше опыта нужно на уровень с 30-го (ценнее ветка — дольше качать)
 const BR = {
   miner: { name: 'Старатель', of: 'gath', k: 1, desc: 'Ещё больше ресурсов с монстров, больше руды и эссенции при разборе вещей и с рудных жил и кристаллов.', b60: ['digger', 'seeker'] },
   herb: { name: 'Травник', of: 'gath', k: 1, desc: 'Больше трав с точек сбора «Лунные травы», иногда сразу две разные травы. Травы нужны Алхимику, их можно продать в Торговом доме.', b60: [] },
+  chef: { name: 'Шеф-повар', of: 'cook', k: 1.1, desc: 'Готовит дешевле и чаще выходит двойная порция.', b60: [] },
+  hunter: { name: 'Охотник', of: 'cook', k: 1, desc: 'Больше мяса и специй с монстров данжей и грибов у точек трав.', b60: [] },
   runer: { name: 'Рунолог', of: 'myst', k: 1.1, desc: 'Вдвое больше слияний в день и дешевле, сам выбирает вид новой руны, вырезает руны из эссенции. С 80 уровня сливает древние руны в мифическую.', b60: [] },
   alch: { name: 'Алхимик', of: 'myst', k: 1, desc: 'Варит зелья и эликсиры из трав (Лунный лист, Огнецвет, Кровяной корень) — дешевле, чем в лавке, иногда двойная порция.', b60: [] },
   smith: { name: 'Кузнец', of: 'craft', k: 1.15, desc: 'Шанс ковки ещё выше, при неудаче сгорает четверть ресурсов, а не половина.', b60: ['wpn', 'arm'] },
@@ -58,16 +61,25 @@ const BREW = {
   elxDef: { need: { bloodRoot: 3 }, gold: 350, n: 1, xp: 40 }, elxVamp: { need: { bloodRoot: 4 }, gold: 500, n: 1, xp: 50 },
 };
 const HERBS = ['moonLeaf', 'fireBloom', 'bloodRoot'];
+// Повар: рецепты (выход — порций за готовку). Специи повар может купить здесь же
+const COOK = {
+  foodStew: { need: { meat: 2, spices: 1 }, gold: 80, n: 2, xp: 30 },
+  foodPie: { need: { meat: 1, mushroom: 1, spices: 1 }, gold: 80, n: 2, xp: 30 },
+  foodSoup: { need: { mushroom: 3 }, gold: 60, n: 2, xp: 25 },
+  foodCakes: { need: { mushroom: 1, spices: 1 }, gold: 60, n: 2, xp: 25 },
+};
+const SPICE_PRICE = 150;
 const UP_RAR = { common: 'rare', epic: 'legendary' }; // Конструктор: копия может выйти старшей редкостью мира
 // Задания дня: тип, цель, текст
 const DAILY = {
   gath: [['res', 25], ['elite', 15], ['mini', 3]],
   craft: [['ench', 5], ['elite', 15], ['mini', 3]], // задания, выполнимые без чертежей
   myst: [['art', 1], ['elite', 15], ['mini', 3]],
+  cook: [['cook', 3], ['elite', 15], ['mini', 3]],
 };
 const DQ_TEXT = {
   res: (n) => `Добудьте ${n} ресурсов данжей`, elite: (n) => `Победите ${n} синих или жёлтых монстров в данжах`,
-  mini: (n) => `Победите ${n} полубоссов`, art: (n) => `Сделайте ${n} слияние рун, руну или варку`, ench: (n) => `Сделайте ${n} попыток заточки`, none: () => '',
+  mini: (n) => `Победите ${n} полубоссов`, art: (n) => `Сделайте ${n} слияние рун, руну или варку`, cook: (n) => `Приготовьте еду ${n} раза`, ench: (n) => `Сделайте ${n} попыток заточки`, none: () => '',
 };
 const SCROLL = 'profScroll';
 
@@ -167,6 +179,8 @@ module.exports = function createCraft(d) {
       if (m.rank === 'magic' || m.rank === 'rare') ev(o.uid, pr, 'elite');
       if (m.rank === 'mini') ev(o.uid, pr, 'mini');
     }
+    if (dungeon && pf.b30 === 'hunter' && m.rank !== 'summon' && Math.random() < 0.01 * step(pf)) mats.meat = (mats.meat || 0) + 1;
+    if (dungeon && pf.b30 === 'hunter' && mats.spices && Math.random() < 0.05 * step(pf)) mats.spices++;
     if (pf.id === 'gath') {
       const b = bonusPct(pf);
       for (const [id, n] of Object.entries(mats)) {
@@ -191,6 +205,7 @@ module.exports = function createCraft(d) {
       if (kind === 'herb' && pf.b30 === 'herb' && Math.random() < 0.02 * s) { const h = HERBS.filter((x) => x !== id)[Math.floor(Math.random() * 2)]; mats[h] = (mats[h] || 0) + 1; }
       ev(o.uid, pr, 'res', Object.values(mats).reduce((a, b) => a + b, 0));
     }
+    if (kind === 'herb' && pf.b30 === 'hunter' && Math.random() < 0.03 * s) mats.mushroom = (mats.mushroom || 0) + 1;
     gain(o.uid, pr, roundRnd(4 * (TIER_XP[tier] || 1) * (pf.id === 'gath' ? 1 : 0.5)));
   }
 
@@ -386,6 +401,44 @@ module.exports = function createCraft(d) {
     return { toast: `⚗️ Сварено: ${I.MATS[id].name} ×${n}${dbl ? ' — двойная порция!' : ''}` };
   }
 
+  // ---------- Повар: готовка ----------
+  const isCook = (pf) => !!pf && pf.id === 'cook';
+  const cookGoldK = (pf) => (pf.b30 === 'chef' ? 0.6 : 1);
+  const cookDouble = (pf) => step(pf) * (pf.b30 === 'chef' ? 2 : 1); // %
+  function cookList(p) {
+    const pr = d.getProfile(p.uid), pf = pfOf(pr), M = pr.mats || {};
+    if (!isCook(pf)) return { list: [] };
+    return { ingr: ['meat', 'mushroom', 'spices'].map((h) => ({ ...I.matView(h, M[h] || 0), have: M[h] || 0 })), double: cookDouble(pf), spice: SPICE_PRICE,
+      list: Object.entries(COOK).map(([id, r]) => ({ id, ...I.matView(id, r.n), desc: I.MATS[id].desc, need: Object.entries(r.need).map(([h, n]) => ({ icon: I.MATS[h].icon, name: I.MATS[h].name, n, have: M[h] || 0 })), gold: Math.round(r.gold * cookGoldK(pf)), n: r.n, have: M[id] || 0 })) };
+  }
+  function cook(p, id, times) {
+    const pr = d.getProfile(p.uid), pf = pfOf(pr), r = COOK[id];
+    if (!isCook(pf)) return { error: 'Еду готовит Повар' };
+    if (!r) return { error: 'Нет такого рецепта' };
+    const k = Math.max(1, Math.min(10, Math.floor(+times || 1))), gold = Math.round(r.gold * cookGoldK(pf)) * k;
+    const miss = Object.entries(r.need).find(([h, n]) => ((pr.mats || {})[h] || 0) < n * k);
+    if (miss) return { error: `Нужно: ${I.MATS[miss[0]].name} ×${miss[1] * k}` };
+    if (pr.gold < gold) return { error: `Нужно ${fmt(gold)} 💰` };
+    pr.gold -= gold; d.Econ.gold('craft', -gold);
+    I.takeMats(pr, Object.fromEntries(Object.entries(r.need).map(([h, n]) => [h, n * k])));
+    let n = 0, dbl = 0;
+    for (let i = 0; i < k; i++) { const two = Math.random() < cookDouble(pf) / 100; n += r.n * (two ? 2 : 1); dbl += two; }
+    I.addMat(pr, id, n);
+    gain(p.uid, pr, r.xp * k); ev(p.uid, pr, 'cook', k);
+    d.refresh(p); d.save();
+    return { toast: `🍲 Готово: ${I.MATS[id].name} ×${n}${dbl ? ' — двойная порция!' : ''}` };
+  }
+  function buySpice(p, times) {
+    const pr = d.getProfile(p.uid), pf = pfOf(pr);
+    if (!isCook(pf)) return { error: 'Специи продают только поварам' };
+    const k = Math.max(1, Math.min(20, Math.floor(+times || 1))), gold = SPICE_PRICE * k;
+    if (pr.gold < gold) return { error: `Нужно ${fmt(gold)} 💰` };
+    pr.gold -= gold; d.Econ.gold('craft', -gold);
+    I.addMat(pr, 'spices', k);
+    d.refresh(p); d.save();
+    return { toast: `🧂 Куплено: Мешочек специй ×${k}` };
+  }
+
   // ---------- Выбор профессии и веток ----------
   function pick(p, id, sure) {
     const pr = d.getProfile(p.uid), pf = pfOf(pr);
@@ -423,7 +476,7 @@ module.exports = function createCraft(d) {
   let topCache = null, topAt = 0;
   function top() {
     if (topCache && Date.now() - topAt < 60e3) return topCache;
-    const by = { gath: [], craft: [], myst: [] };
+    const by = { gath: [], craft: [], cook: [], myst: [] };
     for (const [uid, pr] of Object.entries(d.profiles())) {
       const pf = pfOf(pr);
       if (pf && by[pf.id]) by[pf.id].push({ uid, name: pr.name || 'Герой', lv: pf.lv, xp: Math.floor(pf.xp || 0), t: title(pf) });
@@ -453,6 +506,10 @@ module.exports = function createCraft(d) {
       if (pf.b60 === 'arm') out.push(`Выкованные доспехи и украшения сильнее на ${+(0.5 * s).toFixed(1)}%`);
       if (pf.b30 === 'draft') out.push(`Копий чертежей в день: ${copiesMax(pf)}`);
       if (pf.b60 === 'constr') out.push(`Шанс, что копия выйдет старшей редкости мира: ${s}%`);
+    } else if (pf.id === 'cook') {
+      out.push(`Шанс двойной порции: ${cookDouble(pf)}%`);
+      if (pf.b30 === 'chef') out.push('Готовка на 40% дешевле');
+      if (pf.b30 === 'hunter') out.push(`Шанс лишнего мяса с монстра данжа ${s}%, лишних специй ${5 * s}%, грибов у точек трав +${3 * s}%`);
     } else if (pf.id === 'myst') {
       out.push(`Слияний рун в день: ${fuseMax(pf)} · золото на слияние −${Math.round((1 - fuseGoldK(pf)) * 100)}%`);
       out.push(`Сливает до ${({ common: 'редких', rare: 'эпических', epic: 'легендарных', legendary: 'древних', ancient: 'мифических' })[topFuse(pf)]} рун`);
@@ -470,7 +527,7 @@ module.exports = function createCraft(d) {
         b30: pf.b30, b60: pf.b60, pick30: pf.lv >= 30 ? PROF[pf.id].b30.map(brView) : null, pick60: pf.lv >= 60 && pf.b30 && BR[pf.b30] && BR[pf.b30].b60.length ? BR[pf.b30].b60.map(brView) : null,
         effects: effects(pf), next: pf.lv < MAX ? effects({ ...pf, lv: (step(pf) + 1) * 5 }) : [], nextLv: (step(pf) + 1) * 5,
         daily: q && { ...q, reward: dqReward(pf) }, copies: pf.b30 === 'draft' ? { used: copiesUsed(pf), max: copiesMax(pf) } : null,
-        runes: isMyst(pf), brew: pf.b30 === 'alch' } : null,
+        runes: isMyst(pf), brew: pf.b30 === 'alch', cook: isCook(pf) } : null,
       profs: Object.entries(PROF).map(([id, x]) => ({ id, name: x.name, icon: x.icon, desc: x.desc, soon: !!x.soon, b30: x.b30.map((b) => ({ id: b, name: BR[b].name, desc: BR[b].desc, soon: !!BR[b].soon, b60: BR[b].b60.map((c) => ({ id: c, name: BR[c].name, desc: BR[c].desc })) })) })),
       scrolls: (pr.mats || {})[SCROLL] || 0, scrollPrice: d.scrollPrice ? d.scrollPrice() : 0,
     };
@@ -489,6 +546,9 @@ module.exports = function createCraft(d) {
       case 'runeList': return runeList(p);
       case 'fuse': return fuse(p, x.ids, String(x.tpl || ''));
       case 'carve': return carve(p, String(x.rar || ''), Math.floor(+x.tier || 0), String(x.tpl || ''));
+      case 'cookList': return cookList(p);
+      case 'cook': return cook(p, String(x.id || ''), x.n);
+      case 'spice': return buySpice(p, x.n);
       case 'brewList': return brewList(p);
       case 'brew': return brew(p, String(x.id || ''), x.n);
       case 'top': return { top: top(), fame: fame() };

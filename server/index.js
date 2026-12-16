@@ -1949,6 +1949,7 @@ function playerEffects(p, now = Date.now()) {
   if (p.tox > 0) { const tx = Math.round(p.tox); out.push({ k: 'tox', b: 0, i: 'poison', n: `Токсичность ${tx}%`, d: tx >= 70 ? 'От 70% — герой теряет здоровье. Больше 100% — отравление: −15% здоровья, токсичность сбрасывается' : 'От 40% — урон выше. От 70% — герой теряет здоровье. Больше 100% — отравление', l: 0, tox: tx }); }
   const pr = getProfile(p.uid);
   if (pr.xpNew > now) out.push({ k: 'xpNew', b: 1, art: 'mat_elxXp2', ic: '📗', n: 'Разгон новичка', d: 'Опыт ×1,5', l: left(pr.xpNew) });
+  if (pr.food && pr.food.until > now && I.MATS[pr.food.id]) { const m = I.MATS[pr.food.id]; out.push({ k: 'food', b: 1, art: 'mat_' + pr.food.id, ic: m.icon, n: m.name, d: m.desc, l: left(pr.food.until) }); }
   for (const [buff, until] of Object.entries(pr.buffs || {})) if (until > now && FX_ELX[buff]) { const m = I.MATS[FX_ELX[buff]]; out.push({ k: 'elx_' + buff, b: 1, art: 'mat_' + FX_ELX[buff], ic: m.icon, n: m.name, d: m.desc, l: left(until) }); }
   return out;
 }
@@ -3130,7 +3131,7 @@ setInterval(() => { const now = Date.now(); for (const [id, g] of groundLoot) if
 // При гибели в данже из мешка выпадает: белый — 30%, розовый — 50%, красный — всё (сверх обычных правил для сумки).
 // Чужое из мешка, подобранное с земли, — личное для подобравшего. Вышел из данжа — мешок «вынесен», добыча обычная
 const SACK_DROP = { white: 0.3, pink: 0.5, red: 1 };
-const SACK_MAT_KINDS = new Set(['mat', 'scroll', 'blueprint', 'shard', 'res', 'bp', 'herb']); // зелья и эликсиры в мешок не идут
+const SACK_MAT_KINDS = new Set(['mat', 'scroll', 'blueprint', 'shard', 'res', 'bp', 'herb', 'ingr']); // зелья и эликсиры в мешок не идут
 function sackInfo(pr) {
   if (!pr.sackOn) return null;
   const items = (pr.items || []).filter((i) => i.sack).length;

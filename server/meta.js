@@ -865,6 +865,13 @@ module.exports = function createMeta(deps) {
         const mins = Math.round((m.mins || 30) * (1 + require('./collection').k(pr, 'elixir'))); // Стихийники в коллекции — дольше
         pr.buffs[m.buff] = Math.max(now, pr.buffs[m.buff] || 0) + mins * 60000;
         msg = `${m.icon} ${m.name}: ещё ${mins >= 60 ? `${mins / 60} ч` : `${mins} минут`}`;
+      } else if (m.kind === 'food') {
+        if (/^surv\d/.test(String(p.zone)) || /^pvp/.test(String(p.zone))) return { error: 'Здесь есть нельзя — только сила героя' };
+        const cur = pr.food && pr.food.until > now ? pr.food : null;
+        // То же блюдо — продлевает (до 3 часов), другое — заменяет прежнее
+        const until = cur && cur.k === m.food ? Math.min(now + 3 * 3600e3, cur.until + I.FOOD_MIN * 60e3) : now + I.FOOD_MIN * 60e3;
+        pr.food = { k: m.food, id, until };
+        msg = `${m.icon} ${m.name}: ${Math.round((until - now) / 60e3)} минут${cur && cur.k !== m.food ? ' (прежняя еда заменена)' : ''}`;
       } else if (m.kind === 'scrollTp') {
         if (!deps.toTown(p)) return { error: /^pk_/.test(String(p.zone)) ? '☠️ Из опасного данжа — только через порталы «В город» (их 4 на карте)' : 'Вы уже в городе' };
         msg = `${m.icon} Возвращение в город`;
@@ -1202,7 +1209,7 @@ module.exports = function createMeta(deps) {
     const now = Date.now();
     for (const p of players.values()) {
       const pr = getProfile(p.uid);
-      const sig = Object.keys(I.BUFF_STATS).filter((k) => (pr.buffs || {})[k] > now).join();
+      const sig = Object.keys(I.BUFF_STATS).filter((k) => (pr.buffs || {})[k] > now).join() + (pr.food && pr.food.until > now ? '|' + pr.food.k : '');
       if (p.buffSig !== undefined && p.buffSig !== sig) refreshPlayer(p);
       p.buffSig = sig;
     }

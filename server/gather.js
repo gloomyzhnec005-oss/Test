@@ -100,7 +100,7 @@ module.exports = function createGather(d) {
     if (n.readyAt > now) return { error: 'Кто-то собрал раньше вас!' };
     n.readyAt = now + n.respawn;
     const t = n.tier, k = n.pk ? 2 : 1, mats = {};
-    if (n.kind === 'herb') { const h = HERBS[Math.floor(Math.random() * 3)]; mats[h] = (1 + (Math.random() < 0.3 ? 1 : 0)) * k; }
+    if (n.kind === 'herb') { const h = HERBS[Math.floor(Math.random() * 3)]; mats[h] = (1 + (Math.random() < 0.3 ? 1 : 0)) * k; if (Math.random() < 0.35) mats.mushroom = k; } // у трав растут и грибы
     else if (n.kind === 'ore') mats[`ore${t}`] = rnd(2, 3) * k;
     else mats[`ess${t}`] = rnd(1, 2) * k;
     const pr = d.getProfile(p.uid);
