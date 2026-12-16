@@ -1566,6 +1566,7 @@
       fetch('/api/status').then((r) => r.json()).then((st) => { lastOnline = st.online; brk = st.brk; window.GameLinks = st.links || {}; showOnline(); showBrk(); }).catch(() => {});
       socket.on('dungeon', (d) => {
         window.hallInfo = d; // для подсказки у запечатанных ворот босса
+        if (d.seal && window.gameScene && window.gameScene.sealState) window.gameScene.sealState(!!d.open, !!d.done);
         const b = $('waveBadge');
         // Общий зал: сколько игроков, полубоссы (здесь / через N мин) и босс (здесь / время появления)
         const mins = (ms) => Math.max(1, Math.ceil(ms / 60000));

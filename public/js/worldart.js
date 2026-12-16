@@ -62,6 +62,12 @@ window.WorldArt = (() => {
     if (th === 'sky') img('sky_clouds', `${base(th)}/ground/clouds.png`); // облака под парящим городом (за краем карты)
     for (const d of DUN_DECALS) img(`dun_${th}_${d}`, `${base(th)}/dungeon/${d}.png`);
     if (SEAL_TH.includes(th)) for (const d of ['floor', 'floor2', ...DUN_DECALS]) img(`seal_${th}_${d}`, `${base(th)}/seal/${d}.png`); // Чертог трёх печатей
+    if (SEAL_TH.includes(th)) {
+      img(`seal_cr_${th}`, `${base(th)}/seal/crystal.webp`); img(`seal_crb_${th}`, `${base(th)}/seal/crystal_broken.webp`); // кристаллы купола Стража
+      for (const k of ['fportal_closed', 'fportal_open', 'chest_closed', 'chest_open']) img(`seal_${k}`, `assets/world/seal/${k}.webp`);
+      if (!has('seal_circle')) L.spritesheet('seal_circle', 'assets/world/seal/circle.webp', { frameWidth: 200, frameHeight: 261 }); // «Удар печати»
+      [[151, 148], [153, 149], [154, 150], [159, 150]].forEach(([w, h], i) => { if (!has(`dome_sealWarden${i + 1}`)) L.spritesheet(`dome_sealWarden${i + 1}`, `assets/mobs/sealWarden${i + 1}_dome.webp`, { frameWidth: w, frameHeight: h }); });
+    }
     scene.textures.generate(`gnd_${th}_loaded`, { data: ['1'], pixelWidth: 1 }); // метка «мир загружен»
     return true;
   }

@@ -456,6 +456,12 @@ window.GameScene = class GameScene extends Phaser.Scene {
   }
 
   // Анимации нарисованного монстра: ходьба (по кругу) и удар (один раз)
+  // Чертог трёх печатей: портал открылся (босс уровня повержен), сундук — когда Страж повержен
+  sealState(open, done) {
+    const sw = (img, key) => { if (img && img.active && img.texture.key !== key && this.textures.exists(key)) { img.setTexture(key); this.tweens.add({ targets: img, scale: img.scale * 1.12, duration: 220, yoyo: true }); } };
+    sw(this.sealPortal, open ? 'seal_fportal_open' : 'seal_fportal_closed');
+    sw(this.sealChest, done ? 'seal_chest_open' : 'seal_chest_closed');
+  }
   makeMobAnims(id) {
     const m = Skins.MOBS[id];
     if (!m || !this.textures.exists('mskin_' + id) || this.anims.exists(`mwalk_${id}`)) return;
@@ -784,8 +790,15 @@ window.GameScene = class GameScene extends Phaser.Scene {
       } else if (o.kind === 'portal') {
         const col = o.seal || o.sealNext ? 0xb070ff : o.pk ? 0xb0103c : o.world ? 0xff3a3a : o.id === 'exit' ? 0x7dff8a : !o.num ? 0xffd36a : PORTAL_COL[(o.num - 1) % 6]; // опасный данж — багровый
         keep(this.add.ellipse(o.x, o.y + 22, 50, 14, 0x000000, 0.3).setDepth(1));
-        let top = o.y - 32;
-        if (art) {
+        let top = o.y - 32, floorP = false;
+        if (o.sealExit && this.textures.exists('seal_chest_closed')) { // сундук испытания у выхода с 3-го уровня — открывается, когда Страж повержен
+          this.sealChest = keep(this.add.image(o.x + 78, o.y + 24, (window.hallInfo && window.hallInfo.done) ? 'seal_chest_open' : 'seal_chest_closed').setOrigin(0.5, 1).setScale(0.36).setDepth(10 + o.y + 24));
+        }
+        if (o.sealNext && this.textures.exists('seal_fportal_closed')) {
+          // Чертог трёх печатей: напольный портал — запечатан, пока босс уровня жив
+          this.sealPortal = keep(this.add.image(o.x, o.y + 4, (window.hallInfo && window.hallInfo.open) ? 'seal_fportal_open' : 'seal_fportal_closed').setScale(0.55).setDepth(2));
+          top = o.y - 30; floorP = true;
+        } else if (art) {
           // Нарисованная арка: обычная, выход из данжа или драконьи врата мирового босса
           const kind = (o.seal || o.sealNext) && this.textures.exists(`ptl_${z.theme}_seal`) ? 'seal' : o.pk && this.textures.exists(`ptl_${z.theme}_pk`) ? 'pk' : o.world ? 'boss' : o.id === 'exit' ? 'exit' : 'arch';
           // Возврат в город из данжа — алтарь с порталом
@@ -800,16 +813,16 @@ window.GameScene = class GameScene extends Phaser.Scene {
           keep(this.add.rectangle(o.x, o.y - 26, 58, 8, 0x5a5550).setDepth(10 + o.y + 20));
         }
         // Проём арки целиком залит цветом портала (по форме проёма, без овала и обводки) и мягко «дышит»
-        const fillKey = art && this.portalFill(`ptl_${z.theme}_${o.pk && this.textures.exists(`ptl_${z.theme}_pk`) ? 'pk' : o.world ? 'boss' : o.id === 'exit' ? 'exit' : 'arch'}`);
+        const fillKey = !floorP && art && this.portalFill(`ptl_${z.theme}_${o.pk && this.textures.exists(`ptl_${z.theme}_pk`) ? 'pk' : o.world ? 'boss' : o.id === 'exit' ? 'exit' : 'arch'}`);
         // Внутри проёма — переливающаяся воронка цвета портала (кадры спирали), как у врат босса и порталов города
         const swKey = fillKey && this.portalSwirl(fillKey, col);
         const glowAt = swKey ? keep(this.add.sprite(o.x, o.y + 26, swKey, 0).setOrigin(0.5, 1).setAlpha(0.92).setDepth(10 + o.y + 19).play(swKey))
           : fillKey ? keep(this.add.image(o.x, o.y + 26, fillKey).setOrigin(0.5, 1).setTint(col).setAlpha(0.8).setDepth(10 + o.y + 19)) : null;
-        const swirl = glowAt || keep(this.add.ellipse(o.x, o.y + 2, 38, 46, col, 0.55).setStrokeStyle(3, 0xffffff, 0.7).setDepth(10 + o.y));
+        const swirl = glowAt || (floorP ? keep(this.add.zone(o.x, o.y + 4, 100, 60)) : keep(this.add.ellipse(o.x, o.y + 2, 38, 46, col, 0.55).setStrokeStyle(3, 0xffffff, 0.7).setDepth(10 + o.y)));
         if (glowAt) keep(this.add.zone(o.x, o.y + 2, 40, 50).setInteractive().on('pointerdown', (ptr) => { if (!this.uiBlocked(ptr)) this.goTo(o); }));
         else swirl.setInteractive().on('pointerdown', (ptr) => { if (!this.uiBlocked(ptr)) this.goTo(o); });
         if (glowAt) this.tweens.add({ targets: glowAt, alpha: swKey ? 0.75 : 0.55, duration: 1100, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-        else {
+        else if (!floorP) {
           const core = keep(this.add.ellipse(o.x, o.y + 2, 18, 26, 0xffffff, 0.5).setDepth(10 + o.y + 1));
           this.tweens.add({ targets: swirl, scaleX: 0.8, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
           this.tweens.add({ targets: core, alpha: 0.15, scale: 1.4, duration: 900, yoyo: true, repeat: -1 });
@@ -1339,6 +1352,11 @@ window.GameScene = class GameScene extends Phaser.Scene {
           e.label.y = top - 4; e.bar.y = top; e.c.list[1].y = top;
         }
         if (sz > 1.05) { const up = 16 * (sz - 1); e.label.y -= up; e.bar.y -= up; e.c.list[1].y -= up; e.bar.width = 28 * Math.min(2.2, sz); e.c.list[1].width = 28 * Math.min(2.2, sz); e.bar.x = -e.bar.width / 2; e.c.list[1].x = 0; e.bigBar = e.bar.width; }
+        if (m.type === 'sealCrystal' && this.zone && this.textures.exists(`seal_cr_${this.zone.theme}`)) { // кристалл купола Стража — нарисованный
+          e.sprite.setAlpha(0.01); e.crys = `seal_crb_${this.zone.theme}`; // спрайт остаётся для касания (выбор цели)
+          e.c.addAt(this.add.image(0, 14, `seal_cr_${this.zone.theme}`).setOrigin(0.5, 1).setScale(0.42), 1);
+          e.label.y = -54; e.bar.y = -50; e.barBg.y = -50;
+        }
         if (m.rk === 'world' || m.rk === 'boss') e.label.setFontSize(12);
         if (m.rk === 'rare' || m.rk === 'magic') { const glow = this.add.circle(0, 6, 16 * sz, m.rk === 'rare' ? 0xffe066 : 0x8ab8ff, 0.18); e.c.addAt(glow, 0); }
         e.c.setAlpha(0);
@@ -1362,12 +1380,21 @@ window.GameScene = class GameScene extends Phaser.Scene {
       if (m.rk === 'world') e.sprite.setAlpha(m.ai ? 0.35 : 1); // дракон в небе — полупрозрачный
       this.setBar(e, m.hp, m.maxHp);
       e.c.setAlpha(m.inv ? 0.18 : 1); // тень в невидимости
+      if (!!m.dm !== !!e.dome && this.textures.exists('dome_' + m.type)) { // Страж печатей под куполом
+        if (m.dm) {
+          if (!this.anims.exists('domeA_' + m.type)) this.anims.create({ key: 'domeA_' + m.type, frames: this.anims.generateFrameNumbers('dome_' + m.type, { start: 0, end: 3 }), frameRate: 6, repeat: -1, yoyo: true });
+          e.dome = this.add.sprite(0, 6, 'dome_' + m.type, 0).setOrigin(0.5, 1).setScale(((MOB_ART[m.type] || {}).scale || 0.47) * 1.35).play('domeA_' + m.type);
+          e.c.addAt(e.dome, 1); e.sprite.setAlpha(0.01);
+        } else { e.dome.destroy(); e.dome = null; e.sprite.setAlpha(1); }
+      }
+      if (e.dome || e.crys) e.sprite.setAlpha(0.01); // под куполом и у кристалла виден только нарисованный арт
       if (!!m.sh !== !!e.shRing) { if (m.sh) { e.shRing = this.add.circle(0, 2, 15 * (m.sz || 1)).setStrokeStyle(2, 0xbfe8ff, 0.9); e.c.add(e.shRing); } else { e.shRing.destroy(); e.shRing = null; } }
     }
     for (const [id, e] of this.monsters) {
       if (!seenM.has(id)) {
         this.monsters.delete(id);
         if (e.pvp) { if (this.targetId === id) this.targetId = null; continue; }
+        if (e.crys && this.textures.exists(e.crys)) { const br = this.add.image(e.c.x, e.c.y + 14, e.crys).setOrigin(0.5, 1).setScale(0.42).setDepth(10 + e.c.y); this.tweens.add({ targets: br, alpha: 0, delay: 2500, duration: 800, onComplete: () => br.destroy() }); }
         this.tweens.add({ targets: e.c, alpha: 0, scale: 0.4, duration: 300, onComplete: () => e.c.destroy() });
         if (this.targetId === id) this.targetId = null;
       }
@@ -1815,6 +1842,11 @@ window.GameScene = class GameScene extends Phaser.Scene {
       if (ch) { const i = ch.n++, wait = Math.max(0, ch.openAt - performance.now()) + 60 + 220 * i; this.time.delayedCall(wait, () => show(ch.x + ((i % 3) - 1) * 14, ch.y - 18 - 14 * (i % 3))); }
       else show(f.x, f.y);
       if (f.to === this.myId) this.ui.vibrate('success');
+    } else if (f.t === 'tele' && f.label === 'Удар печати' && this.textures.exists('seal_circle')) {
+      // Чертог трёх печатей: магический круг разгорается 4 кадрами и вспыхивает
+      const c = this.add.sprite(f.x, f.y, 'seal_circle', 0).setDepth(5).setDisplaySize(f.r * 2.3, f.r * 2.3 * 261 / 200 * 0.6).setAlpha(0.9);
+      let i = 0; const ev = this.time.addEvent({ delay: f.ms / 4, repeat: 3, callback: () => { i++; if (i < 4) c.setFrame(i); else { ev.remove(); this.tweens.add({ targets: c, alpha: 0, duration: 300, onComplete: () => c.destroy() }); } } });
+      this.floatText(f.x, f.y - f.r * 0.55 - 10, f.label, '#e0b0ff', 12);
     } else if (f.t === 'tele') {
       // Предупреждение об ударе по площади: круг наполняется, пока не ударит
       const ring = this.textures.exists('mfx_rune')

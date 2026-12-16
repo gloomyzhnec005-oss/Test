@@ -1,6 +1,7 @@
 // Нарисованные предметы: public/assets/items/<категория>_<шаблон>.webp и mat_<ресурс>.webp (нарезка — tools/cut_items.py).
 // Чего нет в списке — показывается эмодзи.
 window.ITEM_ART = [
+  'mat_sealTicket', // Печать испытания (медальон)
   'slot_bag', // сумки (пока одна картинка на все)
   'weapon_greatsword', 'weapon_mace', 'weapon_crossbow', 'weapon_claws', 'weapon_orb', 'weapon_scythe', 'weapon_scepter',
   'helm_horned', 'helm_bandana', 'helm_crown', 'armor_brigandine', 'armor_studded', 'armor_vestment',
