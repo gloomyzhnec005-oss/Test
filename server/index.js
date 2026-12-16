@@ -1292,6 +1292,8 @@ const Craft = require('./craft')({
   I, players, store, Econ, getProfile: (uid) => getProfile(uid), profiles: () => profiles, save: () => saveProfiles(),
   refresh: (p) => refreshPlayer(p), quest: (...a) => Q.track(...a), broadcast: (t) => evCast({ text: t }), scrollPrice: () => (meta.INVOICES.profScroll || {}).amount || 0,
 });
+// Точки сбора: травы, руда, кристаллы (server/gather.js)
+const Gather = require('./gather')({ world, I, Craft, getProfile: (uid) => getProfile(uid), giveMats: (...a) => giveMats(...a), save: () => saveProfiles() });
 // Доска заказов Дома ремёсел (server/orders.js): ковка и копии чертежей у мастеров за ⭐ / GRAM
 const Orders = require('./orders')({
   I, players, store, Econ, getProfile: (uid) => getProfile(uid), profiles: () => profiles, notifyUid: (uid, t) => notifyUid(uid, t),
@@ -3128,7 +3130,7 @@ setInterval(() => { const now = Date.now(); for (const [id, g] of groundLoot) if
 // При гибели в данже из мешка выпадает: белый — 30%, розовый — 50%, красный — всё (сверх обычных правил для сумки).
 // Чужое из мешка, подобранное с земли, — личное для подобравшего. Вышел из данжа — мешок «вынесен», добыча обычная
 const SACK_DROP = { white: 0.3, pink: 0.5, red: 1 };
-const SACK_MAT_KINDS = new Set(['mat', 'scroll', 'blueprint', 'shard', 'res', 'bp']); // зелья и эликсиры в мешок не идут
+const SACK_MAT_KINDS = new Set(['mat', 'scroll', 'blueprint', 'shard', 'res', 'bp', 'herb']); // зелья и эликсиры в мешок не идут
 function sackInfo(pr) {
   if (!pr.sackOn) return null;
   const items = (pr.items || []).filter((i) => i.sack).length;
@@ -3957,6 +3959,12 @@ io.on('connection', (socket) => {
     try { cb(Tavern.act(p, String(d.op || ''), d)); } catch (e) { console.error('tavern', e); cb({ error: 'Ошибка таверны' }); }
   });
 
+  socket.on('gather', (d = {}, cb) => {
+    const p = players.get(socket.id);
+    let r;
+    try { r = !p ? { error: 'Недоступно' } : d.op === 'done' ? Gather.done(p, d.id) : Gather.start(p, d.id); } catch (e) { console.error('gather', e); r = { error: 'Ошибка сервера' }; }
+    if (typeof cb === 'function') cb(r);
+  });
   socket.on('pickup', (d = {}, cb) => {
     const p = players.get(socket.id);
     const r = p && !p.dead ? pickupGround(p, Number(d.id)) : { error: 'Недоступно' };
@@ -4301,6 +4309,7 @@ setInterval(() => {
   for (const Z of byZone.values()) {
   const state = {
     gl: groundList(Z.p[0] && Z.p[0].zone, now), // вещи на земле (опасный данж)
+    gn: Gather.list(Z.p[0] && Z.p[0].zone, now), // точки сбора
     p: Z.p.map((pl) => { const o = slimPlayer(publicPlayer(pl)); o.hp = Math.ceil(o.hp); return o; }),
     m: Z.m.map((m) => slim(m.pvpOf ? { id: m.id, pv: m.pvpOf, nm: '⚔️ ' + m.nm, lv: m.level, tm: (players.get(m.pvpOf) || {}).match ? `${players.get(m.pvpOf).match}:${players.get(m.pvpOf).team}` : null, x: Math.round(m.x), y: Math.round(m.y), hp: Math.ceil(m.hp), maxHp: m.maxHp } : ({ id: m.id, type: m.type, tr: m.tier, lv: m.level, rk: m.rank, nm: m.name, inv: m.inv ? 1 : 0, sz: m.size, sh: m.shieldHp > 0 ? 1 : 0, fm: m.form || m.phase || m.element || null, x: Math.round(m.x), y: Math.round(m.y),
       hs: m.heroSkin || undefined, hp: Math.ceil(m.hp), maxHp: m.maxHp, st: m.stunUntil > now ? 1 : 0, wk: m.weakUntil > now ? 1 : 0,

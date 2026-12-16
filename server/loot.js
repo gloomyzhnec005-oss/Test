@@ -60,7 +60,6 @@ function rollMats(m, tier, dungeon, luck = 1, cls = null, luckN = luck) {
     if (chance(0.22 * k * td)) add(`ore${tier}`, 1);
     if (chance(0.08 * k * td)) add(`ess${tier}`, 1);
     if (dungeon && chanceN(RES_P * DROP_K * k)) add(I.resId(tier, dgi()));
-    if (dungeon && chance(0.02 * k)) add('herb'); // Целебные травы (16.12) — для Алхимика
     if (chance(0.03 * k)) add('potHp');
     return { mats, items };
   }
@@ -72,14 +71,13 @@ function rollMats(m, tier, dungeon, luck = 1, cls = null, luckN = luck) {
     if (chance(0.3)) add('dust');
     if (dungeon) { const i = dgi(); add(I.resId(tier, i), n(1, 2)); if (chanceN(0.3 * DROP_K)) add(I.resId(tier, i, true)); }
     add('potHp', n(0, 1));
-    if (dungeon && chance(0.3)) add('herb');
   } else if (rank === 'boss') {
     add(`ore${tier}`, few(5, 8)); add(`ess${tier}`, few(3, 5));
     if (chance(0.35 * td)) add(`core${tier}`);
     if (chance(0.05)) add('luckStone');
     add('dust', n(2, 4));
     if (chance(0.1)) add('skillCrystal');
-    if (dungeon) { const i = dgi(); add(I.resId(tier, i), n(1, 3)); if (chanceN(DROP_K)) add(I.resId(tier, i, true)); if (chanceN(0.5 * DROP_K)) add(I.resId(tier, i, true)); add('herb', n(1, 2)); } // редкий: 1–2 штуки × 0,6
+    if (dungeon) { const i = dgi(); add(I.resId(tier, i), n(1, 3)); if (chanceN(DROP_K)) add(I.resId(tier, i, true)); if (chanceN(0.5 * DROP_K)) add(I.resId(tier, i, true)); } // редкий: 1–2 штуки × 0,6
     add('potHp2', 1);
   } else {
     // Мировой босс — награда каждому участнику (вызывается по вкладу): ресурсы разных данжей мира

@@ -1470,12 +1470,13 @@ window.Town = (() => {
       }
       return box;
     };
-    // Алхимик: зелья и эликсиры из Целебных трав
+    // Алхимик: зелья и эликсиры из трав
     const alchemy = async () => {
       const B = await cft('brewList');
-      const box = el(`<p class="sheet-hint">🌿 Целебные травы: ${B.herbs || 0}. Травы падают с монстров данжей (Травнику — чаще) и продаются в Торговом доме.${B.double ? ` Шанс двойной порции: ${B.double}%.` : ''}</p>`);
+      const box = el(`<p class="sheet-hint">Травы собирают на точках «Лунные травы» в городах и данжах (Травнику — больше), их продают в Торговом доме.${B.double ? ` Шанс двойной порции: ${B.double}%.` : ''}</p>
+        <div class="tw-banner items">${(B.herbs || []).map((h) => `<small>${h.icon} ${h.name}: ${h.have}</small>`).join('')}</div>`);
       for (const r of B.list || []) {
-        const row = el(`<div class="nb-step"><div class="nb-txt"><b style="color:${r.color}">${r.icon} ${r.name}${r.n > 1 ? ` ×${r.n}` : ''}</b><small>🌿 ×${r.herb} · ${r.gold.toLocaleString('ru-RU')} 💰 · у вас ${r.have}</small></div><button class="l2-btn nb-go">Сварить</button><button class="l2-btn nb-go">×5</button></div>`).firstElementChild;
+        const row = el(`<div class="nb-step"><div class="nb-txt"><b style="color:${r.color}">${r.icon} ${r.name}${r.n > 1 ? ` ×${r.n}` : ''}</b><small>${r.need.map((h) => `${h.icon} ${h.have}/${h.n}`).join(' · ')} · ${r.gold.toLocaleString('ru-RU')} 💰 · у вас ${r.have}</small></div><button class="l2-btn nb-go">Сварить</button><button class="l2-btn nb-go">×5</button></div>`).firstElementChild;
         const [b1, b5] = row.querySelectorAll('button');
         b1.onclick = () => doIt('brew', { id: r.id, n: 1 }, BREW_TAB);
         b5.onclick = () => doIt('brew', { id: r.id, n: 5 }, BREW_TAB);

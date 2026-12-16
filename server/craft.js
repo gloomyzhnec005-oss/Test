@@ -3,7 +3,7 @@
 //   Добытчик → Старатель (Рудокоп / Искатель) или Травник (откроется вместе с Мистиком).
 //   Мастер → Кузнец (Оружейник / Бронник) или Чертёжник (Копировщик / Конструктор).
 //   Мистик (16.12) — слияние рун; на 30 уровне Рунолог (больше и дешевле слияний, вырезает руны) или Алхимик (зелья и эликсиры из трав).
-//   Травник (16.12) — собирает Целебные травы в данжах.
+//   Травник (16.12) — больше трав с точек сбора (server/gather.js).
 // Опыт ремесла: Добытчику — за монстров данжей, остальным — половина этого («опыт в походах»); Мастеру ещё за ковку, заточку,
 // звёзды, разбор и копии чертежей; всем — задание дня.
 // Сменить профессию — бесплатно, но уровень с 1. Сменить ветку с сохранением уровня — «Свиток перемены пути» (за ⭐ или GRAM).
@@ -17,10 +17,10 @@ const PROF = {
 };
 // k — во сколько раз больше опыта нужно на уровень с 30-го (ценнее ветка — дольше качать)
 const BR = {
-  miner: { name: 'Старатель', of: 'gath', k: 1, desc: 'Ещё больше ресурсов с монстров и больше руды и эссенции при разборе вещей.', b60: ['digger', 'seeker'] },
-  herb: { name: 'Травник', of: 'gath', k: 1, desc: 'Чаще находит Целебные травы в данжах — из них Алхимик варит зелья и эликсиры. Травы можно продать в Торговом доме.', b60: [] },
+  miner: { name: 'Старатель', of: 'gath', k: 1, desc: 'Ещё больше ресурсов с монстров, больше руды и эссенции при разборе вещей и с рудных жил и кристаллов.', b60: ['digger', 'seeker'] },
+  herb: { name: 'Травник', of: 'gath', k: 1, desc: 'Больше трав с точек сбора «Лунные травы», иногда сразу две разные травы. Травы нужны Алхимику, их можно продать в Торговом доме.', b60: [] },
   runer: { name: 'Рунолог', of: 'myst', k: 1.1, desc: 'Вдвое больше слияний в день и дешевле, сам выбирает вид новой руны, вырезает руны из эссенции. С 80 уровня сливает древние руны в мифическую.', b60: [] },
-  alch: { name: 'Алхимик', of: 'myst', k: 1, desc: 'Варит зелья и эликсиры из Целебных трав — дешевле, чем в лавке, иногда двойная порция.', b60: [] },
+  alch: { name: 'Алхимик', of: 'myst', k: 1, desc: 'Варит зелья и эликсиры из трав (Лунный лист, Огнецвет, Кровяной корень) — дешевле, чем в лавке, иногда двойная порция.', b60: [] },
   smith: { name: 'Кузнец', of: 'craft', k: 1.15, desc: 'Шанс ковки ещё выше, при неудаче сгорает четверть ресурсов, а не половина.', b60: ['wpn', 'arm'] },
   draft: { name: 'Чертёжник', of: 'craft', k: 1.15, desc: 'Делает копии своих чертежей: обычных и редких с 30 уровня, эпических с 45, легендарных с 60, древних с 75.', b60: ['copy', 'constr'] },
   digger: { name: 'Рудокоп', of: 'miner', desc: 'Ещё больше руды, эссенции и ресурсов данжей.' },
@@ -48,14 +48,16 @@ const FUSE_GOLD = { common: 400, rare: 1500, epic: 6000, legendary: 15000, ancie
 const FUSE_XP = { common: 40, rare: 120, epic: 400, legendary: 1200, ancient: 3000 };
 // Рунолог: вырезать руну из эссенции мира
 const CARVE = { common: { ess: 3, gold: 300 }, rare: { ess: 8, gold: 1200 }, epic: { ess: 20, gold: 5000 } };
-// Алхимик: рецепты из Целебных трав (выход — штук за варку)
+// Алхимик: рецепты из трав (выход — штук за варку)
+// Лунный лист — здоровье, энергия, мудрость; Огнецвет — сила, ярость, ловкость; Кровяной корень — стойкость, вампир
 const BREW = {
-  potHp2: { herb: 1, gold: 60, n: 2, xp: 15 }, potRes: { herb: 1, gold: 60, n: 2, xp: 15 },
-  elxAtk: { herb: 3, gold: 350, n: 1, xp: 40 }, elxDef: { herb: 3, gold: 350, n: 1, xp: 40 }, elxAgi: { herb: 3, gold: 350, n: 1, xp: 40 },
-  elxMind: { herb: 3, gold: 350, n: 1, xp: 40 }, elxWind: { herb: 3, gold: 300, n: 1, xp: 40 }, elxFury: { herb: 4, gold: 450, n: 1, xp: 50 },
-  elxVamp: { herb: 4, gold: 500, n: 1, xp: 50 },
+  potHp2: { need: { moonLeaf: 1 }, gold: 60, n: 2, xp: 15 }, potRes: { need: { moonLeaf: 1 }, gold: 60, n: 2, xp: 15 },
+  elxMind: { need: { moonLeaf: 3 }, gold: 350, n: 1, xp: 40 }, elxWind: { need: { moonLeaf: 2, fireBloom: 1 }, gold: 300, n: 1, xp: 40 },
+  elxAtk: { need: { fireBloom: 3 }, gold: 350, n: 1, xp: 40 }, elxAgi: { need: { fireBloom: 2, moonLeaf: 1 }, gold: 350, n: 1, xp: 40 },
+  elxFury: { need: { fireBloom: 4 }, gold: 450, n: 1, xp: 50 },
+  elxDef: { need: { bloodRoot: 3 }, gold: 350, n: 1, xp: 40 }, elxVamp: { need: { bloodRoot: 4 }, gold: 500, n: 1, xp: 50 },
 };
-const HERB = 'herb';
+const HERBS = ['moonLeaf', 'fireBloom', 'bloodRoot'];
 const UP_RAR = { common: 'rare', epic: 'legendary' }; // Конструктор: копия может выйти старшей редкостью мира
 // Задания дня: тип, цель, текст
 const DAILY = {
@@ -172,10 +174,24 @@ module.exports = function createCraft(d) {
         const add = pct ? roundRnd((n * pct) / 100) : 0;
         if (add) mats[id] = n + add;
       }
-      if (dungeon && pf.b30 === 'herb' && m.rank !== 'summon' && Math.random() < 0.015 * step(pf) * (m.rank === 'boss' || m.rank === 'mini' ? 3 : 1)) mats[HERB] = (mats[HERB] || 0) + 1;
       const res = Object.entries(mats).filter(([id]) => (I.MATS[id] || {}).kind === 'res').reduce((s, [, n]) => s + n, 0);
       if (res) ev(o.uid, pr, 'res', res);
     }
+  }
+
+  // ---------- Точки сбора (server/gather.js): бонус Добытчика, опыт ремесла ----------
+  function gather(o, pr, kind, mats, tier) {
+    const pf = pfOf(pr);
+    if (!pf) return;
+    const s = step(pf), id = Object.keys(mats)[0];
+    if (pf.id === 'gath') {
+      let p = 0.03 * s;
+      if ((kind === 'herb' && pf.b30 === 'herb') || (kind !== 'herb' && pf.b30 === 'miner')) p += 0.05 * s;
+      for (let k = 0; k < 2 && p > 0; k++, p -= 1) if (Math.random() < p) mats[id]++;
+      if (kind === 'herb' && pf.b30 === 'herb' && Math.random() < 0.02 * s) { const h = HERBS.filter((x) => x !== id)[Math.floor(Math.random() * 2)]; mats[h] = (mats[h] || 0) + 1; }
+      ev(o.uid, pr, 'res', Object.values(mats).reduce((a, b) => a + b, 0));
+    }
+    gain(o.uid, pr, roundRnd(4 * (TIER_XP[tier] || 1) * (pf.id === 'gath' ? 1 : 0.5)));
   }
 
   // ---------- Мастер: ковка, заточка, звёзды, разбор (server/meta.js) ----------
@@ -349,17 +365,19 @@ module.exports = function createCraft(d) {
   function brewList(p) {
     const pr = d.getProfile(p.uid), pf = pfOf(pr), M = pr.mats || {};
     if (!pf || pf.b30 !== 'alch') return { list: [] };
-    return { herbs: M[HERB] || 0, double: step(pf), list: Object.entries(BREW).map(([id, r]) => ({ id, ...I.matView(id, r.n), herb: r.herb, gold: r.gold, n: r.n, have: M[id] || 0 })) };
+    return { herbs: HERBS.map((h) => ({ ...I.matView(h, M[h] || 0), have: M[h] || 0 })), double: step(pf),
+      list: Object.entries(BREW).map(([id, r]) => ({ id, ...I.matView(id, r.n), need: Object.entries(r.need).map(([h, n]) => ({ icon: I.MATS[h].icon, name: I.MATS[h].name, n, have: M[h] || 0 })), gold: r.gold, n: r.n, have: M[id] || 0 })) };
   }
   function brew(p, id, times) {
     const pr = d.getProfile(p.uid), pf = pfOf(pr), r = BREW[id];
     if (!pf || pf.b30 !== 'alch') return { error: 'Зелья варит Алхимик' };
     if (!r) return { error: 'Нет такого рецепта' };
     const k = Math.max(1, Math.min(10, Math.floor(+times || 1)));
-    if (((pr.mats || {})[HERB] || 0) < r.herb * k) return { error: `Нужно: ${I.MATS[HERB].name} ×${r.herb * k}` };
+    const miss = Object.entries(r.need).find(([h, n]) => ((pr.mats || {})[h] || 0) < n * k);
+    if (miss) return { error: `Нужно: ${I.MATS[miss[0]].name} ×${miss[1] * k}` };
     if (pr.gold < r.gold * k) return { error: `Нужно ${fmt(r.gold * k)} 💰` };
     pr.gold -= r.gold * k; d.Econ.gold('craft', -r.gold * k);
-    I.takeMats(pr, { [HERB]: r.herb * k });
+    I.takeMats(pr, Object.fromEntries(Object.entries(r.need).map(([h, n]) => [h, n * k])));
     let n = 0, dbl = 0;
     for (let i = 0; i < k; i++) { const two = Math.random() < 0.01 * step(pf); n += r.n * (two ? 2 : 1); dbl += two; }
     I.addMat(pr, id, n);
@@ -424,7 +442,9 @@ module.exports = function createCraft(d) {
       out.push(`+${+b.common.toFixed(1)}% руды, эссенции и ресурсов данжей с монстров`);
       if (b.rare) out.push(`+${+b.rare.toFixed(1)}% редких ресурсов данжей и ядер`);
       if (pf.b30 === 'miner') out.push(`+${2 * s}% руды и эссенции при разборе вещей`);
-      if (pf.b30 === 'herb') out.push(`Шанс найти Целебные травы с монстра данжа: +${+(1.5 * s).toFixed(1)}% (с полубоссов и боссов — втрое больше)`);
+      out.push(`Точки сбора: шанс +1 к добыче ${3 * s}%`);
+      if (pf.b30 === 'herb') out.push(`Лунные травы: ещё +${5 * s}% к шансу лишней травы и шанс второй травы ${2 * s}%`);
+      if (pf.b30 === 'miner') out.push(`Рудные жилы и кристаллы: ещё +${5 * s}% к шансу лишней добычи`);
     } else if (pf.id === 'craft') {
       const m = forgeMods({ prof: pf }, { cat: '' });
       out.push(`Ковка по чертежам: −${s}% золота, +${+(m.chance * 100).toFixed(2)}% к шансу`);
@@ -475,5 +495,5 @@ module.exports = function createCraft(d) {
       default: return info(p);
     }
   }
-  return { act, loot, forgeMods, copyFor, copyWhy, onForge, onEnchant, onAbsorb, onSalvage, title: (pr) => title(pfOf(pr)), PROF, BR, need, SCROLL };
+  return { act, loot, gather, forgeMods, copyFor, copyWhy, onForge, onEnchant, onAbsorb, onSalvage, title: (pr) => title(pfOf(pr)), PROF, BR, need, SCROLL };
 };

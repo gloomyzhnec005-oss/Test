@@ -1137,9 +1137,65 @@ window.GameScene = class GameScene extends Phaser.Scene {
     for (const [id, g] of have) if (!seen.has(id)) { g.img.destroy(); g.txt.destroy(); have.delete(id); }
   }
 
+  // Точки сбора (травы, руда, кристаллы): общая для всех — кто первым дособирал, тот и забрал. Тап — герой подходит и собирает 2,5 с
+  syncNodes(list) {
+    const have = this.nodeObjs || (this.nodeObjs = new Map());
+    if (list === undefined) { for (const n of have.values()) n.img.destroy(); have.clear(); return; }
+    const KIND = ['herb', 'ore', 'crys'], seen = new Set();
+    const key = (k, ready) => `gather_${KIND[k]}_${ready ? 'full' : 'empty'}`;
+    const need = [];
+    for (const [id, x, y, k, ready] of list) {
+      seen.add(id);
+      const tk = key(k, ready);
+      if (!this.textures.exists(tk)) { need.push(tk); continue; }
+      let n = have.get(id);
+      if (!n) {
+        const img = this.add.image(x, y + 14, tk).setOrigin(0.5, 1).setScale(0.42).setDepth(8 + y);
+        n = { img, x, y, k, ready, id };
+        img.setInteractive({ useHandCursor: true }).on('pointerdown', (ptr) => { if (!this.uiBlocked(ptr)) this.gatherTap(n); });
+        have.set(id, n);
+      } else if (n.ready !== ready) { n.ready = ready; n.img.setTexture(tk); }
+    }
+    for (const [id, n] of have) if (!seen.has(id)) { n.img.destroy(); have.delete(id); }
+    if (need.length && !this.nodeLoading) {
+      this.nodeLoading = true;
+      for (const tk of new Set(need)) this.load.image(tk, `assets/world/gather/${tk.slice(7)}.webp`);
+      this.load.once('complete', () => { this.nodeLoading = false; });
+      this.load.start();
+    }
+  }
+  gatherTap(n) {
+    const toast = (t) => { if (t && window.Town) Town.toast(t); };
+    if (!this.me || this.gathering) return;
+    if (!n.ready) return toast('Здесь уже собрали — скоро вырастет снова');
+    if (Math.hypot(this.me.x - n.x, this.me.y - n.y) > 60) { // сначала подойти
+      this.goTo({ x: n.x, y: n.y + 26, kind: 'node' }); this.nodeWant = n;
+      const until = performance.now() + 20000, w = this.time.addEvent({ delay: 250, loop: true, callback: () => {
+        if (this.nodeWant !== n || !this.me || performance.now() > until) { w.remove(); return; }
+        if (Math.hypot(this.me.x - n.x, this.me.y - n.y) <= 60) { w.remove(); this.nodeWant = null; this.gatherTap(n); }
+      } });
+      return;
+    }
+    if (this.walkTo) { this.walkTo = null; this.autoWalk = null; this.time.delayedCall(300, () => this.gatherTap(n)); return; } // сначала остановиться
+    this.net.emit('gather', { op: 'start', id: n.id }, (r) => {
+      if (!r || r.error) return toast((r && r.error) || 'Нет связи');
+      const sx = this.me.x, sy = this.me.y, t0 = performance.now(), ms = r.ms || 2500;
+      const bg = this.add.rectangle(sx, sy - 52, 46, 7, 0x000000, 0.7).setDepth(3000), fg = this.add.rectangle(sx - 22, sy - 52, 1, 5, [0x7ad87a, 0xd8b070, 0xb86bff][n.k]).setOrigin(0, 0.5).setDepth(3001);
+      const end = () => { ev.remove(); bg.destroy(); fg.destroy(); this.gathering = null; };
+      const ev = this.time.addEvent({ delay: 50, loop: true, callback: () => {
+        if (!this.me || Math.hypot(this.me.x - sx, this.me.y - sy) > 25) { end(); toast('Сбор прерван — герой отошёл'); return; }
+        const k = Math.min(1, (performance.now() - t0) / ms);
+        fg.width = 44 * k; bg.setPosition(this.me.x, this.me.y - 52); fg.setPosition(this.me.x - 22, this.me.y - 52);
+        if (k >= 1) { end(); this.net.emit('gather', { op: 'done', id: n.id }, (q) => { toast(q ? q.error || q.toast : 'Нет связи'); if (window.Sfx) Sfx.play(q && !q.error ? 'reward' : 'error'); }); }
+      } });
+      this.gathering = ev;
+    });
+  }
+
   onState(s) {
     this.netClock(s.ts);
     this.syncGround(s.gl);
+    this.syncNodes(s.gn);
     // Игроки
     const seen = new Set();
     for (const p of s.p) {
