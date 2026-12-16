@@ -1824,3 +1824,4 @@ canvas.skin { object-fit: contain; }
 .guide-x { background: none; border: 0; color: #a8987a; font-size: 14px; padding: 4px; }
 .guide-hl { animation: guideHl 1s ease-in-out infinite; position: relative; z-index: 2; }
 @keyframes guideHl { 0%, 100% { box-shadow: 0 0 0 2px #ffd36a, 0 0 10px rgba(255,210,100,.7); } 50% { box-shadow: 0 0 0 4px #ffd36a, 0 0 22px rgba(255,210,100,1); } }
+.tw-ev .cl-btns { flex-wrap: wrap; justify-content: flex-end; max-width: 62%; gap: 4px; } .tw-ev .cl-btns .l2-btn { flex: 0 0 auto; }

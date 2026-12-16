@@ -978,7 +978,7 @@
           };
           Town.open('🛡️ Клан', Town.tabs([['Кланы', clanList(true)], ['Создать клан', make]], 0)); return;
         }
-        const c = r.clan, me = Lobby.profile() && Lobby.profile().uid, lead = c.leader === me;
+        const c = r.clan, me = Lobby.profile() && Lobby.profile().uid, lead = c.leader === me, dep = !lead && c.members.some((m) => m.uid === me && m.dep), boss = lead || dep;
         const fmtT = (ms) => { const h = Math.max(0, Math.floor(ms / 3600e3)); return h >= 24 ? `${Math.floor(h / 24)} д ${h % 24} ч` : `${h} ч`; };
         const tabIdx = openClan.tab || 0; openClan.tab = 0;
         const reopen = (i) => { openClan.tab = i; openClan(); };
@@ -990,12 +990,15 @@
           ${c.system ? '<p class="sheet-hint">🎓 Академия — клан для обучения: чат и помощь наставников. Хотите в настоящий клан — подайте заявку во вкладке «Рейтинг кланов» (из Академии выйдете, когда вас примут) или создайте свой.</p>' : ''}<div class="ic-sec">Участники</div>`;
           for (const m of c.members.sort((a, b) => b.online - a.online)) {
             const row = document.createElement('div'); row.className = 'tw-ev';
-            row.innerHTML = `<div><b></b><small>${m.leader ? '👑 глава · ' : ''}ур. ${m.lvl || 1} · ${m.online ? '🟢 в сети' : `⚫ ${(() => { const h = Math.floor((Date.now() - (m.seen || 0)) / 36e5); return !m.seen ? 'не в сети' : h < 1 ? 'был меньше часа назад' : h < 24 ? `был ${h} ч назад` : `был ${Math.floor(h / 24)} дн. назад`; })()}`}</small></div>${lead && !m.leader ? `<div class="btn-row"><button class="l2-btn ghost cl-take">${m.take ? '📦 Запретить брать' : '📦 Разрешить брать'}</button><button class="l2-btn ghost cl-kick">Исключить</button></div>` : ''}`;
+            row.innerHTML = `<div><b></b><small>${m.leader ? '👑 глава · ' : m.dep ? '🎖️ зам · ' : ''}ур. ${m.lvl || 1} · ${m.online ? '🟢 в сети' : `⚫ ${(() => { const h = Math.floor((Date.now() - (m.seen || 0)) / 36e5); return !m.seen ? 'не в сети' : h < 1 ? 'был меньше часа назад' : h < 24 ? `был ${h} ч назад` : `был ${Math.floor(h / 24)} дн. назад`; })()}`}</small></div>${!m.leader && m.uid !== me && (lead || (dep && !m.dep)) && !c.system ? `<div class="btn-row cl-btns"><button class="l2-btn ghost cl-take">${m.take ? '📦 Запретить брать' : '📦 Разрешить брать'}</button>${lead ? `<button class="l2-btn ghost cl-dep">${m.dep ? '🎖️ Снять зама' : '🎖️ Сделать замом'}</button><button class="l2-btn ghost cl-lead">👑 Передать клан</button><button class="l2-btn ghost cl-kick">Исключить</button>` : ''}</div>` : ''}`;
             row.querySelector('b').textContent = m.name;
             if (!m.leader && !c.system) row.querySelector('small').insertAdjacentHTML('beforeend', m.take ? ` · 📦 берёт из хранилища${m.wait > 0 ? ` через ${Math.ceil(m.wait / 864e5)} дн.` : ''}` : '');
             const k = row.querySelector('.cl-kick'), tk = row.querySelector('.cl-take');
             if (k) k.onclick = async () => { const x = await clanAct({ op: 'kick', uid: m.uid }); Town.toast(x.error || x.toast); reopen(0); };
             if (tk) tk.onclick = async () => { const x = await clanAct({ op: 'vaultAllow', uid: m.uid, on: !m.take }); Town.toast(x.error || x.toast); reopen(0); };
+            const dp = row.querySelector('.cl-dep'), ld = row.querySelector('.cl-lead');
+            if (dp) dp.onclick = async () => { const x = await clanAct({ op: 'deputy', uid: m.uid, on: !m.dep }); Town.toast(x.error || x.toast); reopen(0); };
+            if (ld) ld.onclick = async () => { if (!confirm(`Передать клан игроку ${m.name}? Вы станете обычным участником, вернуть главенство сможет только новый глава.`)) return; const x = await clanAct({ op: 'transfer', uid: m.uid }); Town.toast(x.error || x.toast); reopen(0); };
             box.append(row);
           }
           box.insertAdjacentHTML('beforeend', '<p class="sheet-hint">Новые участники подают заявку во вкладке «Клан → Кланы»; ещё можно пригласить из профиля игрока (тап по герою на карте) → «В клан».</p>');
@@ -1064,7 +1067,7 @@
         };
         // Академия героев — клан для обучения: только участники и чат, без заданий и хранилища (оставшиеся там вещи можно забрать)
         Town.open('🛡️ Клан', Town.tabs([['Участники', members], ...(c.system ? [] : [['Задания' + (ready ? ` (${ready})` : ''), quests]]), ...(c.system && !c.vault.length ? [] : [[`Хранилище (${c.vault.length})`, vault]]),
-          ...(lead ? [[`Заявки${c.reqs.length ? ` (${c.reqs.length})` : ''}`, reqs]] : []), ['Рейтинг кланов', clanList(c.system ? c.id : false)]], tabIdx));
+          ...(boss ? [[`Заявки${c.reqs.length ? ` (${c.reqs.length})` : ''}`, reqs]] : []), ['Рейтинг кланов', clanList(c.system ? c.id : false)]], tabIdx));
       };
       socket.on('clanInvite', (d) => {
         const box = $('partyInvite');

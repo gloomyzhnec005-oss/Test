@@ -1312,7 +1312,7 @@ const Tavern = require('./tavern')({
   get gram() { return Trade; },
 });
 // ---------- Кланы (data/clans.json): название, тег, глава, участники, история кланового чата ----------
-const CLAN = { price: 10000, max: 30, vault: 50, takesPerDay: 3, takeWaitDays: 7 };
+const CLAN = { price: 10000, max: 30, vault: 50, takesPerDay: 3, takeWaitDays: 7, deps: 2 };
 // Хранилище: брать могут глава и те, кому он разрешил, — не раньше 7 дней после вступления (не обход Торгового дома: вступил, взял, вышел).
 // c.joined[uid] — когда вступил (у вступивших до 13.12 записи нет — срок уже прошёл), c.takers — кому глава разрешил брать
 const clanJoin = (c, uid) => { (c.joined ??= {})[uid] = Date.now(); };
@@ -1408,11 +1408,14 @@ for (const c of Object.values(clans)) for (const it of c.vault || []) I.cleanIte
 let clanSaveTm = null;
 const saveClans = () => { if (clanSaveTm) return; clanSaveTm = setTimeout(() => { clanSaveTm = null; try { store.writeJSON('clans.json', clans); } catch (e) { console.error('clans save', e.message); } }, 500); };
 const clanOf = (uid) => { const id = getProfile(uid).clan; const c = id && clans[id]; return c && c.members.includes(uid) ? c : null; };
+// Замы главы (16.12): принимают заявки и разрешают брать из хранилища. Назначает и снимает только глава
+const isDep = (c, uid) => !!c && (c.deps || []).includes(uid);
+const canManage = (c, uid) => !!c && (c.leader === uid || isDep(c, uid));
 const clanNotify = (c, text) => { for (const o of players.values()) if (c.members.includes(o.uid)) o.socket.emit('chat', { sys: true, ch: 'clan', text }); };
 function clanView(c) {
   const online = new Set([...players.values()].map((o) => o.uid));
   return { id: c.id, name: c.name, tag: c.tag, leader: c.leader, max: c.system ? 999 : CLAN.max, system: !!c.system,
-    members: c.members.map((uid) => { const pr = getProfile(uid); return { uid, name: pr.name || 'Герой', online: online.has(uid), leader: uid === c.leader, take: (c.takers || []).includes(uid), wait: takeWait(c, uid), lvl: (pr.acct || {}).level || 1, seen: pr.lastSeen || 0 }; }), // уровень и последний вход — глава видит, кто играет
+    members: c.members.map((uid) => { const pr = getProfile(uid); return { uid, name: pr.name || 'Герой', online: online.has(uid), leader: uid === c.leader, dep: isDep(c, uid), take: (c.takers || []).includes(uid), wait: takeWait(c, uid), lvl: (pr.acct || {}).level || 1, seen: pr.lastSeen || 0 }; }), // уровень и последний вход — глава видит, кто играет
     war: { pts: c.war && c.war.w === warWeek() ? c.war.pts : 0, reign: c.reignUntil > Date.now() ? c.reignUntil : 0, reigns: c.reigns || 0, pool: c.reignPool || 0 },
     log: (c.log || []).slice(-30), vault: (c.vault || []).map((it) => ({ ...I.itemView(it), by: it.clanBy || '' })), vaultMax: CLAN.vault,
     rating: clanRating(c), reqs: (c.reqs || []).map((r) => ({ uid: r.uid, name: r.name, lvl: r.lvl, at: r.at })) };
@@ -1507,11 +1510,11 @@ function clanAct(p, d) {
     if (c.reqs.length >= 50) return { error: 'У клана слишком много заявок — попробуйте позже' };
     c.reqs.push({ uid: p.uid, name: p.name, lvl: p.char ? p.char.level : 1, at: Date.now() });
     saveClans();
-    notifyUid(c.leader, `🛡️ Заявка в клан «${c.name}» от ${p.name} (ур. ${p.char ? p.char.level : 1}) — Игра → Клан → Заявки`);
+    for (const u of [c.leader, ...(c.deps || [])]) notifyUid(u, `🛡️ Заявка в клан «${c.name}» от ${p.name} (ур. ${p.char ? p.char.level : 1}) — Игра → Клан → Заявки`);
     return { toast: `Заявка в клан «${c.name}» отправлена — ждите ответа главы` };
   }
   if (d.op === 'reqAccept' || d.op === 'reqDecline') {
-    if (!mine || mine.leader !== p.uid) return { error: 'Заявки рассматривает глава клана' };
+    if (!canManage(mine, p.uid)) return { error: 'Заявки рассматривают глава клана и его замы' };
     const uid = String(d.uid || ''), req = (mine.reqs || []).find((r) => r.uid === uid);
     if (!req) return { error: 'Заявки уже нет' };
     mine.reqs = mine.reqs.filter((r) => r.uid !== uid);
@@ -1546,10 +1549,11 @@ function clanAct(p, d) {
     saveClans(); saveProfiles();
     return { toast: 'Предмет в хранилище клана', clan: clanView(mine) };
   }
-  if (d.op === 'vaultAllow') { // глава: разрешить или запретить участнику брать из хранилища
-    if (!mine || mine.leader !== p.uid) return { error: 'Разрешать может только глава клана' };
+  if (d.op === 'vaultAllow') { // глава и замы: разрешить или запретить участнику брать из хранилища
+    if (!canManage(mine, p.uid)) return { error: 'Разрешают глава клана и его замы' };
     const uid = String(d.uid || '');
     if (uid === p.uid || !mine.members.includes(uid)) return { error: 'Нет такого участника' };
+    if (uid === mine.leader || (mine.leader !== p.uid && isDep(mine, uid))) return { error: 'Разрешения главы и замов меняет только глава' };
     mine.takers = (mine.takers || []).filter((u) => u !== uid);
     if (d.on) mine.takers.push(uid);
     saveClans();
@@ -1628,16 +1632,47 @@ function clanAct(p, d) {
     if (mine.system) { leaveAcademy(p.uid); pr.academyLeft = true; setClanTag(p.uid); return { toast: 'Вы вышли из Академии героев' }; }
     mine.members = mine.members.filter((u) => u !== p.uid); clanOut(mine, p.uid); pr.clan = null;
     if (!mine.members.length) delete clans[mine.id];
-    else { if (mine.leader === p.uid) mine.leader = mine.members[0]; clanNotify(mine, `🛡️ ${p.name} покинул клан`); }
+    else {
+      mine.deps = (mine.deps || []).filter((u) => u !== p.uid);
+      if (mine.leader === p.uid) { mine.leader = mine.deps[0] || mine.members[0]; mine.deps = mine.deps.filter((u) => u !== mine.leader); clanNotify(mine, `👑 Новый глава клана — ${getProfile(mine.leader).name || 'Герой'}`); }
+      clanNotify(mine, `🛡️ ${p.name} покинул клан`);
+    }
     if (!mine.members.length) for (const it of mine.vault || []) { delete it.clanBy; it.loc = 'wh'; pr.items.push(it); } // последний забирает хранилище на склад
     saveClans(); saveProfiles(); setClanTag(p.uid);
     return { toast: 'Вы покинули клан' };
+  }
+  if (d.op === 'deputy') { // глава: назначить или снять зама
+    if (!mine || mine.system || mine.leader !== p.uid) return { error: 'Замов назначает только глава клана' };
+    const uid = String(d.uid || '');
+    if (uid === p.uid || !mine.members.includes(uid)) return { error: 'Нет такого участника' };
+    mine.deps = (mine.deps || []).filter((u) => u !== uid);
+    if (d.on) {
+      if (mine.deps.length >= CLAN.deps) return { error: `Замов не больше ${CLAN.deps}` };
+      mine.deps.push(uid);
+    }
+    const nm = getProfile(uid).name || 'Игрок';
+    clanNotify(mine, d.on ? `🎖️ ${nm} — теперь зам главы` : `🎖️ ${nm} больше не зам главы`);
+    if (d.on) notifyUid(uid, `🎖️ Вы — зам главы клана «${mine.name}»: можете принимать заявки и выдавать разрешения на хранилище`);
+    saveClans();
+    return { toast: d.on ? `${nm} — зам главы` : `${nm} больше не зам`, clan: clanView(mine) };
+  }
+  if (d.op === 'transfer') { // глава: передать главенство участнику (сам становится обычным участником)
+    if (!mine || mine.system || mine.leader !== p.uid) return { error: 'Передать клан может только глава' };
+    const uid = String(d.uid || '');
+    if (uid === p.uid || !mine.members.includes(uid)) return { error: 'Нет такого участника' };
+    mine.leader = uid;
+    mine.deps = (mine.deps || []).filter((u) => u !== uid);
+    const nm = getProfile(uid).name || 'Игрок';
+    clanNotify(mine, `👑 ${p.name} передал клан: новый глава — ${nm}`);
+    notifyUid(uid, `👑 Вы — новый глава клана «${mine.name}»`);
+    saveClans();
+    return { toast: `Новый глава клана — ${nm}`, clan: clanView(mine) };
   }
   if (d.op === 'kick') {
     if (!mine || mine.leader !== p.uid) return { error: 'Исключать может только глава клана' };
     const uid = String(d.uid || '');
     if (uid === p.uid || !mine.members.includes(uid)) return { error: 'Нет такого участника' };
-    mine.members = mine.members.filter((u) => u !== uid); clanOut(mine, uid); getProfile(uid).clan = null;
+    mine.members = mine.members.filter((u) => u !== uid); mine.deps = (mine.deps || []).filter((u) => u !== uid); clanOut(mine, uid); getProfile(uid).clan = null;
     clanNotify(mine, `🛡️ ${getProfile(uid).name || 'Игрок'} исключён из клана`); notifyUid(uid, `🛡️ Вас исключили из клана «${mine.name}»`);
     saveClans(); saveProfiles(); setClanTag(uid);
     return { toast: 'Участник исключён', clan: clanView(mine) };
@@ -4621,6 +4656,7 @@ admin.setWipe((keep, opt = {}) => {
   for (const [id, c] of Object.entries(clans)) {
     c.members = c.members.filter((u) => keep.has(u));
     if (!c.members.length) { delete clans[id]; nC++; continue; }
+    if (c.deps) c.deps = c.deps.filter((u) => keep.has(u));
     if (!c.system && !keep.has(c.leader)) c.leader = c.members[0];
   }
   saveProfiles(); saveClans(); Ranks.reset();
