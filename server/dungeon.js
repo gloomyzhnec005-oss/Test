@@ -1210,15 +1210,15 @@ module.exports = function createDungeons(d) {
     for (const o of inside) {
       if (o.dead) continue;
       const pr = d.getProfile(o.uid);
-      // Новый баланс: золото волны — как с монстров (×0,25), вещь — 10% за волну, на каждой 10-й — гарантированно и как с босса
+      // Новый баланс: золото волны — как с монстров (×0,25), вещь — 10% за волну, на каждой 10-й — шанс на чертёж и как с босса
       const gold = Math.round(8 * s.wave * (s.lv + 4) * (X.bal2() ? 0.25 : 1));
       pr.gold += gold;
       d.addPassXp(pr, 5);
       pr.survivalBest = Math.max(pr.survivalBest || 0, s.wave);
       d.quest(o.uid, 'survival', s.wave, { town: s.z.town, strong: tooStrong(s, o.uid) }); // сильнее мира — ивент «Волна за волной» не засчитывает
       o.socket.emit('chat', { sys: true, text: `Волна ${s.wave} пройдена! +${gold} 💰 · рекорд: ${pr.survivalBest}` });
-      // Каждая 10-я волна — чертёж мира, иначе 10% — ресурс данжа этого мира (вещей больше нет: новая ковка, 12.12)
-      if (s.wave % 10 === 0) { const bp = I.rollBlueprint(z.tier, I.BP_RAR[z.tier][0], false, I.classOf(o.heroId)); if (bp) d.giveMats(o, pr, { [bp]: 1 }, o); }
+      // Каждая 10-я волна — шанс на чертёж мира (16.12: I–II мир 10%, III–IV 5%, раньше был гарантирован), иначе 10% — ресурс данжа этого мира
+      if (s.wave % 10 === 0) { const bp = Math.random() < (z.tier >= 3 ? 0.05 : 0.1) && I.rollBlueprint(z.tier, I.BP_RAR[z.tier][0], false, I.classOf(o.heroId)); if (bp) d.giveMats(o, pr, { [bp]: 1 }, o); }
       else if (Math.random() < 0.1) d.giveMats(o, pr, { [I.resId(z.tier, Math.floor(Math.random() * 6))]: 1 }, o);
       d.markDirty(o);
     }
