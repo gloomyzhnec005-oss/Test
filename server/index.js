@@ -2388,6 +2388,7 @@ function damageMonster(p, m, raw, opt = {}) {
       ? Math.round((2 + 0.1 * (m.level || 1)) * (I.TIER_MULT[m.tier || 1] || 1) * ((MOBX.RANK[m.rank] || {}).xp || 1) * lowK * (0.5 + Math.random()) * rw.gold * pkGold(p) * afGoldK(p) * (m.goldK || 1))
       : Math.round((baseXp / 3 + 1) * (0.5 + Math.random()) * rw.gold * pkGold(p) * (m.goldK || 1)); // goldK — Чертог печатей (×3)
     fx.push({ t: 'death', target: m.id, x: m.x, y: m.y, xp, gold, by: p.id, contract: !!rw.contract });
+    if (HERO_DBG) { p.dbg ??= { dmg: 0, casts: {}, fails: {}, pet: 0 }; p.dbg.kills = (p.dbg.kills || 0) + 1; p.dbg.xp = (p.dbg.xp || 0) + xp; p.dbg.gold = (p.dbg.gold || 0) + gold; (p.dbg.rank ??= {})[m.rank || 'normal'] = (p.dbg.rank[m.rank || 'normal'] || 0) + 1; }
     monsters.delete(m.id);
     corpses.push({ x: m.x, y: m.y, t: Date.now(), type: m.type, zone: m.zone, level: m.level, maxHp: m.maxHp, dmg: m.dmg, speed: m.speed });
     if (corpses.length > 40) corpses.shift();
@@ -3358,6 +3359,7 @@ function companionDrop(o, chance, rare = false) {
 }
 // Выдать стопку материалов: всплывающая надпись, в чат — только ценное (свитки, чертежи, редкие материалы)
 function giveMats(o, pr, mats, at) {
+  if (HERO_DBG) { o.dbg ??= { dmg: 0, casts: {}, fails: {}, pet: 0 }; o.dbg.mats ??= {}; for (const [k, n] of Object.entries(mats || {})) o.dbg.mats[k] = (o.dbg.mats[k] || 0) + n; }
   const names = [];
   const inPk = isPkZone(o.zone);
   for (const [id, n] of Object.entries(mats)) {

@@ -7,7 +7,7 @@ const SOLID = new Set(SOLID_LIST);
 const KINDS = ['herb', 'ore', 'crys'];
 const HERBS = ['moonLeaf', 'fireBloom', 'bloodRoot'];
 const GATHER_MS = 2500, REACH = 75;
-const RESPAWN = { town: 12 * 60e3, dungeon: 8 * 60e3, pk: 5 * 60e3 }; // через сколько точка вырастает снова
+const RESPAWN = { town: 36 * 60e3, dungeon: 24 * 60e3, pk: 15 * 60e3 }; // через сколько точка вырастает снова (17.12: втрое дольше — при малом онлайне фарм был слишком лёгким)
 
 module.exports = function createGather(d) {
   const { world, I } = d;
@@ -23,26 +23,28 @@ module.exports = function createGather(d) {
     byZone.get(z.id).push(n);
   };
   // Клетка подходит: свободна сама и все 8 соседей (точку видно и к ней можно подойти), далеко от объектов и других точек
-  const okCell = (z, tx, ty, minObj = 3) => {
+  const okCell = (z, tx, ty, minObj = 4, minDeco = 2) => {
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
       const x = tx + dx, y = ty + dy;
       if (x < 0 || y < 0 || x >= z.w || y >= z.h || SOLID.has(z.tiles[y * z.w + x])) return false;
     }
     const p = z.abs(tx, ty), far = (o, r) => Math.hypot(o.x - p.x, o.y - p.y) > r * TILE;
-    if (!(z.objs || []).every((o) => far(o, minObj)) || !(z.deco || []).every((o) => far(o, 2))) return false;
+    if (!(z.objs || []).every((o) => far(o, minObj)) || !(z.deco || []).every((o) => far(o, minDeco))) return false;
+    // Не за зданием: картинка дома выше его стен — запас 3 клетки сверху и по клетке с боков и снизу
+    if ((z.objs || []).some((o) => o.bw && p.x > o.bx - TILE && p.x < o.bx + o.bw + TILE && p.y > o.by - 3 * TILE && p.y < o.by + o.bh + 1.5 * TILE)) return false;
     if (Math.hypot(z.spawn.x - p.x, z.spawn.y - p.y) < 3 * TILE) return false;
     return (byZone.get(z.id) || []).every((n) => Math.hypot(n.tx - tx, n.ty - ty) >= 6);
   };
-  const pickCell = (z, R, cands) => {
+  const pickCell = (z, R, cands, minDeco = 2) => {
     for (let k = cands.length - 1; k > 0; k--) { const j = Math.floor(R() * (k + 1)); [cands[k], cands[j]] = [cands[j], cands[k]]; }
-    return cands.find(([x, y]) => okCell(z, x, y)) || null;
+    return cands.find(([x, y]) => okCell(z, x, y, 4, minDeco)) || null;
   };
   function placeTown(z) {
     const R = rng(z.id), W = z.w, H = z.h, t = (x, y) => z.tiles[y * W + x];
     const cells = [];
     for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) cells.push([x, y]);
     // Руда — у краёв карты (2–4 клетки от края), травы — на траве в стороне от дорог
-    const edge = cells.filter(([x, y]) => Math.min(x, y, W - 1 - x, H - 1 - y) <= 4);
+    const edge = cells.filter(([x, y]) => Math.min(x, y, W - 1 - x, H - 1 - y) <= 4 && y > 8 && !(y >= 34 && x > 10 && x < W - 11)); // не у аллеи порталов и не у южных порталов
     const grass = cells.filter(([x, y]) => (t(x, y) === T.GRASS || (z.theme === 'abyss' && t(x, y) === T.DIRT))
       && [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([dx, dy]) => t(x + dx, y + dy) !== T.PATH && t(x + dx, y + dy) !== T.PLAZA));
     for (let i = 0; i < 2; i++) { const c = pickCell(z, R, edge.slice()); if (c) add(z, 'ore', c[0], c[1]); }
@@ -51,9 +53,9 @@ module.exports = function createGather(d) {
     const tp = (z.objs || []).find((o) => o.id === 'teleport');
     if (tp) {
       const tx0 = Math.floor((tp.x - z.ox) / TILE), ty0 = Math.floor((tp.y - z.oy) / TILE), near = [];
-      for (let dy = -7; dy <= 7; dy++) for (let dx = -7; dx <= 7; dx++) if (Math.abs(dx) + Math.abs(dy) >= 4) near.push([tx0 + dx, ty0 + dy]);
+      for (let dy = -9; dy <= 9; dy++) for (let dx = -9; dx <= 9; dx++) if (Math.abs(dx) + Math.abs(dy) >= 4) near.push([tx0 + dx, ty0 + dy]);
       near.sort((a, b) => Math.hypot(a[0] - tx0, a[1] - ty0) - Math.hypot(b[0] - tx0, b[1] - ty0));
-      const c = near.find(([x, y]) => okCell(z, x, y, 2.5));
+      const c = near.find(([x, y]) => okCell(z, x, y, 3.5, 3));
       if (c) add(z, 'crys', c[0], c[1]);
     }
   }
@@ -65,7 +67,7 @@ module.exports = function createGather(d) {
       for (const r of order) {
         const cells = [];
         for (let y = r.y0 + 1; y < r.y1; y++) for (let x = r.x0 + 1; x < r.x1; x++) cells.push([x, y]);
-        const c = pickCell(z, R, cells);
+        const c = pickCell(z, R, cells, kind === 'crys' ? 3 : 2);
         if (c) { add(z, kind, c[0], c[1]); break; }
       }
     }

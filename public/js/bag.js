@@ -461,13 +461,36 @@ window.Bag = (() => {
     }
     return box;
   }
+  // Титулы (17.12): выбранный титул видят другие игроки в профиле
+  async function titlesTab() {
+    const box = document.createElement('div');
+    const r = await act('titles');
+    if (!r.titles) { box.textContent = r.error || 'Нет связи'; return box; }
+    box.innerHTML = `<p class="sheet-hint">Выберите титул — его увидят другие игроки, открыв ваш профиль. Титулы дают за турниры, королевскую битву, мастерство, перерождение и праздничные события.</p>`;
+    if (!r.titles.length) box.insertAdjacentHTML('beforeend', '<p class="sheet-hint">Пока нет ни одного титула.</p>');
+    for (const t of [null, ...r.titles]) {
+      if (t === null && !r.titles.length) continue;
+      const on = (r.cur || null) === t, row = document.createElement('div');
+      row.className = `tw-ev cmp-row ${on ? 'on' : ''}`;
+      row.innerHTML = `<span class="tw-ev-i">${t ? '🎖️' : '➖'}</span><div><b></b><small>${on ? '✔ Выбран' : ''}</small></div>${on ? '' : `<button class="l2-btn">${t ? 'Выбрать' : 'Снять'}</button>`}`;
+      row.querySelector('b').textContent = t || 'Без титула';
+      const b = row.querySelector('button');
+      if (b) b.onclick = async () => {
+        const x = await act('titleSet', { t });
+        toast(x.error || x.toast); if (window.Sfx) Sfx.play(x.error ? 'error' : 'reward');
+        if (!x.error) box.replaceWith(await titlesTab());
+      };
+      box.append(row);
+    }
+    return box;
+  }
   async function openBag(tab = 'hero') {
     await refresh();
     if (!inv) return;
-    const hero = ['hero', 'equip', 'skills', 'companions'].includes(tab);
-    const tabsList = hero ? [['Снаряжение', heroTab], ['Умения', skillsTab], ['Характеристики', statsTab], ['Спутники', compTab]] : [['Предметы', bagTab]];
+    const hero = ['hero', 'equip', 'skills', 'companions', 'titles'].includes(tab);
+    const tabsList = hero ? [['Снаряжение', heroTab], ['Умения', skillsTab], ['Характеристики', statsTab], ['Спутники', compTab], ['Титулы', titlesTab]] : [['Предметы', bagTab]];
     const show = (i) => { Town.open(hero ? '🧙 Персонаж' : '🎒 Инвентарь', Town.tabs(tabsList, i), 'tall dark'); rerender = () => show(Town.lastTab()); };
-    show(tab === 'skills' ? 1 : tab === 'companions' ? 3 : 0);
+    show(tab === 'skills' ? 1 : tab === 'companions' ? 3 : tab === 'titles' ? 4 : 0);
   }
 
   // Выбор предмета из сумки (для рынка, аукциона, рун)

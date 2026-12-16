@@ -437,6 +437,12 @@ module.exports = function createMeta(deps) {
     return Object.entries(got).map(([k, n]) => matName(k, n)).join(', ');
   }
 
+  // Полученные титулы: награды (pr.titles), мастерство по достигнутому уровню и текущий (старые титулы, выданные до списка)
+  const MS_TITLE_LV = { 5: 'Мастер Горизонта', 15: 'Великий мастер', 30: 'Легенда Горизонта', 50: 'Вечный странник' }; // как MASTERY.titles в index.js
+  const titleList = (pr) => {
+    const ms = (pr.mastery && pr.mastery.lv) || 0;
+    return [...new Set([...(pr.titles || []), ...Object.entries(MS_TITLE_LV).filter(([lv]) => ms >= +lv).map(([, t]) => t), ...(pr.title ? [pr.title] : [])])];
+  };
   const OPS = {
     inv: (p) => ({ inv: invView(p) }),
     // ---------- Спутники ----------
@@ -457,6 +463,15 @@ module.exports = function createMeta(deps) {
       C2.active = id;
       deps.companionChanged(p.uid);
       return { toast: id ? `🐾 ${I.COMPANIONS[id].name} рядом с вами` : 'Спутник отдыхает', comp: compView(pr) };
+    },
+    // ---------- Титулы (17.12): выбрать один из полученных — его видят в профиле игрока ----------
+    titles(p, d, pr) { return { titles: titleList(pr), cur: pr.title || null }; },
+    titleSet(p, d, pr) {
+      const t = d.t ? String(d.t) : null;
+      if (t && !titleList(pr).includes(t)) return { error: 'Этого титула у вас нет' };
+      if (pr.title && !Object.values(MS_TITLE_LV).includes(pr.title) && !(pr.titles || []).includes(pr.title)) (pr.titles ??= []).push(pr.title); // старый титул (например, «Ветеран ЗБТ») не теряется
+      pr.title = t;
+      return { toast: t ? `🎖️ Титул «${t}»` : 'Титул снят', titles: titleList(pr), cur: pr.title || null };
     },
     // ---------- Внешний вид ----------
     cosmetics(p, d, pr) { return { cosm: cosmView(pr) }; },
