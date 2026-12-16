@@ -38,7 +38,7 @@ const CFG = {
   setK: 2.5, fineK: 1.25, // вещь комплекта — в 2.5 раза дороже обычной той же редкости (сильнее и даёт бонусы комплекта)
   // Материалы, которые можно продавать, и их минимальная цена за штуку в ⭐ (дальше — по курсу)
   matMinStars: { core1: 20, core2: 30, core3: 45, core4: 65, luckStone: 30, skillCrystal: 60, dust: 10, chestWander: 8, bpBox: 15,
-    kitSmith: 25, chestSet: 50, chestLegend: 75, elxXp2: 25, elxGold2: 25, elxLuck2: 30, elxHero: 35, elxTitan: 30 },
+    kitSmith: 25, chestSet: 50, chestLegend: 75, elxXp2: 25, elxGold2: 25, elxLuck2: 30, elxHero: 35, elxTitan: 30, herb: 1 },
   bpMinStars: 40, // чертёж старого комплекта: × мир
   // Новая ковка (12.12): чертёж вещи — по редкости (вещь комплекта ×1,5), ресурс данжа — обычный / редкий (× мир: 1 / 1,5 / 2)
   bpiStars: { common: 3, rare: 8, epic: 25, legendary: 200, ancient: 600, mythic: 1800 }, bpiSetK: 1.5, resStars: [2, 8], resTierK: { 1: 1, 2: 1.5, 3: 2, 4: 2.5 },

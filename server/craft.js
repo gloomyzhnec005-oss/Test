@@ -2,7 +2,8 @@
 //   На 30 и 60 уровне — выбор ветки из двух. Каждые 5 уровней (ступень) главный эффект растёт.
 //   Добытчик → Старатель (Рудокоп / Искатель) или Травник (откроется вместе с Мистиком).
 //   Мастер → Кузнец (Оружейник / Бронник) или Чертёжник (Копировщик / Конструктор).
-//   Мистик — следующей частью (алхимия, руны, свитки).
+//   Мистик (16.12) — слияние рун; на 30 уровне Рунолог (больше и дешевле слияний, вырезает руны) или Алхимик (зелья и эликсиры из трав).
+//   Травник (16.12) — собирает Целебные травы в данжах.
 // Опыт ремесла: Добытчику — за монстров данжей, остальным — половина этого («опыт в походах»); Мастеру ещё за ковку, заточку,
 // звёзды, разбор и копии чертежей; всем — задание дня.
 // Сменить профессию — бесплатно, но уровень с 1. Сменить ветку с сохранением уровня — «Свиток перемены пути» (за ⭐ или GRAM).
@@ -12,12 +13,14 @@ const dayKey = () => new Date(Date.now() + MSK).toISOString().slice(0, 10);
 const PROF = {
   gath: { name: 'Добытчик', icon: '⛏️', desc: 'Больше руды, эссенции и ресурсов данжей с монстров.', b30: ['miner', 'herb'] },
   craft: { name: 'Мастер', icon: '⚒️', desc: 'Куёт по чертежам дешевле и с большим шансом, чем обычный кузнец.', b30: ['smith', 'draft'] },
-  myst: { name: 'Мистик', icon: '✨', desc: 'Зелья, эликсиры, руны и свитки.', soon: true, b30: [] },
+  myst: { name: 'Мистик', icon: '✨', desc: 'Сливает три руны в одну руну следующей редкости. Дальше — руны или зелья.', b30: ['runer', 'alch'] },
 };
 // k — во сколько раз больше опыта нужно на уровень с 30-го (ценнее ветка — дольше качать)
 const BR = {
   miner: { name: 'Старатель', of: 'gath', k: 1, desc: 'Ещё больше ресурсов с монстров и больше руды и эссенции при разборе вещей.', b60: ['digger', 'seeker'] },
-  herb: { name: 'Травник', of: 'gath', k: 1, soon: true, desc: 'Травы и реагенты для зелий. Откроется вместе с Мистиком.', b60: [] },
+  herb: { name: 'Травник', of: 'gath', k: 1, desc: 'Чаще находит Целебные травы в данжах — из них Алхимик варит зелья и эликсиры. Травы можно продать в Торговом доме.', b60: [] },
+  runer: { name: 'Рунолог', of: 'myst', k: 1.1, desc: 'Вдвое больше слияний в день и дешевле, сам выбирает вид новой руны, вырезает руны из эссенции. С 80 уровня сливает древние руны в мифическую.', b60: [] },
+  alch: { name: 'Алхимик', of: 'myst', k: 1, desc: 'Варит зелья и эликсиры из Целебных трав — дешевле, чем в лавке, иногда двойная порция.', b60: [] },
   smith: { name: 'Кузнец', of: 'craft', k: 1.15, desc: 'Шанс ковки ещё выше, при неудаче сгорает четверть ресурсов, а не половина.', b60: ['wpn', 'arm'] },
   draft: { name: 'Чертёжник', of: 'craft', k: 1.15, desc: 'Делает копии своих чертежей: обычных и редких с 30 уровня, эпических с 45, легендарных с 60, древних с 75.', b60: ['copy', 'constr'] },
   digger: { name: 'Рудокоп', of: 'miner', desc: 'Ещё больше руды, эссенции и ресурсов данжей.' },
@@ -38,15 +41,31 @@ const TIER_XP = { 1: 1, 2: 1.5, 3: 2, 4: 2.5 };
 const CRAFT_XP = { common: 150, rare: 400, epic: 1000, legendary: 2500, ancient: 5000, mythic: 8000 };
 // Чертёжник: с какого уровня копирует какую редкость
 const COPY_LV = { common: 30, rare: 30, epic: 45, legendary: 60, ancient: 75, mythic: 101 };
+// Мистик: слияние трёх рун одной редкости и мира → руна следующей редкости. С какого уровня, сколько золота (× мир), опыт
+const NEXT_RUNE = { common: 'rare', rare: 'epic', epic: 'legendary', legendary: 'ancient', ancient: 'mythic' };
+const FUSE_LV = { common: 1, rare: 1, epic: 20, legendary: 40, ancient: 80 }; // ключ — редкость сливаемых рун
+const FUSE_GOLD = { common: 400, rare: 1500, epic: 6000, legendary: 15000, ancient: 40000 };
+const FUSE_XP = { common: 40, rare: 120, epic: 400, legendary: 1200, ancient: 3000 };
+// Рунолог: вырезать руну из эссенции мира
+const CARVE = { common: { ess: 3, gold: 300 }, rare: { ess: 8, gold: 1200 }, epic: { ess: 20, gold: 5000 } };
+// Алхимик: рецепты из Целебных трав (выход — штук за варку)
+const BREW = {
+  potHp2: { herb: 1, gold: 60, n: 2, xp: 15 }, potRes: { herb: 1, gold: 60, n: 2, xp: 15 },
+  elxAtk: { herb: 3, gold: 350, n: 1, xp: 40 }, elxDef: { herb: 3, gold: 350, n: 1, xp: 40 }, elxAgi: { herb: 3, gold: 350, n: 1, xp: 40 },
+  elxMind: { herb: 3, gold: 350, n: 1, xp: 40 }, elxWind: { herb: 3, gold: 300, n: 1, xp: 40 }, elxFury: { herb: 4, gold: 450, n: 1, xp: 50 },
+  elxVamp: { herb: 4, gold: 500, n: 1, xp: 50 },
+};
+const HERB = 'herb';
 const UP_RAR = { common: 'rare', epic: 'legendary' }; // Конструктор: копия может выйти старшей редкостью мира
 // Задания дня: тип, цель, текст
 const DAILY = {
   gath: [['res', 25], ['elite', 15], ['mini', 3]],
   craft: [['ench', 5], ['elite', 15], ['mini', 3]], // задания, выполнимые без чертежей
+  myst: [['art', 1], ['elite', 15], ['mini', 3]],
 };
 const DQ_TEXT = {
   res: (n) => `Добудьте ${n} ресурсов данжей`, elite: (n) => `Победите ${n} синих или жёлтых монстров в данжах`,
-  mini: (n) => `Победите ${n} полубоссов`, ench: (n) => `Сделайте ${n} попыток заточки`, none: () => '',
+  mini: (n) => `Победите ${n} полубоссов`, art: (n) => `Сделайте ${n} слияние рун, руну или варку`, ench: (n) => `Сделайте ${n} попыток заточки`, none: () => '',
 };
 const SCROLL = 'profScroll';
 
@@ -64,20 +83,22 @@ module.exports = function createCraft(d) {
   const fmt = (n) => Math.round(n).toLocaleString('ru-RU');
 
   // ---------- Опыт и уровни ----------
+  // Уровень упирается в выбор ветки (на 60 — только если у ветки 30 уровня есть ветки 60-го)
+  const mustPick = (pf) => (pf.lv === 30 && !pf.b30) || (pf.lv === 60 && !pf.b60 && !!(BR[pf.b30] && BR[pf.b30].b60.length));
   function gain(uid, pr, n) {
     const pf = pfOf(pr);
     if (!pf || !(n > 0) || pf.lv >= MAX) return;
     pf.xp = (pf.xp || 0) + n;
     let up = 0;
     while (pf.lv < MAX && pf.xp >= need(pf)) {
-      if ((pf.lv === 30 && !pf.b30) || (pf.lv === 60 && !pf.b60)) { pf.xp = Math.min(pf.xp, need(pf)); break; } // сначала выбрать ветку
+      if (mustPick(pf)) { pf.xp = Math.min(pf.xp, need(pf)); break; } // сначала выбрать ветку
       pf.xp -= need(pf); pf.lv++; up++;
       for (const L of [30, 60, 100]) if (pf.lv === L) fameMark(uid, pr, L === 30 ? pf.id : L === 60 ? pf.b30 : finalKey(pf), L);
     }
     if (pf.lv >= MAX) pf.xp = 0;
     if (up) {
       const s = pf.lv % 5 === 0 ? ' Ремесло стало сильнее!' : '';
-      const pick = (pf.lv === 30 && !pf.b30) || (pf.lv === 60 && !pf.b60) ? ' Выберите ветку в Доме ремёсел.' : '';
+      const pick = mustPick(pf) ? ' Выберите ветку в Доме ремёсел.' : '';
       chat(uid, `🛠️ ${title(pf)}: ${pf.lv} уровень ремесла.${s}${pick}`);
     }
   }
@@ -151,6 +172,7 @@ module.exports = function createCraft(d) {
         const add = pct ? roundRnd((n * pct) / 100) : 0;
         if (add) mats[id] = n + add;
       }
+      if (dungeon && pf.b30 === 'herb' && m.rank !== 'summon' && Math.random() < 0.015 * step(pf) * (m.rank === 'boss' || m.rank === 'mini' ? 3 : 1)) mats[HERB] = (mats[HERB] || 0) + 1;
       const res = Object.entries(mats).filter(([id]) => (I.MATS[id] || {}).kind === 'res').reduce((s, [, n]) => s + n, 0);
       if (res) ev(o.uid, pr, 'res', res);
     }
@@ -254,6 +276,98 @@ module.exports = function createCraft(d) {
     return { toast: r.out !== id ? `📜 Удача! Копия вышла лучше: ${I.MATS[r.out].name}` : `📜 Готова копия: ${I.MATS[id].name}` };
   }
 
+  // ---------- Мистик: слияние рун, Рунолог — вырезать руну, Алхимик — варка ----------
+  const isMyst = (pf) => !!pf && pf.id === 'myst';
+  const fuseMax = (pf) => (3 + Math.floor(pf.lv / 20)) * (pf.b30 === 'runer' ? 2 : 1);
+  const fuseUsed = (pf) => (pf.fu && pf.fu.day === dayKey() ? pf.fu.n : 0);
+  const fuseGoldK = (pf) => (1 - 0.01 * step(pf)) * (pf.b30 === 'runer' ? 0.6 : 1);
+  // Самая старшая редкость, которую Мистик может слить (ключ — редкость входных рун)
+  const topFuse = (pf) => Object.keys(FUSE_LV).filter((r) => pf.lv >= FUSE_LV[r] && (r !== 'ancient' || pf.b30 === 'runer')).pop();
+  const canFuse = (pf, rar) => !!FUSE_LV[rar] && pf.lv >= FUSE_LV[rar] && (rar !== 'ancient' || pf.b30 === 'runer');
+  const fuseGold = (pf, rar, tier) => Math.round(FUSE_GOLD[rar] * (I.TIER_MULT[tier] || 1) * fuseGoldK(pf));
+  const freeRunes = (pr) => (pr.items || []).filter((i) => i.cat === 'rune' && i.loc !== 'wh');
+  const runeView = (it) => { const v = I.itemView(it); return { id: it.id, tpl: it.tpl, rar: it.rar, tier: it.tier || 1, n: 1 + (it.dupes || 0), bound: !!it.bound, name: v.name, icon: v.icon, color: v.color }; };
+  function runeList(p) {
+    const pr = d.getProfile(p.uid), pf = pfOf(pr);
+    if (!isMyst(pf)) return { list: [] };
+    const list = freeRunes(pr).map(runeView).sort((a, b) => b.tier - a.tier || (I.RAR_RANK[b.rar] || 0) - (I.RAR_RANK[a.rar] || 0));
+    const cost = {};
+    for (const r of Object.keys(FUSE_LV)) cost[r] = { lv: FUSE_LV[r], ok: canFuse(pf, r), gold: [1, 2, 3, 4].map((t) => fuseGold(pf, r, t)), to: NEXT_RUNE[r] };
+    const tpls = Object.entries(I.TEMPLATES.rune).map(([id, t]) => ({ id, name: t.name, icon: t.icon }));
+    const carve = pf.b30 === 'runer' ? Object.fromEntries(Object.entries(CARVE).map(([r, c]) => [r, [1, 2, 3, 4].map((t) => ({ ess: c.ess, gold: Math.round(c.gold * (I.TIER_MULT[t] || 1) * fuseGoldK(pf)), have: (pr.mats || {})[`ess${t}`] || 0 }))])) : null;
+    return { list, used: fuseUsed(pf), max: fuseMax(pf), cost, runer: pf.b30 === 'runer', tpls, carve };
+  }
+  // Взять одну копию руны: со звёздами — минус звезда, иначе руна уходит
+  const takeRune = (pr, it) => { if ((it.dupes || 0) > 0) it.dupes--; else pr.items = pr.items.filter((i) => i !== it); };
+  function fuse(p, ids, tpl) {
+    const pr = d.getProfile(p.uid), pf = pfOf(pr);
+    if (!isMyst(pf)) return { error: 'Руны сливает Мистик' };
+    if (!Array.isArray(ids) || ids.length !== 3) return { error: 'Выберите три руны' };
+    if (fuseUsed(pf) >= fuseMax(pf)) return { error: 'Слияния на сегодня закончились — завтра будут новые' };
+    const runes = freeRunes(pr), use = new Map();
+    for (const id of ids.map(String)) {
+      const it = runes.find((i) => i.id === id);
+      if (!it) return { error: 'Руна не найдена — она должна лежать в сумке' };
+      use.set(it, (use.get(it) || 0) + 1);
+      if (use.get(it) > 1 + (it.dupes || 0)) return { error: 'Не хватает копий этой руны' };
+    }
+    const all = [...use.keys()], { rar } = all[0], tier = all[0].tier || 1;
+    if (all.some((i) => i.rar !== rar || (i.tier || 1) !== tier)) return { error: 'Нужны три руны одной редкости и одного мира' };
+    if (!NEXT_RUNE[rar]) return { error: 'Мифические руны не сливаются' };
+    if (!canFuse(pf, rar)) return { error: rar === 'ancient' ? 'Древние руны сливает Рунолог с 80 уровня ремесла' : `Такие руны сливают с ${FUSE_LV[rar]} уровня ремесла` };
+    const gold = fuseGold(pf, rar, tier);
+    if (pr.gold < gold) return { error: `Нужно ${fmt(gold)} 💰` };
+    const pickTpl = pf.b30 === 'runer' && I.TEMPLATES.rune[tpl] ? tpl : null;
+    pr.gold -= gold; d.Econ.gold('craft', -gold);
+    for (const [it, n] of use) for (let k = 0; k < n; k++) takeRune(pr, it);
+    const out = I.createItem('rune', NEXT_RUNE[rar], tier, pickTpl);
+    if (all.some((i) => i.bound)) out.bound = 1; // из личной руны выходит личная
+    I.addItem(pr, out, 1e9);
+    pf.fu = { day: dayKey(), n: fuseUsed(pf) + 1 };
+    gain(p.uid, pr, FUSE_XP[rar] || 40); ev(p.uid, pr, 'art');
+    d.refresh(p); d.save();
+    return { toast: `✨ Слияние удалось: ${I.itemView(out).name}` };
+  }
+  function carve(p, rar, tier, tpl) {
+    const pr = d.getProfile(p.uid), pf = pfOf(pr), C = CARVE[rar];
+    if (!pf || pf.b30 !== 'runer') return { error: 'Руны вырезает Рунолог' };
+    if (!C || !(tier >= 1 && tier <= 4)) return { error: 'Нет такой руны' };
+    if (fuseUsed(pf) >= fuseMax(pf)) return { error: 'Работа с рунами на сегодня закончилась — завтра продолжите' };
+    const gold = Math.round(C.gold * (I.TIER_MULT[tier] || 1) * fuseGoldK(pf)), ess = `ess${tier}`;
+    if (pr.gold < gold) return { error: `Нужно ${fmt(gold)} 💰` };
+    if (((pr.mats || {})[ess] || 0) < C.ess) return { error: `Нужно: ${I.MATS[ess].name} ×${C.ess}` };
+    pr.gold -= gold; d.Econ.gold('craft', -gold);
+    I.takeMats(pr, { [ess]: C.ess });
+    const out = I.createItem('rune', rar, tier, I.TEMPLATES.rune[tpl] ? tpl : null);
+    out.bound = 1; // вырезанная руна — личная
+    I.addItem(pr, out, 1e9);
+    pf.fu = { day: dayKey(), n: fuseUsed(pf) + 1 };
+    gain(p.uid, pr, Math.round((FUSE_XP[rar] || 40) / 2)); ev(p.uid, pr, 'art');
+    d.refresh(p); d.save();
+    return { toast: `🔪 Готова руна: ${I.itemView(out).name}` };
+  }
+  function brewList(p) {
+    const pr = d.getProfile(p.uid), pf = pfOf(pr), M = pr.mats || {};
+    if (!pf || pf.b30 !== 'alch') return { list: [] };
+    return { herbs: M[HERB] || 0, double: step(pf), list: Object.entries(BREW).map(([id, r]) => ({ id, ...I.matView(id, r.n), herb: r.herb, gold: r.gold, n: r.n, have: M[id] || 0 })) };
+  }
+  function brew(p, id, times) {
+    const pr = d.getProfile(p.uid), pf = pfOf(pr), r = BREW[id];
+    if (!pf || pf.b30 !== 'alch') return { error: 'Зелья варит Алхимик' };
+    if (!r) return { error: 'Нет такого рецепта' };
+    const k = Math.max(1, Math.min(10, Math.floor(+times || 1)));
+    if (((pr.mats || {})[HERB] || 0) < r.herb * k) return { error: `Нужно: ${I.MATS[HERB].name} ×${r.herb * k}` };
+    if (pr.gold < r.gold * k) return { error: `Нужно ${fmt(r.gold * k)} 💰` };
+    pr.gold -= r.gold * k; d.Econ.gold('craft', -r.gold * k);
+    I.takeMats(pr, { [HERB]: r.herb * k });
+    let n = 0, dbl = 0;
+    for (let i = 0; i < k; i++) { const two = Math.random() < 0.01 * step(pf); n += r.n * (two ? 2 : 1); dbl += two; }
+    I.addMat(pr, id, n);
+    gain(p.uid, pr, r.xp * k); ev(p.uid, pr, 'art', k);
+    d.refresh(p); d.save();
+    return { toast: `⚗️ Сварено: ${I.MATS[id].name} ×${n}${dbl ? ' — двойная порция!' : ''}` };
+  }
+
   // ---------- Выбор профессии и веток ----------
   function pick(p, id, sure) {
     const pr = d.getProfile(p.uid), pf = pfOf(pr);
@@ -291,7 +405,7 @@ module.exports = function createCraft(d) {
   let topCache = null, topAt = 0;
   function top() {
     if (topCache && Date.now() - topAt < 60e3) return topCache;
-    const by = { gath: [], craft: [] };
+    const by = { gath: [], craft: [], myst: [] };
     for (const [uid, pr] of Object.entries(d.profiles())) {
       const pf = pfOf(pr);
       if (pf && by[pf.id]) by[pf.id].push({ uid, name: pr.name || 'Герой', lv: pf.lv, xp: Math.floor(pf.xp || 0), t: title(pf) });
@@ -310,6 +424,7 @@ module.exports = function createCraft(d) {
       out.push(`+${+b.common.toFixed(1)}% руды, эссенции и ресурсов данжей с монстров`);
       if (b.rare) out.push(`+${+b.rare.toFixed(1)}% редких ресурсов данжей и ядер`);
       if (pf.b30 === 'miner') out.push(`+${2 * s}% руды и эссенции при разборе вещей`);
+      if (pf.b30 === 'herb') out.push(`Шанс найти Целебные травы с монстра данжа: +${+(1.5 * s).toFixed(1)}% (с полубоссов и боссов — втрое больше)`);
     } else if (pf.id === 'craft') {
       const m = forgeMods({ prof: pf }, { cat: '' });
       out.push(`Ковка по чертежам: −${s}% золота, +${+(m.chance * 100).toFixed(2)}% к шансу`);
@@ -318,6 +433,11 @@ module.exports = function createCraft(d) {
       if (pf.b60 === 'arm') out.push(`Выкованные доспехи и украшения сильнее на ${+(0.5 * s).toFixed(1)}%`);
       if (pf.b30 === 'draft') out.push(`Копий чертежей в день: ${copiesMax(pf)}`);
       if (pf.b60 === 'constr') out.push(`Шанс, что копия выйдет старшей редкости мира: ${s}%`);
+    } else if (pf.id === 'myst') {
+      out.push(`Слияний рун в день: ${fuseMax(pf)} · золото на слияние −${Math.round((1 - fuseGoldK(pf)) * 100)}%`);
+      out.push(`Сливает до ${({ common: 'редких', rare: 'эпических', epic: 'легендарных', legendary: 'древних', ancient: 'мифических' })[topFuse(pf)]} рун`);
+      if (pf.b30 === 'runer') out.push('Сам выбирает вид новой руны; вырезает руны из эссенции');
+      if (pf.b30 === 'alch') out.push(`Зелья и эликсиры из трав · шанс двойной порции ${s}%`);
     }
     return out;
   };
@@ -327,9 +447,10 @@ module.exports = function createCraft(d) {
     const brView = (id) => ({ id, ...BR[id] });
     return {
       prof: pf ? { id: pf.id, name: PROF[pf.id].name, icon: PROF[pf.id].icon, title: title(pf), lv: pf.lv, xp: Math.floor(pf.xp || 0), need: pf.lv >= MAX ? 0 : need(pf), step: step(pf),
-        b30: pf.b30, b60: pf.b60, pick30: pf.lv >= 30 ? PROF[pf.id].b30.map(brView) : null, pick60: pf.lv >= 60 && pf.b30 && BR[pf.b30].b60.length ? BR[pf.b30].b60.map(brView) : null,
+        b30: pf.b30, b60: pf.b60, pick30: pf.lv >= 30 ? PROF[pf.id].b30.map(brView) : null, pick60: pf.lv >= 60 && pf.b30 && BR[pf.b30] && BR[pf.b30].b60.length ? BR[pf.b30].b60.map(brView) : null,
         effects: effects(pf), next: pf.lv < MAX ? effects({ ...pf, lv: (step(pf) + 1) * 5 }) : [], nextLv: (step(pf) + 1) * 5,
-        daily: q && { ...q, reward: dqReward(pf) }, copies: pf.b30 === 'draft' ? { used: copiesUsed(pf), max: copiesMax(pf) } : null } : null,
+        daily: q && { ...q, reward: dqReward(pf) }, copies: pf.b30 === 'draft' ? { used: copiesUsed(pf), max: copiesMax(pf) } : null,
+        runes: isMyst(pf), brew: pf.b30 === 'alch' } : null,
       profs: Object.entries(PROF).map(([id, x]) => ({ id, name: x.name, icon: x.icon, desc: x.desc, soon: !!x.soon, b30: x.b30.map((b) => ({ id: b, name: BR[b].name, desc: BR[b].desc, soon: !!BR[b].soon, b60: BR[b].b60.map((c) => ({ id: c, name: BR[c].name, desc: BR[c].desc })) })) })),
       scrolls: (pr.mats || {})[SCROLL] || 0, scrollPrice: d.scrollPrice ? d.scrollPrice() : 0,
     };
@@ -345,6 +466,11 @@ module.exports = function createCraft(d) {
       case 'claim': return claim(p);
       case 'copyList': return copyList(p);
       case 'copy': return copy(p, String(x.id || ''));
+      case 'runeList': return runeList(p);
+      case 'fuse': return fuse(p, x.ids, String(x.tpl || ''));
+      case 'carve': return carve(p, String(x.rar || ''), Math.floor(+x.tier || 0), String(x.tpl || ''));
+      case 'brewList': return brewList(p);
+      case 'brew': return brew(p, String(x.id || ''), x.n);
       case 'top': return { top: top(), fame: fame() };
       default: return info(p);
     }
