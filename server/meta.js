@@ -802,16 +802,19 @@ module.exports = function createMeta(deps) {
       if (!it || it.cat === 'rune' || it.cat === 'bag' || !I.WEAR_CATS.includes(it.cat)) return { error: 'Заточить можно только снаряжение' };
       const L = it.ench || 0;
       if (L >= I.ENCH.max) return { error: `Максимальная заточка +${I.ENCH.max}` };
-      const c = I.enchCost(it), luck = !!d.luck && L >= 3;
+      const c = I.enchCost(it), luck = !!d.luck && L >= 3, bless = !luck && !!d.bless && L >= 3, ward = !!d.ward && L >= I.ENCH.dropFrom; // свитки Зачарователя
       if (pr.gold < c.gold) return { error: `Нужно ${c.gold} 💰` };
       for (const [k, n] of Object.entries(c.mats)) if (((pr.mats || {})[k] || 0) < n) return { error: `Не хватает: ${I.MATS[k].name} ×${n}` };
       if (luck && !((pr.mats || {}).luckStone > 0)) return { error: 'Нет камня удачи' };
+      if (bless && !((pr.mats || {}).enchBless > 0)) return { error: 'Нет свитка заточки' };
+      if (ward && !((pr.mats || {}).enchWard > 0)) return { error: 'Нет свитка защиты заточки' };
       pr.gold -= c.gold;
-      I.takeMats(pr, { ...c.mats, ...(luck ? { luckStone: 1 } : {}) });
-      const chance = Math.min(1, c.chance + (luck ? I.ENCH.luck : 0));
+      I.takeMats(pr, { ...c.mats, ...(luck ? { luckStone: 1 } : {}), ...(bless ? { enchBless: 1 } : {}), ...(ward ? { enchWard: 1 } : {}) });
+      const chance = Math.min(1, c.chance + (luck ? I.ENCH.luck : 0) + (bless ? 0.15 : 0));
       const ok = Math.random() < chance;
       let msg;
       if (ok) { it.ench = L + 1; msg = `⚒ Успех! Заточка +${it.ench}`; }
+      else if (L >= I.ENCH.dropFrom && ward) msg = '💥 Неудача — свиток защиты сохранил заточку';
       else if (L >= I.ENCH.dropFrom) { it.ench = L - 1; msg = `💥 Неудача — заточка упала до +${it.ench}`; }
       else msg = '💥 Неудача — заточка не изменилась';
       if (equipped(pr, it.id)) refreshPlayer(p);
@@ -857,7 +860,8 @@ module.exports = function createMeta(deps) {
 
     // ---------- Расходники и ларцы ----------
     useMat(p, d, pr) {
-      const id = d.mat, m = I.MATS[id];
+      // Кнопка зелья: самое сильное из имеющихся (зелья целителя IV…I, большое, малое)
+      const id = d.mat === 'potBest' ? (['potHpA4', 'potHpA3', 'potHpA2', 'potHpA1', 'potHp2', 'potHp'].find((k) => (pr.mats || {})[k] > 0) || 'potHp') : d.mat, m = I.MATS[id];
       if (!m || !(pr.mats || {})[id]) return { error: 'Нет такого предмета' };
       const now = Date.now();
       let msg = '', healed = 0;
@@ -877,9 +881,17 @@ module.exports = function createMeta(deps) {
         if (m.res) { p.res = Math.min(p.resMax, p.res + p.resMax * m.res * (pkz ? 0.3 : 1)); msg = `${m.icon} ресурс восстановлен`; }
       } else if (m.kind === 'elixir') {
         pr.buffs ??= {};
+        // Эликсир алхимика и лавочный того же вида не складываются: более сильный заменяет слабый, слабее действующего — нельзя
+        const fam = m.fam || m.buff;
+        for (const [k, until] of Object.entries(pr.buffs)) {
+          const km = I.MATS[I.ELIXIR_OF[k]];
+          if (k === m.buff || !(until > now) || !km || (km.fam || km.buff) !== fam) continue;
+          if ((km.alch || 0) > (m.alch || 0)) return { error: `Уже действует более сильный: ${km.name}` };
+          delete pr.buffs[k];
+        }
         const mins = Math.round((m.mins || 30) * (1 + require('./collection').k(pr, 'elixir'))); // Стихийники в коллекции — дольше
         pr.buffs[m.buff] = Math.max(now, pr.buffs[m.buff] || 0) + mins * 60000;
-        msg = `${m.icon} ${m.name}: ещё ${mins >= 60 ? `${mins / 60} ч` : `${mins} минут`}`;
+        msg = `${m.icon} ${m.name}: ещё ${mins >= 60 && mins % 60 === 0 ? `${mins / 60} ч` : `${mins} минут`}`;
       } else if (m.kind === 'food') {
         if (/^surv\d/.test(String(p.zone)) || /^pvp/.test(String(p.zone))) return { error: 'Здесь есть нельзя — только сила героя' };
         const cur = pr.food && pr.food.until > now ? pr.food : null;

@@ -16,7 +16,7 @@ window.Bag = (() => {
     // чертёж новой ковки: пергамент + картинка вещи поверх (рамки по редкостям — когда будут нарисованы)
     if (it.cat === 'mat' && it.bpCat) { const k = [`${it.bpCat}_${it.bpTpl}_t${it.tier}`, it.bpCat + '_' + it.bpTpl].find((x) => ART.has(x)); return `<span class="bp-ic">${ART.has('mat_bp') ? '<img class="it-art bp-bg" src="assets/items/mat_bp.webp" alt="">' : ''}${k ? `<img class="it-art bp-it" src="assets/items/${k}.webp" alt="">` : `<b class="bp-em">${it.icon}</b>`}</span>`; }
     // все чертежи — одна картинка; новые виды — своя картинка, иначе картинка похожего вида (art), иначе запасная (artFallback)
-    const k = it.cat === 'mat' ? 'mat_' + (String(it.mat).startsWith('bp_') ? 'bp' : it.mat) : keys(it).find((x) => x && ART.has(x)) || it.cat + '_' + it.tpl;
+    const k = it.cat === 'mat' ? 'mat_' + (String(it.mat).startsWith('bp_') ? 'bp' : String(it.mat).replace(/A\d$/, '')) : keys(it).find((x) => x && ART.has(x)) || it.cat + '_' + it.tpl;
     return ART.has(k) ? `<img class="it-art" src="assets/items/${k}.webp" alt="" draggable="false">` : it.icon;
   };
   const mini = (it) => { const k = keys(it).find((x) => x && ART.has(x)); return k ? `<img class="it-mini" src="assets/items/${k}.webp" alt="">` : it.icon; };
@@ -195,6 +195,16 @@ window.Bag = (() => {
       };
       acts.push([`⚒ Заточить до +${L + 1} · ${Math.round(c.chance * 100)}%`, () => ask(false)]);
       if (L >= 3 && luckN) acts.push([`⚒ С камнем удачи · ${Math.round(Math.min(1, c.chance + 0.1) * 100)}%`, () => ask(true)]);
+      // Свитки Зачарователя: заточки (+15%) и защиты (с +7 неудача не снижает уровень)
+      const mN = (k) => ((inv.mats || []).find((m) => m.mat === k) || {}).n || 0, blessN = mN('enchBless'), wardN = mN('enchWard');
+      const ask2 = (bless, ward) => {
+        const ch = Math.round(Math.min(1, c.chance + (bless ? 0.15 : 0)) * 100);
+        if (!confirm(`Заточить «${it.name}» до +${L + 1}?\nЦена: ${c.gold} 💰${matsTxt ? ', ' + matsTxt : ''}${bless ? ', свиток заточки' : ''}${ward ? ', свиток защиты' : ''}\nШанс: ${ch}%${ward ? '\nНеудача: заточка не упадёт.' : L >= 6 ? '\nНеудача: заточка упадёт на 1.' : ''}`)) return;
+        run('enchant', { id: it.id, bless, ward }, ctx.after);
+      };
+      if (L >= 3 && blessN) acts.push([`📃 Со свитком заточки · ${Math.round(Math.min(1, c.chance + 0.15) * 100)}%`, () => ask2(true, false)]);
+      if (L >= 7 && wardN) acts.push([`🛡️ Со свитком защиты · ${Math.round(c.chance * 100)}%`, () => ask2(false, true)]);
+      if (L >= 7 && wardN && blessN) acts.push([`📃🛡️ С обоими свитками · ${Math.round(Math.min(1, c.chance + 0.15) * 100)}%`, () => ask2(true, true)]);
     }
     if (ctx.town && !isEquipped(it)) {
       acts.push([`Продать торговцу · ${it.sell} 💰`, () => run('sell', { id: it.id }, ctx.after), 'warn']);

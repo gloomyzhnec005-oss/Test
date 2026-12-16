@@ -38,7 +38,7 @@ const CFG = {
   setK: 2.5, fineK: 1.25, // вещь комплекта — в 2.5 раза дороже обычной той же редкости (сильнее и даёт бонусы комплекта)
   // Материалы, которые можно продавать, и их минимальная цена за штуку в ⭐ (дальше — по курсу)
   matMinStars: { core1: 20, core2: 30, core3: 45, core4: 65, luckStone: 30, skillCrystal: 60, dust: 10, chestWander: 8, bpBox: 15,
-    kitSmith: 25, chestSet: 50, chestLegend: 75, elxXp2: 25, elxGold2: 25, elxLuck2: 30, elxHero: 35, elxTitan: 30, moonLeaf: 1, fireBloom: 1, bloodRoot: 1, meat: 1, mushroom: 1, spices: 1, foodStew: 2, foodPie: 2, foodSoup: 2, foodCakes: 2 },
+    kitSmith: 25, chestSet: 50, chestLegend: 75, elxXp2: 25, elxGold2: 25, elxLuck2: 30, elxHero: 35, elxTitan: 30, moonLeaf: 1, fireBloom: 1, bloodRoot: 1, meat: 1, mushroom: 1, spices: 1, foodStew: 2, foodPie: 2, foodSoup: 2, foodCakes: 2, enchBless: 5, enchWard: 15 },
   bpMinStars: 40, // чертёж старого комплекта: × мир
   // Новая ковка (12.12): чертёж вещи — по редкости (вещь комплекта ×1,5), ресурс данжа — обычный / редкий (× мир: 1 / 1,5 / 2)
   bpiStars: { common: 3, rare: 8, epic: 25, legendary: 200, ancient: 600, mythic: 1800 }, bpiSetK: 1.5, resStars: [2, 8], resTierK: { 1: 1, 2: 1.5, 3: 2, 4: 2.5 },
@@ -187,6 +187,7 @@ module.exports = function createTrade(deps) {
   function matMinStars(id) { if (typeof id !== 'string' || !Object.hasOwn(I.MATS, id)) return 0; const m = I.MATS[id]; if (id.startsWith('bp_')) return CFG.bpMinStars * ((m && m.tier) || 1);
     if (m.kind === 'bp') return Math.round((CFG.bpiStars[m.rar] || 0) * (m.set ? CFG.bpiSetK : 1));
     if (m.kind === 'res') return Math.round(CFG.resStars[m.rareRes ? 1 : 0] * (CFG.resTierK[m.tier] || 1));
+    if (m.alch) return m.kind === 'potion' ? [0, 1, 1, 2, 2][m.alch] : [0, 2, 3, 4, 5][m.alch]; // зелья и эликсиры Алхимика
     return CFG.matMinStars[id] || 0; }
   function matBounds(id, n) { const s = matMinStars(id) * n, min = toNano(gramOf(s)); return { min, max: min / CFG.minK * CFG.maxK }; }
   function tradable(it) {

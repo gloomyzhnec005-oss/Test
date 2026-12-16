@@ -4,6 +4,8 @@
 //   Мастер → Кузнец (Оружейник / Бронник) или Чертёжник (Копировщик / Конструктор).
 //   Мистик (16.12) — слияние рун; на 30 уровне Рунолог (больше и дешевле слияний, вырезает руны) или Алхимик (зелья и эликсиры из трав).
 //   Травник (16.12) — больше трав с точек сбора (server/gather.js).
+//   17.12: ветки 60 уровня у всех: Знахарь/Садовник, Гурман/Мастер пира, Зверолов/Собиратель, Мастер рун/Зачарователь, Целитель/Боевой алхимик.
+//   Алхимик варит зелья и эликсиры силы по уровню ремесла (ступени I–IV: 30/45/60/80, server/items.js → ALCH_TIER).
 // Опыт ремесла: Добытчику — за монстров данжей, остальным — половина этого («опыт в походах»); Мастеру ещё за ковку, заточку,
 // звёзды, разбор и копии чертежей; всем — задание дня.
 // Сменить профессию — бесплатно, но уровень с 1. Сменить ветку с сохранением уровня — «Свиток перемены пути» (за ⭐ или GRAM).
@@ -19,17 +21,27 @@ const PROF = {
 // k — во сколько раз больше опыта нужно на уровень с 30-го (ценнее ветка — дольше качать)
 const BR = {
   miner: { name: 'Старатель', of: 'gath', k: 1, desc: 'Ещё больше ресурсов с монстров, больше руды и эссенции при разборе вещей и с рудных жил и кристаллов.', b60: ['digger', 'seeker'] },
-  herb: { name: 'Травник', of: 'gath', k: 1, desc: 'Больше трав с точек сбора «Лунные травы», иногда сразу две разные травы. Травы нужны Алхимику, их можно продать в Торговом доме.', b60: [] },
-  chef: { name: 'Шеф-повар', of: 'cook', k: 1.1, desc: 'Готовит дешевле и чаще выходит двойная порция.', b60: [] },
-  hunter: { name: 'Охотник', of: 'cook', k: 1, desc: 'Больше мяса и специй с монстров данжей и грибов у точек трав.', b60: [] },
-  runer: { name: 'Рунолог', of: 'myst', k: 1.1, desc: 'Вдвое больше слияний в день и дешевле, сам выбирает вид новой руны, вырезает руны из эссенции. С 80 уровня сливает древние руны в мифическую.', b60: [] },
-  alch: { name: 'Алхимик', of: 'myst', k: 1, desc: 'Варит зелья и эликсиры из трав (Лунный лист, Огнецвет, Кровяной корень) — дешевле, чем в лавке, иногда двойная порция.', b60: [] },
+  herb: { name: 'Травник', of: 'gath', k: 1, desc: 'Больше трав с точек сбора «Лунные травы», иногда сразу две разные травы. Травы нужны Алхимику, их можно продать в Торговом доме.', b60: ['zna', 'garden'] },
+  chef: { name: 'Шеф-повар', of: 'cook', k: 1.1, desc: 'Готовит дешевле и чаще выходит двойная порция.', b60: ['gourmet', 'feast'] },
+  hunter: { name: 'Охотник', of: 'cook', k: 1, desc: 'Больше мяса и специй с монстров данжей и грибов у точек трав.', b60: ['trapper', 'forager'] },
+  runer: { name: 'Рунолог', of: 'myst', k: 1.1, desc: 'Вдвое больше слияний в день и дешевле, сам выбирает вид новой руны, вырезает руны из эссенции. С 80 уровня сливает древние руны в мифическую.', b60: ['rmaster', 'enchanter'] },
+  alch: { name: 'Алхимик', of: 'myst', k: 1, desc: 'Варит из трав (Лунный лист, Огнецвет, Кровяной корень) зелья целителя и эликсиры сильнее лавочных: чем выше уровень ремесла, тем сильнее и дольше (до 75% здоровья и +10% урона).', b60: ['healer', 'battle'] },
   smith: { name: 'Кузнец', of: 'craft', k: 1.15, desc: 'Шанс ковки ещё выше, при неудаче сгорает четверть ресурсов, а не половина.', b60: ['wpn', 'arm'] },
   draft: { name: 'Чертёжник', of: 'craft', k: 1.15, desc: 'Делает копии своих чертежей: обычных и редких с 30 уровня, эпических с 45, легендарных с 60, древних с 75.', b60: ['copy', 'constr'] },
   digger: { name: 'Рудокоп', of: 'miner', desc: 'Ещё больше руды, эссенции и ресурсов данжей.' },
   seeker: { name: 'Искатель', of: 'miner', desc: 'Чаще редкие ресурсы данжей и ядра.' },
   wpn: { name: 'Оружейник', of: 'smith', desc: 'Выкованное оружие — «работа мастера»: сильнее обычного.' },
   arm: { name: 'Бронник', of: 'smith', desc: 'Выкованные доспехи и украшения — «работа мастера»: сильнее обычных.' },
+  zna: { name: 'Знахарь', of: 'herb', desc: 'Ещё больше трав с точек сбора, вторая трава — вдвое чаще.' },
+  garden: { name: 'Садовник', of: 'herb', desc: 'Иногда точка трав после сбора не пустеет — её можно собрать снова; чаще растут грибы.' },
+  gourmet: { name: 'Гурман', of: 'chef', desc: 'Ещё чаще двойная порция, готовка ещё на четверть дешевле.' },
+  feast: { name: 'Мастер пира', of: 'chef', desc: 'Каждая готовка даёт на порцию больше.' },
+  trapper: { name: 'Зверолов', of: 'hunter', desc: 'Мясо с монстров данжей — вдвое чаще.' },
+  forager: { name: 'Собиратель', of: 'hunter', desc: 'Вдвое чаще лишние специи с монстров и грибы у точек трав.' },
+  rmaster: { name: 'Мастер рун', of: 'runer', desc: 'Ещё на половину больше слияний и вырезаний рун в день, всё на 20% дешевле.' },
+  enchanter: { name: 'Зачарователь', of: 'runer', desc: 'Делает свитки заточки (+15% к шансу) и свитки защиты заточки (неудача с +7 не снижает уровень). Их можно продавать.' },
+  healer: { name: 'Целитель', of: 'alch', desc: 'Зелья здоровья и энергии на 40% дешевле и чаще выходят двойной порцией.' },
+  battle: { name: 'Боевой алхимик', of: 'alch', desc: 'Эликсиры на 40% дешевле и чаще выходят двойной порцией.' },
   copy: { name: 'Копировщик', of: 'draft', desc: 'Вдвое больше копий в день и дешевле.' },
   constr: { name: 'Конструктор', of: 'draft', desc: 'Копирует чертежи комплектов; копия может выйти старшей редкости мира.' },
 };
@@ -54,7 +66,7 @@ const CARVE = { common: { ess: 3, gold: 300 }, rare: { ess: 8, gold: 1200 }, epi
 // Алхимик: рецепты из трав (выход — штук за варку)
 // Лунный лист — здоровье, энергия, мудрость; Огнецвет — сила, ярость, ловкость; Кровяной корень — стойкость, вампир
 const BREW = {
-  potHp2: { need: { moonLeaf: 1 }, gold: 60, n: 2, xp: 15 }, potRes: { need: { moonLeaf: 1 }, gold: 60, n: 2, xp: 15 },
+  potHpA: { need: { moonLeaf: 1 }, gold: 60, n: 2, xp: 15 }, potRes: { need: { moonLeaf: 1 }, gold: 60, n: 2, xp: 15 },
   elxMind: { need: { moonLeaf: 3 }, gold: 350, n: 1, xp: 40 }, elxWind: { need: { moonLeaf: 2, fireBloom: 1 }, gold: 300, n: 1, xp: 40 },
   elxAtk: { need: { fireBloom: 3 }, gold: 350, n: 1, xp: 40 }, elxAgi: { need: { fireBloom: 2, moonLeaf: 1 }, gold: 350, n: 1, xp: 40 },
   elxFury: { need: { fireBloom: 4 }, gold: 450, n: 1, xp: 50 },
@@ -82,6 +94,8 @@ const DQ_TEXT = {
   mini: (n) => `Победите ${n} полубоссов`, art: (n) => `Сделайте ${n} слияние рун, руну или варку`, cook: (n) => `Приготовьте еду ${n} раза`, ench: (n) => `Сделайте ${n} попыток заточки`, none: () => '',
 };
 const SCROLL = 'profScroll';
+// Зачарователь: свитки к заточке (выход — 1 штука), в день — 2 + 1 за каждые 10 уровней после 60
+const ENCHS = { enchBless: { need: { dust: 3 }, gold: 1500, xp: 80 }, enchWard: { need: { dust: 6, luckStone: 1 }, gold: 4000, xp: 200 } };
 // Мастерская клана (server/index.js → WS): за уровень +5% опыта ремесла и −3% золота на ремесло
 const WS_XP = 0.05, WS_GOLD = 0.03;
 
@@ -184,8 +198,8 @@ module.exports = function createCraft(d) {
       if (m.rank === 'magic' || m.rank === 'rare') ev(o.uid, pr, 'elite');
       if (m.rank === 'mini') ev(o.uid, pr, 'mini');
     }
-    if (dungeon && pf.b30 === 'hunter' && m.rank !== 'summon' && Math.random() < 0.01 * step(pf)) mats.meat = (mats.meat || 0) + 1;
-    if (dungeon && pf.b30 === 'hunter' && mats.spices && Math.random() < 0.05 * step(pf)) mats.spices++;
+    if (dungeon && pf.b30 === 'hunter' && m.rank !== 'summon' && Math.random() < 0.01 * step(pf) * (pf.b60 === 'trapper' ? 2 : 1)) mats.meat = (mats.meat || 0) + 1;
+    if (dungeon && pf.b30 === 'hunter' && mats.spices && Math.random() < 0.05 * step(pf) * (pf.b60 === 'forager' ? 2 : 1)) mats.spices++;
     if (pf.id === 'gath') {
       const b = bonusPct(pf);
       for (const [id, n] of Object.entries(mats)) {
@@ -207,11 +221,13 @@ module.exports = function createCraft(d) {
       let p = 0.03 * s;
       if ((kind === 'herb' && pf.b30 === 'herb') || (kind !== 'herb' && pf.b30 === 'miner')) p += 0.05 * s;
       for (let k = 0; k < 2 && p > 0; k++, p -= 1) if (Math.random() < p) mats[id]++;
-      if (kind === 'herb' && pf.b30 === 'herb' && Math.random() < 0.02 * s) { const h = HERBS.filter((x) => x !== id)[Math.floor(Math.random() * 2)]; mats[h] = (mats[h] || 0) + 1; }
+      if (kind === 'herb' && pf.b60 === 'zna') p += 0.04 * s;
+      if (kind === 'herb' && pf.b30 === 'herb' && Math.random() < 0.02 * s * (pf.b60 === 'zna' ? 2 : 1)) { const h = HERBS.filter((x) => x !== id)[Math.floor(Math.random() * 2)]; mats[h] = (mats[h] || 0) + 1; }
       ev(o.uid, pr, 'res', Object.values(mats).reduce((a, b) => a + b, 0));
     }
-    if (kind === 'herb' && pf.b30 === 'hunter' && Math.random() < 0.03 * s) mats.mushroom = (mats.mushroom || 0) + 1;
+    if (kind === 'herb' && (pf.b30 === 'hunter' || pf.b60 === 'garden') && Math.random() < 0.03 * s * (pf.b60 === 'forager' ? 2 : 1)) mats.mushroom = (mats.mushroom || 0) + 1;
     gain(o.uid, pr, roundRnd(4 * (TIER_XP[tier] || 1) * (pf.id === 'gath' ? 1 : 0.5)));
+    return { keep: kind === 'herb' && pf.b60 === 'garden' && Math.random() < 0.02 * s }; // Садовник: точка не пустеет
   }
 
   // ---------- Мастер: ковка, заточка, звёзды, разбор (server/meta.js) ----------
@@ -314,9 +330,9 @@ module.exports = function createCraft(d) {
 
   // ---------- Мистик: слияние рун, Рунолог — вырезать руну, Алхимик — варка ----------
   const isMyst = (pf) => !!pf && pf.id === 'myst';
-  const fuseMax = (pf) => (3 + Math.floor(pf.lv / 20)) * (pf.b30 === 'runer' ? 2 : 1);
+  const fuseMax = (pf) => Math.floor((3 + Math.floor(pf.lv / 20)) * (pf.b30 === 'runer' ? 2 : 1) * (pf.b60 === 'rmaster' ? 1.5 : 1));
   const fuseUsed = (pf) => (pf.fu && pf.fu.day === dayKey() ? pf.fu.n : 0);
-  const fuseGoldK = (pf) => (1 - 0.01 * step(pf)) * (pf.b30 === 'runer' ? 0.6 : 1);
+  const fuseGoldK = (pf) => (1 - 0.01 * step(pf)) * (pf.b30 === 'runer' ? 0.6 : 1) * (pf.b60 === 'rmaster' ? 0.8 : 1);
   // Самая старшая редкость, которую Мистик может слить (ключ — редкость входных рун)
   const topFuse = (pf) => Object.keys(FUSE_LV).filter((r) => pf.lv >= FUSE_LV[r] && (r !== 'ancient' || pf.b30 === 'runer')).pop();
   const canFuse = (pf, rar) => !!FUSE_LV[rar] && pf.lv >= FUSE_LV[rar] && (rar !== 'ancient' || pf.b30 === 'runer');
@@ -382,39 +398,75 @@ module.exports = function createCraft(d) {
     d.refresh(p); d.save();
     return { toast: `🔪 Готова руна: ${I.itemView(out).name}` };
   }
+  // Алхимик: ступень силы (I–IV) по уровню ремесла; что выходит из рецепта; цена и двойная порция по ветке 60 уровня
+  const brewOut = (pf, id) => (id === 'potRes' ? id : `${id === 'potHpA' ? 'potHpA' : id + 'A'}${Math.max(1, I.alchTier(pf.lv))}`);
+  const isPot = (id) => id === 'potHpA' || id === 'potRes';
+  const brewGoldK = (pf, id, pr) => ((pf.b60 === 'healer' && isPot(id)) || (pf.b60 === 'battle' && !isPot(id)) ? 0.6 : 1) * wsGoldK(pr);
+  const brewDouble = (pf, id) => step(pf) + ((pf.b60 === 'healer' && isPot(id)) || (pf.b60 === 'battle' && !isPot(id)) ? step(pf) : 0); // %
   function brewList(p) {
     const pr = d.getProfile(p.uid), pf = pfOf(pr), M = pr.mats || {};
     if (!pf || pf.b30 !== 'alch') return { list: [] };
-    return { herbs: HERBS.map((h) => ({ ...I.matView(h, M[h] || 0), have: M[h] || 0 })), double: step(pf),
-      list: Object.entries(BREW).map(([id, r]) => ({ id, ...I.matView(id, r.n), need: Object.entries(r.need).map(([h, n]) => ({ icon: I.MATS[h].icon, name: I.MATS[h].name, n, have: M[h] || 0 })), gold: Math.round(r.gold * wsGoldK(pr)), n: r.n, have: M[id] || 0 })) };
+    const t = Math.max(1, I.alchTier(pf.lv)), nx = I.ALCH_TIER[t + 1];
+    return { herbs: HERBS.map((h) => ({ ...I.matView(h, M[h] || 0), have: M[h] || 0 })), double: step(pf), tier: t, next: nx ? nx.lv : 0,
+      list: Object.entries(BREW).map(([id, r]) => { const out = brewOut(pf, id); return { id, ...I.matView(out, r.n), desc: I.MATS[out].desc, need: Object.entries(r.need).map(([h, n]) => ({ icon: I.MATS[h].icon, name: I.MATS[h].name, n, have: M[h] || 0 })), gold: Math.round(r.gold * brewGoldK(pf, id, pr)), n: r.n, dbl: brewDouble(pf, id), have: M[out] || 0 }; }) };
   }
   function brew(p, id, times) {
     const pr = d.getProfile(p.uid), pf = pfOf(pr), r = BREW[id];
     if (!pf || pf.b30 !== 'alch') return { error: 'Зелья варит Алхимик' };
     if (!r) return { error: 'Нет такого рецепта' };
-    const k = Math.max(1, Math.min(10, Math.floor(+times || 1))), bg = Math.round(r.gold * wsGoldK(pr));
+    const out = brewOut(pf, id);
+    const k = Math.max(1, Math.min(10, Math.floor(+times || 1))), bg = Math.round(r.gold * brewGoldK(pf, id, pr));
     const miss = Object.entries(r.need).find(([h, n]) => ((pr.mats || {})[h] || 0) < n * k);
     if (miss) return { error: `Нужно: ${I.MATS[miss[0]].name} ×${miss[1] * k}` };
     if (pr.gold < bg * k) return { error: `Нужно ${fmt(bg * k)} 💰` };
     pr.gold -= bg * k; d.Econ.gold('craft', -bg * k);
     I.takeMats(pr, Object.fromEntries(Object.entries(r.need).map(([h, n]) => [h, n * k])));
     let n = 0, dbl = 0;
-    for (let i = 0; i < k; i++) { const two = Math.random() < 0.01 * step(pf); n += r.n * (two ? 2 : 1); dbl += two; }
-    I.addMat(pr, id, n);
+    for (let i = 0; i < k; i++) { const two = Math.random() < brewDouble(pf, id) / 100; n += r.n * (two ? 2 : 1); dbl += two; }
+    I.addMat(pr, out, n);
     gain(p.uid, pr, r.xp * k); ev(p.uid, pr, 'art', k);
     d.refresh(p); d.save();
-    return { toast: `⚗️ Сварено: ${I.MATS[id].name} ×${n}${dbl ? ' — двойная порция!' : ''}` };
+    return { toast: `⚗️ Сварено: ${I.MATS[out].name} ×${n}${dbl ? ' — двойная порция!' : ''}` };
+  }
+
+  // ---------- Зачарователь: свитки к заточке ----------
+  const enchMax = (pf) => (pf.b60 === 'enchanter' ? 2 + Math.floor((pf.lv - 60) / 10) : 0);
+  const enchUsed = (pf) => (pf.en && pf.en.day === dayKey() ? pf.en.n : 0);
+  const enchGold = (r, pr, pf) => Math.round(r.gold * (1 - 0.01 * step(pf)) * wsGoldK(pr));
+  function enchList(p) {
+    const pr = d.getProfile(p.uid), pf = pfOf(pr), M = pr.mats || {};
+    if (!pf || pf.b60 !== 'enchanter') return { list: [] };
+    return { used: enchUsed(pf), max: enchMax(pf), list: Object.entries(ENCHS).map(([id, r]) => ({ id, ...I.matView(id, 1), desc: I.MATS[id].desc, gold: enchGold(r, pr, pf), have: M[id] || 0,
+      need: Object.entries(r.need).map(([h, n]) => ({ icon: I.MATS[h].icon, name: I.MATS[h].name, n, have: M[h] || 0 })) })) };
+  }
+  function enchMake(p, id) {
+    const pr = d.getProfile(p.uid), pf = pfOf(pr), r = ENCHS[id];
+    if (!pf || pf.b60 !== 'enchanter') return { error: 'Свитки делает Зачарователь' };
+    if (!r) return { error: 'Нет такого свитка' };
+    if (enchUsed(pf) >= enchMax(pf)) return { error: 'Свитки на сегодня закончились — завтра продолжите' };
+    const gold = enchGold(r, pr, pf);
+    const miss = Object.entries(r.need).find(([h, n]) => ((pr.mats || {})[h] || 0) < n);
+    if (miss) return { error: `Нужно: ${I.MATS[miss[0]].name} ×${miss[1]}` };
+    if (pr.gold < gold) return { error: `Нужно ${fmt(gold)} 💰` };
+    pr.gold -= gold; d.Econ.gold('craft', -gold);
+    I.takeMats(pr, r.need);
+    I.addMat(pr, id, 1);
+    pf.en = { day: dayKey(), n: enchUsed(pf) + 1 };
+    gain(p.uid, pr, r.xp); ev(p.uid, pr, 'art');
+    d.refresh(p); d.save();
+    return { toast: `📃 Готово: ${I.MATS[id].name}` };
   }
 
   // ---------- Повар: готовка ----------
   const isCook = (pf) => !!pf && pf.id === 'cook';
-  const cookGoldK = (pf, pr) => (pf.b30 === 'chef' ? 0.6 : 1) * wsGoldK(pr);
-  const cookDouble = (pf) => step(pf) * (pf.b30 === 'chef' ? 2 : 1); // %
+  const cookGoldK = (pf, pr) => (pf.b30 === 'chef' ? 0.6 : 1) * (pf.b60 === 'gourmet' ? 0.75 : 1) * wsGoldK(pr);
+  const cookDouble = (pf) => step(pf) * (pf.b30 === 'chef' ? 2 : 1) + (pf.b60 === 'gourmet' ? step(pf) : 0); // %
+  const cookN = (pf, r) => r.n + (pf.b60 === 'feast' ? 1 : 0); // Мастер пира: на порцию больше
   function cookList(p) {
     const pr = d.getProfile(p.uid), pf = pfOf(pr), M = pr.mats || {};
     if (!isCook(pf)) return { list: [] };
     return { ingr: ['meat', 'mushroom', 'spices'].map((h) => ({ ...I.matView(h, M[h] || 0), have: M[h] || 0 })), double: cookDouble(pf), spice: SPICE_PRICE,
-      list: Object.entries(COOK).map(([id, r]) => ({ id, ...I.matView(id, r.n), desc: I.MATS[id].desc, need: Object.entries(r.need).map(([h, n]) => ({ icon: I.MATS[h].icon, name: I.MATS[h].name, n, have: M[h] || 0 })), gold: Math.round(r.gold * cookGoldK(pf, pr)), n: r.n, have: M[id] || 0 })) };
+      list: Object.entries(COOK).map(([id, r]) => ({ id, ...I.matView(id, r.n), desc: I.MATS[id].desc, need: Object.entries(r.need).map(([h, n]) => ({ icon: I.MATS[h].icon, name: I.MATS[h].name, n, have: M[h] || 0 })), gold: Math.round(r.gold * cookGoldK(pf, pr)), n: cookN(pf, r), have: M[id] || 0 })) };
   }
   function cook(p, id, times) {
     const pr = d.getProfile(p.uid), pf = pfOf(pr), r = COOK[id];
@@ -427,7 +479,7 @@ module.exports = function createCraft(d) {
     pr.gold -= gold; d.Econ.gold('craft', -gold);
     I.takeMats(pr, Object.fromEntries(Object.entries(r.need).map(([h, n]) => [h, n * k])));
     let n = 0, dbl = 0;
-    for (let i = 0; i < k; i++) { const two = Math.random() < cookDouble(pf) / 100; n += r.n * (two ? 2 : 1); dbl += two; }
+    for (let i = 0; i < k; i++) { const two = Math.random() < cookDouble(pf) / 100; n += cookN(pf, r) * (two ? 2 : 1); dbl += two; }
     I.addMat(pr, id, n);
     gain(p.uid, pr, r.xp * k); ev(p.uid, pr, 'cook', k);
     d.refresh(p); d.save();
@@ -501,7 +553,8 @@ module.exports = function createCraft(d) {
       if (b.rare) out.push(`+${+b.rare.toFixed(1)}% редких ресурсов данжей и ядер`);
       if (pf.b30 === 'miner') out.push(`+${2 * s}% руды и эссенции при разборе вещей`);
       out.push(`Точки сбора: шанс +1 к добыче ${3 * s}%`);
-      if (pf.b30 === 'herb') out.push(`Лунные травы: ещё +${5 * s}% к шансу лишней травы и шанс второй травы ${2 * s}%`);
+      if (pf.b30 === 'herb') out.push(`Лунные травы: ещё +${(pf.b60 === 'zna' ? 9 : 5) * s}% к шансу лишней травы и шанс второй травы ${(pf.b60 === 'zna' ? 4 : 2) * s}%`);
+      if (pf.b60 === 'garden') out.push(`Шанс, что точка трав не опустеет: ${2 * s}% · грибы у трав: ${3 * s}%`);
       if (pf.b30 === 'miner') out.push(`Рудные жилы и кристаллы: ещё +${5 * s}% к шансу лишней добычи`);
     } else if (pf.id === 'craft') {
       const m = forgeMods({ prof: pf }, { cat: '' });
@@ -513,13 +566,17 @@ module.exports = function createCraft(d) {
       if (pf.b60 === 'constr') out.push(`Шанс, что копия выйдет старшей редкости мира: ${s}%`);
     } else if (pf.id === 'cook') {
       out.push(`Шанс двойной порции: ${cookDouble(pf)}%`);
-      if (pf.b30 === 'chef') out.push('Готовка на 40% дешевле');
-      if (pf.b30 === 'hunter') out.push(`Шанс лишнего мяса с монстра данжа ${s}%, лишних специй ${5 * s}%, грибов у точек трав +${3 * s}%`);
+      if (pf.b30 === 'chef') out.push(`Готовка на ${Math.round((1 - cookGoldK(pf, null)) * 100)}% дешевле`);
+      if (pf.b60 === 'feast') out.push('Каждая готовка — на порцию больше');
+      if (pf.b30 === 'hunter') { const k1 = pf.b60 === 'trapper' ? 2 : 1, k2 = pf.b60 === 'forager' ? 2 : 1; out.push(`Шанс лишнего мяса с монстра данжа ${s * k1}%, лишних специй ${5 * s * k2}%, грибов у точек трав +${3 * s * k2}%`); }
     } else if (pf.id === 'myst') {
       out.push(`Слияний рун в день: ${fuseMax(pf)} · золото на слияние −${Math.round((1 - fuseGoldK(pf)) * 100)}%`);
       out.push(`Сливает до ${({ common: 'редких', rare: 'эпических', epic: 'легендарных', legendary: 'древних', ancient: 'мифических' })[topFuse(pf)]} рун`);
       if (pf.b30 === 'runer') out.push('Сам выбирает вид новой руны; вырезает руны из эссенции');
-      if (pf.b30 === 'alch') out.push(`Зелья и эликсиры из трав · шанс двойной порции ${s}%`);
+      if (pf.b30 === 'alch') { const t = Math.max(1, I.alchTier(pf.lv)), A = I.ALCH_TIER[t], nx = I.ALCH_TIER[t + 1]; out.push(`Зелья и эликсиры ${['', 'I', 'II', 'III', 'IV'][t]} ступени: зелье целителя ${Math.round(A.heal * 100)}% здоровья, эликсиры ×${String(A.k).replace('.', ',')} к лавочным на ${A.mins} мин${nx ? ` · следующая ступень с ${nx.lv} уровня` : ''}`); out.push(`Шанс двойной порции ${s}%${pf.b60 === 'healer' ? `, зелий — ${2 * s}%` : pf.b60 === 'battle' ? `, эликсиров — ${2 * s}%` : ''}`); }
+      if (pf.b60 === 'healer') out.push('Зелья на 40% дешевле');
+      if (pf.b60 === 'battle') out.push('Эликсиры на 40% дешевле');
+      if (pf.b60 === 'enchanter') out.push(`Свитков заточки и защиты в день: ${enchMax(pf)}`);
     }
     return out;
   };
@@ -532,7 +589,7 @@ module.exports = function createCraft(d) {
         b30: pf.b30, b60: pf.b60, pick30: pf.lv >= 30 ? PROF[pf.id].b30.map(brView) : null, pick60: pf.lv >= 60 && pf.b30 && BR[pf.b30] && BR[pf.b30].b60.length ? BR[pf.b30].b60.map(brView) : null,
         effects: effects(pf).concat(wsLv(pr) ? [`🔨 Мастерская клана ${wsLv(pr)} ур.: +${Math.round(WS_XP * 100 * wsLv(pr))}% опыта ремесла, −${Math.round(WS_GOLD * 100 * wsLv(pr))}% золота на ремесло`] : []), next: pf.lv < MAX ? effects({ ...pf, lv: (step(pf) + 1) * 5 }) : [], nextLv: (step(pf) + 1) * 5,
         daily: q && { ...q, reward: dqReward(pf) }, copies: pf.b30 === 'draft' ? { used: copiesUsed(pf), max: copiesMax(pf) } : null,
-        runes: isMyst(pf), brew: pf.b30 === 'alch', cook: isCook(pf) } : null,
+        runes: isMyst(pf), brew: pf.b30 === 'alch', cook: isCook(pf), ench: pf.b60 === 'enchanter' } : null,
       profs: Object.entries(PROF).map(([id, x]) => ({ id, name: x.name, icon: x.icon, desc: x.desc, soon: !!x.soon, b30: x.b30.map((b) => ({ id: b, name: BR[b].name, desc: BR[b].desc, soon: !!BR[b].soon, b60: BR[b].b60.map((c) => ({ id: c, name: BR[c].name, desc: BR[c].desc })) })) })),
       scrolls: (pr.mats || {})[SCROLL] || 0, scrollPrice: d.scrollPrice ? d.scrollPrice() : 0,
     };
@@ -556,6 +613,8 @@ module.exports = function createCraft(d) {
       case 'spice': return buySpice(p, x.n);
       case 'brewList': return brewList(p);
       case 'brew': return brew(p, String(x.id || ''), x.n);
+      case 'enchList': return enchList(p);
+      case 'enchMake': return enchMake(p, String(x.id || ''));
       case 'top': return { top: top(), fame: fame() };
       default: return info(p);
     }

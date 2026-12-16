@@ -1992,7 +1992,7 @@ function playerEffects(p, now = Date.now()) {
   const pr = getProfile(p.uid);
   if (pr.xpNew > now) out.push({ k: 'xpNew', b: 1, art: 'mat_elxXp2', ic: '📗', n: 'Разгон новичка', d: 'Опыт ×1,5', l: left(pr.xpNew) });
   if (pr.food && pr.food.until > now && I.MATS[pr.food.id]) { const m = I.MATS[pr.food.id]; out.push({ k: 'food', b: 1, art: 'mat_' + pr.food.id, ic: m.icon, n: m.name, d: m.desc, l: left(pr.food.until) }); }
-  for (const [buff, until] of Object.entries(pr.buffs || {})) if (until > now && FX_ELX[buff]) { const m = I.MATS[FX_ELX[buff]]; out.push({ k: 'elx_' + buff, b: 1, art: 'mat_' + FX_ELX[buff], ic: m.icon, n: m.name, d: m.desc, l: left(until) }); }
+  for (const [buff, until] of Object.entries(pr.buffs || {})) if (until > now && FX_ELX[buff]) { const m = I.MATS[FX_ELX[buff]]; out.push({ k: 'elx_' + buff, b: 1, art: 'mat_' + FX_ELX[buff].replace(/A\d$/, ''), ic: m.icon, n: m.name, d: m.desc, l: left(until) }); }
   return out;
 }
 const dmgMult = (p, now = Date.now()) => {

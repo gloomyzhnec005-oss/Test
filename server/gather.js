@@ -106,7 +106,7 @@ module.exports = function createGather(d) {
     else if (n.kind === 'ore') mats[`ore${t}`] = rnd(2, 3) * k;
     else mats[`ess${t}`] = rnd(1, 2) * k;
     const pr = d.getProfile(p.uid);
-    try { d.Craft.gather(p, pr, n.kind, mats, t); } catch (e) { console.error('craft gather', e); }
+    try { const r = d.Craft.gather(p, pr, n.kind, mats, t); if (r && r.keep) n.readyAt = now; } catch (e) { console.error('craft gather', e); } // Садовник: точка не пустеет
     d.giveMats(p, pr, mats, { x: n.x, y: n.y });
     d.save();
     return { toast: `Собрано: ${Object.entries(mats).map(([m, c]) => `${I.MATS[m].icon} ${I.MATS[m].name} ×${c}`).join(', ')}` };
