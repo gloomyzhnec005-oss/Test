@@ -73,17 +73,17 @@ module.exports = {
     // Защитники
     valerian: 1.25, brendan: 1.42, talmira: 0.66, morvenKnight: 0.85, selena: 1.26, giacomo: 1.08, gardin: 1.09,
   },
-  // Урон от монстров по герою (PvP не меняется). 17.12: живучесть (здоровье и защита в одинаковых вещах) — защитники > бойцы > ловкачи > маги,
-  // внутри группы — по редкости. Только снижение урона, не больше чем на 40%
+  // Урон от монстров по герою (PvP не меняется). 17.12: по замеру в опасном данже Морграта (3 мин на героя: урон за минуту и пик за 5 с) —
+  // живучесть защитники > бойцы > ловкачи > маги, внутри группы — по редкости. Только снижение урона, не больше чем на 60%
   HERO_PVE_DEF: {
     // Маги
-    zukra: 0.8, leblanc: 0.66, aurelius: 0.67, orion: 0.69, ilyria: 0.62, sirocco: 0.77, blaze: 0.84, elnaeris: 0.93, gideon: 0.89, itilior: 0.73, flare: 0.95, torden: 0.92, brilda: 0.7,
+    zukra: 0.95, aurelius: 0.75, orion: 0.96, ilyria: 0.92, sanguine: 0.73, sirocco: 0.87, blaze: 0.81, elnaeris: 0.82, gideon: 0.68, itilior: 0.86, flare: 0.77, torden: 0.73, brilda: 0.79,
     // Ловкачи
-    ursus: 0.84, nairi: 0.66, malakor: 0.74, kira: 0.61, kassian: 0.74, faelin: 0.71, ingrid: 0.84, medea: 0.76,
+    bohai: 0.4, nairi: 0.54, malakor: 0.47, kira: 0.49, kassian: 0.4, faelin: 0.73, tibor: 0.47, ingrid: 0.63, medea: 0.71,
     // Бойцы
-    vebrand: 0.85, vayald: 0.77, alamariel: 0.61, nimue: 0.8, taliesin: 0.71, zefira: 0.84, voldan: 0.71,
+    vebrand: 0.53, vayald: 0.4, alamariel: 0.4, nimue: 0.83, taliesin: 0.47, zefira: 0.66, emet: 0.73, voldan: 0.45, caldero: 0.83, wugazh: 0.7,
     // Защитники
-    kelto: 0.95, justina: 0.72, giacomo: 0.78, talmira: 0.87, selena: 0.67, gardin: 0.94, galatea: 0.81,
+    justina: 0.67, giacomo: 0.65, morvenKnight: 0.72, selena: 0.46,
   },
 
   DROPS: {
