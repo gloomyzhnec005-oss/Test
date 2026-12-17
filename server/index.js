@@ -4330,6 +4330,14 @@ setInterval(() => {
   for (const pet of pets.values()) byZone.get(zIdx(pet.x))?.pt.push(pet);
   for (const t of totems) byZone.get(zIdx(t.x))?.t.push(t);
   for (const f of fx) byZone.get(fxZone(f))?.fx.push(f);
+  // 17.12: в людном месте (опасный данж) каждому — только эффекты рядом с ним или с его участием: раньше шли все бои карты,
+  // и пакет рос с числом игроков (пинг и FPS падали у всех). Эффект без координат и героя — всем, как раньше
+  const fxPos = (f) => { const x = f.x ?? f.fx ?? f.tx, y = f.y ?? f.fy ?? f.ty; if (typeof x === 'number' && typeof y === 'number') return [x, y];
+    const e = players.get(f.target) || monsters.get(f.target) || players.get(f.id) || players.get(f.from) || monsters.get(f.from); return e ? [e.x, e.y] : null; };
+  const nearP = (p, x, y) => Math.abs(x - p.x) <= VIEW.x * 1.6 && Math.abs(y - p.y) <= VIEW.y * 1.6;
+  const crowd = (Z) => Z.p.length > 2;
+  const fxFor = (Z, p) => { if (!crowd(Z) || !Z.fx.length) return Z.fx; Z.fxP ??= Z.fx.map(fxPos);
+    return Z.fx.filter((f, i) => { const q = Z.fxP[i]; return !q || f.target === p.id || f.from === p.id || f.id === p.id || nearP(p, q[0], q[1]); }); };
   // Лёгкий кадр (каждый второй такт): позиции героев и монстров рядом, здоровье монстров и эффекты — без полного состояния
   if (tickNo % 2 === 1) {
     for (const Z of byZone.values()) {
@@ -4345,8 +4353,8 @@ setInterval(() => {
         }
         const rx = p.autofarm ? VIEW.x * 1.5 : VIEW.x, ry = p.autofarm ? VIEW.y * 1.5 : VIEW.y, ml = [];
         for (const m of Z.m) if (Math.abs(m.x - p.x) <= rx && Math.abs(m.y - p.y) <= ry || m.rank === 'world') ml.push([m.id, Math.round(m.x), Math.round(m.y), Math.ceil(m.hp)]);
-        const out = { ts: now, p: pl, m: ml, fx: Z.fx };
-        if (p.pendFx) { out.fx = p.pendFx.concat(Z.fx); p.pendFx = null; }
+        const zfx = fxFor(Z, p), out = { ts: now, p: pl, m: ml, fx: zfx };
+        if (p.pendFx) { out.fx = p.pendFx.concat(zfx); p.pendFx = null; }
         (S.perfMode ? p.socket.compress(false) : p.socket).volatile.emit('lt', out); // эконом-режим: без сжатия — процессор свободнее, трафик больше
       }
     }
@@ -4358,6 +4366,7 @@ setInterval(() => {
   if (tickNo % 4 === 2) return;
   const fullNo = tickNo >> 2, refreshStatic = fullNo % 10 === 0; // раз в 2 с — постоянные данные монстров всем заново
   for (const Z of byZone.values()) {
+  Z.pk = isPkZone(Z.zone);
   const state = {
     gl: groundList(Z.p[0] && Z.p[0].zone, now), // вещи на земле (опасный данж)
     gn: Gather.list(Z.p[0] && Z.p[0].zone, now), // точки сбора
@@ -4409,9 +4418,14 @@ setInterval(() => {
       return o;
     });
     p.seenM = seen;
-    const out = { ...state, m: mOut };
+    const out = { ...state, m: mOut, fx: fxFor(Z, p) };
     if (far) out.mm = far;
-    if (p.pendFx) { out.fx = p.pendFx.concat(state.fx); p.pendFx = null; }
+    // Опасный данж: других героев и вещи на земле — только рядом (на мини-карте их там и так не видно); своя группа — всегда
+    if (Z.pk && crowd(Z)) {
+      out.p = state.p.filter((o) => o.id === p.id || nearP(p, o.x, o.y) || (p.party && (players.get(o.id) || {}).party === p.party));
+      if (state.gl) out.gl = state.gl.filter((g) => nearP(p, g[1], g[2]));
+    }
+    if (p.pendFx) { out.fx = p.pendFx.concat(out.fx); p.pendFx = null; }
     (S.perfMode ? p.socket.compress(false) : p.socket).volatile.emit('state', out); // эконом-режим — без сжатия
   }
   }
