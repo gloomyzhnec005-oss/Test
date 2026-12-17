@@ -62,16 +62,16 @@ module.exports = {
     kassian: 1.15,
   },
   // Поправка урона только по монстрам (PvP не меняется). 17.12: выровнено по замеру фарма в опасном данже Морграта (ур. 33, эпик II мира):
-  // скорость фарма — маги > ловкачи > бойцы > защитники, внутри группы — по редкости. За раз не больше −25% / +50% (tools/pk_farm.js)
+  // скорость фарма — маги > ловкачи > бойцы > защитники, внутри группы — по редкости. За раз не больше −25% / +50%; 2-й шаг (мягче) — по повторному замеру (tools/pk_farm.js)
   HERO_PVE: {
     // Маги
-    ilyria: 1.39, flare: 1.64, sirocco: 1.5, leblanc: 1.88, elnaeris: 1.08, aurelius: 1.89, orion: 1.64, zukra: 1.46, sanguine: 1.23, blaze: 1.3, gideon: 1.11, itilior: 1.5, torden: 1.45, brilda: 1.18,
+    ilyria: 1.39, flare: 1.48, sirocco: 1.5, leblanc: 2.1, elnaeris: 1.08, aurelius: 1.7, orion: 1.39, zukra: 1.32, sanguine: 1.23, blaze: 1.3, gideon: 1.21, itilior: 1.74, torden: 1.45, brilda: 1.51,
     // Ловкачи
-    tibor: 0.96, bohai: 0.86, ursus: 0.75, nairi: 0.75, malakor: 1.49, kira: 0.89, kassian: 0.82, faelin: 0.78, ingrid: 0.75,
+    tibor: 0.96, bohai: 0.94, ursus: 0.85, nairi: 0.65, malakor: 1.49, kira: 0.89, kassian: 0.96, faelin: 0.78, ingrid: 0.68,
     // Бойцы
-    caldero: 0.8, emet: 1.11, taliesin: 0.95, vayald: 0.75, alamariel: 1.1, voldan: 0.89, wugazh: 0.9,
+    caldero: 0.8, emet: 1.27, taliesin: 0.95, vayald: 0.6, alamariel: 1.1, voldan: 0.89, wugazh: 0.9, vebrand: 0.88,
     // Защитники
-    valerian: 1.25, brendan: 1.19, talmira: 0.75, morvenKnight: 0.85, selena: 1.26,
+    valerian: 1.25, brendan: 1.42, talmira: 0.66, morvenKnight: 0.85, selena: 1.26, giacomo: 1.08, gardin: 1.09,
   },
 
   DROPS: {
