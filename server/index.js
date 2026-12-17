@@ -2525,7 +2525,7 @@ function removePet(pet) {
 }
 // Урон по игроку от монстра: уклонение, защитные эффекты, обет защиты, барьер, пассивки, смерть
 function hurtPlayer(target, raw, m, now, viaVow = false) {
-  if (target.god) return; // тест из админки: бессмертие
+  if (target.god && !HERO_DBG) return; // тест из админки: бессмертие (на стенде HERO_DBG урон считается, но не наносится)
   if (idleAway(target)) return; // свернул игру в обычном данже — герой ждёт, его не бьют (09.12: гибли, сгорали эликсиры)
   // Подмена двойником (Ле Блан): удар достаётся иллюзии
   const ps0 = passiveOf(target);
@@ -2560,6 +2560,7 @@ function hurtPlayer(target, raw, m, now, viaVow = false) {
     markDirty(target);
     if (dmg <= 0) return;
   }
+  if (target.god) { target.dbg ??= { dmg: 0, casts: {}, fails: {}, pet: 0 }; target.dbg.taken = (target.dbg.taken || 0) + dmg; return; }
   target.hp -= dmg;
   target.lastHurt = now;
   // Ресурс (кроме маны) копится и от полученного урона: −10% здоровья → +5% шкалы, не больше 15% за удар (и на арене)

@@ -5,7 +5,7 @@
 const { chromium } = require('playwright');
 const crypto = require('crypto'), fs = require('fs');
 const H = { 'content-type': 'application/json', 'x-admin-key': 'testpass' };
-const api = (p, b) => fetch('http://localhost:3123/admin/api/' + p, { method: 'POST', headers: H, body: JSON.stringify(b) }).then((r) => r.json());
+const api = (p, b) => fetch('http://localhost:' + (process.env.FARM_PORT || 3123) + '/admin/api/' + p, { method: 'POST', headers: H, body: JSON.stringify(b) }).then((r) => r.json());
 const sign = (user) => { const p = new URLSearchParams({ auth_date: String(Math.floor(Date.now() / 1000)), user: JSON.stringify(user), query_id: 'q' + user.id });
   const dcs = [...p.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${k}=${v}`).join('\n');
   const secret = crypto.createHmac('sha256', 'WebAppData').update('123:FAKE').digest(); p.set('hash', crypto.createHmac('sha256', secret).update(dcs).digest('hex')); return p.toString(); };
@@ -22,7 +22,7 @@ const SLOTS = ['weapon', 'helm', 'armor', 'cloak', 'gloves', 'belt', 'boots', 'r
     await p.route(/telegram\.org/, (r) => r.fulfill({ status: 200, contentType: 'application/javascript', body: '' }));
     await p.addInitScript(([initData, user, hero]) => { window.Telegram = { WebApp: { initData, initDataUnsafe: { user }, ready() {}, expand() {}, setHeaderColor() {}, disableVerticalSwipes() {}, showConfirm(t, cb) { cb(true); }, onEvent() {}, offEvent() {}, HapticFeedback: { impactOccurred() {}, notificationOccurred() {} }, platform: 'ios', version: '8.0' } };
       localStorage.setItem('tutDone', '1'); localStorage.setItem('lastHero', hero); localStorage.setItem('settings', JSON.stringify({ lang: 'ru' })); }, [sign(user), user, h]);
-    await p.goto('http://localhost:3123/'); await p.waitForTimeout(2000);
+    await p.goto('http://localhost:' + (process.env.FARM_PORT || 3123) + '/'); await p.waitForTimeout(2000);
     await api('edit', { uid, action: 'allHeroes' }); await p.reload(); await p.waitForSelector('#playBtn:not([disabled])'); await p.click('#playBtn');
     await p.waitForFunction(() => window.gameScene && window.gameScene.me && document.getElementById('worldLoad').classList.contains('hidden'), null, { timeout: 90000 });
     for (const [action, value] of [['level', LV], ['god', true]]) await api('edit', { uid, action, value });
@@ -41,7 +41,7 @@ const SLOTS = ['weapon', 'helm', 'armor', 'cloak', 'gloves', 'belt', 'boots', 'r
     await p.close();
     await new Promise((r) => setTimeout(r, SEC * 1000));
     const ov = await api('overview', {}); const s = ov.sessions.find((x) => x.uid === uid); const g = (s && s.dbg) || {}, m = 60 / SEC;
-    out[h] = { rar: C.HEROES[h].rarity, cls, eq, kills: +((g.kills || 0) * m).toFixed(1), xp: Math.round((g.xp || 0) * m), gold: Math.round((g.gold || 0) * m), dps: Math.round((g.dmg || 0) / SEC),
+    out[h] = { rar: C.HEROES[h].rarity, cls, eq, kills: +((g.kills || 0) * m).toFixed(1), xp: Math.round((g.xp || 0) * m), gold: Math.round((g.gold || 0) * m), dps: Math.round((g.dmg || 0) / SEC), takenPct: s && s.maxHp ? Math.round((g.taken || 0) * m / s.maxHp * 100) : 0,
       rank: g.rank || {}, mats: Object.fromEntries(Object.entries(g.mats || {}).map(([k, v]) => [k, +(v * m).toFixed(2)])), maxHp: s && s.maxHp, afBot: s && s.afBot, zone: s && s.zone };
     console.log(h, JSON.stringify(out[h]));
     fs.writeFileSync(RES, JSON.stringify(out, null, 1));
