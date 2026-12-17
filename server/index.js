@@ -943,7 +943,11 @@ const inPartyNear = (uid) => {
 { const track = Q.track; Q.track = (uid, type, n = 1, info) => { track(uid, type, n, info);
   try { NY.track(uid, type, n, info || {}); } catch (e) { console.error('ny track', e); }
   try { Events.track(uid, type, n, info || {}); if (type === 'kill' && Events.active('mentor') && mentorNear(uid)) Events.track(uid, 'mentor', n); } catch (e) { console.error('events track', e); }
-  if ((type === 'kill' || type === 'dungeon') && inPartyNear(uid)) track(uid, type === 'kill' ? 'partyKill' : 'partyDungeon', n, info);
+  if ((type === 'kill' || type === 'dungeon') && inPartyNear(uid)) {
+    const t2 = type === 'kill' ? 'partyKill' : 'partyDungeon';
+    track(uid, t2, n, info);
+    try { NY.track(uid, t2, n, info || {}); } catch (e) { console.error('ny track', e); } // 17.12: Санта не получал убийства в группе («Праздник для всех», «Отряд»)
+  }
   if (type === 'level') try { refLevel(uid, n); } catch (e) { console.error('ref', e); } clanTrack(uid, type, n); clanWar(uid, type, info); try { npcTrack(uid, type, n, info); } catch (e) { console.error('npcq', e); } try { Tavern.track(uid, type, n, info || {}); } catch (e) { console.error('tavern track', e); } }; } // + клановые задания, война кланов, NPC
 // Мета-игра: предметы, рынок, аукцион, батл-пасс, подписка, арена (server/meta.js)
 const meta = createMeta({

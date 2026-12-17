@@ -210,6 +210,9 @@ module.exports = function createQuests(deps) {
     const done = [];
     for (const q of Object.values(BY_ID)) {
       if (q.type !== type || (q.tier && q.tier !== info.tier)) continue;
+      // 17.12: «Путь новичка» — только в свой день, задания автобоя — только если они видны (иначе «выполнено», а забрать негде)
+      if (q.nov !== undefined && q.nov !== novDay(pr)) continue;
+      if ((q.reward.af && deps.afUnlim && deps.afUnlim(pr, false)) || (q.reward.afOff && deps.afUnlim && deps.afUnlim(pr, true))) continue;
       const st = state(pr, q.per);
       const before = st.prog[q.id] || 0;
       if (before >= q.goal) continue;
