@@ -73,6 +73,18 @@ module.exports = {
     // Защитники
     valerian: 1.25, brendan: 1.42, talmira: 0.66, morvenKnight: 0.85, selena: 1.26, giacomo: 1.08, gardin: 1.09,
   },
+  // Урон от монстров по герою (PvP не меняется). 17.12: живучесть (здоровье и защита в одинаковых вещах) — защитники > бойцы > ловкачи > маги,
+  // внутри группы — по редкости. Только снижение урона, не больше чем на 40%
+  HERO_PVE_DEF: {
+    // Маги
+    zukra: 0.8, leblanc: 0.66, aurelius: 0.67, orion: 0.69, ilyria: 0.62, sirocco: 0.77, blaze: 0.84, elnaeris: 0.93, gideon: 0.89, itilior: 0.73, flare: 0.95, torden: 0.92, brilda: 0.7,
+    // Ловкачи
+    ursus: 0.84, nairi: 0.66, malakor: 0.74, kira: 0.61, kassian: 0.74, faelin: 0.71, ingrid: 0.84, medea: 0.76,
+    // Бойцы
+    vebrand: 0.85, vayald: 0.77, alamariel: 0.61, nimue: 0.8, taliesin: 0.71, zefira: 0.84, voldan: 0.71,
+    // Защитники
+    kelto: 0.95, justina: 0.72, giacomo: 0.78, talmira: 0.87, selena: 0.67, gardin: 0.94, galatea: 0.81,
+  },
 
   DROPS: {
     chance: 0.042, // ×0,7 (было 0,06): вещи с обычных монстров реже — ради их ценности; боссы и материалы — как были

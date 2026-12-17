@@ -2539,6 +2539,7 @@ function hurtPlayer(target, raw, m, now, viaVow = false) {
     * (target.blessUntil > now ? 0.8 : 1) * (target.holyAuraUntil > now ? target.holyAuraMult : 1) * (ps && ps.dmgTakenMult ? (!m && inPvp(target) ? Math.max(0.7, pasScaleTaken(target, ps.dmgTakenMult(target))) : pasScaleTaken(target, ps.dmgTakenMult(target))) : 1) // от игроков пассивка снижает урон не больше чем на 30%
     * (1 - ((target.gear && target.gear.def) || 0) / 100 * (1 - ((m && m._pierce) || 0))) // защита с экипировки (бронебойные игнорируют часть)
     * (m && target.hero.fireImmune && C.MONSTERS[m.type] && C.MONSTERS[m.type].fire ? 0.3 : 1) // Кальдеро не боится огня
+    * (m && !m.pvpOf ? ((C.HERO_PVE_DEF || {})[target.heroId] || 1) : 1) // живучесть героя против монстров (17.12)
     * (m && m.zone ? D.overTaken(target, m) : 1); // гандикап: сильный герой в слабом данже (12.12)
   // Обет защиты (Брендан): 40% урона союзника принимает на себя защитник, остальное союзнику −20%
   const guardian = !viaVow && target.vowUntil > now ? players.get(target.vowBy) : null;
