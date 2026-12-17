@@ -2560,7 +2560,7 @@ function hurtPlayer(target, raw, m, now, viaVow = false) {
     markDirty(target);
     if (dmg <= 0) return;
   }
-  if (target.god) { target.dbg ??= { dmg: 0, casts: {}, fails: {}, pet: 0 }; target.dbg.taken = (target.dbg.taken || 0) + dmg; return; }
+  if (target.god) { target.dbg ??= { dmg: 0, casts: {}, fails: {}, pet: 0 }; target.dbg.taken = (target.dbg.taken || 0) + dmg; { const w = Math.floor(now / 5000); if (target.dbg.tw !== w) { target.dbg.tw = w; target.dbg.tws = 0; } target.dbg.tws += dmg; target.dbg.peak = Math.max(target.dbg.peak || 0, target.dbg.tws); } return; }
   target.hp -= dmg;
   target.lastHurt = now;
   // Ресурс (кроме маны) копится и от полученного урона: −10% здоровья → +5% шкалы, не больше 15% за удар (и на арене)
