@@ -16,7 +16,7 @@ window.Bag = (() => {
     // чертёж новой ковки: пергамент + картинка вещи поверх (рамки по редкостям — когда будут нарисованы)
     if (it.cat === 'mat' && it.bpCat) { const k = [`${it.bpCat}_${it.bpTpl}_t${it.tier}`, it.bpCat + '_' + it.bpTpl].find((x) => ART.has(x)); return `<span class="bp-ic">${ART.has('mat_bp') ? '<img class="it-art bp-bg" src="assets/items/mat_bp.webp" alt="">' : ''}${k ? `<img class="it-art bp-it" src="assets/items/${k}.webp" alt="">` : `<b class="bp-em">${it.icon}</b>`}</span>`; }
     // все чертежи — одна картинка; новые виды — своя картинка, иначе картинка похожего вида (art), иначе запасная (artFallback)
-    const k = it.cat === 'mat' ? 'mat_' + (String(it.mat).startsWith('bp_') ? 'bp' : it.mat) : keys(it).find((x) => x && ART.has(x)) || it.cat + '_' + it.tpl;
+    const k = it.cat === 'mat' ? 'mat_' + (String(it.mat).startsWith('bp_') ? 'bp' : String(it.mat).replace(/A\d$/, '')) : keys(it).find((x) => x && ART.has(x)) || it.cat + '_' + it.tpl;
     return ART.has(k) ? `<img class="it-art" src="assets/items/${k}.webp" alt="" draggable="false">` : it.icon;
   };
   const mini = (it) => { const k = keys(it).find((x) => x && ART.has(x)); return k ? `<img class="it-mini" src="assets/items/${k}.webp" alt="">` : it.icon; };
@@ -195,6 +195,16 @@ window.Bag = (() => {
       };
       acts.push([`⚒ Заточить до +${L + 1} · ${Math.round(c.chance * 100)}%`, () => ask(false)]);
       if (L >= 3 && luckN) acts.push([`⚒ С камнем удачи · ${Math.round(Math.min(1, c.chance + 0.1) * 100)}%`, () => ask(true)]);
+      // Свитки Зачарователя: заточки (+15%) и защиты (с +7 неудача не снижает уровень)
+      const mN = (k) => ((inv.mats || []).find((m) => m.mat === k) || {}).n || 0, blessN = mN('enchBless'), wardN = mN('enchWard');
+      const ask2 = (bless, ward) => {
+        const ch = Math.round(Math.min(1, c.chance + (bless ? 0.15 : 0)) * 100);
+        if (!confirm(`Заточить «${it.name}» до +${L + 1}?\nЦена: ${c.gold} 💰${matsTxt ? ', ' + matsTxt : ''}${bless ? ', свиток заточки' : ''}${ward ? ', свиток защиты' : ''}\nШанс: ${ch}%${ward ? '\nНеудача: заточка не упадёт.' : L >= 6 ? '\nНеудача: заточка упадёт на 1.' : ''}`)) return;
+        run('enchant', { id: it.id, bless, ward }, ctx.after);
+      };
+      if (L >= 3 && blessN) acts.push([`📃 Со свитком заточки · ${Math.round(Math.min(1, c.chance + 0.15) * 100)}%`, () => ask2(true, false)]);
+      if (L >= 7 && wardN) acts.push([`🛡️ Со свитком защиты · ${Math.round(c.chance * 100)}%`, () => ask2(false, true)]);
+      if (L >= 7 && wardN && blessN) acts.push([`📃🛡️ С обоими свитками · ${Math.round(Math.min(1, c.chance + 0.15) * 100)}%`, () => ask2(true, true)]);
     }
     if (ctx.town && !isEquipped(it)) {
       acts.push([`Продать торговцу · ${it.sell} 💰`, () => run('sell', { id: it.id }, ctx.after), 'warn']);
@@ -461,13 +471,36 @@ window.Bag = (() => {
     }
     return box;
   }
+  // Титулы (17.12): выбранный титул видят другие игроки в профиле
+  async function titlesTab() {
+    const box = document.createElement('div');
+    const r = await act('titles');
+    if (!r.titles) { box.textContent = r.error || 'Нет связи'; return box; }
+    box.innerHTML = `<p class="sheet-hint">Выберите титул — его увидят другие игроки, открыв ваш профиль. Титулы дают за турниры, королевскую битву, мастерство, перерождение и праздничные события.</p>`;
+    if (!r.titles.length) box.insertAdjacentHTML('beforeend', '<p class="sheet-hint">Пока нет ни одного титула.</p>');
+    for (const t of [null, ...r.titles]) {
+      if (t === null && !r.titles.length) continue;
+      const on = (r.cur || null) === t, row = document.createElement('div');
+      row.className = `tw-ev cmp-row ${on ? 'on' : ''}`;
+      row.innerHTML = `<span class="tw-ev-i">${t ? '🎖️' : '➖'}</span><div><b></b><small>${on ? '✔ Выбран' : ''}</small></div>${on ? '' : `<button class="l2-btn">${t ? 'Выбрать' : 'Снять'}</button>`}`;
+      row.querySelector('b').textContent = t || 'Без титула';
+      const b = row.querySelector('button');
+      if (b) b.onclick = async () => {
+        const x = await act('titleSet', { t });
+        toast(x.error || x.toast); if (window.Sfx) Sfx.play(x.error ? 'error' : 'reward');
+        if (!x.error) box.replaceWith(await titlesTab());
+      };
+      box.append(row);
+    }
+    return box;
+  }
   async function openBag(tab = 'hero') {
     await refresh();
     if (!inv) return;
-    const hero = ['hero', 'equip', 'skills', 'companions'].includes(tab);
-    const tabsList = hero ? [['Снаряжение', heroTab], ['Умения', skillsTab], ['Характеристики', statsTab], ['Спутники', compTab]] : [['Предметы', bagTab]];
+    const hero = ['hero', 'equip', 'skills', 'companions', 'titles'].includes(tab);
+    const tabsList = hero ? [['Снаряжение', heroTab], ['Умения', skillsTab], ['Характеристики', statsTab], ['Спутники', compTab], ['Титулы', titlesTab]] : [['Предметы', bagTab]];
     const show = (i) => { Town.open(hero ? '🧙 Персонаж' : '🎒 Инвентарь', Town.tabs(tabsList, i), 'tall dark'); rerender = () => show(Town.lastTab()); };
-    show(tab === 'skills' ? 1 : tab === 'companions' ? 3 : 0);
+    show(tab === 'skills' ? 1 : tab === 'companions' ? 3 : tab === 'titles' ? 4 : 0);
   }
 
   // Выбор предмета из сумки (для рынка, аукциона, рун)

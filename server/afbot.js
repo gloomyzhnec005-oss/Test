@@ -72,7 +72,7 @@ module.exports = function createAfBot({ C, world, players, monsters, SOLID, getP
     if (p.hp < p.maxHp * 0.4 && now >= (p.potionAt || 0) && now - (b.potAt || 0) > 1500) {
       b.potAt = now;
       const mats = (b.pr().mats || {});
-      const pot = ['potHp2', 'potHp'].find((k) => mats[k] > 0);
+      const pot = ['potHpA4', 'potHpA3', 'potHpA2', 'potHpA1', 'potHp2', 'potHp'].find((k) => mats[k] > 0);
       if (pot) call(p, 'act', { op: 'useMat', mat: pot });
     }
     let m = b.tgt && monsters.get(b.tgt);

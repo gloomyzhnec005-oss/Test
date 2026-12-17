@@ -943,7 +943,11 @@ const inPartyNear = (uid) => {
 { const track = Q.track; Q.track = (uid, type, n = 1, info) => { track(uid, type, n, info);
   try { NY.track(uid, type, n, info || {}); } catch (e) { console.error('ny track', e); }
   try { Events.track(uid, type, n, info || {}); if (type === 'kill' && Events.active('mentor') && mentorNear(uid)) Events.track(uid, 'mentor', n); } catch (e) { console.error('events track', e); }
-  if ((type === 'kill' || type === 'dungeon') && inPartyNear(uid)) track(uid, type === 'kill' ? 'partyKill' : 'partyDungeon', n, info);
+  if ((type === 'kill' || type === 'dungeon') && inPartyNear(uid)) {
+    const t2 = type === 'kill' ? 'partyKill' : 'partyDungeon';
+    track(uid, t2, n, info);
+    try { NY.track(uid, t2, n, info || {}); } catch (e) { console.error('ny track', e); } // 17.12: Санта не получал убийства в группе («Праздник для всех», «Отряд»)
+  }
   if (type === 'level') try { refLevel(uid, n); } catch (e) { console.error('ref', e); } clanTrack(uid, type, n); clanWar(uid, type, info); try { npcTrack(uid, type, n, info); } catch (e) { console.error('npcq', e); } try { Tavern.track(uid, type, n, info || {}); } catch (e) { console.error('tavern track', e); } }; } // + клановые задания, война кланов, NPC
 // Мета-игра: предметы, рынок, аукцион, батл-пасс, подписка, арена (server/meta.js)
 const meta = createMeta({
@@ -1992,7 +1996,7 @@ function playerEffects(p, now = Date.now()) {
   const pr = getProfile(p.uid);
   if (pr.xpNew > now) out.push({ k: 'xpNew', b: 1, art: 'mat_elxXp2', ic: '📗', n: 'Разгон новичка', d: 'Опыт ×1,5', l: left(pr.xpNew) });
   if (pr.food && pr.food.until > now && I.MATS[pr.food.id]) { const m = I.MATS[pr.food.id]; out.push({ k: 'food', b: 1, art: 'mat_' + pr.food.id, ic: m.icon, n: m.name, d: m.desc, l: left(pr.food.until) }); }
-  for (const [buff, until] of Object.entries(pr.buffs || {})) if (until > now && FX_ELX[buff]) { const m = I.MATS[FX_ELX[buff]]; out.push({ k: 'elx_' + buff, b: 1, art: 'mat_' + FX_ELX[buff], ic: m.icon, n: m.name, d: m.desc, l: left(until) }); }
+  for (const [buff, until] of Object.entries(pr.buffs || {})) if (until > now && FX_ELX[buff]) { const m = I.MATS[FX_ELX[buff]]; out.push({ k: 'elx_' + buff, b: 1, art: 'mat_' + FX_ELX[buff].replace(/A\d$/, ''), ic: m.icon, n: m.name, d: m.desc, l: left(until) }); }
   return out;
 }
 const dmgMult = (p, now = Date.now()) => {
@@ -2388,6 +2392,7 @@ function damageMonster(p, m, raw, opt = {}) {
       ? Math.round((2 + 0.1 * (m.level || 1)) * (I.TIER_MULT[m.tier || 1] || 1) * ((MOBX.RANK[m.rank] || {}).xp || 1) * lowK * (0.5 + Math.random()) * rw.gold * pkGold(p) * afGoldK(p) * (m.goldK || 1))
       : Math.round((baseXp / 3 + 1) * (0.5 + Math.random()) * rw.gold * pkGold(p) * (m.goldK || 1)); // goldK — Чертог печатей (×3)
     fx.push({ t: 'death', target: m.id, x: m.x, y: m.y, xp, gold, by: p.id, contract: !!rw.contract });
+    if (HERO_DBG) { p.dbg ??= { dmg: 0, casts: {}, fails: {}, pet: 0 }; p.dbg.kills = (p.dbg.kills || 0) + 1; p.dbg.xp = (p.dbg.xp || 0) + xp; p.dbg.gold = (p.dbg.gold || 0) + gold; (p.dbg.rank ??= {})[m.rank || 'normal'] = (p.dbg.rank[m.rank || 'normal'] || 0) + 1; }
     monsters.delete(m.id);
     corpses.push({ x: m.x, y: m.y, t: Date.now(), type: m.type, zone: m.zone, level: m.level, maxHp: m.maxHp, dmg: m.dmg, speed: m.speed });
     if (corpses.length > 40) corpses.shift();
@@ -2520,7 +2525,7 @@ function removePet(pet) {
 }
 // Урон по игроку от монстра: уклонение, защитные эффекты, обет защиты, барьер, пассивки, смерть
 function hurtPlayer(target, raw, m, now, viaVow = false) {
-  if (target.god) return; // тест из админки: бессмертие
+  if (target.god && !HERO_DBG) return; // тест из админки: бессмертие (на стенде HERO_DBG урон считается, но не наносится)
   if (idleAway(target)) return; // свернул игру в обычном данже — герой ждёт, его не бьют (09.12: гибли, сгорали эликсиры)
   // Подмена двойником (Ле Блан): удар достаётся иллюзии
   const ps0 = passiveOf(target);
@@ -2534,6 +2539,7 @@ function hurtPlayer(target, raw, m, now, viaVow = false) {
     * (target.blessUntil > now ? 0.8 : 1) * (target.holyAuraUntil > now ? target.holyAuraMult : 1) * (ps && ps.dmgTakenMult ? (!m && inPvp(target) ? Math.max(0.7, pasScaleTaken(target, ps.dmgTakenMult(target))) : pasScaleTaken(target, ps.dmgTakenMult(target))) : 1) // от игроков пассивка снижает урон не больше чем на 30%
     * (1 - ((target.gear && target.gear.def) || 0) / 100 * (1 - ((m && m._pierce) || 0))) // защита с экипировки (бронебойные игнорируют часть)
     * (m && target.hero.fireImmune && C.MONSTERS[m.type] && C.MONSTERS[m.type].fire ? 0.3 : 1) // Кальдеро не боится огня
+    * (m && !m.pvpOf ? ((C.HERO_PVE_DEF || {})[target.heroId] || 1) : 1) // живучесть героя против монстров (17.12)
     * (m && m.zone ? D.overTaken(target, m) : 1); // гандикап: сильный герой в слабом данже (12.12)
   // Обет защиты (Брендан): 40% урона союзника принимает на себя защитник, остальное союзнику −20%
   const guardian = !viaVow && target.vowUntil > now ? players.get(target.vowBy) : null;
@@ -2554,6 +2560,7 @@ function hurtPlayer(target, raw, m, now, viaVow = false) {
     markDirty(target);
     if (dmg <= 0) return;
   }
+  if (target.god) { target.dbg ??= { dmg: 0, casts: {}, fails: {}, pet: 0 }; target.dbg.taken = (target.dbg.taken || 0) + dmg; { const w = Math.floor(now / 5000); if (target.dbg.tw !== w) { target.dbg.tw = w; target.dbg.tws = 0; } target.dbg.tws += dmg; target.dbg.peak = Math.max(target.dbg.peak || 0, target.dbg.tws); } return; }
   target.hp -= dmg;
   target.lastHurt = now;
   // Ресурс (кроме маны) копится и от полученного урона: −10% здоровья → +5% шкалы, не больше 15% за удар (и на арене)
@@ -3358,6 +3365,7 @@ function companionDrop(o, chance, rare = false) {
 }
 // Выдать стопку материалов: всплывающая надпись, в чат — только ценное (свитки, чертежи, редкие материалы)
 function giveMats(o, pr, mats, at) {
+  if (HERO_DBG) { o.dbg ??= { dmg: 0, casts: {}, fails: {}, pet: 0 }; o.dbg.mats ??= {}; for (const [k, n] of Object.entries(mats || {})) o.dbg.mats[k] = (o.dbg.mats[k] || 0) + n; }
   const names = [];
   const inPk = isPkZone(o.zone);
   for (const [id, n] of Object.entries(mats)) {

@@ -822,8 +822,7 @@
       const drinkPotion = async (auto) => {
         if (potBusy) return null;
         potBusy = true;
-        let r = await Bag.act('useMat', { mat: 'potHp2' });
-        if (r.error === NO_POT) r = await Bag.act('useMat', { mat: 'potHp' });
+        const r = await Bag.act('useMat', { mat: 'potBest' }); // сервер берёт самое сильное зелье
         potBusy = false;
         if (!r.error) {
           potCooldown(8000);

@@ -1150,13 +1150,13 @@ window.GameScene = class GameScene extends Phaser.Scene {
       if (!this.textures.exists(tk)) { need.push(tk); continue; }
       let n = have.get(id);
       if (!n) {
-        const img = this.add.image(x, y + 14, tk).setOrigin(0.5, 1).setScale(0.42).setDepth(8 + y);
+        const img = this.add.image(x, y + 14, tk).setOrigin(0.5, 1).setScale(0.42).setDepth(2000 + y); // поверх декора и порталов — точку всегда видно и по ней можно нажать
         n = { img, x, y, k, ready, id };
         // Несобранная точка сверкает: мягкое свечение и пара искр
         const col = [0x9fd8ff, 0xffd070, 0xd08aff][k];
-        n.glow = this.add.ellipse(x, y + 8, 56, 22, col, 0.28).setBlendMode(Phaser.BlendModes.ADD).setDepth(7 + y);
+        n.glow = this.add.ellipse(x, y + 8, 56, 22, col, 0.28).setBlendMode(Phaser.BlendModes.ADD).setDepth(1999 + y);
         n.sp = [0, 1, 2].map((i) => {
-          const s = this.add.star(x + (i - 1) * 16, y - 14 - (i % 2) * 14, 4, 1.5, 5, 0xffffff, 1).setBlendMode(Phaser.BlendModes.ADD).setDepth(9 + y).setAlpha(0);
+          const s = this.add.star(x + (i - 1) * 16, y - 14 - (i % 2) * 14, 4, 1.5, 5, 0xffffff, 1).setBlendMode(Phaser.BlendModes.ADD).setDepth(2001 + y).setAlpha(0);
           this.tweens.add({ targets: s, alpha: 0.95, scale: 1.4, duration: 600, yoyo: true, repeat: -1, delay: i * 450, repeatDelay: 700, ease: 'Sine.easeInOut' });
           return s;
         });

@@ -68,7 +68,7 @@ function rollMats(m, tier, dungeon, luck = 1, cls = null, luckN = luck) {
   const few = (a, b) => Math.max(1, Math.round(n(a, b) * td)); // количество — меньше в старших мирах
   if (rank === 'mini') {
     add(`ore${tier}`, few(2, 4)); add(`ess${tier}`, few(1, 2));
-    if (chance(0.06 * td)) add(`core${tier}`);
+    if (chance(0.12 * td)) add(`core${tier}`); // 17.12: ядра мира вдвое чаще (были под старым «÷4» баланса)
     if (chance(0.015)) add('luckStone');
     if (chance(0.3)) add('dust');
     if (dungeon) { const i = dgi(); add(I.resId(tier, i), n(1, 2)); if (chanceN(0.3 * DROP_K)) add(I.resId(tier, i, true)); }
@@ -77,7 +77,7 @@ function rollMats(m, tier, dungeon, luck = 1, cls = null, luckN = luck) {
     if (dungeon && chance(0.2)) add('spices');
   } else if (rank === 'boss') {
     add(`ore${tier}`, few(5, 8)); add(`ess${tier}`, few(3, 5));
-    if (chance(0.35 * td)) add(`core${tier}`);
+    if (chance(0.7 * td)) add(`core${tier}`);
     if (chance(0.05)) add('luckStone');
     add('dust', n(2, 4));
     if (chance(0.1)) add('skillCrystal');

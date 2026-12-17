@@ -515,8 +515,8 @@ MATS.luckStone = { name: 'Камень удачи', icon: '🔷', color: '#5ad8f
 MATS.sealTicket = { name: 'Печать испытания', icon: '🎟️', color: '#c080ff', kind: 'mat', desc: 'Билет в Чертог трёх печатей: нужен каждому в группе (от 3 героев), сгорает при входе. Падает с мировых боссов (25%) и боссов данжей (10%), продаётся в магазине.', price: 0, buy: 0 };
 // Расходники
 Object.assign(MATS, {
-  potHp: { name: 'Зелье здоровья', icon: '🧪', color: '#ff6a6a', kind: 'potion', heal: 0.35, desc: 'Сразу восстанавливает 35% здоровья. Раз в 8 с.', price: 90, buy: 6 },
-  potHp2: { name: 'Большое зелье здоровья', icon: '⚗️', color: '#ff3a3a', kind: 'potion', heal: 0.7, desc: 'Сразу восстанавливает 70% здоровья. Раз в 8 с.', price: 360, buy: 24 },
+  potHp: { name: 'Зелье здоровья', icon: '🧪', color: '#ff6a6a', kind: 'potion', heal: 0.15, desc: 'Сразу восстанавливает 15% здоровья. Раз в 8 с.', price: 90, buy: 6 },
+  potHp2: { name: 'Большое зелье здоровья', icon: '⚗️', color: '#ff3a3a', kind: 'potion', heal: 0.35, desc: 'Сразу восстанавливает 35% здоровья. Раз в 8 с. Сильнее — у Алхимика.', price: 360, buy: 24 },
   potRes: { name: 'Зелье энергии', icon: '🫙', color: '#5a9aff', kind: 'potion', res: 0.5, desc: 'Восстанавливает 50% маны, энергии или ярости. Раз в 8 с.', price: 150, buy: 8 },
   // Эликсиры за золото (лавка эликсиров): 30 минут, сгорают при гибели
   elxAtk: { name: 'Эликсир силы', icon: '🍷', color: '#ff8a5a', kind: 'elixir', buff: 'atk', desc: '+4% урона на 30 минут.', price: 900, buy: 120 },
@@ -563,6 +563,27 @@ Object.assign(MATS, {
 const BUFF_STATS = { atk: { atkP: 4 }, def: { def: 3, hpP: 4 }, agi: { aspd: 4, crit: 2 }, mind: { skill: 5, cdr: 2 },
   xp: { xp: 20 }, wind: { ms: 5 }, vamp: { ls: 1 }, fury: { critDmg: 8 }, gold: { gold: 40 },
   xp2: { xp: 20 }, gold2: { gold: 50 }, hero: { atkP: 15, hpP: 15, crit: 5, aspd: 10 }, titan: { def: 15, hpP: 25, ls: 2 } };
+// Зелья и эликсиры Алхимика (17.12): сила и время — от уровня ремесла (ступени I–IV). В лавке не продаются — только у алхимиков
+// и в Торговом доме. Эликсир алхимика заменяет обычный того же вида (вместе не складываются)
+const ALCH_TIER = [null, { lv: 30, heal: 0.45, k: 1.5, mins: 40 }, { lv: 45, heal: 0.55, k: 1.85, mins: 50 }, { lv: 60, heal: 0.65, k: 2.2, mins: 60 }, { lv: 80, heal: 0.75, k: 2.5, mins: 75 }];
+const ALCH_ELX = ['elxAtk', 'elxDef', 'elxAgi', 'elxMind', 'elxWind', 'elxVamp', 'elxFury'];
+const ROMAN = ['', 'I', 'II', 'III', 'IV'];
+const BUFF_TXT = { atkP: 'урона', def: 'защиты', hpP: 'здоровья', aspd: 'скорости атаки', crit: 'шанса крита', skill: 'силы умений', ms: 'скорости бега', critDmg: 'критического урона' };
+const buffDesc = (st) => Object.entries(st).map(([k, v0]) => [k, String(v0).replace('.', ',')]).map(([k, v]) => (k === 'cdr' ? `−${v}% перезарядки` : k === 'ls' ? `${v}% нанесённого урона лечит героя` : `+${v}% ${BUFF_TXT[k] || k}`)).join(', ');
+for (let t = 1; t <= 4; t++) {
+  const A = ALCH_TIER[t];
+  MATS[`potHpA${t}`] = { name: `Зелье целителя ${ROMAN[t]}`, icon: '❤️‍🩹', color: '#ff4a7a', kind: 'potion', heal: A.heal, alch: t, desc: `Сразу восстанавливает ${Math.round(A.heal * 100)}% здоровья. Раз в 8 с. Варит Алхимик с ${A.lv} уровня ремесла.`, price: 120 * t, buy: 0 };
+  for (const e of ALCH_ELX) {
+    const B = MATS[e], st = Object.fromEntries(Object.entries(BUFF_STATS[B.buff]).map(([k, v]) => [k, Math.round(v * A.k * 10) / 10]));
+    BUFF_STATS[`${B.buff}A${t}`] = st;
+    MATS[`${e}A${t}`] = { name: `${B.name} ${ROMAN[t]}`, icon: B.icon, color: B.color, kind: 'elixir', buff: `${B.buff}A${t}`, fam: B.buff, alch: t, mins: A.mins,
+      desc: `Алхимия: ${buffDesc(st)} на ${A.mins} минут. Заменяет обычный эликсир этого вида.`, price: Math.round(B.price * A.k), buy: 0 };
+  }
+}
+const alchTier = (lv) => { let t = 0; for (let i = 1; i <= 4; i++) if (lv >= ALCH_TIER[i].lv) t = i; return t; };
+// Свитки Зачарователя (17.12): к заточке
+MATS.enchBless = { name: 'Свиток заточки', icon: '📃', color: '#7fd8ff', kind: 'mat', desc: 'Заточка: +15% к шансу успеха (вместо камня удачи). Делает Зачарователь.', price: 300, buy: 0 };
+MATS.enchWard = { name: 'Свиток защиты заточки', icon: '🛡️', color: '#ffd36a', kind: 'mat', desc: 'Заточка с +7: при неудаче уровень заточки не падает. Делает Зачарователь.', price: 800, buy: 0 };
 // Удача эликсиров: прибавка к шансу добычи
 // Еда повара (одна за раз, 1 час): ключ — MATS[...].food
 const FOOD_STATS = { stew: { hpP: 6, atkP: 3 }, pie: { def: 4, hpP: 5 }, soup: { skill: 6, cdr: 2 }, cakes: { aspd: 4, ms: 4, crit: 1 } };
@@ -1001,7 +1022,7 @@ function enchCost(it) {
   return { gold: Math.round(150 * (L + 1) ** 2 * rk * TIER_MULT[t] / 10) * 10, mats, chance: ENCH.chance[L] || 0 };
 }
 module.exports = {
-  ENCH, enchCost, repairCost,
+  ENCH, enchCost, repairCost, ALCH_TIER, ALCH_ELX, alchTier,
   LUCK_STONE, WORLD_CRAFT, worldRecipes, findRecipe, CRAFT_SLOTS, refineItem,
   RARITY_ORDER, RAR_RANK, NEXT_RAR, ITEM_RARITIES, TEMPLATES, ATTRS, CATEGORIES, SLOTS, SLOT_ORDER, SLOT_NAMES, SET_SLOTS, WEAR_CATS, slotCat, TIER_MULT, DUPE_MAX, DUPE_STEP,
   SKILL_UP, skillUpCost, absorbCost, STAR_CAP, starCap, skillMul, buffLuck, ELIXIR_OF, FOOD_STATS, FOOD_MIN, COMPANIONS, TREE, TREE_MAX, treeReq, treeCost, treeCostOld, TREE_RESET, PAS_MAX, PAS_STEP, pasReq, pasCost, CAPS, BUFF_LUCK,
