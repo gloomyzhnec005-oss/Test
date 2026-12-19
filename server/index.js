@@ -2264,6 +2264,9 @@ function pvpHit(p, m, raw, opt) {
   if (Arena.sameTeam(p, victim)) return 0; // своя команда в матче
   if (Castle.sameSide(p, victim)) return 0; // осада: своих не бьём
   if (!p.match && p.party && p.party === victim.party) return 0; // по своей группе не бьём
+  // 19.12: автобой в опасном данже не бьёт героев — умения по площади задевали двойников соседей: мирный становился «розовым»,
+  // а убив — «красным» и терял сумку и надетую вещь, пока спал. Напасть на игрока можно только вручную
+  if ((p.autofarm || p.afBot) && isPkZone(p.zone)) return 0;
   let crit = opt.crit ?? false;
   if (opt.basic && p.nextCritUntil > Date.now()) { crit = true; p.nextCritUntil = 0; }
   // Кира: уязвимые точки (пассивка) и пробитая защита («Удар в уязвимость») — и по героям
@@ -2716,6 +2719,10 @@ setInterval(() => {
     if (!p.autofarm || !p.uid) { if (p) p.afTick = 0; continue; }
     const pr = getProfile(p.uid), lim = afLimitMs(p, pr), dt = p.afTick ? Math.min(5000, now - p.afTick) : 0;
     p.afTick = now;
+    // 19.12: красному автобой недоступен — стал красным при включённом автобое (как угодно) — автобой выключается сразу. Розовому можно
+    { const sv = D.survivals.get(p.zone); // выживание: волна с автобоем не считается ручной; дальше ручного рекорда — автобой выключается
+      if (sv) { p.survAfW = sv.wave; if (sv.wave > survMan(pr)) { setAutofarm(p, false); p.socket.emit('chat', { sys: true, text: `🤖 Волна ${sv.wave} — дальше вашего рекорда без автобоя (${survMan(pr)}). Автобой выключен: новые волны проходите сами` }); continue; } } }
+    if ((pr.karma || 0) > 0) { setAutofarm(p, false); p.socket.emit('skillFail', '🔴 Вы красный — автобой выключен. Отмывайте карму сами'); if (p.offline) afBotEnd(p, 'герой стал красным — автобой недоступен'); continue; }
     // Игрок в сети, но игра на телефоне не ведёт героя (свёрнута, зависла) — минуты не списываем
     if (!p.afBot && now - Math.max(p.lastMove || 0, p.actAt || 0) > 15000) continue;
     if (lim === Infinity) continue;
@@ -2724,13 +2731,17 @@ setInterval(() => {
     if (afUsed(pr, off) >= lim) { setAutofarm(p, false); p.socket.emit('skillFail', `Автобой на сегодня закончился (${lim / 60e3} мин). Больше времени — с сезонным орденом`); if (p.offline) afBotEnd(p, 'время автобоя без вас закончилось'); }
   }
 }, 1000);
+const survMan = (pr) => pr.survMan ?? pr.survivalBest ?? 0; // рекорд выживания без автобоя (до 19.12 автобоя там не было — прежний рекорд ручной)
 function setAutofarm(p, on) {
   const pr = getProfile(p.uid);
   if (on) {
     const lim = afLimitMs(p, pr, false);
     if (afUsed(pr) >= lim) return `Автобой на сегодня закончился (${lim / 60e3} мин). Больше времени — с сезонным орденом`;
   }
-  if (on && (world.byId.get(p.zone) || {}).kind !== 'dungeon') return 'Автобой работает только в данжах';
+  const afz = world.byId.get(p.zone) || {};
+  if (on && afz.kind !== 'dungeon' && !(afz.kind === 'survival' && !afz.tower && D.survivals.has(p.zone))) return afz.tower ? 'В Бесконечной башне автобоя нет' : 'Автобой работает только в данжах';
+  // 19.12: в данже выживания — только до волны, пройденной вручную (рекорд survMan); новые волны — сами
+  if (on && afz.kind === 'survival') { const sv = D.survivals.get(p.zone), man = survMan(pr); if (sv && sv.wave > man) return `Автобой в выживании — только до волны ${man} (ваш рекорд без автобоя). Дальше проходите сами`; }
   if (on && (pr.karma || 0) > 0) return '🔴 Красному автобой недоступен — отмывайте карму сами';
   if (on && !p.autofarm) p.afTick = Date.now();
   if (on) try { flushChests(p); } catch (e) { console.error('chest flush', e); } // включил автобой — свои сундуки открываются сразу
@@ -2824,6 +2835,7 @@ setInterval(() => {
       continue;
     }
     if (!p.afBot) continue;
+    if ((getProfile(p.uid).karma || 0) > 0) { afBotEnd(p, 'герой стал красным — автобой недоступен'); continue; } // 19.12
     if (p.dead) { afBotEnd(p, p.killedBy ? `герой погиб — убил ${p.killedBy}` : 'герой погиб'); continue; }
     let r; try { r = AfBot.step(p, now); } catch (e) { console.error('afbot step', p.heroId, e); continue; } // ошибка одного бота не останавливает остальных
     if (r === 'stop') afBotEnd(p, 'герой покинул данж');
@@ -3057,7 +3069,7 @@ function pkOnKill(victim) {
   if (vs === 'white' || (vs === 'pink' && killerRed)) { // убил мирного (или красный убил розового) — карма
     const was = killerRed;
     const add = karmaAdd(kpr);
-    kpr.karma = (kpr.karma || 0) + add; kpr.karmaTop = kpr.karma; kpr.karmaV = 2; // karmaTop — сколько было в начале отмывки (полоска «отмыто X из Y») kpr.karmaLast = add; kpr.pkCount = (kpr.pkCount || 0) + 1; kpr.pkZone = killer.zone; markDirty(killer);
+    kpr.karma = (kpr.karma || 0) + add; kpr.karmaTop = kpr.karma; kpr.karmaV = 2; kpr.karmaLast = add; kpr.pkCount = (kpr.pkCount || 0) + 1; kpr.pkZone = killer.zone; markDirty(killer); // karmaTop — сколько было в начале отмывки (полоска «отмыто X из Y»)
     if (killer.autofarm) setAutofarm(killer, false); // красному автобой недоступен
     killer.socket.emit('chat', { sys: true, text: `🩸 Вы убили ${vs === 'pink' ? 'розового' : 'мирного'} игрока: карма +${add} (всего ${kpr.karma}, убийств мирных: ${kpr.pkCount}). Вы «красный»: из данжа не выйти, при гибели теряете всю сумку и 1 надетую вещь. Отмыть карму — охотой на монстров (вручную, без автобоя) или смертью: от игрока — одно убийство, от монстров — треть` });
     // Убийство в опасном данже не объявляется на весь мир: кто красный и где он — игроки узнают сами
@@ -4330,6 +4342,14 @@ setInterval(() => {
   for (const pet of pets.values()) byZone.get(zIdx(pet.x))?.pt.push(pet);
   for (const t of totems) byZone.get(zIdx(t.x))?.t.push(t);
   for (const f of fx) byZone.get(fxZone(f))?.fx.push(f);
+  // 17.12: в людном месте (опасный данж) каждому — только эффекты рядом с ним или с его участием: раньше шли все бои карты,
+  // и пакет рос с числом игроков (пинг и FPS падали у всех). Эффект без координат и героя — всем, как раньше
+  const fxPos = (f) => { const x = f.x ?? f.fx ?? f.tx, y = f.y ?? f.fy ?? f.ty; if (typeof x === 'number' && typeof y === 'number') return [x, y];
+    const e = players.get(f.target) || monsters.get(f.target) || players.get(f.id) || players.get(f.from) || monsters.get(f.from); return e ? [e.x, e.y] : null; };
+  const nearP = (p, x, y) => Math.abs(x - p.x) <= VIEW.x * 1.6 && Math.abs(y - p.y) <= VIEW.y * 1.6;
+  const crowd = (Z) => Z.p.length > 2;
+  const fxFor = (Z, p) => { if (!crowd(Z) || !Z.fx.length) return Z.fx; Z.fxP ??= Z.fx.map(fxPos);
+    return Z.fx.filter((f, i) => { const q = Z.fxP[i]; return !q || f.target === p.id || f.from === p.id || f.id === p.id || nearP(p, q[0], q[1]); }); };
   // Лёгкий кадр (каждый второй такт): позиции героев и монстров рядом, здоровье монстров и эффекты — без полного состояния
   if (tickNo % 2 === 1) {
     for (const Z of byZone.values()) {
@@ -4345,8 +4365,8 @@ setInterval(() => {
         }
         const rx = p.autofarm ? VIEW.x * 1.5 : VIEW.x, ry = p.autofarm ? VIEW.y * 1.5 : VIEW.y, ml = [];
         for (const m of Z.m) if (Math.abs(m.x - p.x) <= rx && Math.abs(m.y - p.y) <= ry || m.rank === 'world') ml.push([m.id, Math.round(m.x), Math.round(m.y), Math.ceil(m.hp)]);
-        const out = { ts: now, p: pl, m: ml, fx: Z.fx };
-        if (p.pendFx) { out.fx = p.pendFx.concat(Z.fx); p.pendFx = null; }
+        const zfx = fxFor(Z, p), out = { ts: now, p: pl, m: ml, fx: zfx };
+        if (p.pendFx) { out.fx = p.pendFx.concat(zfx); p.pendFx = null; }
         (S.perfMode ? p.socket.compress(false) : p.socket).volatile.emit('lt', out); // эконом-режим: без сжатия — процессор свободнее, трафик больше
       }
     }
@@ -4358,6 +4378,7 @@ setInterval(() => {
   if (tickNo % 4 === 2) return;
   const fullNo = tickNo >> 2, refreshStatic = fullNo % 10 === 0; // раз в 2 с — постоянные данные монстров всем заново
   for (const Z of byZone.values()) {
+  Z.pk = isPkZone(Z.zone);
   const state = {
     gl: groundList(Z.p[0] && Z.p[0].zone, now), // вещи на земле (опасный данж)
     gn: Gather.list(Z.p[0] && Z.p[0].zone, now), // точки сбора
@@ -4409,9 +4430,14 @@ setInterval(() => {
       return o;
     });
     p.seenM = seen;
-    const out = { ...state, m: mOut };
+    const out = { ...state, m: mOut, fx: fxFor(Z, p) };
     if (far) out.mm = far;
-    if (p.pendFx) { out.fx = p.pendFx.concat(state.fx); p.pendFx = null; }
+    // Опасный данж: других героев и вещи на земле — только рядом (на мини-карте их там и так не видно); своя группа — всегда
+    if (Z.pk && crowd(Z)) {
+      out.p = state.p.filter((o) => o.id === p.id || nearP(p, o.x, o.y) || (p.party && (players.get(o.id) || {}).party === p.party));
+      if (state.gl) out.gl = state.gl.filter((g) => nearP(p, g[1], g[2]));
+    }
+    if (p.pendFx) { out.fx = p.pendFx.concat(out.fx); p.pendFx = null; }
     (S.perfMode ? p.socket.compress(false) : p.socket).volatile.emit('state', out); // эконом-режим — без сжатия
   }
   }

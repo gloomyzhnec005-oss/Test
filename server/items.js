@@ -355,11 +355,11 @@ const setIdOf = (it) => {
   const t = TEMPLATES[it.cat] && TEMPLATES[it.cat][it.tpl];
   return t && t.setCls ? `${t.setCls}${it.tier}` : null;
 };
-// Короткий список обычных вещей (11.12): 26 видов. Прежние виды у игроков остаются, но больше не создаются
+// Короткий список обычных вещей (11.12): 28 видов (18.12: пояса — тяжёлый, лёгкий и тканевый, раньше был только лёгкий). Прежние виды у игроков остаются, но больше не создаются
 const NEW_TPLS = {
   weapon: ['sword', 'hammer', 'daggers', 'bow', 'staff'], helm: ['helmet', 'hood', 'circlet'], armor: ['plate', 'leather', 'robe'],
   gloves: ['gauntlet', 'leatherGl', 'silk'], boots: ['greaves', 'stalker', 'slippers'], ring: ['ringPow', 'ringAgi', 'ringMind'],
-  amulet: ['amuFury', 'amuLife', 'amuMind'], cloak: ['battleCloak'], belt: ['leatherBelt'], earring: ['earRuby'],
+  amulet: ['amuFury', 'amuLife', 'amuMind'], cloak: ['battleCloak'], belt: ['warBelt', 'leatherBelt', 'sash'], earring: ['earRuby'],
 };
 // Обычные шаблоны (без комплектов) — для случайной добычи и витрин
 const plainTpls = (cat) => (NEW_TPLS[cat] || Object.keys(TEMPLATES[cat]).filter((k) => !TEMPLATES[cat][k].setCls)).filter((k) => TEMPLATES[cat][k]);

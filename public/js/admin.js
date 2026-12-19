@@ -695,7 +695,19 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
             ${row('Золото', r.snap.gold, r.now.gold)}${row('Самоцветы', r.snap.gems, r.now.gems)}${row('Был в игре', D(r.snap.lastSeen), D(r.now.lastSeen))}
             ${row('Надето', `<small>${r.snap.gear.map(esc).join('<br>')}</small>`, `<small>${r.now.gear.map(esc).join('<br>')}</small>`)}
             ${row('Чертежи и ресурсы данжей', `<small>${(r.snap.bps || []).map(esc).join('<br>') || 'нет'}</small>`, `<small>${(r.now.bps || []).map(esc).join('<br>') || 'нет'}</small>`)}</table>
-            <div class="row"><button class="btn danger" data-a="psBack">Вернуть игрока к снимку</button></div>`;
+            <div class="row"><button class="btn danger" data-a="psBack">Вернуть игрока к снимку</button></div>
+            <div class="row"><label class="switch"><input type="checkbox" id="psSack"> и материалы мешка добычи</label><button class="btn" data-a="psItems">Вернуть пропавшие вещи письмом</button></div>
+            <div id="psItemsOut"></div>`;
+        },
+        psItems: async () => {
+          const id = Number(v('psSnap')), sack = $('psSack').checked;
+          const r = await api('snapItems', { uid: cur.uid, id, sack }); if (r.error) return;
+          const li = (a) => (a.length ? `<ul>${a.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p class="muted">нет</p>');
+          $('psItemsOut').innerHTML = `<b>Вещи, которых сейчас нет ни у кого</b>${li(r.items)}${sack ? `<b>Материалы мешка</b>${li(r.mats)}` : ''}`;
+          if (!r.items.length && !r.mats.length) return;
+          if ((prompt(`Отправить игроку письмом: вещей ${r.items.length}${sack ? `, материалов ${r.mats.length} видов` : ''}?\nНапишите ВЕРНУТЬ ВЕЩИ для подтверждения:`) || '').trim().toUpperCase() !== 'ВЕРНУТЬ ВЕЩИ') return;
+          const r2 = await api('snapItems', { uid: cur.uid, id, sack, apply: 1, confirm: 'ВЕРНУТЬ ВЕЩИ' });
+          if (r2.text) toast(r2.text);
         },
         psBack: async () => {
           const id = Number(v('psSnap'));

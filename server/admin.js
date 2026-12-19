@@ -929,6 +929,32 @@ module.exports = function createAdmin(ctx) {
     if (x.error) return x;
     return { at: x.at, snap: profSum(x.pr), now: profSum(ctx.profiles[d.uid]) };
   }));
+  // 19.12: вернуть игроку вещи, пропавшие после снимка (смерть в опасном данже по ошибке и т. п.) — точные копии с заточкой и
+  // характеристиками, письмами. Только те, которых нет ни у него, ни у других игроков. sack — ещё и материалы мешка добычи из снимка
+  r.post('/snapItems', aact(async (d, req) => {
+    const uid = String(d.uid || ''), cur = ctx.profiles[uid];
+    if (!cur) return { error: 'Игрок не найден' };
+    const x = await snapProfile(d.id, uid);
+    if (x.error) return x;
+    const own = new Set();
+    for (const pr of Object.values(ctx.profiles)) for (const it of (pr && pr.items) || []) if (it && it.id) own.add(it.id);
+    for (const pr of Object.values(ctx.profiles)) for (const m of (pr && pr.mail) || []) for (const it of m.items || []) if (it && it.id) own.add(it.id);
+    const items = (x.pr.items || []).filter((it) => it && it.id && !own.has(it.id)).map((it) => { const c = JSON.parse(JSON.stringify(it)); delete c.sack; delete c.loc; return c; });
+    const mats = {};
+    if (d.sack) for (const [id, n] of Object.entries(x.pr.sackMats || {})) if (I.MATS[id] && n > 0) mats[id] = Math.round(n);
+    const view = { items: items.map((i) => { try { const w = I.itemView(i); return `${w.name} (${(I.ITEM_RARITIES[i.rar] || {}).name || i.rar})`; } catch { return i.id; } }),
+      mats: Object.entries(mats).map(([id, n]) => `${I.MATS[id].icon || ''} ${I.MATS[id].name} ×${n}`) };
+    if (!d.apply) return { at: x.at, ...view };
+    if (d.confirm !== 'ВЕРНУТЬ ВЕЩИ') return { error: 'Нужно подтверждение' };
+    if (!items.length && !Object.keys(mats).length) return { error: 'Возвращать нечего' };
+    const text = String(d.text || 'Возвращаем вещи, потерянные из-за ошибки игры. Извините за неудобства!').slice(0, 300);
+    for (let i = 0; i === 0 || i < items.length; i += 5) ctx.mail.system(uid, { fromName: '🎖️ Команда Mystic Horizon', keep: 1, title: `🩹 Возврат потерянного${items.length > 5 ? ` (${i / 5 + 1}/${Math.ceil(items.length / 5)})` : ''}`,
+      text: i ? 'Продолжение: потерянные вещи.' : text, items: items.slice(i, i + 5), ...(i ? {} : { mats }) });
+    try { ctx.notifyUid(uid, '🩹 Вам пришёл возврат потерянных вещей — загляните на почту'); } catch { /* уведомление — не главное */ }
+    ctx.saveProfiles();
+    log('admin', `${req.admin}: ${uid} — возврат из снимка №${d.id}: ${items.length} вещ., материалов ${Object.keys(mats).length} видов`);
+    return { text: `Отправлено письмами: ${items.length} вещ.${Object.keys(mats).length ? ', материалы мешка' : ''}` };
+  }));
   r.post('/restorePlayer', aact(async (d, req) => {
     if (d.confirm !== 'ВЕРНУТЬ') return { error: 'Нужно подтверждение' };
     const uid = String(d.uid || '');

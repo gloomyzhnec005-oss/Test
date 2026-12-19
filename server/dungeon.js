@@ -1170,7 +1170,7 @@ module.exports = function createDungeons(d) {
     // Обычное выживание — 3 захода в день на героя (испытание дня — отдельно, раз в день)
     const SURV_DAY = 3, runsOf = (o) => { const pr = d.getProfile(o.uid); if (pr.survDay !== mskDayT()) { pr.survDay = mskDayT(); pr.survRuns = 0; } return pr.survRuns || 0; };
     if (!trial && runsOf(p) >= SURV_DAY) return p.socket.emit('skillFail', `Данж выживания — ${SURV_DAY} раза в день, новые попытки завтра`);
-    if (p.autofarm) return p.socket.emit('skillFail', 'Выключите автобой — в выживании он не работает');
+    if (p.autofarm) return p.socket.emit('skillFail', 'Выключите автобой перед входом — внутри его можно включить до вашего рекорда волн');
     const group = d.partyMembers(p).filter((o) => o.zone === p.zone && !o.dead && !o.autofarm && (trial ? d.getProfile(o.uid).trialDay !== mskDayT() : runsOf(o) < SURV_DAY));
     if (!trial) for (const o of group) d.getProfile(o.uid).survRuns = runsOf(o) + 1;
     const avgLv = Math.round(group.reduce((s, o) => s + o.char.level, 0) / group.length);
@@ -1214,7 +1214,9 @@ module.exports = function createDungeons(d) {
       const gold = Math.round(8 * s.wave * (s.lv + 4) * (X.bal2() ? 0.25 : 1));
       pr.gold += gold;
       d.addPassXp(pr, 5);
+      pr.survMan ??= pr.survivalBest || 0; // прежний рекорд (до автобоя в выживании) — ручной; фиксируем до обновления рекорда
       pr.survivalBest = Math.max(pr.survivalBest || 0, s.wave);
+      if (!o.autofarm && o.survAfW !== s.wave) pr.survMan = Math.max(pr.survMan, s.wave); // 19.12: волна без автобоя — ручной рекорд (до него работает автобой)
       d.quest(o.uid, 'survival', s.wave, { town: s.z.town, strong: tooStrong(s, o.uid) }); // сильнее мира — ивент «Волна за волной» не засчитывает
       o.socket.emit('chat', { sys: true, text: `Волна ${s.wave} пройдена! +${gold} 💰 · рекорд: ${pr.survivalBest}` });
       // Каждая 10-я волна — шанс на чертёж мира (16.12: I–II мир 10%, III–IV 5%, раньше был гарантирован), иначе 10% — ресурс данжа этого мира
