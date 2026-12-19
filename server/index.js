@@ -2264,6 +2264,9 @@ function pvpHit(p, m, raw, opt) {
   if (Arena.sameTeam(p, victim)) return 0; // своя команда в матче
   if (Castle.sameSide(p, victim)) return 0; // осада: своих не бьём
   if (!p.match && p.party && p.party === victim.party) return 0; // по своей группе не бьём
+  // 19.12: автобой в опасном данже не бьёт героев — умения по площади задевали двойников соседей: мирный становился «розовым»,
+  // а убив — «красным» и терял сумку и надетую вещь, пока спал. Напасть на игрока можно только вручную
+  if ((p.autofarm || p.afBot) && isPkZone(p.zone)) return 0;
   let crit = opt.crit ?? false;
   if (opt.basic && p.nextCritUntil > Date.now()) { crit = true; p.nextCritUntil = 0; }
   // Кира: уязвимые точки (пассивка) и пробитая защита («Удар в уязвимость») — и по героям
