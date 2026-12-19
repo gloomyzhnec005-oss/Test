@@ -3060,7 +3060,7 @@ function pkOnKill(victim) {
   if (vs === 'white' || (vs === 'pink' && killerRed)) { // убил мирного (или красный убил розового) — карма
     const was = killerRed;
     const add = karmaAdd(kpr);
-    kpr.karma = (kpr.karma || 0) + add; kpr.karmaTop = kpr.karma; kpr.karmaV = 2; // karmaTop — сколько было в начале отмывки (полоска «отмыто X из Y») kpr.karmaLast = add; kpr.pkCount = (kpr.pkCount || 0) + 1; kpr.pkZone = killer.zone; markDirty(killer);
+    kpr.karma = (kpr.karma || 0) + add; kpr.karmaTop = kpr.karma; kpr.karmaV = 2; kpr.karmaLast = add; kpr.pkCount = (kpr.pkCount || 0) + 1; kpr.pkZone = killer.zone; markDirty(killer); // karmaTop — сколько было в начале отмывки (полоска «отмыто X из Y»)
     if (killer.autofarm) setAutofarm(killer, false); // красному автобой недоступен
     killer.socket.emit('chat', { sys: true, text: `🩸 Вы убили ${vs === 'pink' ? 'розового' : 'мирного'} игрока: карма +${add} (всего ${kpr.karma}, убийств мирных: ${kpr.pkCount}). Вы «красный»: из данжа не выйти, при гибели теряете всю сумку и 1 надетую вещь. Отмыть карму — охотой на монстров (вручную, без автобоя) или смертью: от игрока — одно убийство, от монстров — треть` });
     // Убийство в опасном данже не объявляется на весь мир: кто красный и где он — игроки узнают сами
