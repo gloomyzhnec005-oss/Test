@@ -1815,7 +1815,7 @@
       }
       // Автобой в меню «Игра»: включается только в данже, нужен Золотой орден
       const autofarmRow = () => {
-        const inDg = zone && zone.kind === 'dungeon';
+        const inDg = zone && (zone.kind === 'dungeon' || (zone.kind === 'survival' && !zone.tower)); // выживание — до ручного рекорда волн (сервер скажет)
         // Минут в день — по ордену (бесплатный 2 ч, с Чемпиона без ограничений). Выйти из игры с включённым автобоем — герой фармит сам
         const unl = afLeft === -1, mins = Math.ceil(afLeft / 60e3);
         const locked = false, out = !unl && afLeft <= 0 && !autoOn;
@@ -1832,7 +1832,7 @@
       // Кнопка автобоя на главном экране (рядом с чатом): видна в данже или пока автобой идёт; светится, когда включён
       { const afBtn = $('afBtn');
         const afHint = $('afHint');
-        const afSync = () => { const show = !!((zone && zone.kind === 'dungeon') || autoOn); afBtn.classList.toggle('hidden', !show); afBtn.classList.toggle('on', !!autoOn);
+        const afSync = () => { const show = !!((zone && (zone.kind === 'dungeon' || (zone.kind === 'survival' && !zone.tower))) || autoOn); afBtn.classList.toggle('hidden', !show); afBtn.classList.toggle('on', !!autoOn);
           // Подсказка: что будет с героем, если выйти из игры сейчас (10.12 — игроки не знали, что «без вас» кончилось)
           const inDg = zone && zone.kind === 'dungeon', on = !!(autoOn && inDg);
           afHint.classList.toggle('hidden', !on);

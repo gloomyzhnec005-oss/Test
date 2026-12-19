@@ -2720,6 +2720,8 @@ setInterval(() => {
     const pr = getProfile(p.uid), lim = afLimitMs(p, pr), dt = p.afTick ? Math.min(5000, now - p.afTick) : 0;
     p.afTick = now;
     // 19.12: красному автобой недоступен — стал красным при включённом автобое (как угодно) — автобой выключается сразу. Розовому можно
+    { const sv = D.survivals.get(p.zone); // выживание: волна с автобоем не считается ручной; дальше ручного рекорда — автобой выключается
+      if (sv) { p.survAfW = sv.wave; if (sv.wave > survMan(pr)) { setAutofarm(p, false); p.socket.emit('chat', { sys: true, text: `🤖 Волна ${sv.wave} — дальше вашего рекорда без автобоя (${survMan(pr)}). Автобой выключен: новые волны проходите сами` }); continue; } } }
     if ((pr.karma || 0) > 0) { setAutofarm(p, false); p.socket.emit('skillFail', '🔴 Вы красный — автобой выключен. Отмывайте карму сами'); if (p.offline) afBotEnd(p, 'герой стал красным — автобой недоступен'); continue; }
     // Игрок в сети, но игра на телефоне не ведёт героя (свёрнута, зависла) — минуты не списываем
     if (!p.afBot && now - Math.max(p.lastMove || 0, p.actAt || 0) > 15000) continue;
@@ -2729,13 +2731,17 @@ setInterval(() => {
     if (afUsed(pr, off) >= lim) { setAutofarm(p, false); p.socket.emit('skillFail', `Автобой на сегодня закончился (${lim / 60e3} мин). Больше времени — с сезонным орденом`); if (p.offline) afBotEnd(p, 'время автобоя без вас закончилось'); }
   }
 }, 1000);
+const survMan = (pr) => pr.survMan ?? pr.survivalBest ?? 0; // рекорд выживания без автобоя (до 19.12 автобоя там не было — прежний рекорд ручной)
 function setAutofarm(p, on) {
   const pr = getProfile(p.uid);
   if (on) {
     const lim = afLimitMs(p, pr, false);
     if (afUsed(pr) >= lim) return `Автобой на сегодня закончился (${lim / 60e3} мин). Больше времени — с сезонным орденом`;
   }
-  if (on && (world.byId.get(p.zone) || {}).kind !== 'dungeon') return 'Автобой работает только в данжах';
+  const afz = world.byId.get(p.zone) || {};
+  if (on && afz.kind !== 'dungeon' && !(afz.kind === 'survival' && !afz.tower && D.survivals.has(p.zone))) return afz.tower ? 'В Бесконечной башне автобоя нет' : 'Автобой работает только в данжах';
+  // 19.12: в данже выживания — только до волны, пройденной вручную (рекорд survMan); новые волны — сами
+  if (on && afz.kind === 'survival') { const sv = D.survivals.get(p.zone), man = survMan(pr); if (sv && sv.wave > man) return `Автобой в выживании — только до волны ${man} (ваш рекорд без автобоя). Дальше проходите сами`; }
   if (on && (pr.karma || 0) > 0) return '🔴 Красному автобой недоступен — отмывайте карму сами';
   if (on && !p.autofarm) p.afTick = Date.now();
   if (on) try { flushChests(p); } catch (e) { console.error('chest flush', e); } // включил автобой — свои сундуки открываются сразу
