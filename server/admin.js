@@ -291,6 +291,11 @@ module.exports = function createAdmin(ctx) {
         for (const pl of online(d.uid)) pl.socket.emit('passTier', t);
         return { text: t ? `Выдан: ${ctx.meta.SHOP.passTiers[t - 1].name}` : 'Платный орден снят (остался бесплатный)' };
       }
+      case 'passReset': { // прогресс ордена сезона с нуля (уровень и полученные награды), сам орден остаётся
+        const ps = ctx.meta.passOf(pr); ps.xp = 0; ps.free = []; ps.prem = [];
+        refresh();
+        return { text: 'Прогресс ордена обнулён: уровень 0, награды можно получать заново. Орден остался' };
+      }
       case 'passXp': ctx.meta.addPassXp(pr, Math.round(num(d.value, 0, 1e6)), true); return { text: 'Опыт пропуска добавлен' };
       case 'ban': {
         pr.banned = { reason: String(d.reason || 'Нарушение правил').slice(0, 200), at: Date.now() };
