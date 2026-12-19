@@ -809,6 +809,16 @@ function findItem(pr, id) {
   return (pr.items || []).find((i) => i.id === id) || null;
 }
 
+// Руна в сумку: складывается с такой же (личная — только с личной), пока хватает звёзд; иначе — отдельной ячейкой
+const sameRune = (a, b) => a !== b && a.cat === 'rune' && !((a.trophy || 0) > Date.now()) && !((b.trophy || 0) > Date.now()) && !!a.bound === !!b.bound && a.tpl === b.tpl && a.rar === b.rar && a.tier === b.tier;
+function mergeRune(pr, rune) {
+  const n = 1 + (rune.dupes || 0);
+  const orig = (pr.items || []).find((i) => sameRune(i, rune) && (i.dupes || 0) + n <= starCap(i));
+  if (!orig) return null;
+  orig.dupes = (orig.dupes || 0) + n;
+  return orig;
+}
+
 // Добавить предмет: дубликат усиливает оригинал, иначе — в сумку (если сумка полна — на склад)
 function addItem(pr, item, bagSize, allowDupe = true) {
   pr.items ??= [];
@@ -953,6 +963,8 @@ function migrate(pr) {
     }
   }
   pr.mats ??= {};
+  // одинаковые руны, лежавшие отдельными ячейками (после извлечения из оружия), складываются
+  for (const it of [...(pr.items || [])]) if (it.cat === 'rune' && pr.items.includes(it) && mergeRune(pr, it)) pr.items = pr.items.filter((i) => i !== it);
 }
 
 // Описание предмета для клиента
@@ -1025,7 +1037,7 @@ module.exports = {
   ENCH, enchCost, repairCost, ALCH_TIER, ALCH_ELX, alchTier,
   LUCK_STONE, WORLD_CRAFT, worldRecipes, findRecipe, CRAFT_SLOTS, refineItem,
   RARITY_ORDER, RAR_RANK, NEXT_RAR, ITEM_RARITIES, TEMPLATES, ATTRS, CATEGORIES, SLOTS, SLOT_ORDER, SLOT_NAMES, SET_SLOTS, WEAR_CATS, slotCat, TIER_MULT, DUPE_MAX, DUPE_STEP,
-  SKILL_UP, skillUpCost, absorbCost, STAR_CAP, starCap, skillMul, buffLuck, ELIXIR_OF, FOOD_STATS, FOOD_MIN, COMPANIONS, TREE, TREE_MAX, treeReq, treeCost, treeCostOld, TREE_RESET, PAS_MAX, PAS_STEP, pasReq, pasCost, CAPS, BUFF_LUCK,
+  SKILL_UP, skillUpCost, absorbCost, STAR_CAP, starCap, mergeRune, skillMul, buffLuck, ELIXIR_OF, FOOD_STATS, FOOD_MIN, COMPANIONS, TREE, TREE_MAX, treeReq, treeCost, treeCostOld, TREE_RESET, PAS_MAX, PAS_STEP, pasReq, pasCost, CAPS, BUFF_LUCK,
   DG_RES, DG_NAMES, resId, BP_RAR, BP_TIER, BP_RECIPE, BP_LIST, bpId, bpItems, rollBlueprint, bpRecipe,
   CLASSES, CLASS_ORDER, classOf, SETS, setIdOf, downgradeItem, baseName, SET_GROUPS, GROUP_ORDER, groupOf, grpSlots, setView, NEW_TPLS, MATS, BUFF_STATS, UPGRADE, SET_CRAFT,
   createItem, createSetItem, rollItem, rollRarity, rollAttrs, rollAttr, itemStats, gearStats, setState, findItem, addItem, detach, mergeItems,
