@@ -944,12 +944,12 @@ module.exports = function createMeta(deps) {
       const c = unsockCost(pr, w.runes[d.idx]);
       if (d.quote) return { quote: c };
       if ((pr.gold || 0) < c.gold || (pr.gems || 0) < c.gems) return { error: `Извлечение стоит ${c.gold.toLocaleString('ru-RU')} 💰${c.gems ? ` и ${c.gems} 💎` : ''}` };
-      if (pr.items.filter((i) => i.loc !== 'wh').length >= bagSize(pr)) return { error: 'Сумка полна — освободите место' };
+      const toStack = !!(pr.items || []).find((i) => i.cat === 'rune' && !!i.bound === !!w.runes[d.idx].bound && i.tpl === w.runes[d.idx].tpl && i.rar === w.runes[d.idx].rar && i.tier === w.runes[d.idx].tier && (i.dupes || 0) + 1 + (w.runes[d.idx].dupes || 0) <= I.starCap(i));
+      if (!toStack && pr.items.filter((i) => i.loc !== 'wh').length >= bagSize(pr)) return { error: 'Сумка полна — освободите место' };
       pr.gold -= c.gold; if (c.gems) pr.gems -= c.gems;
       pr.unsock.n++;
       const [rune] = w.runes.splice(d.idx, 1);
-      rune.loc = 'bag';
-      pr.items.push(rune);
+      if (!I.mergeRune(pr, rune)) { rune.loc = 'bag'; pr.items.push(rune); }
       refreshPlayer(p);
       return { toast: `Руна извлечена (−${c.gold.toLocaleString('ru-RU')} 💰${c.gems ? `, −${c.gems} 💎` : ''})` };
     },
