@@ -2719,6 +2719,8 @@ setInterval(() => {
     if (!p.autofarm || !p.uid) { if (p) p.afTick = 0; continue; }
     const pr = getProfile(p.uid), lim = afLimitMs(p, pr), dt = p.afTick ? Math.min(5000, now - p.afTick) : 0;
     p.afTick = now;
+    // 19.12: красному автобой недоступен — стал красным при включённом автобое (как угодно) — автобой выключается сразу. Розовому можно
+    if ((pr.karma || 0) > 0) { setAutofarm(p, false); p.socket.emit('skillFail', '🔴 Вы красный — автобой выключен. Отмывайте карму сами'); if (p.offline) afBotEnd(p, 'герой стал красным — автобой недоступен'); continue; }
     // Игрок в сети, но игра на телефоне не ведёт героя (свёрнута, зависла) — минуты не списываем
     if (!p.afBot && now - Math.max(p.lastMove || 0, p.actAt || 0) > 15000) continue;
     if (lim === Infinity) continue;
@@ -2827,6 +2829,7 @@ setInterval(() => {
       continue;
     }
     if (!p.afBot) continue;
+    if ((getProfile(p.uid).karma || 0) > 0) { afBotEnd(p, 'герой стал красным — автобой недоступен'); continue; } // 19.12
     if (p.dead) { afBotEnd(p, p.killedBy ? `герой погиб — убил ${p.killedBy}` : 'герой погиб'); continue; }
     let r; try { r = AfBot.step(p, now); } catch (e) { console.error('afbot step', p.heroId, e); continue; } // ошибка одного бота не останавливает остальных
     if (r === 'stop') afBotEnd(p, 'герой покинул данж');
