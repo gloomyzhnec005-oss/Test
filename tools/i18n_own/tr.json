@@ -4631,6 +4631,7 @@
 "Уровень ещё не достигнут":"Seviyeye henüz ulaşılmadı",
 "Уровень каждой характеристики — не выше половины уровня героя (до {0} на 50 ур.). Каждое улучшение стоит золота, цена растёт. У каждого героя — своя ветка. Вложено уровней: {1} · 💰 {2}":"Her özellik en fazla kahraman seviyesinin yarısı kadar (sv. 50'de {0}'e kadar). Her geliştirme altın ister, fiyat artar. Her kahramanın kendi ağacı var. Yatırılan seviye: {1} · 💰 {2}",
 "Уровень мира":"Dünya seviyesi",
+"Уровень монстров — от уровня самого сильного героя −2 до его уровня. Монстры в 2,5 раза крепче и бьют в 1,5 раза сильнее обычных, зато опыт и золото с них ×3.":"Canavar seviyesi en güçlü kahramanın seviyesi −2'den onun seviyesine kadardır. Canavarlar 2,5 kat dayanıklı ve 1,5 kat sert vurur ama ×3 deneyim ve altın verir.",
 "Уровень монстров — от уровня самого сильного героя −2 до его уровня. Монстры в полтора раза крепче и бьют в 1,5 раза сильнее обычных, зато опыт и золото с них ×3.":"Canavar seviyesi en güçlü kahramanın seviyesi −2'den onun seviyesine kadardır. Canavarlar 1,5 kat dayanıklı ve 1,5 kat sert vurur ama ×3 deneyim ve altın verir.",
 "Уровень монстров — от уровня самого сильного героя −2 до его уровня. Монстры втрое крепче и бьют в 1,5 раза сильнее обычных, зато опыт и золото с них ×3.":"Canavar seviyesi: en güçlü kahramanın seviyesi −2 ile kendi seviyesi arası. 3× dayanıklı ve 1,5× sert vururlar ama ×3 TP ve altın verirler.",
 "Уровень общий для всех ваших героев: новый герой сразу на вашем уровне.":"Seviyen tüm kahramanların için ortaktır: yeni kahraman senin seviyende başlar.",

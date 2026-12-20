@@ -4776,6 +4776,7 @@
 "Уровень ещё не достигнут":"Level not reached yet",
 "Уровень каждой характеристики — не выше половины уровня героя (до {0} на 50 ур.). Каждое улучшение стоит золота, цена растёт. У каждого героя — своя ветка. Вложено уровней: {1} · 💰 {2}":"Each stat level is at most half the hero level (up to {0} at lv. 50). Each upgrade costs gold, the price grows. Every hero has their own tree. Levels invested: {1} · 💰 {2}",
 "Уровень мира":"World level",
+"Уровень монстров — от уровня самого сильного героя −2 до его уровня. Монстры в 2,5 раза крепче и бьют в 1,5 раза сильнее обычных, зато опыт и золото с них ×3.":"Monster level ranges from the strongest hero's level −2 up to it. Monsters are 2.5× tougher and hit 1.5× harder than usual, but give ×3 XP and gold.",
 "Уровень монстров — от уровня самого сильного героя −2 до его уровня. Монстры в полтора раза крепче и бьют в 1,5 раза сильнее обычных, зато опыт и золото с них ×3.":"Monster level ranges from the strongest hero's level −2 up to it. Monsters are 1.5× tougher and hit 1.5× harder than usual, but give ×3 XP and gold.",
 "Уровень монстров — от уровня самого сильного героя −2 до его уровня. Монстры втрое крепче и бьют в 1,5 раза сильнее обычных, зато опыт и золото с них ×3.":"Monster level is from the strongest hero's level −2 up to his level. Monsters are 3× tougher and hit 1.5× harder, but give ×3 XP and gold.",
 "Уровень общий для всех ваших героев: новый герой сразу на вашем уровне.":"Your level is shared by all your heroes: a new hero starts at your level.",
