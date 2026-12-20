@@ -210,7 +210,7 @@ module.exports = function createLottery(d) {
     let lucky = null;
     try {
       const by = {};
-      for (const uid of c.order) { const x = c.t[uid]; if (x.m + x.g < CFG.clanMin) continue; const cl = d.clanOf(uid); if (!cl) continue; const b = (by[cl.id] ??= { cl, n: 0, who: [] }); b.n += x.m + x.g; b.who.push(uid); }
+      for (const uid of c.order) { const x = c.t[uid]; if (x.m + x.g < CFG.clanMin) continue; const cl = d.clanOf(uid); if (!cl || cl.system) continue; /* Академия героев не участвует */ const b = (by[cl.id] ??= { cl, n: 0, who: [] }); b.n += x.m + x.g; b.who.push(uid); }
       const best = Object.values(by).filter((b) => b.who.length >= CFG.clanMembers).sort((a, b) => b.n - a.n)[0];
       if (best) {
         lucky = { id: best.cl.id, name: best.cl.name, tag: best.cl.tag, n: best.n, members: best.who.length };
