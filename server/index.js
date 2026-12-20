@@ -473,15 +473,19 @@ const launchInfo = () => ({ links: { channel: S.channel || '', chat: S.chat || '
 // GET /api/partner/check?tg_id=123&min_level=10, заголовок X-Api-Key (ключ — админка → Сообщество → «API для партнёров»).
 // Отдаём только уровень, дату регистрации и пришёл ли игрок по ссылке партнёра — без имён и других данных. Описание: docs/PARTNER_API.md
 const partnerHits = new Map(); // ключ → [минута, запросов] — не больше 600 запросов в минуту на ключ
-app.get('/api/partner/check', (req, res) => {
+function partnerAuth(req, res) {
   res.set('Cache-Control', 'no-store');
   const key = String(req.get('x-api-key') || req.query.key || '');
   const P = key.length >= 32 && (S.partnerApi || []).find((x) => x.key === key);
-  if (!P) return res.status(401).json({ ok: false, error: 'bad_key' });
+  if (!P) { res.status(401).json({ ok: false, error: 'bad_key' }); return null; }
   const min = Math.floor(Date.now() / 60e3), h = partnerHits.get(key);
-  if (h && h[0] === min && h[1] >= 600) return res.status(429).json({ ok: false, error: 'rate_limit' });
+  if (h && h[0] === min && h[1] >= 600) { res.status(429).json({ ok: false, error: 'rate_limit' }); return null; }
   partnerHits.set(key, h && h[0] === min ? [min, h[1] + 1] : [min, 1]);
   P.n = (P.n || 0) + 1;
+  return P;
+}
+app.get('/api/partner/check', (req, res) => {
+  const P = partnerAuth(req, res); if (!P) return;
   const id = String(req.query.tg_id || req.query.user_id || '');
   if (!/^\d{1,15}$/.test(id)) return res.status(400).json({ ok: false, error: 'bad_tg_id' });
   const need = Math.max(1, Math.min(1000, Math.floor(Number(req.query.min_level) || 1)));
@@ -491,6 +495,44 @@ app.get('/api/partner/check', (req, res) => {
   res.json({ ok: true, tg_id: Number(id), registered: has, level, min_level: need, done: has && level >= need,
     registered_at: has && pr.created ? new Date(pr.created).toISOString() : null, from_partner: !!(pr && pr.tgInfo && pr.tgInfo.src === P.code) });
 });
+// 20.12: статистика по метке партнёра — сколько пришло по ссылке, дошло до уровней, вернулось, заплатило. Только числа, без игроков.
+// GET /api/partner/stats?from=2026-12-01&to=2026-12-31&levels=2,5,10 (даты — МСК, по дню регистрации). Страница для людей: /partner
+const partnerStatsCache = new Map(); // ключ запроса → [время, ответ] — пересчёт не чаще раза в минуту
+app.get('/api/partner/stats', (req, res) => {
+  const P = partnerAuth(req, res); if (!P) return;
+  const day = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '');
+  const from = day(req.query.from), to = day(req.query.to);
+  const levels = [...new Set(String(req.query.levels || '2,5,10,20').split(',').map((x) => Math.floor(Number(x))).filter((x) => x >= 1 && x <= 1000))].sort((a, b) => a - b).slice(0, 8);
+  const ck = [P.code, from, to, levels.join(',')].join('|'), hit = partnerStatsCache.get(ck);
+  if (hit && Date.now() - hit[0] < 60e3) return res.json(hit[1]);
+  const mskDay = (t) => new Date(t + 3 * 36e5).toISOString().slice(0, 10), today = mskDay(Date.now());
+  const act = Econ.activity ? Econ.activity() : {}, actDays = Object.keys(act).sort();
+  const next = (k) => mskDay(Date.parse(k + 'T12:00:00Z') + 864e5);
+  const blank = () => ({ opened: 0, registered: 0, levels: Object.fromEntries(levels.map((l) => [l, 0])), d1: 0, d1_base: 0, payers: 0 });
+  const tot = blank(), byDay = {};
+  for (const [uid, pr] of Object.entries(profiles)) {
+    if (!pr.tgInfo || pr.tgInfo.src !== P.code) continue;
+    const d0 = mskDay(pr.created || 0);
+    if ((from && d0 < from) || (to && d0 > to)) continue;
+    const row = (byDay[d0] ??= blank());
+    for (const r of [tot, row]) r.opened++;
+    if (!(pr.heroes || []).length) continue;
+    const lvl = Math.max(1, ...Object.values(pr.chars || {}).map((c) => c.level || 1));
+    const paid = (pr.payments || []).some((x) => x.charge && !x.refunded && !/^(dev|zbt)/.test(x.charge)) || !!(pr.gram && pr.gram.tot && pr.gram.tot.dep > 0);
+    const k1 = next(d0), d1known = k1 < today && actDays.length && d0 >= actDays[0];
+    for (const r of [tot, row]) {
+      r.registered++;
+      for (const l of levels) if (lvl >= l) r.levels[l]++;
+      if (d1known) { r.d1_base++; if (act[k1] && act[k1][uid]) r.d1++; }
+      if (paid) r.payers++;
+    }
+  }
+  const out = { ok: true, partner: P.name, tag: P.code, from: from || null, to: to || null, updated_at: new Date().toISOString(), total: tot,
+    days: Object.keys(byDay).sort().reverse().map((d) => ({ date: d, ...byDay[d] })) };
+  partnerStatsCache.set(ck, [Date.now(), out]); if (partnerStatsCache.size > 200) partnerStatsCache.clear();
+  res.json(out);
+});
+app.get('/partner', (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'partner.html')));
 app.get('/api/status', (req, res) => res.json({ online: onlineInfo(), ...launchInfo() }));
 // «Напомнить об открытии» — бот напишет в момент открытия
 app.post('/api/remind', (req, res) => {

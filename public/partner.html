@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Mystic Horizon — статистика партнёра</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #0d0a08; color: #e9dcc0; font: 15px/1.5 system-ui, sans-serif; }
+  main { max-width: 900px; margin: 0 auto; padding: 16px; }
+  h1 { color: #ffd77a; font-size: 22px; margin: 6px 0 2px; }
+  .muted { color: #a8977a; font-size: 13px; }
+  form { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; align-items: end; }
+  label { display: flex; flex-direction: column; font-size: 12px; color: #a8977a; gap: 3px; }
+  input { background: #1b1510; color: #e9dcc0; border: 1px solid #4a3b26; border-radius: 6px; padding: 7px 8px; font: inherit; }
+  input#key { width: min(420px, 100%); }
+  button { background: #c58a2a; color: #1b1208; border: 0; border-radius: 6px; padding: 8px 14px; font-weight: 600; cursor: pointer; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; margin: 10px 0 16px; }
+  .card { background: #1b1510; border: 1px solid #3a2e1e; border-radius: 8px; padding: 8px 10px; }
+  .card b { display: block; font-size: 22px; color: #ffd77a; }
+  .wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { border-bottom: 1px solid #3a2e1e; padding: 6px 8px; text-align: right; white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: #f0c060; font-weight: 600; }
+  .err { color: #ff8a7a; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Mystic Horizon — статистика по вашей ссылке</h1>
+  <div class="muted">Partner stats for your link. Только числа, без данных игроков · Numbers only, no player data. Обновляется раз в минуту.</div>
+  <form id="f">
+    <label>Ключ API / API key<input id="key" type="password" autocomplete="off" required></label>
+    <label>С / From<input id="from" type="date"></label>
+    <label>По / To<input id="to" type="date"></label>
+    <label>Уровни / Levels<input id="levels" value="2,5,10,20" size="10"></label>
+    <button>Показать / Show</button>
+  </form>
+  <div id="out"></div>
+</main>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const ls = (k, v) => { try { if (v === undefined) return localStorage.getItem(k) || ''; localStorage.setItem(k, v); } catch { return ''; } };
+  $('key').value = ls('pkey'); $('levels').value = ls('plevels') || $('levels').value;
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const pc = (a, b) => (b ? Math.round(a / b * 100) + '%' : '—');
+  async function load() {
+    const key = $('key').value.trim(); if (!key) return;
+    ls('pkey', key); ls('plevels', $('levels').value);
+    const q = new URLSearchParams({ levels: $('levels').value });
+    if ($('from').value) q.set('from', $('from').value);
+    if ($('to').value) q.set('to', $('to').value);
+    $('out').innerHTML = '<div class="muted">Загрузка…</div>';
+    try {
+      const r = await fetch('/api/partner/stats?' + q, { headers: { 'X-Api-Key': key } });
+      const d = await r.json();
+      if (!d.ok) { $('out').innerHTML = `<div class="err">Ошибка / Error: ${esc(d.error)}</div>`; return; }
+      const t = d.total, lv = Object.keys(t.levels);
+      const card = (n, v, sub) => `<div class="card"><b>${v}</b>${n}${sub ? `<div class="muted">${sub}</div>` : ''}</div>`;
+      let h = `<div class="muted">${esc(d.partner)} · метка ${esc(d.tag)} · ${new Date(d.updated_at).toLocaleString()}</div><div class="cards">`
+        + card('Открыли игру / Opened', t.opened) + card('Создали героя / Registered', t.registered, pc(t.registered, t.opened))
+        + lv.map((l) => card(`Уровень ${l}+ / Level ${l}+`, t.levels[l], pc(t.levels[l], t.registered))).join('')
+        + card('Вернулись на 2-й день / D1', pc(t.d1, t.d1_base), `${t.d1} из ${t.d1_base}`) + card('Платили / Payers', t.payers) + '</div>';
+      h += `<div class="wrap"><table><tr><th>Дата (МСК) / Date</th><th>Открыли</th><th>Герой</th>${lv.map((l) => `<th>Ур. ${l}+</th>`).join('')}<th>D1</th><th>Платили</th></tr>`
+        + d.days.map((x) => `<tr><td>${x.date}</td><td>${x.opened}</td><td>${x.registered}</td>${lv.map((l) => `<td>${x.levels[l]}</td>`).join('')}<td>${pc(x.d1, x.d1_base)}</td><td>${x.payers}</td></tr>`).join('')
+        + '</table></div>';
+      $('out').innerHTML = d.days.length ? h : h.replace(/<div class="wrap">[\s\S]*$/, '<div class="muted">Пока никто не пришёл по ссылке / No players yet</div>');
+    } catch (e) { $('out').innerHTML = `<div class="err">Нет связи / Network error</div>`; }
+  }
+  $('f').addEventListener('submit', (e) => { e.preventDefault(); load(); });
+  if ($('key').value) load();
+})();
+</script>
+</body>
+</html>
