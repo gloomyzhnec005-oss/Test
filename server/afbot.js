@@ -67,7 +67,7 @@ module.exports = function createAfBot({ C, world, players, monsters, SOLID, getP
   // Один шаг бота (зовётся ~7 раз в секунду)
   function step(p, now) {
     const b = p.afBot, z = world.byId.get(p.zone);
-    if (!z || z.kind !== 'dungeon') return 'stop';
+    if (!z || (z.kind !== 'dungeon' && !(z.kind === 'survival' && !z.tower))) return 'stop'; // 20.12: и в выживании
     // Зелье: меньше 40% здоровья — большое (если есть), иначе обычное
     if (p.hp < p.maxHp * 0.4 && now >= (p.potionAt || 0) && now - (b.potAt || 0) > 1500) {
       b.potAt = now;
@@ -101,17 +101,23 @@ module.exports = function createAfBot({ C, world, players, monsters, SOLID, getP
       // Умения — по очереди, когда готовы (сервер сам откажет, если перезарядка или нет ресурса)
       if (now - (b.skAt || 0) > 900) {
         b.skAt = now;
-        // Порядок и выбор умений — из настройки игрока (окно «Умения: авто и порядок»); переключатели не трогаем
-        const open = p.hero.skills.slice(0, p.unlocked || 1).filter((x) => !(x.cost === 0 && x.costLabel === 'бесплатно'));
-        const cfg = (deps.getProfile(p.uid).skillCfg || {})[p.heroId] || {}, off = new Set(cfg.off || []), ord = cfg.order || [];
-        const rank = (x) => { const i = ord.indexOf(x.id); return i < 0 ? 100 + p.hero.skills.indexOf(x) : i; };
+        // Порядок и выбор умений — из настройки игрока (окно «Умения: авто и порядок»)
+        const cfg = (deps.getProfile(p.uid).skillCfg || {})[p.heroId] || {}, off = new Set(cfg.off || []), on = new Set(cfg.on || []), ord = cfg.order || [];
+        const tog = (x) => x.cost === 0 && x.costLabel === 'бесплатно', fcd = p.hero.skills.some((x) => x.formCd);
+        // переключатель — если игрок включил; у героя со своей перезарядкой на каждый стиль (Аурелиус) — по умолчанию включён
+        const open = p.hero.skills.slice(0, p.unlocked || 1).filter((x) => !tog(x) || on.has(x.id) || (fcd && !off.has(x.id)));
+        const rank = (x) => { const i = ord.indexOf(x.id); return i < 0 ? (tog(x) ? 1000 : 100) + p.hero.skills.indexOf(x) : i; };
         const sk = open.filter((x) => !off.has(x.id)).sort((a, c) => rank(a) - rank(c));
         const skip = (b.skSkip ??= {});
-        const s = sk.find((x) => now >= ((p.skillReadyAt || {})[x.id] || 0) && now >= (skip[x.id] || 0) && (p.res === undefined || p.res >= (x.cost || 0)));
+        const s = sk.find((x) => now >= ((p.skillReadyAt || {})[x.formCd && p.form ? `${x.id}:${p.form}` : x.id] || 0) && now >= (skip[x.id] || 0) && (p.res === undefined || p.res >= (x.cost || 0)));
+        if (p.dbg) { // замер (HERO_DBG): доля проверок, когда умение готово по перезарядке, но не хватает ресурса
+          p.dbg.skT = (p.dbg.skT || 0) + 1;
+          if (!s && sk.some((x) => !tog(x) && now >= ((p.skillReadyAt || {})[x.formCd && p.form ? `${x.id}:${p.form}` : x.id] || 0) && p.res < (x.cost || 0))) p.dbg.starve = (p.dbg.starve || 0) + 1;
+        }
         if (s) {
           call(p, 'skill', { id: s.id, targetId: m.id, x: m.x, y: m.y });
           // Не сработало (условие: «жертва ещё сильна», «нет окаменевших»…) — откладываем на 3 с, чтобы не застревать на нём
-          if (!(((p.skillReadyAt || {})[s.id] || 0) > now)) skip[s.id] = now + 3000;
+          if (!(((p.skillReadyAt || {})[s.formCd && p.form ? `${s.id}:${p.form}` : s.id] || 0) > now)) skip[s.id] = now + 3000;
         }
       }
       b.movedAt = now; b.path = null;

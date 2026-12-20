@@ -291,6 +291,11 @@ module.exports = function createAdmin(ctx) {
         for (const pl of online(d.uid)) pl.socket.emit('passTier', t);
         return { text: t ? `Выдан: ${ctx.meta.SHOP.passTiers[t - 1].name}` : 'Платный орден снят (остался бесплатный)' };
       }
+      case 'passReset': { // прогресс ордена сезона с нуля (уровень и полученные награды), сам орден остаётся
+        const ps = ctx.meta.passOf(pr); ps.xp = 0; ps.free = []; ps.prem = [];
+        refresh();
+        return { text: 'Прогресс ордена обнулён: уровень 0, награды можно получать заново. Орден остался' };
+      }
       case 'passXp': ctx.meta.addPassXp(pr, Math.round(num(d.value, 0, 1e6)), true); return { text: 'Опыт пропуска добавлен' };
       case 'ban': {
         pr.banned = { reason: String(d.reason || 'Нарушение правил').slice(0, 200), at: Date.now() };
@@ -365,7 +370,7 @@ module.exports = function createAdmin(ctx) {
         refresh();
         return { text: 'Тестовый набор: все герои 50 ур., все дубликаты, 1 000 000 золота, по 100 круток' };
       // «Перерождение»: игрок сам просит начать с нуля — прогресс (уровень, герои, вещи, золото, материалы, задания) обнуляется,
-      // а деньги и покупки остаются: GRAM, самоцветы, печати, подписка, ордена, история оплат, клан, друзья, внешний вид, спутники.
+      // а деньги и покупки остаются: GRAM, самоцветы, печати, подписка, ордена (их прогресс — с нуля), история оплат, клан, друзья, внешний вид, спутники.
       // Награда, которой больше ни у кого нет: имя, сияние и рамка Феникса, статус над ником, титул, спутник (по умолчанию Феникс),
       // бесплатная смена ника, гарантированный легендарный призыв героя, место в «Зале славы» энциклопедии
       case 'rebirth': {
@@ -381,6 +386,7 @@ module.exports = function createAdmin(ctx) {
         Object.assign(np, keep);
         const now = Date.now();
         np.created = now;
+        if (np.pass) { np.pass.xp = 0; np.pass.free = []; np.pass.prem = []; } // орден остаётся, его прогресс и награды — с нуля
         // Награда — не сразу, а окном «Забрать» при входе (как награда за вход): server/meta.js → rbGift
         const C2 = { frame: require('fs').existsSync(require('path').join(__dirname, '../public/assets/ui/ava/reborn.webp')) ? 'reborn' : null, st: String(d.status || 'Феникс').trim().slice(0, 16) };
         if (d.comp === undefined) d.comp = 'phoenix';
@@ -1022,7 +1028,7 @@ module.exports = function createAdmin(ctx) {
   r.post('/settings', act((d) => {
     if (d.set) {
       for (const k of ['xpMult', 'goldMult', 'dropMult']) if (d.set[k] !== undefined) settings[k] = num(d.set[k], 0, 100, 1);
-      if (d.set.xpHiM !== undefined) { settings.xpHiM = num(d.set.xpHiM, 1, 100000, 3000); MOBX.setXpHi(settings.xpHiM); } // запас опыта 50→60, млн
+      if (d.set.xpHiM !== undefined) { settings.xpHiM = num(d.set.xpHiM, 1, 100000, 1200); MOBX.setXpHi(settings.xpHiM); } // запас опыта 50→60, млн
       for (const k of ['freeSpins', 'maintenance', 'zbt', 'bal2', 'perfMode']) if (d.set[k] !== undefined) settings[k] = !!d.set[k];
       if (d.set.maxOnline !== undefined) settings.maxOnline = num(d.set.maxOnline, 0, 5000, 0); // 0 — без предела
       if (d.set.motd !== undefined) settings.motd = String(d.set.motd).slice(0, 300);

@@ -621,7 +621,7 @@
   function markAutoSkills(heroId) {
     const cfg = (Settings.get('skillCfg') || {})[heroId] || {};
     for (const b of Object.values(skillBtns)) b.el.classList.toggle('auto-sk', !!(cfg.auto || {})[b.sk.id]);
-    if (socket) socket.emit('skillCfg', { hero: heroId, order: cfg.order || [], off: Object.keys(cfg.off || {}).filter((k) => cfg.off[k]) });
+    if (socket) socket.emit('skillCfg', { hero: heroId, order: cfg.order || [], off: [...Object.keys(cfg.off || {}).filter((k) => cfg.off[k]), ...Object.keys(cfg.afOn || {}).filter((k) => cfg.afOn[k] === false)], on: Object.keys(cfg.afOn || {}).filter((k) => cfg.afOn[k]) });
   }
   window.markAutoSkills = markAutoSkills;
   function startSkillCd(id, ms, total = ms) {
@@ -1229,7 +1229,7 @@
         const sc = window.gameScene, heroId = sc && sc.me && sc.me.data.hero;
         if (!heroId) return;
         const all = Settings.get('skillCfg') || {}, cfg = all[heroId] || (all[heroId] = {});
-        cfg.auto ??= {}; cfg.off ??= {};
+        cfg.auto ??= {}; cfg.off ??= {}; cfg.afOn ??= {};
         const save = () => { Settings.set('skillCfg', { ...all, [heroId]: cfg }); markAutoSkills(heroId); };
         const box = document.createElement('div');
         const draw = () => {
@@ -1238,20 +1238,22 @@
           box.innerHTML = `<p class="sheet-hint">⚡ Авто — умение срабатывает само по перезарядке, пока герой бьёт цель. ⚔️ Автобой — использовать в автобое (и оффлайн). Порядок сверху вниз — кто первый, когда готовы несколько. Переключатели облика и стихии жмите сами.</p>
             ${plan.map((x, i) => `<div class="tw-ev sk-cfg ${x.idx < unl ? '' : 'locked'}" data-id="${x.s.id}">
               <span class="sk-cfg-ic">${SkillArt.icon(heroId, x.idx, x.s.icon)}</span>
-              <div><b>${i + 1}. ${x.s.name}</b><small>${x.idx < unl ? `перезарядка ${Math.round((x.s.cooldown || 0) / 100) / 10} с` : 'ещё закрыто'}${x.toggle ? ' · переключатель' : ''}</small></div>
+              <div><b>${i + 1}. ${x.s.name}</b><small>${x.idx < unl ? `перезарядка ${Math.round((x.s.cooldown || 0) / 100) / 10} с` : 'ещё закрыто'}${x.toggle ? ' · смена стиля — включите, чтобы герой менял сам; ставьте ниже остальных' : ''}</small></div>
               <div class="btn-row">
                 <button class="l2-btn sm" data-op="up" ${i ? '' : 'disabled'}>▲</button><button class="l2-btn sm" data-op="down" ${i < plan.length - 1 ? '' : 'disabled'}>▼</button>
-                ${x.toggle ? '' : `<button class="l2-btn sm ${x.auto ? 'on' : ''}" data-op="auto">⚡</button><button class="l2-btn sm ${x.af ? 'on' : ''}" data-op="af">⚔️</button>`}
+                <button class="l2-btn sm ${x.auto ? 'on' : ''}" data-op="auto">⚡</button><button class="l2-btn sm ${x.af ? 'on' : ''}" data-op="af">⚔️</button>
               </div></div>`).join('')}
             <button class="l2-btn wide" data-op="reset">Сбросить по умолчанию</button>`;
         };
         box.onclick = (e) => {
           const b = e.target.closest('button[data-op]'); if (!b) return;
+          const plan0 = (k) => sc.skillPlan(heroId).find((x) => x.s.id === k) || {};
           const op = b.dataset.op, id = b.closest('[data-id]') && b.closest('[data-id]').dataset.id, i = cfg.order.indexOf(id);
-          if (op === 'reset') { cfg.order = []; cfg.auto = {}; cfg.off = {}; }
+          if (op === 'reset') { cfg.order = []; cfg.auto = {}; cfg.off = {}; cfg.afOn = {}; }
           else if (op === 'up' && i > 0) [cfg.order[i - 1], cfg.order[i]] = [cfg.order[i], cfg.order[i - 1]];
           else if (op === 'down' && i < cfg.order.length - 1) [cfg.order[i + 1], cfg.order[i]] = [cfg.order[i], cfg.order[i + 1]];
           else if (op === 'auto') cfg.auto[id] = !cfg.auto[id];
+          else if (op === 'af' && plan0(id).toggle) cfg.afOn[id] = !plan0(id).af;
           else if (op === 'af') cfg.off[id] = !cfg.off[id];
           save(); draw();
         };
@@ -1292,12 +1294,16 @@
         const r = await Bag.act('towerInfo');
         if (!r || r.error) { Town.toast((r && r.error) || 'Нет связи'); return; }
         const box = document.createElement('div');
-        box.innerHTML = `<p class="sheet-hint">Одиночное испытание: этаж за этажом, 90 секунд на этаж, каждый 5-й — полубосс, каждый 10-й — босс. Зелья и автобой не работают, после этажа +30% здоровья. Новый рекорд — золото, пыль, ядра, каждый 10-й этаж 30 💎. Неделя (с понедельника): топ-10 получает ${r.prize.slice(0, 3).join(' / ')} … ${r.prize[9]} 💎.</p>
-          <div class="pd-power"><span class="pw">Рекорд <b>${r.max}</b></span><span>Неделя: ${r.wkBest}</span><span>Попытки: ${r.tries}/${r.triesMax}</span></div>
-          <button class="l2-btn wide" id="twGo" ${r.tries ? '' : 'disabled'}>🗼 Войти · с ${r.start} этажа</button>
-          <div class="ic-sec">Топ недели</div>
-          ${r.top.length ? r.top.map((x, i) => `<div class="top-row"><span>${i + 1}</span><b></b><em>${x.f} эт.</em></div>`).join('') : '<small>Пока никого</small>'}`;
-        box.querySelectorAll('.top-row b').forEach((el, i) => { el.textContent = r.top[i].name; });
+        box.innerHTML = `<p class="sheet-hint">Одиночное испытание: этаж за этажом, 90 секунд на этаж, каждый 5-й — полубосс, каждый 10-й — босс. Зелья и автобой не работают, после этажа +30% здоровья. Одна попытка в день, начало — с лучшего этажа месяца минус 5. Награды за рубежи — раз в месяц: 1-го числа рейтинг и рубежи начинаются заново.</p>
+          <div class="pd-power"><span class="pw">Месяц <b>${r.moBest}</b></span><span>Место: ${r.rank || '—'}</span><span>Рекорд: ${r.max}</span></div>
+          <button class="l2-btn wide" id="twGo" ${r.tries ? '' : 'disabled'}>${r.tries ? `🗼 Войти · с ${r.start} этажа` : 'Попытка на сегодня была — завтра снова'}</button>
+          <div class="ic-sec">Рубежи месяца</div>
+          ${r.miles.filter((m) => m.f <= Math.max(50, r.moMile + 50)).map((m) => `<div class="top-row"><span>${m.got ? '✔' : m.f}</span><b>${m.f} этаж</b><em><small>${m.text}</small></em></div>`).join('')}
+          <div class="ic-sec">Призы месяца</div>
+          <small>${r.prize.map((g, i) => `${i + 1} место — ${g} 💎`).join(' · ')}</small>
+          <div class="ic-sec">Рейтинг месяца</div>
+          <div class="tw-rank">${r.top.length ? r.top.map((x, i) => `<div class="top-row"><span>${i + 1}</span><b></b><em>${x.f} эт.</em></div>`).join('') : '<small>Пока никого</small>'}</div>`;
+        box.querySelectorAll('.tw-rank .top-row b').forEach((el, i) => { el.textContent = r.top[i].name; });
         box.querySelector('#twGo').onclick = async () => { const x = await Bag.act('towerEnter'); if (x.error) Town.toast(x.error); else Town.close(); };
         Town.open('🗼 Бесконечная башня', box);
       };
@@ -1878,7 +1884,7 @@
               ['autoskill', 'Умения: авто и порядок', 'Само по перезарядке, порядок в автобое', () => openSkillCfg()],
               ['worldmap', 'Карта мира', 'Города, данжи и куда идти по заданиям', () => openWorldMap()],
               ['siege', 'Осада замков', 'Суббота 20:00 МСК · кланы, казна GRAM', () => openCastles()],
-              ['tower', 'Бесконечная башня', 'Этажи, рекорд, топ недели', () => openTower()],
+              ['tower', 'Бесконечная башня', 'Раз в день · рубежи и рейтинг месяца', () => openTower()],
               ['events', 'Ивенты', 'Что идёт сейчас и что скоро', () => openEvents()],
             ], true],
             ['🧙 Герой и группа', [
