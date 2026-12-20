@@ -31,6 +31,7 @@ const COSMETICS = {
     veteran: { name: 'Рамка ветерана ЗБТ', grant: true }, // подарок участникам ЗБТ при релизе
     newyear: { name: 'Рамка «Новогодняя»', grant: true }, // Новый год: лавка Санты и финал «Письма Санте» (server/newyear.js)
     bloodny: { name: 'Рамка «Кровавая метель»', grant: true }, // Новый год: лавка Крампуса за кровавые снежинки
+    fortune: { name: 'Рамка Фортуны', grant: true }, // лотерея Фортуны: приз розыгрыша и лавка за пыль удачи (server/lottery.js)
     reborn: { name: 'Рамка Феникса', grant: true }, // «Перерождение» (админка); картинка — public/assets/ui/ava/reborn.webp
   },
 };

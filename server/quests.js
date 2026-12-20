@@ -249,7 +249,7 @@ module.exports = function createQuests(deps) {
     return parts.join(' · ');
   }
 
-  function claim(pr, id, tier) {
+  function claim(pr, id, tier, uid) {
     const q = BY_ID[id];
     if (!q) return { error: 'Нет такого задания' };
     if (q.nov !== undefined && q.nov !== novDay(pr)) return { error: 'Это задание уже недоступно' };
@@ -266,14 +266,15 @@ module.exports = function createQuests(deps) {
       const pq = BY_ID.m_points;
       m.prog.m_points = Math.min(pq.goal, (m.prog.m_points || 0) + POINTS[q.per]);
     }
+    let lot = ''; if (q.per === 'daily' && uid && deps.onDaily) try { lot = deps.onDaily(pr, uid); } catch (e) { console.error('lottery daily', e); } // 20.12: билеты лотереи
     deps.save();
-    return { toast: `Награда: ${[msg, r.passXp && `опыт пропуска +${r.passXp}`, r.af && '🤖 +1 ч автобоя на сегодня', r.afOff && '🌙 +1 ч автобоя без вас на сегодня'].filter(Boolean).join(' · ')}`, gold: pr.gold };
+    return { toast: `Награда: ${[msg, lot, r.passXp && `опыт пропуска +${r.passXp}`, r.af && '🤖 +1 ч автобоя на сегодня', r.afOff && '🌙 +1 ч автобоя без вас на сегодня'].filter(Boolean).join(' · ')}`, gold: pr.gold };
   }
 
   // Операции окна: quests — список, questClaim — забрать награду
   function handle(p, d) {
     const pr = deps.getProfile(p.uid), tier = p.zoneTier || 1;
-    if (d.op === 'questClaim') { const r = claim(pr, String(d.id || ''), tier); return { ...r, quests: view(pr, tier), story: storyView(pr, tier) }; }
+    if (d.op === 'questClaim') { const r = claim(pr, String(d.id || ''), tier, p.uid); return { ...r, quests: view(pr, tier), story: storyView(pr, tier) }; }
     if (d.op === 'questGuide') { // проводник: вид, событие из клиента (open:<место>, town), включить/выключить
       const g = guideOf(pr);
       if (d.on !== undefined) { g.on = !!d.on; if (g.on && g.i >= GUIDE.length) { g.i = 0; g.prog = 0; } if (g.on && d.restart) { g.i = 0; g.prog = 0; } deps.save(); }

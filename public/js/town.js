@@ -294,8 +294,167 @@ window.Town = (() => {
     const pic = (ic, fn) => async () => { const v = await fn(), w = document.createElement('div'); w.append(el(`<img class="tav-ic" src="assets/ui/act_${ic}.webp" alt="">`)); if (typeof v === 'string') w.insertAdjacentHTML('beforeend', v); else if (v) w.append(v); return w; };
     const LINES = ['Садись, путник! Кружка за счёт заведения — шучу, за твой.', 'Слышал свежий слух? Спроси — расскажу.', 'В драке сила не важна — важна смекалка.', 'Кости честные, клянусь бородой!'];
     const wrap = el(`<div class="tav-head"><img src="assets/ui/tavern_keeper.webp" alt=""><div><b>Трактирщик</b><small>${LINES[Math.floor(Math.random() * LINES.length)]}</small></div></div>`);
-    wrap.append(tabs([['📋 Контракты', pic('contract', cons)], ['👂 Слухи', rumors], ['🎲 Кости', pic('dice', dice)], ['👊 Драка', pic('brawl', brawl)]], tab));
+    const lotTab = () => { const b = el(`<p class="sheet-hint">Раз в неделю, воскресенье 19:00 МСК. Билеты — за игру, за золото и самоцветы; призы — золото, самоцветы, печати, Рамка Фортуны, GRAM и подарки Telegram.</p><button class="l2-btn wide">🎟️ Открыть лотерею</button>`); b.querySelector('button').onclick = () => lotteryPanel(0); return b; };
+    wrap.append(tabs([['📋 Контракты', pic('contract', cons)], ['👂 Слухи', rumors], ['🎲 Кости', pic('dice', dice)], ['👊 Драка', pic('brawl', brawl)], ...((window.GameLinks || {}).lottery ? [['🎟️ Лотерея', lotTab]] : [])], tab));
     open('🍺 Таверна', wrap);
+  }
+
+  // ---------- Лотерея Фортуны (server/lottery.js): розыгрыш, мои призы, лавка Фортуны, проверка честности ----------
+  const lot = (op, x = {}) => new Promise((res) => ctx.socket.emit('lottery', { op, ...x }, res));
+  const SEEN_KEY = 'lotSeen';
+  const hexBytes = (h) => new Uint8Array(h.match(/../g).map((x) => parseInt(x, 16)));
+  const toHex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  // Проверка розыгрыша в браузере: SHA-256(число) = опубликованный отпечаток, номера призов = HMAC-SHA256(число, «неделя:i:попытка»)
+  async function lotVerify(h) {
+    const C = window.crypto && crypto.subtle; if (!C) return null;
+    const key = hexBytes(h.seed), ok = toHex(await C.digest('SHA-256', new TextEncoder().encode(h.seed))) === h.commit; // отпечаток — от записи числа (64 знака), ключ HMAC — само число
+    const k = await C.importKey('raw', key, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    let bad = 0;
+    for (let i = 0; i < h.prizes.length; i++) {
+      const z = h.prizes[i]; if (!z.num) continue;
+      const total = z.main ? h.M : h.T;
+      const sig = toHex(await C.sign('HMAC', k, new TextEncoder().encode(`${h.id}:${i}:${z.tr}`)));
+      if (Number(BigInt('0x' + sig.slice(0, 12)) % BigInt(total)) + 1 !== z.num) bad++;
+    }
+    return { ok, bad };
+  }
+  async function lotteryPanel(tab = 0) {
+    const L = await lot('view');
+    if (!L || L.error) return toast((L && L.error) || 'Нет связи');
+    if (!L.on) return toast('Лотерея Фортуны скоро откроется');
+    const again = (i) => lotteryPanel(i);
+    const done = (i) => (r) => { if (!r) return toast('Нет связи'); if (r.error) { if (window.Sfx) Sfx.play('error'); return toast(r.error); } if (r.toast) toast(r.toast); if (window.Sfx) Sfx.play('reward'); again(i); };
+    const H = L.hist[0] || null;
+    // Розыгрыш
+    const main = () => {
+      const unclaimed = L.my.filter((z) => !z.claimed && !z.lost).length;
+      const box = el(`<div class="pass-head lot-head"><b>🎟️ Розыгрыш через <span class="lot-left"></span></b><small>Воскресенье, 19:00 МСК · участников ${L.players} · билетов ${fmtN(L.tickets)}</small></div>
+        ${L.why ? `<div class="tw-banner items"><b>🔒 Пока без лотереи</b><small>${L.why[0].toUpperCase() + L.why.slice(1)}. Билеты начнут копиться, как только условие выполнится.</small></div>` : ''}
+        ${unclaimed ? `<button class="l2-btn wide lot-go-my">🏆 Заберите выигрыш: ${unclaimed}</button>` : ''}
+        <div class="tw-banner hero lot-fund"><b>Фонд недели: ${fmtN(L.fund.gold)} 💰${L.fund.gems ? ` · ${fmtN(L.fund.gems)} 💎` : ''}</b>
+          <small>Наборов призов: ${L.sets}${L.nextSet ? ` · следующий набор через ${fmtN(L.nextSet)} билетов` : ' (максимум)'}</small>
+          ${L.nextSet ? `<div class="lot-bar"><i style="width:${Math.round(100 * (1 - L.nextSet / L.cfg.setPer))}%"></i></div>` : ''}</div>
+        <div class="ic-sec">Мои билеты</div>
+        <div class="lot-mine"><div><b>${fmtN(L.mine.m)}</b><small>обычных</small></div><div><b>${fmtN(L.mine.g)}</b><small>самоцветных</small></div><div><b>✨ ${fmtN(L.dust)}</b><small>пыли удачи</small></div></div>
+        <div class="lot-day"></div>
+        <div class="ic-sec">Купить билеты</div>
+        <p class="sheet-hint">Половина цены — в фонд недели, половина сгорает. Самоцветные билеты играют только на игровые призы и фонд самоцветов.</p>
+        <div class="dice-row lot-gold"></div><div class="dice-row lot-gem"></div>
+        <div class="ic-sec">Призы недели</div><div class="lot-prizes"></div>
+        ${L.lucky ? `<div class="tw-banner items"><b>🍀 Клан удачи прошлой недели</b><small class="notr lot-lucky"></small></div>` : ''}
+        <details class="lot-rules"><summary>Как получить билеты и правила</summary><small>
+          • Билет дня в этом окне — ${L.day.n}, серия ${L.day.need} дней подряд — вдвое больше<br>
+          • Монстры (иногда), полубосс — 2, босс данжа — 5, мировой босс — 30<br>
+          • Задание дня — 10, волна выживания — 1, этаж башни — 3<br>
+          • За золото — до ${fmtN(L.buy.goldLeft + 0)} ещё на этой неделе; всего не больше ${fmtN(L.buy.cap)} обычных билетов в неделю<br>
+          • С ${L.cfg.minLv} уровня, аккаунт старше ${L.cfg.ageDays} дней. Билеты личные, не передаются<br>
+          • Каждый приз — случайному билету. Одному игроку — не больше ${L.cfg.perUser} призов и одного приза GRAM или подарка Telegram<br>
+          • Приз нужно забрать за ${L.cfg.claimDays} дней — потом он переходит в следующий розыгрыш<br>
+          • Без приза — 1 пыль удачи за каждые ${L.cfg.dustPer} билетов (лавка Фортуны)<br>
+          • Клан удачи: больше всего билетов у участников, у кого их ${L.cfg.clanMin}+ (нужно ${L.cfg.clanMembers} таких) — каждому из них ✨ и ларец</small></details>`);
+      // Отсчёт
+      const left = box.querySelector('.lot-left'), end = Date.now() + L.left;
+      const tick = () => { if (!document.body.contains(left)) return clearInterval(tm); left.textContent = fmtLeft(end - Date.now()); };
+      const tm = setInterval(tick, 30000); tick();
+      const go = box.querySelector('.lot-go-my'); if (go) go.onclick = () => again(1);
+      if (L.lucky) box.querySelector('.lot-lucky').textContent = `[${L.lucky.tag}] ${L.lucky.name} · ${fmtN(L.lucky.n)} билетов, участников ${L.lucky.members}`;
+      // Билет дня и серия
+      const dd = box.querySelector('.lot-day'), dots = Array.from({ length: L.day.need }, (_, i) => `<i class="${i < Math.min(L.day.streak, L.day.need) ? 'on' : ''}"></i>`).join('');
+      dd.innerHTML = `<div class="nb-step ${L.day.got ? 'done' : 'ready'}"><span class="nb-ic">🎟️</span><div class="nb-txt"><b>Билет дня${L.day.streak >= L.day.need ? ' ×2' : ''}</b><small>Серия: ${L.day.streak} из ${L.day.need}</small><div class="lot-dots">${dots}</div></div>${L.day.got ? '<span class="ok">✓</span>' : `<button class="l2-btn nb-go" ${L.why ? 'disabled' : ''}>Забрать</button>`}</div>`;
+      const db = dd.querySelector('button'); if (db) db.onclick = async () => done(0)(await lot('day'));
+      // Покупка
+      for (const n of [1, 10, 50]) {
+        const b = el(`<button class="l2-btn" ${L.why || n > L.buy.goldLeft ? 'disabled' : ''}>${n} 🎟️ · ${fmtN(n * L.buy.gold)} 💰</button>`).firstElementChild;
+        b.onclick = async () => { if (n > 1 && !(await askGram(`Купить ${n} билетов за ${fmtN(n * L.buy.gold)} 💰?`))) return; done(0)(await lot('buy', { cur: 'gold', n })); };
+        box.querySelector('.lot-gold').append(b);
+      }
+      for (const n of [1, 10]) {
+        const b = el(`<button class="l2-btn" ${L.why || n > L.buy.gemLeft ? 'disabled' : ''}>${n} 💎🎟️ · ${n * L.buy.gem} 💎</button>`).firstElementChild;
+        b.onclick = async () => { if (!(await askGram(`Купить ${n} самоцветных ${n === 1 ? 'билет' : 'билетов'} за ${n * L.buy.gem} 💎?\nОни играют только на игровые призы и фонд самоцветов.`))) return; done(0)(await lot('buy', { cur: 'gems', n })); };
+        box.querySelector('.lot-gem').append(b);
+      }
+      box.querySelector('.lot-gem').insertAdjacentHTML('beforeend', `<small>За золото ещё ${fmtN(L.buy.goldLeft)} · за 💎 ещё ${L.buy.gemLeft} на этой неделе</small>`);
+      // Призы
+      box.querySelector('.lot-prizes').innerHTML = L.prizes.map((z) => `<div class="top-row"><span>${z.icon}</span><b>${z.name}</b><em>×${z.n}</em>${z.main ? '<small>только обычные билеты</small>' : ''}</div>`).join('');
+      return box;
+    };
+    // Мои призы и итог прошлого розыгрыша
+    const mine = () => {
+      const box = el(`<p class="sheet-hint">Приз нужно забрать за ${L.cfg.claimDays} дней — потом он перейдёт в следующий розыгрыш.</p><div class="lot-last"></div><div class="lot-my"></div>`);
+      const last = L.last;
+      if (last) {
+        const rg = [last.rm && `№${fmtN(last.rm[0])}–${fmtN(last.rm[1])}`, last.rg && `💎 №${fmtN(last.rg[0])}–${fmtN(last.rg[1])}`].filter(Boolean).join(', ');
+        box.querySelector('.lot-last').innerHTML = `<div class="tw-banner ${last.won ? 'hero' : 'items'}"><b>Прошлый розыгрыш: ${last.won ? `🏆 призов — ${last.won}` : 'без приза'}</b>
+          <small>Ваши билеты: ${rg || '—'}${last.dust ? ` · +${last.dust} ✨ пыли удачи` : ''}${last.clan ? ' · 🍀 клан удачи' : ''}${last.near ? ` · билет №${fmtN(last.near.mine)} был в шаге от «${last.near.prize}» (выпал №${fmtN(last.near.win)})` : ''}</small></div>`;
+      }
+      const list = box.querySelector('.lot-my');
+      if (!L.my.length) list.innerHTML = '<small>Пока призов нет. Удачи в воскресенье!</small>';
+      for (const z of L.my) {
+        const st = z.claimed ? (z.manual ? '⏳ отправит администратор' : '✓ получен') : z.lost ? '✗ срок вышел' : `забрать до ${new Date(z.until).toLocaleDateString('ru-RU')}`;
+        const row = el(`<div class="nb-step ${z.claimed ? 'done' : z.lost ? '' : 'ready'}"><span class="nb-ic">${z.icon}</span><div class="nb-txt"><b>${z.name}</b><small>Билет №${fmtN(z.num)} · ${st}</small></div>${!z.claimed && !z.lost ? '<button class="l2-btn nb-go">Забрать</button>' : ''}</div>`).firstElementChild;
+        const b = row.querySelector('button');
+        if (b) b.onclick = async () => { b.disabled = true; done(1)(await lot('claim', { id: z.id })); };
+        list.append(row);
+      }
+      return box;
+    };
+    // Лавка Фортуны
+    const shop = () => {
+      const box = el(`<div class="pass-head"><b>✨ Пыль удачи: ${fmtN(L.dust)}</b><small>Без приза в розыгрыше — 1 пыль за каждые ${L.cfg.dustPer} билетов</small></div><div class="lot-shop"></div>`);
+      for (const x of L.shop) {
+        const row = el(`<div class="top-row"><span>${x.icon}</span><b>${x.name}</b><button class="l2-btn" ${x.own || L.dust < x.price ? 'disabled' : ''}>${x.own ? '✓ есть' : `${x.price} ✨`}</button></div>`).firstElementChild;
+        row.querySelector('button').onclick = async () => { if (!(await askGram(`Купить «${x.name}» за ${x.price} пыли удачи?`))) return; done(2)(await lot('shop', { id: x.id })); };
+        box.querySelector('.lot-shop').append(row);
+      }
+      return box;
+    };
+    // Итоги и проверка честности
+    const results = () => {
+      const box = el(`<p class="sheet-hint">Ещё до розыгрыша мы публикуем отпечаток (SHA-256) секретного числа. После розыгрыша число открывается: по нему любой может пересчитать все выигрышные номера.</p>
+        <div class="tw-banner items"><b>Отпечаток этой недели</b><small class="notr lot-hash">${L.commit}</small></div><div class="lot-hist"></div>`);
+      const hb = box.querySelector('.lot-hist');
+      if (!L.hist.length) hb.innerHTML = '<small>Розыгрышей ещё не было.</small>';
+      L.hist.forEach((h, k) => {
+        const won = h.prizes.filter((z) => z.who);
+        const card = el(`<div class="tw-banner ${k ? 'items' : 'hero'}"><b>Розыгрыш ${new Date(h.at).toLocaleDateString('ru-RU')} · ${h.players} участников · ${fmtN(h.T)} билетов</b>
+          <small>${won.length} из ${h.prizes.length} призов разыграно${h.lucky ? ` · клан удачи [${h.lucky.tag}]` : ''}</small><div class="lot-wins"></div>
+          <small class="notr lot-hash">Число: ${h.seed}<br>Отпечаток: ${h.commit}</small><button class="l2-btn wide lot-ver">🔍 Проверить розыгрыш</button>${!k ? '<button class="l2-btn wide lot-play">▶️ Смотреть розыгрыш</button>' : ''}</div>`).firstElementChild;
+        const W = card.querySelector('.lot-wins');
+        for (const z of won.slice(0, 30)) { const r = el(`<div class="top-row"><span>${z.icon}</span><b class="notr"></b><em>№${fmtN(z.num)}</em><small></small></div>`).firstElementChild; r.querySelector('b').textContent = z.who; r.querySelector('small').textContent = z.name; W.append(r); }
+        card.querySelector('.lot-ver').onclick = async (e) => { const v = await lotVerify(h); e.target.textContent = !v ? 'Браузер не умеет проверять' : v.ok && !v.bad ? '✅ Всё сходится: отпечаток и все номера' : `❌ Не сходится (${v.ok ? '' : 'отпечаток, '}${v.bad} номеров)`; };
+        const pl = card.querySelector('.lot-play'); if (pl) pl.onclick = () => lotShow(h);
+        hb.append(card);
+      });
+      return box;
+    };
+    open('🎟️ Лотерея Фортуны', tabs([['🎟️ Розыгрыш', main], ['🏆 Мои призы', mine], ['✨ Лавка', shop], ['🔍 Итоги', results]], tab));
+    // Живой розыгрыш: свежий итог (меньше суток) показываем один раз сам
+    let seen = ''; try { seen = localStorage.getItem(SEEN_KEY) || ''; } catch { /* приватный режим */ }
+    if (H && seen !== H.id && Date.now() - H.at < 864e5) { try { localStorage.setItem(SEEN_KEY, H.id); } catch { /* приватный режим */ } lotShow(H); }
+  }
+  // Анимация розыгрыша: барабан крутит номера, затем приз и победитель — по одному
+  function lotShow(h) {
+    const won = h.prizes.filter((z) => z.who);
+    const box = el(`<div class="lot-show"><div class="lot-drum notr">№ —</div><div class="lot-cur"></div><div class="lot-feed"></div><button class="l2-btn wide lot-skip">Показать всё</button><button class="l2-btn wide lot-back">🎟️ К лотерее</button></div>`);
+    open('🎟️ Розыгрыш', box);
+    const drum = box.querySelector('.lot-drum'), cur = box.querySelector('.lot-cur'), feed = box.querySelector('.lot-feed');
+    let i = 0, stop = false;
+    const add = (z) => { const r = el(`<div class="top-row"><span>${z.icon}</span><b class="notr"></b><em>№${fmtN(z.num)}</em><small></small></div>`).firstElementChild; r.querySelector('b').textContent = z.who; r.querySelector('small').textContent = z.name; feed.prepend(r); };
+    const next = () => {
+      if (stop || !document.body.contains(box)) return;
+      if (i >= won.length) { cur.innerHTML = `<b>🎉 Розыгрыш окончен</b>`; drum.textContent = `${won.length} призов`; return; }
+      const z = won[i++]; cur.innerHTML = `<b>${z.icon} ${z.name}</b>`;
+      let n = 0; const T = i <= 3 ? 26 : 10;
+      const spin = setInterval(() => {
+        if (stop || !document.body.contains(box)) return clearInterval(spin);
+        drum.textContent = `№ ${fmtN(1 + Math.floor(Math.random() * (z.main ? h.M : h.T)))}`;
+        if (++n >= T) { clearInterval(spin); drum.textContent = `№ ${fmtN(z.num)}`; add(z); if (window.Sfx) Sfx.play(i <= 3 ? 'reward' : 'click'); setTimeout(next, i <= 3 ? 1400 : 500); }
+      }, 70);
+    };
+    box.querySelector('.lot-back').onclick = () => { stop = true; lotteryPanel(1); };
+    box.querySelector('.lot-skip').onclick = () => { stop = true; feed.innerHTML = ''; won.slice().reverse().forEach(add); cur.innerHTML = '<b>🎉 Розыгрыш окончен</b>'; drum.textContent = `${won.length} призов`; };
+    if (!won.length) { cur.innerHTML = '<b>Призов не разыграно — переходят на следующую неделю</b>'; return; }
+    next();
   }
 
   // Окно драки: обновляется по событию 'brawl' с сервера
@@ -1618,6 +1777,7 @@ window.Town = (() => {
     supplies: () => shopPanel('equip', '⚔️ Снаряжение и припасы', 1),
     smith: smithPanel,
     runes: tavernPanel,
+    lottery: (t) => lotteryPanel(t || 0),
     runeWork: runesPanel,
     trainer: trainerPanel,
     auction: () => tradeHousePanel(),

@@ -892,6 +892,7 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
           ${e.run.top.length ? `<br><small>${e.run.top.slice(0, 5).map((t, i) => `${i + 1}. ${esc(t.name)} — ${t.score}`).join(' · ')}</small>` : ''}</span>
           <button class="btn small" data-stop="${e.id}" data-pay="1">Завершить с наградами</button><button class="btn small danger" data-stop="${e.id}">Отменить</button></div>`).join('') : '<p class="muted">Сейчас ничего не идёт</p>'}</div>
       <div id="sparksCard"></div>
+      <div id="lotCard"></div>
       <div id="bloodCard"></div>
       <div id="clanCheckCard"></div>
       <div class="card"><h3>🗂 Каталог ивентов</h3>${idle.map((e) => `<div class="row ev-cat" data-id="${e.id}"><span class="grow"><b>${e.icon} ${esc(e.name)}</b>${e.soon ? ' <span class="tag">в разработке</span>' : ''}<br><small class="muted">${esc(e.short)}</small></span>
@@ -928,6 +929,31 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
         }
         if (ph) ph.insertAdjacentHTML('beforeend', `<div><small>🩸 Кровавый сад · неделя с ${esc(r.wk)} · ${gs} GRAM · ${r.paid > 0 ? '✅ выплачено' : r.paid < 0 ? '❌ не платили' : r.list.length ? '⏳ ждёт' : 'призёров нет'}</small></div>`);
       }
+    });
+    // Лотерея Фортуны: неделя, призы GRAM и подарки Telegram, ручная отправка подарков (server/lottery.js)
+    api('lottery').then((L) => {
+      const holder = $('lotCard'); if (!holder || !L || L.error) return;
+      const c = document.createElement('div'); c.className = 'card';
+      const D2 = (t) => new Date(t).toLocaleString('ru-RU', { timeZone: 'Europe/Moscow' });
+      c.innerHTML = `<h3>🎟️ Лотерея Фортуны ${L.set.on ? '<span class="tag">включена</span>' : '<span class="tag">выключена</span>'}</h3>
+        <small class="muted">Розыгрыш сам — воскресенье 19:00 МСК (ближайший ${D2(L.at)} МСК). Сейчас: участников ${L.players}, билетов ${L.tickets.toLocaleString('ru-RU')}, фонд ${L.gold.toLocaleString('ru-RU')} 💰 и ${L.gems} 💎, призов ${L.prizes}${L.extra ? ` (из них переходящих ${L.extra})` : ''}.<br>
+        Призы GRAM и подарки Telegram — только по обычным билетам, игрокам из Telegram, не больше одного на аккаунт. GRAM приходят с удержанием 3 дня (как призы ивентов). Подарок бот отправляет сам со звёзд бота; если не вышло — он появится ниже, отправьте вручную.</small>
+        <div class="row"><label><input type="checkbox" id="lotOn" ${L.set.on ? 'checked' : ''}> включена</label>
+          <label>GRAM-призы <input id="lotGram" value="${esc(L.set.gram)}" placeholder="5, 3, 2, 1" style="width:140px"></label>
+          <label>подарков <input id="lotGifts" type="number" min="0" max="10" value="${L.set.gifts}" style="width:56px"></label>
+          <label>по ⭐ <input id="lotStars" type="number" min="15" max="500" value="${L.set.giftStars}" style="width:64px"></label>
+          <button class="btn primary" id="lotSave">Сохранить</button></div>
+        <small class="muted">GRAM-призы — суммы через запятую (каждая — отдельный приз). Пусто — без GRAM. Изменения действуют на ближайший розыгрыш.</small>
+        <h4>Подарки и GRAM к выдаче (${L.pend.length})</h4>
+        ${L.pend.length ? `<table><tr><th>Игрок</th><th>Приз</th><th>Состояние</th><th></th></tr>${L.pend.map((x) => `<tr><td>${esc(x.name)}<br><small class="muted">${esc(x.uid)}</small></td><td>${esc(x.prize)}</td><td>${x.manual ? '⚠️ отправить вручную' : x.claimed ? '✅ получен' : `ждёт игрока до ${D2(x.until)}`}</td><td>${x.manual ? `<button class="btn small" data-lg="${esc(x.uid)}" data-id="${esc(x.id)}">Отправил</button>` : ''}</td></tr>`).join('')}</table>` : '<p class="muted">Нет</p>'}
+        ${L.hist.length ? `<h4>Прошлые розыгрыши</h4>${L.hist.map((h) => `<div><small>${esc(h.id)}: участников ${h.players}, билетов ${h.T}, разыграно ${h.won} из ${h.all}</small></div>`).join('')}` : ''}`;
+      c.querySelector('#lotSave').onclick = async (e) => {
+        e.stopPropagation();
+        const r = await api('lotterySet', { on: $('lotOn').checked, gram: $('lotGram').value, gifts: $('lotGifts').value, giftStars: $('lotStars').value });
+        toast(r.error || r.text, !!r.error); if (!r.error) drawEvents();
+      };
+      c.querySelectorAll('[data-lg]').forEach((b) => { b.onclick = async (e) => { e.stopPropagation(); const r = await api('lotteryGift', { uid: b.dataset.lg, id: b.dataset.id }); toast(r.error || r.text, !!r.error); if (!r.error) drawEvents(); }; });
+      holder.replaceWith(c);
     });
     // «Искры недели»: фонд GRAM на неделю делится между всеми, кто играл (server/sparks.js)
     api('sparks').then((sp) => {

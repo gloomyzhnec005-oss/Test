@@ -12,6 +12,7 @@ const KINDS = {
   event: 12 * 3600e3, // начался ивент (не чаще раза в 12 ч)
   remind: 20 * 3600e3, // ежедневное напоминание об ивенте с призом GRAM (вид remind:<ивент> — у каждого ивента своя пауза)
   nb1: 30 * 864e5, nb3: 30 * 864e5, // новичкам: через сутки и через 3 дня без игры (по разу за отсутствие — index.js)
+  lotDay: 6 * 864e5, // лотерея: сегодня розыгрыш (раз в неделю, только тем, кто уже участвовал)
   comeback: 7 * 864e5, // не заходил сутки — позвать (+50 💎 за возвращение), не чаще раза в неделю
 };
 const DAY_MAX = 6, ACTIVE_DAYS = 14;
@@ -26,14 +27,14 @@ module.exports = function createPush({ getBot, profiles, isOnline, webAppUrl, sa
     if (!pr || pr.notifyOff || pr.pushBlocked) return false;
     const P = (pr.push ??= { at: {}, day: '', n: 0 });
     if (P.day !== day()) { P.day = day(); P.n = 0; }
-    if (kind === 'af') return true; // отчёт автобоя без игрока (погиб, время кончилось) — всегда, вне паузы и дневного предела (10.12)
+    if (kind === 'af' || kind === 'lot') return true; // lot — выигрыш в лотерее (раз в неделю): всегда // отчёт автобоя без игрока (погиб, время кончилось) — всегда, вне паузы и дневного предела (10.12)
     if (P.n >= DAY_MAX || Date.now() - (P.at[kind] || 0) < (KINDS[kind] ?? KINDS[kind.split(':')[0]] ?? 0)) return false;
     return true;
   }
   function send(uid, kind, text) {
     if (!getBot() || !can(uid, kind)) return false;
     const pr = profiles()[uid], P = pr.push;
-    if (kind !== 'af') { P.at[kind] = Date.now(); P.n += 1; } // отчёт автобоя не съедает дневной предел
+    if (kind !== 'af' && kind !== 'lot') { P.at[kind] = Date.now(); P.n += 1; } // отчёт автобоя не съедает дневной предел
     queue.push({ uid, text: translate(pr.lang, text), btn: translate(pr.lang, '⚔️ Играть') }); // на языке, который игрок выбрал в игре
     return true;
   }

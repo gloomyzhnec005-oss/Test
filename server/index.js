@@ -468,7 +468,7 @@ function onlineInfo() {
   }
   return { total, dg, wb, town, showTotal: total >= (S.onlineMin ?? 20) };
 }
-const launchInfo = () => ({ links: { channel: S.channel || '', chat: S.chat || '', bug: S.bugChat || '', partners: S.partners || [], zbt: !!S.zbt }, openAt: S.openAt > Date.now() ? S.openAt : 0, release: S.releaseAt > Date.now() && !S.zbtReleased ? S.releaseAt : 0, brk: S.brk && S.brk.at + S.brk.min * 60e3 > Date.now() ? { at: S.brk.at, min: S.brk.min } : null, maint: !!S.maintenance, now: Date.now() });
+const launchInfo = () => ({ links: { channel: S.channel || '', chat: S.chat || '', bug: S.bugChat || '', partners: S.partners || [], zbt: !!S.zbt, lottery: S.lotOn === true }, openAt: S.openAt > Date.now() ? S.openAt : 0, release: S.releaseAt > Date.now() && !S.zbtReleased ? S.releaseAt : 0, brk: S.brk && S.brk.at + S.brk.min * 60e3 > Date.now() ? { at: S.brk.at, min: S.brk.min } : null, maint: !!S.maintenance, now: Date.now() });
 // ---------- API для партнёров: другая игра проверяет задание «достигни уровня N» по Telegram ID игрока ----------
 // GET /api/partner/check?tg_id=123&min_level=10, заголовок X-Api-Key (ключ — админка → Сообщество → «API для партнёров»).
 // Отдаём только уровень, дату регистрации и пришёл ли игрок по ссылке партнёра — без имён и других данных. Описание: docs/PARTNER_API.md
@@ -949,8 +949,9 @@ let monsterSeq = 1;
 let fx = []; // события за тик (удары, снаряды, смерти)
 
 // Задания «Квесты» (server/quests.js)
+let Lottery = null; // лотерея Фортуны — создаётся ниже (server/lottery.js); события игры до этого — без билетов
 const Q = createQuests({
-  getProfile: (uid) => getProfile(uid), notifyUid: (uid, t) => notifyUid(uid, t),
+  getProfile: (uid) => getProfile(uid), notifyUid: (uid, t) => notifyUid(uid, t), onDaily: (pr, uid) => (Lottery ? Lottery.onDaily(pr, uid) : ''),
   reward: (...a) => meta.reward(...a), addPassXp: (pr, n) => meta.addPassXp(pr, n), save: () => saveProfiles(),
   maxLv: (pr) => maxHeroLevel(pr), afBonus: (pr, off, min) => afAddBonus(pr, off, min), afUnlim: (pr, off) => afLimitMs(null, pr, off) === Infinity, emitUid: (uid, ev, x) => { for (const p of players.values()) if (p.uid === uid) p.socket.emit(ev, x); },
 });
@@ -992,6 +993,7 @@ const inPartyNear = (uid) => {
     try { NY.track(uid, t2, n, info || {}); } catch (e) { console.error('ny track', e); } // 17.12: Санта не получал убийства в группе («Праздник для всех», «Отряд»)
   }
   if (type === 'level') try { refLevel(uid, n); } catch (e) { console.error('ref', e); } clanTrack(uid, type, n); clanWar(uid, type, info); try { npcTrack(uid, type, n, info); } catch (e) { console.error('npcq', e); } try { Tavern.track(uid, type, n, info || {}); } catch (e) { console.error('tavern track', e); } }; } // + клановые задания, война кланов, NPC
+  if (Lottery) try { Lottery.track(uid, type, n, info || {}); } catch (e) { console.error('lottery track', e); }
 // Мета-игра: предметы, рынок, аукцион, батл-пасс, подписка, арена (server/meta.js)
 const meta = createMeta({
   get prof() { return typeof Craft === 'undefined' ? null : Craft; }, // профессии (server/craft.js)
@@ -1322,7 +1324,7 @@ admin.ctx.ny = NY;
 { let was = null; setInterval(() => { const now = JSON.stringify(NY.pub()); if (now !== was) { if (was !== null) io.emit('ny', NY.pub()); was = now; } }, 5000).unref(); } // праздник начался/закончился — клиентам (декор, Санта)
 // «Охота за сокровищами» (server/treasure.js): сундуки в данжах, пока идёт ивент
 const Treasure = require('./treasure')({ world, players, monsters, D, Events, io, chat: (o, text) => o.socket.emit('chat', { sys: true, text }) });
-const Tower = require('./tower')({ ev: (uid, f) => Events.track(uid, 'tower', f), world, players, monsters, D, X: MOBX, store, I, getProfile: (uid) => getProfile(uid), profilesFn: () => profiles, notifyUid: (uid, t) => notifyUid(uid, t),
+const Tower = require('./tower')({ ev: (uid, f) => { Events.track(uid, 'tower', f); if (Lottery) try { Lottery.track(uid, 'tower', 1, {}); } catch (e) { console.error('lottery tower', e); } }, world, players, monsters, D, X: MOBX, store, I, getProfile: (uid) => getProfile(uid), profilesFn: () => profiles, notifyUid: (uid, t) => notifyUid(uid, t),
   moveToZone: (...a) => moveToZone(...a), markDirty: (p) => markDirty(p), evCast: (m) => evCast(m), save: () => saveProfiles() });
 const Arena = require('./arena')({
   C, world, players, monsters, D,
@@ -1360,6 +1362,24 @@ const Tavern = require('./tavern')({
   refresh: (p) => refreshPlayer(p), addPassXp: (pr, n) => meta.addPassXp(pr, n), quest: (...a) => Q.track(...a),
   get gram() { return Trade; },
 });
+// Лотерея Фортуны (server/lottery.js): билеты за игру, золото и самоцветы, розыгрыш по воскресеньям в 19:00 МСК
+Lottery = require('./lottery')({
+  I, store, Econ, players, settings: () => S, getProfile: (uid) => getProfile(uid), profiles: () => profiles, save: () => saveProfiles(),
+  refresh: (p) => refreshPlayer(p), clanOf: (uid) => clanOf(uid), log: (t) => admin.log('event', t), alert: (t) => adminAlert(t),
+  cast: (t) => evCast({ ev: 'event', title: t }), pushAll: (t) => Push.sendAll('lotDay', t, (pr) => !!(pr.lot && (pr.lot.day || pr.lot.prizes.length))),
+  notifyWin: (uid, t) => { let on = false; for (const p of players.values()) if (p.uid === uid) { p.socket.emit('chat', { sys: true, keep: true, text: t }); if (!p.offline) on = true; } if (!on) Push.send(uid, 'lot', t); },
+  grantGram: (uid, gram, text) => Trade.grant(uid, Math.round(gram * 1e9), 'prize', text),
+  sendGift: async (uid, stars) => {
+    if (!bot) throw new Error('бот не запущен');
+    const r = await bot.telegram.callApi('getAvailableGifts', {});
+    const g = ((r && r.gifts) || []).filter((x) => x.star_count <= stars && !x.total_count).sort((a, b) => b.star_count - a.star_count)[0];
+    if (!g) throw new Error(`нет подарка до ${stars} ⭐`);
+    await bot.telegram.callApi('sendGift', { user_id: Number(uid.slice(2)), gift_id: g.id, text: 'Mystic Horizon · Лотерея Фортуны' });
+    admin.log('pay', `лотерея: подарок ${g.star_count} ⭐ → ${uid}`);
+    return { ok: true };
+  },
+});
+admin.ctx.lottery = Lottery;
 // ---------- Кланы (data/clans.json): название, тег, глава, участники, история кланового чата ----------
 const CLAN = { price: 10000, max: 30, vault: 50, takesPerDay: 3, takeWaitDays: 7, deps: 2 };
 // Хранилище: брать могут глава и те, кому он разрешил, — не раньше 7 дней после вступления (не обход Торгового дома: вступил, взял, вышел).
@@ -2453,6 +2473,7 @@ function damageMonster(p, m, raw, opt = {}) {
     if (ps && ps.onKill) safe('passive', () => ps.onKill(skillCtx, p, Date.now(), m));
     safe('onKilled', () => D.onKilled(m, p));
     safe('tavern', () => Tavern.onKill(p, m));
+    safe('lottery', () => Lottery && Lottery.onKill(p, m));
     const zt = (world.byId.get(m.zone) || {}).tier;
     Q.track(p.uid, 'kill', 1, { tier: zt, zone: m.zone, type: m.type });
     if (['magic', 'rare', 'mini'].includes(m.rank)) Q.track(p.uid, 'elite', 1, { zone: m.zone, rank: m.rank });
@@ -4079,6 +4100,13 @@ io.on('connection', (socket) => {
     const p = players.get(socket.id);
     if (!p || typeof cb !== 'function') return;
     try { cb(Tavern.act(p, String(d.op || ''), d)); } catch (e) { console.error('tavern', e); cb({ error: 'Ошибка таверны' }); }
+  });
+
+  socket.on('lottery', async (d = {}, cb) => {
+    const p = players.get(socket.id);
+    if (!p || typeof cb !== 'function') return;
+    const op = String(d.op || ''), now = Date.now(); if (op !== 'view' && now - (p.lotAt || 0) < 300) return cb({ error: 'Слишком часто' }); if (op !== 'view') p.lotAt = now; // окно перечитывается сразу после действия — его не ограничиваем
+    try { cb(await Lottery.act(p, op, d)); } catch (e) { console.error('lottery', e); cb({ error: 'Ошибка лотереи' }); }
   });
 
   socket.on('gather', (d = {}, cb) => {
