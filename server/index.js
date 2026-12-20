@@ -2723,7 +2723,7 @@ setInterval(() => {
     p.afTick = now;
     // 19.12: красному автобой недоступен — стал красным при включённом автобое (как угодно) — автобой выключается сразу. Розовому можно
     { const sv = D.survivals.get(p.zone); // выживание: волна с автобоем не считается ручной; дальше ручного рекорда — автобой выключается
-      if (sv) { p.survAfW = sv.wave; if (sv.wave > survMan(pr)) { setAutofarm(p, false); p.socket.emit('chat', { sys: true, text: `🤖 Волна ${sv.wave} — дальше вашего рекорда без автобоя (${survMan(pr)}). Автобой выключен: новые волны проходите сами` }); continue; } } }
+      if (sv) { p.survAfW = sv.wave; if (sv.wave > survMan(pr)) { if (p.afBot) { afBotEnd(p, `волна ${sv.wave} — дальше вашего рекорда без автобоя`); continue; } setAutofarm(p, false); p.socket.emit('chat', { sys: true, text: `🤖 Волна ${sv.wave} — дальше вашего рекорда без автобоя (${survMan(pr)}). Автобой выключен: новые волны проходите сами` }); continue; } } }
     if ((pr.karma || 0) > 0) { setAutofarm(p, false); p.socket.emit('skillFail', '🔴 Вы красный — автобой выключен. Отмывайте карму сами'); if (p.offline) afBotEnd(p, 'герой стал красным — автобой недоступен'); continue; }
     // Игрок в сети, но игра на телефоне не ведёт героя (свёрнута, зависла) — минуты не списываем
     if (!p.afBot && now - Math.max(p.lastMove || 0, p.actAt || 0) > 15000) continue;
@@ -2764,6 +2764,8 @@ setTimeout(() => { try {
     notifyUid(uid, '🤖 Сервер обновлялся — автобой без вас прервался. Зайдите в игру: герой в том же данже, автобой продолжится сам');
   }
 } catch (e) { console.error('afRun notice', e); } }, 20000);
+// Где герой остаётся после сворачивания игры с автобоем: обычный данж и выживание (не башня)
+const afKeepZone = (zid) => { const z = world.byId.get(zid); return !!z && (z.kind === 'dungeon' || (z.kind === 'survival' && !z.tower && D.survivals.has(zid))); };
 function afBotStart(p, socket) {
   const pr = getProfile(p.uid);
   p.offline = true;
@@ -3343,8 +3345,18 @@ function lootFor(o, m, tier, boss, at) {
     const lk = MOBX.LOOT_K(o.char.level); // прокачка с 10 ур. дольше (×1,5 / ×2) — добыча за убийство во столько же раз реже, чтобы на уровень её было столько же
     const B2 = MOBX.bal2(), pk = pkRate(o), dropK = (B2 ? 0.25 : 1) * pk * lk * afLootK(o) * Events.boostK(); // новый баланс: вещей и материалов вчетверо меньше; опасный данж ×8 (автобой ×4)
     // Готовые вещи с монстров больше не падают (новая ковка, 12.12): только редко с боссов — их даёт Loot.rollMats
-    // Сумки — редкость: босс 3% (эпическая), полубосс 1% (редкая, 20% — эпическая)
-    if (boss && Math.random() < (m.rank === 'boss' ? 0.03 : 0.01) * luck) giveLoot(o, pr, I.createBag(m.rank === 'boss' || Math.random() < 0.2 ? 'epic' : 'rare', tier), at, boss);
+    // Сумки — редкость: босс 2,5% (эпическая), полубосс 0,8% (редкая, 20% — эпическая). 20.12: было 3% / 1%;
+    // сумка не лучше уже имеющейся — сразу материалы для ковки (руда, эссенция, иногда ресурс данжа), а не мусор в инвентаре
+    if (boss && Math.random() < (m.rank === 'boss' ? 0.025 : 0.008) * luck) {
+      const bag = I.createBag(m.rank === 'boss' || Math.random() < 0.2 ? 'epic' : 'rare', tier), RK = Object.keys(I.ITEM_RARITIES);
+      const best = Math.max(-1, ...(pr.items || []).filter((i) => i.cat === 'bag').map((i) => RK.indexOf(i.rar)));
+      if (RK.indexOf(bag.rar) > best) giveLoot(o, pr, bag, at, boss);
+      else {
+        const ep = bag.rar === 'epic', mats = { [`ore${tier}`]: ep ? 6 : 4, [`ess${tier}`]: ep ? 3 : 2 };
+        if (Math.random() < (ep ? 0.5 : 0.25)) { const r = I.resId(tier, Math.floor(Math.random() * 6)); mats[r] = (mats[r] || 0) + 1; }
+        giveMats(o, pr, mats, at);
+      }
+    }
     // Материалы, свитки, чертежи и вещи комплектов данжа (server/loot.js)
     const z = world.byId.get(m.zone);
     const dungeon = z && z.kind === 'dungeon' ? { index: z.dgIndex } : null;
@@ -3507,7 +3519,7 @@ io.on('connection', (socket) => {
       if (o.afBot) { afResume = { zone: o.zone, x: o.x, y: o.y, hp: o.hp }; afBotEnd(o, 'вы вернулись в игру'); continue; }
       // Ждал после обрыва связи или сворачивания игры в обычном данже — вернётся туда же (раньше — в город), автобой — если был включён
       const oz = world.byId.get(o.zone);
-      if (!afResume && !o.dead && oz && oz.kind === 'dungeon' && !oz.pk && o.heroId === String(data.hero || '')) afResume = { zone: o.zone, x: o.x, y: o.y, hp: o.hp, af: !!o.afWas };
+      if (!afResume && !o.dead && oz && afKeepZone(oz.id) && !oz.pk && o.heroId === String(data.hero || '')) afResume = { zone: o.zone, x: o.x, y: o.y, hp: o.hp, af: !!o.afWas };
       clearTimeout(o.graceTimer); removePlayer(o.socket, o);
     }
     { // автобой без игрока прервал перезапуск сервера — герой возвращается в тот же данж, автобой продолжится
@@ -3519,7 +3531,7 @@ io.on('connection', (socket) => {
       // Прежняя связь ещё не отвалилась (плохой интернет, перезапуск игры на 99% загрузки): герой продолжает там же,
       // где стоял, с автобоем, если был; в опасном данже — тоже на месте (перезаход не выводит из него). Раньше — в Эльдмир (10.12)
       const oz = world.byId.get(o.zone);
-      if (!o.dead && !resume && !afResume && oz && oz.kind === 'dungeon' && o.heroId === String(data.hero || '')) {
+      if (!o.dead && !resume && !afResume && oz && (oz.kind === 'dungeon' || afKeepZone(oz.id)) && o.heroId === String(data.hero || '')) {
         if (oz.pk) resume = { zone: o.zone, x: o.x, y: o.y, hp: o.hp, flag: o.pkFlagUntil, af: !!o.autofarm };
         else afResume = { zone: o.zone, x: o.x, y: o.y, hp: o.hp, af: !!o.autofarm };
       }
@@ -4063,7 +4075,8 @@ io.on('connection', (socket) => {
     if (!p || p.socket !== socket) return;
     try { flushChests(p); } catch (e) { console.error('chest flush', e); }
     // Вышел с включённым автобоем в данже — герой остаётся и фармит сам, пока есть время автобоя (его могут убить)
-    if (p.autofarm && !p.dead && !p.match && (world.byId.get(p.zone) || {}).kind === 'dungeon' && afLeftMs(p, true) !== 0) { afBotStart(p, socket); return; }
+    // 20.12: и в выживании (раньше свернул игру с автобоем — герой сразу выходил, забег и попытка пропадали)
+    if (p.autofarm && !p.dead && !p.match && afKeepZone(p.zone) && afLeftMs(p, true) !== 0) { afBotStart(p, socket); return; }
     // Розовый или красный в опасном данже вышел из игры — тело остаётся на месте (его можно убить), пока не спадёт флаг
     if (!p.dead && isPkZone(p.zone) && pkState(p) !== 'white') {
       p.offline = true; p.autofarm = false; p.pkBody = socket;
@@ -4081,7 +4094,7 @@ io.on('connection', (socket) => {
     }
     // Обрыв связи (не выход из игры): герой ждёт в мире, пока игрок не переподключится
     // Свернул игру с автобоем, а «автобоя без вас» нет (младшие ордена) — тоже ждёт в данже: вернулся — там же, автобой продолжится
-    const afAway = reason === 'client namespace disconnect' && p.autofarm && !p.match && !p.dead && (world.byId.get(p.zone) || {}).kind === 'dungeon';
+    const afAway = reason === 'client namespace disconnect' && p.autofarm && !p.match && !p.dead && afKeepZone(p.zone);
     if ((reason !== 'client namespace disconnect' && reason !== 'server namespace disconnect' && !p.match) || afAway) {
       p.afWas = !!p.autofarm; p.offline = true; p.autofarm = false;
       p.socket = offlineSocket(socket); // сообщения (добыча, награды) копятся и придут, когда связь вернётся

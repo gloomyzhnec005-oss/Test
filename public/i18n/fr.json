@@ -5150,6 +5150,7 @@
 "вещь «{0}»{1}":"objet «{0}»{1}",
 "витрина обновляется каждый день":"la vitrine se renouvelle chaque jour",
 "волна":"vague",
+"волна {0} — дальше вашего рекорда без автобоя":"vague {0} : au-delà de votre record sans combat auto",
 "время автобоя без вас закончилось":"le temps de combat auto hors ligne est écoulé",
 "время автобоя без вас на сегодня закончилось — герой остановился и вернётся в город":"le temps de combat auto sans vous est épuisé aujourd'hui — le héros s'est arrêté et rentrera en ville",
 "время автобоя закончилось":"auto-battle time ran out",

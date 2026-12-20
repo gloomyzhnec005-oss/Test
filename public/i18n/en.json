@@ -5150,6 +5150,7 @@
 "вещь «{0}»{1}":"item «{0}»{1}",
 "витрина обновляется каждый день":"the shop refreshes daily",
 "волна":"wave",
+"волна {0} — дальше вашего рекорда без автобоя":"wave {0} is past your record without autofarm",
 "время автобоя без вас закончилось":"offline auto-battle time is over",
 "время автобоя без вас на сегодня закончилось — герой остановился и вернётся в город":"today's offline auto-battle time is over — the hero stopped and will return to town",
 "время автобоя закончилось":"auto-battle time ran out",

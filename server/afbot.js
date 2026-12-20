@@ -67,7 +67,7 @@ module.exports = function createAfBot({ C, world, players, monsters, SOLID, getP
   // Один шаг бота (зовётся ~7 раз в секунду)
   function step(p, now) {
     const b = p.afBot, z = world.byId.get(p.zone);
-    if (!z || z.kind !== 'dungeon') return 'stop';
+    if (!z || (z.kind !== 'dungeon' && !(z.kind === 'survival' && !z.tower))) return 'stop'; // 20.12: и в выживании
     // Зелье: меньше 40% здоровья — большое (если есть), иначе обычное
     if (p.hp < p.maxHp * 0.4 && now >= (p.potionAt || 0) && now - (b.potAt || 0) > 1500) {
       b.potAt = now;
