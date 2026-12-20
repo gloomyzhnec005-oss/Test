@@ -31,6 +31,7 @@ const COSMETICS = {
     veteran: { name: 'Рамка ветерана ЗБТ', grant: true }, // подарок участникам ЗБТ при релизе
     newyear: { name: 'Рамка «Новогодняя»', grant: true }, // Новый год: лавка Санты и финал «Письма Санте» (server/newyear.js)
     bloodny: { name: 'Рамка «Кровавая метель»', grant: true }, // Новый год: лавка Крампуса за кровавые снежинки
+    fortune: { name: 'Рамка Фортуны', grant: true }, // лотерея Фортуны: приз розыгрыша и лавка за пыль удачи (server/lottery.js)
     reborn: { name: 'Рамка Феникса', grant: true }, // «Перерождение» (админка); картинка — public/assets/ui/ava/reborn.webp
   },
 };
@@ -316,9 +317,11 @@ module.exports = function createMeta(deps) {
     } else if (kind === 'runes') {
       for (const rar of ['common', 'common', 'common', 'rare', 'rare', 'rare', 'epic']) list.push({ oid: list.length, item: I.createItem('rune', rar, tier), price: Math.round(RUNE_PRICE[rar] * F(tier) * (B2 ? 0.4 : 1)) });
     } else if (kind === 'smith') {
-      // Руду и эссенцию продают только в Эльдмире: материалы Морграта и Аэлиона — только фармом.
+      // Руда и эссенция: в Эльдмире дёшево, в мирах II–IV — своего мира, дороже и с меньшим лимитом
       // Цена и дневной лимит — чтобы покупка не заменяла фарм целиком (руда 25 💰, до 40 в день; эссенция 60 💰, до 20 в день)
       if (tier === 1) { matOffer('ore1', 40, 25); matOffer('ess1', 20, 60); }
+      // Миры II–IV: материалы своего мира вдвое дороже обычной цены и вдвое меньше лимит — основной путь всё равно фарм
+      else if (I.MATS['ore' + tier]) { matOffer('ore' + tier, 20, I.MATS['ore' + tier].price * 2); matOffer('ess' + tier, 10, I.MATS['ess' + tier].price * 2); }
     } else {
       for (const m of ['potHp', 'potHp2', 'potRes', 'elxAtk', 'elxDef', 'elxAgi', 'elxMind', 'elxWind', 'elxFury', 'elxVamp']) matOffer(m); // свиток возвращения убран: в город ведёт кнопка навигации
     }

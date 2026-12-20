@@ -1825,3 +1825,30 @@ canvas.skin { object-fit: contain; }
 .guide-hl { animation: guideHl 1s ease-in-out infinite; position: relative; z-index: 2; }
 @keyframes guideHl { 0%, 100% { box-shadow: 0 0 0 2px #ffd36a, 0 0 10px rgba(255,210,100,.7); } 50% { box-shadow: 0 0 0 4px #ffd36a, 0 0 22px rgba(255,210,100,1); } }
 .tw-ev .cl-btns { flex-wrap: wrap; justify-content: flex-end; max-width: 62%; gap: 4px; } .tw-ev .cl-btns .l2-btn { flex: 0 0 auto; }
+/* Лотерея Фортуны */
+.lot-bar { height: 8px; border-radius: 4px; background: rgba(0,0,0,.4); overflow: hidden; margin-top: 6px; }
+.lot-bar i { display: block; height: 100%; background: linear-gradient(90deg, #3fbf6a, #ffd36a); }
+.lot-mine { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 8px; }
+.lot-mine div { background: rgba(0,0,0,.3); border: 1px solid #5a4a30; border-radius: 8px; padding: 8px; text-align: center; }
+.lot-mine b { display: block; font-size: 20px; color: #ffd77a; }
+.lot-mine small { color: #b9a885; }
+.lot-dots { display: flex; gap: 4px; margin-top: 4px; }
+.lot-dots i { width: 12px; height: 12px; border-radius: 50%; background: rgba(255,255,255,.15); }
+.lot-dots i.on { background: #3fbf6a; box-shadow: 0 0 6px #3fbf6a; }
+.lot-prizes .top-row small, .lot-wins .top-row small { color: #b9a885; font-size: 11px; }
+.lot-rules { margin: 10px 0; color: #d8c8a8; }
+.lot-rules summary { cursor: pointer; color: #ffd77a; margin-bottom: 4px; }
+.lot-hash { word-break: break-all; font-family: monospace; font-size: 10px; opacity: .8; }
+.lot-show { text-align: center; }
+.lot-drum { font-size: 36px; font-weight: 700; color: #ffd77a; margin: 18px 0 8px; font-variant-numeric: tabular-nums; text-shadow: 0 0 12px rgba(255,200,80,.6); }
+.lot-cur { min-height: 28px; font-size: 18px; margin-bottom: 10px; }
+.lot-feed { text-align: left; max-height: 45vh; overflow-y: auto; margin-bottom: 8px; }
+.sheet-card.l2-panel.bg-lottery { background-image: linear-gradient(180deg, rgba(10,8,6,.35), rgba(10,8,6,.8) 40%, rgba(10,8,6,.93)), url(../assets/ui/bg_lottery.webp); }
+.lot-ic { display: block; width: 40px; height: 40px; object-fit: contain; margin: 0 auto 2px; filter: drop-shadow(0 2px 4px rgba(0,0,0,.6)); }
+.pass-head.lot-dust { flex-direction: row; flex-wrap: wrap; align-items: center; column-gap: 8px; }
+.pass-head.lot-dust .lot-ic { margin: 0; }
+.pass-head.lot-dust small { flex-basis: 100%; }
+.lot-drum-art { display: block; width: 100%; max-width: 360px; margin: 0 auto; border-radius: 10px; box-shadow: 0 4px 14px rgba(0,0,0,.6); }
+.lot-pic { width: 28px; height: 28px; object-fit: contain; vertical-align: middle; }
+.nb-ic .lot-pic { width: 32px; height: 32px; }
+.lot-cur .lot-pic { width: 40px; height: 40px; }
