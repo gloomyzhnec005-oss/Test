@@ -65,9 +65,9 @@ module.exports = {
   // скорость фарма — маги > ловкачи > бойцы > защитники, внутри группы — по редкости. За раз не больше −25% / +50%; 2-й шаг (мягче) — по повторному замеру (tools/pk_farm.js)
   HERO_PVE: {
     // Маги
-    ilyria: 1.39, flare: 1.48, sirocco: 1.5, leblanc: 2.1, elnaeris: 1.08, aurelius: 1.15, orion: 1.39, zukra: 1.32, sanguine: 1.23, blaze: 1.3, gideon: 1.21, itilior: 1.74, torden: 1.45, brilda: 1.51,
+    ilyria: 1.39, flare: 1.48, sirocco: 1.3, leblanc: 1.93, elnaeris: 1.08, aurelius: 1.15, orion: 1.39, zukra: 1.32, sanguine: 1.23, blaze: 1.3, gideon: 1.06, itilior: 1.74, torden: 1.45, brilda: 1.51,
     // Ловкачи
-    tibor: 0.96, bohai: 0.94, ursus: 0.85, nairi: 0.65, malakor: 1.49, kira: 0.89, kassian: 0.96, faelin: 0.78, ingrid: 0.68,
+    tibor: 0.96, bohai: 0.94, ursus: 0.85, nairi: 0.65, malakor: 1.27, kira: 0.89, kassian: 0.96, faelin: 0.78, ingrid: 0.68,
     // Бойцы
     caldero: 0.8, emet: 1.27, taliesin: 0.95, vayald: 0.6, alamariel: 1.1, voldan: 0.89, wugazh: 0.9, vebrand: 0.88,
     // Защитники
@@ -242,7 +242,7 @@ module.exports = {
       race: 'Тёмный эльф', tagline: 'Возмездие из тени',
       hp: 135, dmg: 17, range: 170, cooldown: 750, speed: 165, projectile: 'shadow',
       color: 0x6a2a9a,
-      resource: { name: 'Мана', max: 130, regen: 5.5, color: '#4d8dff' },
+      resource: { name: 'Мана', max: 130, regen: 9, color: '#4d8dff' },
       skills: [
         { id: 'punishSeal', name: 'Печать кары', icon: '⛓️', cost: 20, cooldown: 8000,
           desc: 'Проклинает цель на 12 с: каждый её удар по Карателю отражает 50% урона обратно (удары героев — 40%).' },
@@ -364,7 +364,7 @@ module.exports = {
       hp: 120, dmg: 20, range: 210, cooldown: 900, speed: 150, projectile: 'leaf',
       color: 0x5fd17a,
       summons: true, // духи леса — временные спутники (server/pets.js)
-      resource: { name: 'Мана', max: 140, regen: 5.5, color: '#4d8dff' },
+      resource: { name: 'Мана', max: 140, regen: 9, color: '#4d8dff' },
       skills: [
         { id: 'naturesThorns', name: 'Шипы природы', icon: '🌵', cost: 35, cooldown: 8000,
           desc: 'Корни и шипы вокруг цели: урон ×1.3 всем в области и обездвиживание на 2 с.' },
@@ -385,7 +385,7 @@ module.exports = {
       hp: 95, dmg: 22, range: 220, cooldown: 900, speed: 160, projectile: 'illusion',
       color: 0xd04aa0,
       summons: true, // двойники — временные спутники (server/pets.js)
-      resource: { name: 'Мана', max: 140, regen: 5, color: '#4d8dff' },
+      resource: { name: 'Мана', max: 140, regen: 9.5, color: '#4d8dff' },
       skills: [
         { id: 'decoy', name: 'Двойник', icon: '👯', cost: 35, cooldown: 12000,
           desc: 'Иллюзорная копия на 8 с: монстры вокруг переключаются на неё и бьют её вместо Ле Блан.' },
@@ -491,7 +491,7 @@ module.exports = {
       tagline: 'Голос света',
       hp: 95, dmg: 18, range: 260, cooldown: 950, speed: 145, projectile: 'holy',
       color: 0xfff0b0,
-      resource: { name: 'Мана', max: 160, regen: 6, color: '#4d8dff' },
+      resource: { name: 'Мана', max: 160, regen: 11.5, color: '#4d8dff' },
       skills: [
         { id: 'healingPrayer', name: 'Молитва исцеления', icon: '🙏', cost: 35, cooldown: 9000,
           desc: 'Лечит 25% здоровья себе и союзникам в радиусе 180 и снимает с них ослабления.' },
@@ -534,7 +534,7 @@ module.exports = {
       hp: 105, dmg: 23, range: 250, cooldown: 1000, speed: 145, projectile: 'necro',
       color: 0x5fffb0,
       summons: true, // поднятые монстры — временные слуги (server/pets.js)
-      resource: { name: 'Мана', max: 150, regen: 8, color: '#4d8dff' },
+      resource: { name: 'Мана', max: 150, regen: 12, color: '#4d8dff' },
       skills: [
         { id: 'raiseCorpse', name: 'Поднятие мертвеца', icon: '🧟', cost: 30, cooldown: 5000,
           desc: 'Поднимает монстра, павшего рядом в последние 15 с, как слугу на 30 с — с его же силой и обликом. Армия — до 5 слуг.' },
@@ -744,7 +744,7 @@ module.exports = {
       hp: 110, dmg: 22, range: 240, cooldown: 900, speed: 150, projectile: 'moon',
       phases: { waxing: 'Растущая', full: 'Полная', waning: 'Убывающая', newmoon: 'Новолуние' }, // в начале — растущая
       color: 0xc8d0ff,
-      resource: { name: 'Мана', max: 150, regen: 5, color: '#4d8dff' },
+      resource: { name: 'Мана', max: 150, regen: 7, color: '#4d8dff' },
       skills: [
         { id: 'moonBeam', name: 'Лунный луч', icon: '🌙', cost: 25, cooldown: 4000,
           forms: { waxing: { name: 'Луч: урон', icon: '🌒' }, full: { name: 'Луч: исцеление', icon: '🌕' },
@@ -770,7 +770,7 @@ module.exports = {
       race: 'Ааракоа', tagline: 'Голос барханов',
       hp: 115, dmg: 19, range: 230, cooldown: 900, speed: 150, projectile: 'sand',
       color: 0xd8b878,
-      resource: { name: 'Мана', max: 140, regen: 6.5, color: '#4d8dff' },
+      resource: { name: 'Мана', max: 140, regen: 12.5, color: '#4d8dff' },
       skills: [
         { id: 'sandVortex', name: 'Песчаный вихрь', icon: '🌪️', cost: 30, cooldown: 6000,
           desc: 'Вихрь у цели: урон ×1.4 в радиусе 80 и ослепление (монстры бьют на 40% слабее) на 4 с. Оставляет песчаную зону на 12 с (до 4 зон).' },
@@ -790,7 +790,7 @@ module.exports = {
       race: 'Огненный джинн', tagline: 'Живое пламя',
       hp: 120, dmg: 20, range: 200, cooldown: 850, speed: 155, projectile: 'fireball',
       color: 0xff6a1a,
-      resource: { name: 'Мана', max: 130, regen: 7, color: '#4d8dff' },
+      resource: { name: 'Мана', max: 130, regen: 11, color: '#4d8dff' },
       skills: [
         { id: 'blazeBall', name: 'Огненный шар', icon: '🔥', cost: 20, cooldown: 4000,
           desc: 'Сгусток пламени: урон ×1.8 и поджог на 4 с. Жар +15.' },
@@ -810,7 +810,7 @@ module.exports = {
       race: 'Дварф', tagline: 'Резчик судьбы',
       hp: 175, dmg: 17, range: 120, cooldown: 850, speed: 135, projectile: 'rune',
       color: 0x5fb0ff,
-      resource: { name: 'Мана', max: 130, regen: 7.5, color: '#4d8dff' },
+      resource: { name: 'Мана', max: 130, regen: 10.5, color: '#4d8dff' },
       skills: [
         { id: 'carveRune', name: 'Вырезать руну', icon: '🔥', cost: 25, cooldown: 3000, formKey: 'rune',
           forms: { fire: { name: 'Руна огня', icon: '🔥' }, ward: { name: 'Руна защиты', icon: '🛡️' }, heal: { name: 'Руна лечения', icon: '💚' } },
@@ -832,7 +832,7 @@ module.exports = {
       hp: 110, dmg: 21, range: 230, cooldown: 900, speed: 150, projectile: 'soul',
       color: 0x8ad8ff,
       summons: true, // духи-помощники (server/pets.js)
-      resource: { name: 'Мана', max: 140, regen: 4.5, color: '#4d8dff' },
+      resource: { name: 'Мана', max: 140, regen: 6.5, color: '#4d8dff' },
       skills: [
         { id: 'gatherSouls', name: 'Сбор душ', icon: '👻', cost: 15, cooldown: 4000,
           desc: 'Собирает души всех монстров, павших в радиусе 260 за последние 15 с (+1 душа за каждого, до 20).' },
@@ -852,7 +852,7 @@ module.exports = {
       race: 'Человек', tagline: 'Шепчущий в бездну',
       hp: 120, dmg: 20, range: 240, cooldown: 900, speed: 145, projectile: 'dark',
       color: 0x8a2a5a,
-      resource: { name: 'Мана', max: 140, regen: 7, color: '#4d8dff' },
+      resource: { name: 'Мана', max: 140, regen: 10, color: '#4d8dff' },
       skills: [
         { id: 'darkPrayer', name: 'Тёмная молитва', icon: '🕯️', cost: 25, cooldown: 4000,
           desc: 'Урон ×1.6 цели и монстрам рядом с ней (радиус 70) и проклятие на 8 с: проклятые получают на 20% больше урона (+2% за каждый заряд тьмы).' },
@@ -873,7 +873,7 @@ module.exports = {
       hp: 140, dmg: 19, range: 210, cooldown: 900, speed: 145, projectile: 'water',
       color: 0x3a9ad8,
       summons: true, // морские духи (server/pets.js)
-      resource: { name: 'Мана', max: 140, regen: 6, color: '#4d8dff' },
+      resource: { name: 'Мана', max: 140, regen: 9.5, color: '#4d8dff' },
       skills: [
         { id: 'deepWave', name: 'Волна глубин', icon: '🌊', cost: 30, cooldown: 7000,
           desc: 'Волна вперёд на 200: урон ×1.6 всем на пути и отбрасывание.' },
@@ -894,7 +894,7 @@ module.exports = {
       hp: 110, dmg: 21, range: 230, cooldown: 900, speed: 150, projectile: 'sonic',
       color: 0x6ad8c8,
       summons: true, // утопленники-слуги (server/pets.js)
-      resource: { name: 'Мана', max: 150, regen: 5.5, color: '#4d8dff' },
+      resource: { name: 'Мана', max: 150, regen: 9, color: '#4d8dff' },
       skills: [
         { id: 'sirenSong', name: 'Песнь сирены', icon: '🎶', cost: 35, cooldown: 12000,
           desc: 'Очаровывает монстров в радиусе 200 на 4 с: они перестают атаковать и идут к ней. С 3+ зарядами песни очарованные монстры ещё и дерутся друг с другом.' },
@@ -914,7 +914,7 @@ module.exports = {
       race: 'Полярный эльф', tagline: 'Холод севера',
       hp: 105, dmg: 23, range: 280, cooldown: 950, speed: 145, projectile: 'frost',
       color: 0x8ad3ff,
-      resource: { name: 'Мана', max: 150, regen: 7, color: '#4d8dff' },
+      resource: { name: 'Мана', max: 150, regen: 11.5, color: '#4d8dff' },
       skills: [
         { id: 'iceArrow', name: 'Ледяная стрела', icon: '🧊', cost: 20, cooldown: 3000,
           desc: 'Копьё льда в цель: урон ×1.7 и +35 мороза.' },
@@ -935,7 +935,7 @@ module.exports = {
       hp: 115, dmg: 21, range: 220, cooldown: 900, speed: 150, projectile: 'fireball',
       flames: { spark: 'Искра', bonfire: 'Костёр', avalanche: 'Лавина' }, // в начале — костёр
       color: 0xffa020,
-      resource: { name: 'Мана', max: 140, regen: 4.5, color: '#4d8dff' },
+      resource: { name: 'Мана', max: 140, regen: 8.5, color: '#4d8dff' },
       skills: [
         { id: 'flameShift', name: 'Смена формы', icon: '🔄', cost: 0, costLabel: 'бесплатно', cooldown: 3000,
           forms: { spark: { name: 'Форма: Искра', icon: '✨' }, bonfire: { name: 'Форма: Костёр', icon: '🔥' }, avalanche: { name: 'Форма: Лавина', icon: '🌋' } },
@@ -958,7 +958,7 @@ module.exports = {
       hp: 240, dmg: 26, range: 58, cooldown: 1050, speed: 120, projectile: null,
       color: 0xff5a1a,
       fireImmune: true,
-      resource: { name: 'Мана', max: 120, regen: 6, color: '#4d8dff' },
+      resource: { name: 'Мана', max: 120, regen: 9, color: '#4d8dff' },
       skills: [
         { id: 'lavaStrike', name: 'Лавовый удар', icon: '👊', cost: 20, cooldown: 4000,
           desc: 'Раскалённый кулак: урон ×2, поджог на 4 с и лужа лавы под целью на 6 с.' },
@@ -978,7 +978,7 @@ module.exports = {
       race: 'Дварф', tagline: 'Голос глубин',
       hp: 170, dmg: 17, range: 210, cooldown: 950, speed: 135, projectile: 'stone',
       color: 0xa07a4a,
-      resource: { name: 'Мана', max: 130, regen: 6.5, color: '#4d8dff' },
+      resource: { name: 'Мана', max: 130, regen: 12, color: '#4d8dff' },
       skills: [
         { id: 'stoneSpike', name: 'Каменный шип', icon: '🗻', cost: 20, cooldown: 4000,
           desc: 'Шип из-под земли: урон ×1.8, монстр подброшен и оглушён на 1.2 с.' },
@@ -998,7 +998,7 @@ module.exports = {
       race: 'Горгона', tagline: 'Взгляд медузы',
       hp: 120, dmg: 20, range: 220, cooldown: 900, speed: 145, projectile: 'venom',
       color: 0x7ad84a,
-      resource: { name: 'Мана', max: 140, regen: 7, color: '#4d8dff' },
+      resource: { name: 'Мана', max: 140, regen: 10, color: '#4d8dff' },
       skills: [
         { id: 'gorgonGaze', name: 'Взгляд горгоны', icon: '👁️', cost: 30, cooldown: 7000,
           desc: 'Конус на 200 вперёд: монстры замирают на 1.2 с, получают +50 окаменения и урон каждую секунду 4 с.' },
@@ -1018,7 +1018,7 @@ module.exports = {
       race: 'Лесной тролль', tagline: 'Живая кора',
       hp: 270, dmg: 23, range: 60, cooldown: 1100, speed: 115, projectile: null,
       color: 0x6a9a3a,
-      resource: { name: 'Мана', max: 120, regen: 5, color: '#4d8dff' },
+      resource: { name: 'Мана', max: 120, regen: 8, color: '#4d8dff' },
       skills: [
         { id: 'rootLash', name: 'Хлыст корней', icon: '🌿', cost: 20, cooldown: 5000,
           desc: 'Корни хлещут цель до 200: урон ×1.5 и притягивают монстра к троллю.' },
