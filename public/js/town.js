@@ -15,13 +15,14 @@ window.Town = (() => {
   const placeImg = (id) => `<img class="place-ic" src="assets/ui/place_${id}.webp" alt="">`;
   const NAV_TITLE = { '⚔️ Игра': 'play', '⚙️ Настройки': 'more', '🧙 Персонаж': 'hero', '🎒 Инвентарь': 'bag' };
   const PANEL_BG = { '🏟️': 'arena', '💀': 'survival', '🔨': 'smith', '🏛️': 'auction', '📦': 'warehouse', '⚔️': 'equip', '🧪': 'alchemy', '💠': 'runes', '🍺': 'tavern', '🛠️': 'alchemy', '📖': 'trainer', '📜': 'quests', '🎰': 'gacha', '🌀': 'teleport', '💎': 'store', '🛡️': 'clan', '🎟️': 'pass' };
+  const LOT_TITLE = { '🎟️ Лотерея Фортуны': 1, '🎟️ Розыгрыш': 1 }; // свои картинка в заголовке и фон
   function open(title, body, cls = '') {
     const em = Object.keys(TITLE_ART).find((e) => title.startsWith(e + ' '));
     if (NAV_TITLE[title]) $('sheetTitle').innerHTML = `<img class="place-ic" src="assets/ui/nav_${NAV_TITLE[title]}.webp" alt="">` + title.slice(title.indexOf(' ') + 1);
-    else if (em) $('sheetTitle').innerHTML = placeImg(TITLE_ART[em]) + title.slice(em.length + 1).replace(/[<&]/g, '');
+    else if (em) $('sheetTitle').innerHTML = placeImg(LOT_TITLE[title] ? 'lottery' : TITLE_ART[em]) + title.slice(em.length + 1).replace(/[<&]/g, '');
     else $('sheetTitle').textContent = title;
     // Нарисованный фон окна (assets/ui/bg_<имя>.webp) для арены, выживания и кузницы
-    const bg = !NAV_TITLE[title] && Object.entries(PANEL_BG).find(([e]) => title.startsWith(e + ' '));
+    const bg = LOT_TITLE[title] ? [0, 'lottery'] : !NAV_TITLE[title] && Object.entries(PANEL_BG).find(([e]) => title.startsWith(e + ' '));
     $('sheet').querySelector('.sheet-card').className = 'sheet-card l2-panel ' + cls + (bg ? ' bg-' + bg[1] : '');
     const sb = $('sheetBody');
     sb.innerHTML = '';
@@ -335,13 +336,13 @@ window.Town = (() => {
           <small>Наборов призов: ${L.sets}${L.nextSet ? ` · следующий набор через ${fmtN(L.nextSet)} билетов` : ' (максимум)'}</small>
           ${L.nextSet ? `<div class="lot-bar"><i style="width:${Math.round(100 * (1 - L.nextSet / L.cfg.setPer))}%"></i></div>` : ''}</div>
         <div class="ic-sec">Мои билеты</div>
-        <div class="lot-mine"><div><b>${fmtN(L.mine.m)}</b><small>обычных</small></div><div><b>${fmtN(L.mine.g)}</b><small>самоцветных</small></div><div><b>✨ ${fmtN(L.dust)}</b><small>пыли удачи</small></div></div>
+        <div class="lot-mine"><div><img class="lot-ic" src="assets/ui/ic_lotTicket.webp" alt=""><b>${fmtN(L.mine.m)}</b><small>обычных</small></div><div><img class="lot-ic" src="assets/ui/ic_lotGem.webp" alt=""><b>${fmtN(L.mine.g)}</b><small>самоцветных</small></div><div><img class="lot-ic" src="assets/ui/ic_lotDust.webp" alt=""><b>${fmtN(L.dust)}</b><small>пыли удачи</small></div></div>
         <div class="lot-day"></div>
         <div class="ic-sec">Купить билеты</div>
         <p class="sheet-hint">Половина цены — в фонд недели, половина сгорает. Самоцветные билеты играют только на игровые призы и фонд самоцветов.</p>
         <div class="dice-row lot-gold"></div><div class="dice-row lot-gem"></div>
         <div class="ic-sec">Призы недели</div><div class="lot-prizes"></div>
-        ${L.lucky ? `<div class="tw-banner items"><b>🍀 Клан удачи прошлой недели</b><small class="notr lot-lucky"></small></div>` : ''}
+        ${L.lucky ? `<div class="tw-banner items has-art"><img class="tw-art" src="assets/ui/ic_lotClan.webp" alt=""><b>🍀 Клан удачи прошлой недели</b><small class="notr lot-lucky"></small></div>` : ''}
         <details class="lot-rules"><summary>Как получить билеты и правила</summary><small>
           • Билет дня в этом окне — ${L.day.n}, серия ${L.day.need} дней подряд — вдвое больше<br>
           • Монстры (иногда), полубосс — 2, босс данжа — 5, мировой босс — 30<br>
@@ -354,8 +355,8 @@ window.Town = (() => {
           • Клан удачи: больше всего билетов у участников, у кого их ${L.cfg.clanMin}+ (нужно ${L.cfg.clanMembers} таких) — каждому из них ✨ и ларец</small></details>`);
       // Отсчёт
       const left = box.querySelector('.lot-left'), end = Date.now() + L.left;
-      const tick = () => { if (!document.body.contains(left)) return clearInterval(tm); left.textContent = fmtLeft(end - Date.now()); };
-      const tm = setInterval(tick, 30000); tick();
+      left.textContent = fmtLeft(L.left); // окно ещё не на экране — первый раз пишем сразу
+      const tm = setInterval(() => { if (!document.body.contains(left)) return clearInterval(tm); left.textContent = fmtLeft(end - Date.now()); }, 30000);
       const go = box.querySelector('.lot-go-my'); if (go) go.onclick = () => again(1);
       if (L.lucky) box.querySelector('.lot-lucky').textContent = `[${L.lucky.tag}] ${L.lucky.name} · ${fmtN(L.lucky.n)} билетов, участников ${L.lucky.members}`;
       // Билет дня и серия
@@ -400,7 +401,7 @@ window.Town = (() => {
     };
     // Лавка Фортуны
     const shop = () => {
-      const box = el(`<div class="pass-head"><b>✨ Пыль удачи: ${fmtN(L.dust)}</b><small>Без приза в розыгрыше — 1 пыль за каждые ${L.cfg.dustPer} билетов</small></div><div class="lot-shop"></div>`);
+      const box = el(`<div class="pass-head lot-dust"><img class="lot-ic" src="assets/ui/ic_lotDust.webp" alt=""><b>✨ Пыль удачи: ${fmtN(L.dust)}</b><small>Без приза в розыгрыше — 1 пыль за каждые ${L.cfg.dustPer} билетов</small></div><div class="lot-shop"></div>`);
       for (const x of L.shop) {
         const row = el(`<div class="top-row"><span>${x.icon}</span><b>${x.name}</b><button class="l2-btn" ${x.own || L.dust < x.price ? 'disabled' : ''}>${x.own ? '✓ есть' : `${x.price} ✨`}</button></div>`).firstElementChild;
         row.querySelector('button').onclick = async () => { if (!(await askGram(`Купить «${x.name}» за ${x.price} пыли удачи?`))) return; done(2)(await lot('shop', { id: x.id })); };
@@ -435,7 +436,7 @@ window.Town = (() => {
   // Анимация розыгрыша: барабан крутит номера, затем приз и победитель — по одному
   function lotShow(h) {
     const won = h.prizes.filter((z) => z.who);
-    const box = el(`<div class="lot-show"><div class="lot-drum notr">№ —</div><div class="lot-cur"></div><div class="lot-feed"></div><button class="l2-btn wide lot-skip">Показать всё</button><button class="l2-btn wide lot-back">🎟️ К лотерее</button></div>`);
+    const box = el(`<div class="lot-show"><img class="lot-drum-art" src="assets/ui/lot_drum.webp" alt=""><div class="lot-drum notr">№ —</div><div class="lot-cur"></div><div class="lot-feed"></div><button class="l2-btn wide lot-skip">Показать всё</button><button class="l2-btn wide lot-back">🎟️ К лотерее</button></div>`);
     open('🎟️ Розыгрыш', box);
     const drum = box.querySelector('.lot-drum'), cur = box.querySelector('.lot-cur'), feed = box.querySelector('.lot-feed');
     let i = 0, stop = false;
