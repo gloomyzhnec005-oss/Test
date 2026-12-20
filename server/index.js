@@ -472,6 +472,10 @@ const launchInfo = () => ({ links: { channel: S.channel || '', chat: S.chat || '
 // ---------- API для партнёров: другая игра проверяет задание «достигни уровня N» по Telegram ID игрока ----------
 // GET /api/partner/check?tg_id=123&min_level=10, заголовок X-Api-Key (ключ — админка → Сообщество → «API для партнёров»).
 // Отдаём только уровень, дату регистрации и пришёл ли игрок по ссылке партнёра — без имён и других данных. Описание: docs/PARTNER_API.md
+// Метки партнёра: его код p_… и любые слова из ссылки startapp=utm_<слово>, которые админ привязал к нему (поле utms)
+const utmOf = (src) => { const m = /utm_([a-z0-9_-]{1,40})$/i.exec(String(src || '')); return m ? m[1].toLowerCase() : ''; };
+// Своя ссылка партнёра с любым словом — как у Gift Kombat: startapp=p_xxxxxxxxutm_<слово> (можно p_xxxxxxxx_utm_ / -utm_) — без настройки в админке
+const partnerOwns = (P, src) => !!src && (src === P.code || (!!utmOf(src) && ((P.utms || []).includes(utmOf(src)) || (String(src).startsWith(P.code) && /^[-_]?utm_/.test(String(src).slice(P.code.length))))));
 const partnerHits = new Map(); // ключ → [минута, запросов] — не больше 600 запросов в минуту на ключ
 function partnerAuth(req, res) {
   res.set('Cache-Control', 'no-store');
@@ -493,45 +497,93 @@ app.get('/api/partner/check', (req, res) => {
   const has = !!(pr && (pr.heroes || []).length);
   const level = has ? Math.max(1, ...Object.values(pr.chars || {}).map((c) => c.level || 1)) : 0;
   res.json({ ok: true, tg_id: Number(id), registered: has, level, min_level: need, done: has && level >= need,
-    registered_at: has && pr.created ? new Date(pr.created).toISOString() : null, from_partner: !!(pr && pr.tgInfo && pr.tgInfo.src === P.code) });
+    registered_at: has && pr.created ? new Date(pr.created).toISOString() : null, from_partner: !!(pr && pr.tgInfo && partnerOwns(P, pr.tgInfo.src)), utm: (pr && pr.tgInfo && partnerOwns(P, pr.tgInfo.src) && utmOf(pr.tgInfo.src)) || null });
 });
 // 20.12: статистика по метке партнёра — сколько пришло по ссылке, дошло до уровней, вернулось, заплатило. Только числа, без игроков.
-// GET /api/partner/stats?from=2026-12-01&to=2026-12-31&levels=2,5,10 (даты — МСК, по дню регистрации). Страница для людей: /partner
-const partnerStatsCache = new Map(); // ключ запроса → [время, ответ] — пересчёт не чаще раза в минуту
-app.get('/api/partner/stats', (req, res) => {
-  const P = partnerAuth(req, res); if (!P) return;
-  const day = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '');
-  const from = day(req.query.from), to = day(req.query.to);
-  const levels = [...new Set(String(req.query.levels || '2,5,10,20').split(',').map((x) => Math.floor(Number(x))).filter((x) => x >= 1 && x <= 1000))].sort((a, b) => a - b).slice(0, 8);
-  const ck = [P.code, from, to, levels.join(',')].join('|'), hit = partnerStatsCache.get(ck);
-  if (hit && Date.now() - hit[0] < 60e3) return res.json(hit[1]);
+// Подсчёт по меткам: match(src) → название метки (или null — чужой игрок). Общий для API, страницы /partner и команды /stats в боте
+function partnerCount(match, { from = '', to = '', levels = [2, 5, 10, 20] } = {}) {
   const mskDay = (t) => new Date(t + 3 * 36e5).toISOString().slice(0, 10), today = mskDay(Date.now());
   const act = Econ.activity ? Econ.activity() : {}, actDays = Object.keys(act).sort();
   const next = (k) => mskDay(Date.parse(k + 'T12:00:00Z') + 864e5);
   const blank = () => ({ opened: 0, registered: 0, levels: Object.fromEntries(levels.map((l) => [l, 0])), d1: 0, d1_base: 0, payers: 0 });
-  const tot = blank(), byDay = {};
+  const tot = blank(), byDay = {}, byUtm = {};
   for (const [uid, pr] of Object.entries(profiles)) {
-    if (!pr.tgInfo || pr.tgInfo.src !== P.code) continue;
+    const lab = pr.tgInfo && pr.tgInfo.src ? match(pr.tgInfo.src) : null;
+    if (lab == null) continue;
     const d0 = mskDay(pr.created || 0);
     if ((from && d0 < from) || (to && d0 > to)) continue;
-    const row = (byDay[d0] ??= blank());
-    for (const r of [tot, row]) r.opened++;
+    const rows = [tot, (byDay[d0] ??= blank()), (byUtm[lab] ??= blank())];
+    for (const r of rows) r.opened++;
     if (!(pr.heroes || []).length) continue;
     const lvl = Math.max(1, ...Object.values(pr.chars || {}).map((c) => c.level || 1));
     const paid = (pr.payments || []).some((x) => x.charge && !x.refunded && !/^(dev|zbt)/.test(x.charge)) || !!(pr.gram && pr.gram.tot && pr.gram.tot.dep > 0);
     const k1 = next(d0), d1known = k1 < today && actDays.length && d0 >= actDays[0];
-    for (const r of [tot, row]) {
+    for (const r of rows) {
       r.registered++;
       for (const l of levels) if (lvl >= l) r.levels[l]++;
       if (d1known) { r.d1_base++; if (act[k1] && act[k1][uid]) r.d1++; }
       if (paid) r.payers++;
     }
   }
-  const out = { ok: true, partner: P.name, tag: P.code, from: from || null, to: to || null, updated_at: new Date().toISOString(), total: tot,
-    days: Object.keys(byDay).sort().reverse().map((d) => ({ date: d, ...byDay[d] })) };
+  return { total: tot, byDay, byUtm };
+}
+// GET /api/partner/stats?from=2026-12-01&to=2026-12-31&levels=2,5,10&utm=onegift (даты — МСК, по дню регистрации). Страница для людей: /partner
+const partnerStatsCache = new Map(); // ключ запроса → [время, ответ] — пересчёт не чаще раза в минуту
+app.get('/api/partner/stats', (req, res) => {
+  const P = partnerAuth(req, res); if (!P) return;
+  const day = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '');
+  const from = day(req.query.from), to = day(req.query.to);
+  const levels = [...new Set(String(req.query.levels || '2,5,10,20').split(',').map((x) => Math.floor(Number(x))).filter((x) => x >= 1 && x <= 1000))].sort((a, b) => a - b).slice(0, 8);
+  const utm = String(req.query.utm || '').toLowerCase().replace(/^utm_/, '');
+  const ck = [P.code, from, to, levels.join(','), utm, (P.utms || []).join(',')].join('|'), hit = partnerStatsCache.get(ck);
+  if (hit && Date.now() - hit[0] < 60e3) return res.json(hit[1]);
+  const c = partnerCount((src) => { if (!partnerOwns(P, src)) return null; const k = utmOf(src) || P.code; return !utm || k === utm ? k : null; }, { from, to, levels });
+  const all = partnerCount((src) => (partnerOwns(P, src) ? utmOf(src) || P.code : null), { from: '', to: '', levels: [] }); // все метки, по которым кто-то приходил
+  const out = { ok: true, partner: P.name, tag: P.code, utms: [...new Set([...(P.utms || []), ...Object.keys(all.byUtm).filter((k) => k !== P.code)])].sort(), utm: utm || null, from: from || null, to: to || null, updated_at: new Date().toISOString(), total: c.total,
+    by_utm: Object.keys(c.byUtm).sort().map((k) => ({ utm: k, ...c.byUtm[k] })),
+    days: Object.keys(c.byDay).sort().reverse().map((d) => ({ date: d, ...c.byDay[d] })) };
   partnerStatsCache.set(ck, [Date.now(), out]); if (partnerStatsCache.size > 200) partnerStatsCache.clear();
   res.json(out);
 });
+// Команда /stats в боте: админам (ADMIN_TG_IDS) — любая метка; партнёру (его Telegram ID в админке) — только его метки
+function botStats(tgId, arg) {
+  const admins = String(process.env.ADMIN_TG_IDS || '').split(/[\s,]+/).filter(Boolean), isAdm = admins.includes(String(tgId));
+  const mine = (S.partnerApi || []).filter((P) => (P.tg || []).includes(String(tgId)));
+  if (!isAdm && !mine.length) return null;
+  const parts = String(arg || '').trim().split(/\s+/).filter(Boolean), dd = parts.filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x));
+  const want = (parts.find((x) => !/^\d{4}-\d{2}-\d{2}$/.test(x)) || '').toLowerCase();
+  const from = dd[0] || '', to = dd[1] || '', levels = [2, 5, 10];
+  const pc = (a, b) => (b ? ` · ${Math.round((100 * a) / b)}%` : '');
+  const fmt = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  const when = from || to ? `${from || '…'} — ${to || 'сегодня'}` : 'за всё время';
+  const upd = new Date(Date.now() + 3 * 36e5).toISOString().slice(5, 16).replace(/(\d\d)-(\d\d)T/, '$2.$1, ') + ' МСК';
+  if (!want) { // список своих меток
+    const list = isAdm ? S.partnerApi || [] : mine;
+    const lines = [];
+    for (const P of list) {
+      const c = partnerCount((src) => (partnerOwns(P, src) ? utmOf(src) || P.code : null), { from, to, levels });
+      lines.push(`🤝 ${P.name}: открыли ${fmt(c.total.opened)}, зарегистрировались ${fmt(c.total.registered)}`);
+      for (const k of Object.keys(c.byUtm).sort()) lines.push(`   • ${k === P.code ? P.code : 'utm_' + k}: ${fmt(c.byUtm[k].opened)} / ${fmt(c.byUtm[k].registered)}`);
+      if (!Object.keys(c.byUtm).length) lines.push(`   метки: ${[P.code, ...(P.utms || []).map((u) => 'utm_' + u)].join(', ')} — пока никого`);
+    }
+    return `📊 Ваши метки · ${when}\n\n${lines.join('\n') || 'Партнёров нет'}\n\nПодробно: /stats utm_<метка>  (можно с датами: /stats utm_<метка> 2026-12-01 2026-12-31)`;
+  }
+  const u = want.replace(/^utm_/, ''), isCode = /^p_[a-z0-9]+$/.test(want);
+  const pool = isAdm ? S.partnerApi || [] : mine;
+  const owner = pool.find((P) => (isCode ? P.code === want : (P.utms || []).includes(u))) || (!isCode && pool.find((P) => Object.values(profiles).some((pr) => pr.tgInfo && utmOf(pr.tgInfo.src) === u && partnerOwns(P, pr.tgInfo.src))));
+  if (!isAdm && !owner) return 'Нет такой метки среди ваших. Список ваших меток: /stats';
+  // партнёру — только его игроки с этим словом; админу — все с этим словом
+  const mineSrc = (src) => isAdm || mine.some((P) => partnerOwns(P, src));
+  const c = partnerCount((src) => (isCode ? (src === want ? want : null) : (utmOf(src) === u && mineSrc(src) ? u : null)), { from, to, levels });
+  const t = c.total;
+  return `📊 ${isCode ? want : u}${owner ? ` · ${owner.name}` : ''} · ${when}\nОбновлено ${upd}\n\n`
+    + `👥 Открыли игру (новые): ${fmt(t.opened)}\n`
+    + `🎮 Зарегистрировались: ${fmt(t.registered)}${pc(t.registered, t.opened)}\n`
+    + levels.map((l) => `Уровень ${l} и выше: ${fmt(t.levels[l])}${pc(t.levels[l], t.registered)}`).join('\n') + '\n'
+    + `🔁 Вернулись на следующий день: ${t.d1_base ? `${fmt(t.d1)} из ${fmt(t.d1_base)}${pc(t.d1, t.d1_base)}` : 'пока рано считать'}\n`
+    + `💰 Делали покупки: ${fmt(t.payers)}\n\n`
+    + `Считаются только новые игроки: кто впервые открыл игру по этой ссылке.`;
+}
 app.get('/partner', (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'partner.html')));
 app.get('/api/status', (req, res) => res.json({ online: onlineInfo(), ...launchInfo() }));
 // «Напомнить об открытии» — бот напишет в момент открытия
@@ -4571,7 +4623,7 @@ app.use((err, req, res, next) => { if (err && (err.type === 'request.aborted' ||
 server.listen(PORT, () => {
   console.log(`MMORPG сервер запущен: http://localhost:${PORT}`);
   if (BOT_TOKEN && process.env.RUN_BOT !== 'false') bot = require('../bot/bot')({ onStart: (id) => noteBotUser(id), links: () => ({ channel: S.channel || '', chat: S.chat || '', bug: S.bugChat || '' }), onPaid, isValidPayload, profiles: () => profiles, save: () => saveProfiles(),
-    onNotify: (tgId) => { const pr = profiles['tg' + tgId]; if (!pr) return null; pr.notifyOff = !pr.notifyOff; if (!pr.notifyOff) pr.pushBlocked = false; saveProfiles(); return !pr.notifyOff; } });
+    stats: (tgId, arg) => botStats(tgId, arg), onNotify: (tgId) => { const pr = profiles['tg' + tgId]; if (!pr) return null; pr.notifyOff = !pr.notifyOff; if (!pr.notifyOff) pr.pushBlocked = false; saveProfiles(); return !pr.notifyOff; } });
 });
 // Возврат Stars кнопкой в админке; игроку — сообщение от бота
 // Возврат звёзд: вычесть из вложений ЗБТ (иначе кредит выдался бы и за возвращённые деньги)
