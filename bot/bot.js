@@ -3,7 +3,7 @@
 require('dotenv').config({ quiet: true });
 const { Telegraf, Markup } = require('telegraf');
 
-module.exports = function startBot({ onPaid, isValidPayload, onNotify, profiles, save, links, onStart } = {}) {
+module.exports = function startBot({ onPaid, isValidPayload, onNotify, profiles, save, links, onStart, stats } = {}) {
   const { BOT_TOKEN, WEBAPP_URL } = process.env;
   if (!BOT_TOKEN || !WEBAPP_URL) {
     console.error('Укажите BOT_TOKEN и WEBAPP_URL (https) в .env');
@@ -53,6 +53,12 @@ module.exports = function startBot({ onPaid, isValidPayload, onNotify, profiles,
   const terms = (ctx, anchor = '') => ctx.reply(ru(ctx) ? 'Пользовательское соглашение и политика конфиденциальности:' : 'Terms of Service and Privacy Policy:',
     Markup.inlineKeyboard([Markup.button.url(ru(ctx) ? '📄 Открыть' : '📄 Open', `${site}/terms.html${ru(ctx) ? '' : '?lang=en'}${anchor}`)]));
   bot.command('terms', (ctx) => terms(ctx));
+  // Статистика по меткам ссылок (startapp=utm_<слово>): только админам и партнёрам, чьи Telegram ID вписаны в админке; только в личке
+  bot.command('stats', (ctx) => {
+    if (ctx.chat && ctx.chat.type !== 'private') return ctx.reply('Статистика — только в личке с ботом.');
+    const t = stats ? stats(ctx.from.id, String(ctx.message.text || '').replace(/^\/stats(@\w+)?/i, '')) : null;
+    return ctx.reply(t == null ? `Нет доступа. Ваш Telegram ID: ${ctx.from.id} — передайте его администратору игры.` : t);
+  });
   bot.command('privacy', (ctx) => terms(ctx, '#privacy'));
 
   // Поддержка по покупкам: /paysupport → следующее сообщение игрока уходит администраторам (ADMIN_TG_IDS),

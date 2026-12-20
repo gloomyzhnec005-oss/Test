@@ -1064,9 +1064,14 @@ module.exports = function createAdmin(ctx) {
       if (d.set.partnerApi !== undefined) {
         const rnd = (n) => require('crypto').randomBytes(n).toString('hex');
         const old = new Map((settings.partnerApi || []).map((x) => [x.key, x]));
+        const taken = new Set(); // одна utm-метка — у одного партнёра
         settings.partnerApi = String(d.set.partnerApi).split('\n').map((l) => l.split('|').map((x) => x.trim())).filter((a) => a[0]).slice(0, 20)
           .map((a) => { const key = /^[a-f0-9]{32,64}$/.test(a[1] || '') ? a[1] : rnd(24), code = /^p_[a-z0-9]{4,20}$/.test(a[2] || '') ? a[2] : 'p_' + rnd(4);
-            return { name: a[0].slice(0, 40), key, code, n: (old.get(key) || {}).n || 0 }; });
+            // 4-е поле — utm-метки через запятую (onegift, nyanrace или utm_onegift); 5-е — Telegram ID тех, кому бот покажет /stats
+            const utms = String(a[3] || '').split(',').map((x) => x.trim()).map((x) => x.toLowerCase().replace(/^utm_/, '')).filter((x) => /^[a-z0-9_-]{1,40}$/.test(x) && !taken.has(x)).slice(0, 50);
+            utms.forEach((x) => taken.add(x));
+            const tg = String(a[4] || '').split(/[\s,]+/).filter((x) => /^\d{3,15}$/.test(x)).slice(0, 10);
+            return { name: a[0].slice(0, 40), key, code, utms, tg, n: (old.get(key) || {}).n || 0 }; });
       }
       if (d.set.openAt !== undefined) settings.openAt = Math.max(0, Number(d.set.openAt) || 0);
       if (d.set.releaseAt !== undefined && !settings.zbtReleased) { settings.releaseAt = Math.max(0, Number(d.set.releaseAt) || 0); settings.relRem = {}; } // новая дата — напоминания заново

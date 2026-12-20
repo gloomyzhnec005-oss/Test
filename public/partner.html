@@ -36,6 +36,7 @@
     <label>С / From<input id="from" type="date"></label>
     <label>По / To<input id="to" type="date"></label>
     <label>Уровни / Levels<input id="levels" value="2,5,10,20" size="10"></label>
+    <label>Метка / Label<select id="utm"><option value="">Все / All</option></select></label>
     <button>Показать / Show</button>
   </form>
   <div id="out"></div>
@@ -53,17 +54,22 @@
     const q = new URLSearchParams({ levels: $('levels').value });
     if ($('from').value) q.set('from', $('from').value);
     if ($('to').value) q.set('to', $('to').value);
+    if ($('utm').value) q.set('utm', $('utm').value);
     $('out').innerHTML = '<div class="muted">Загрузка…</div>';
     try {
       const r = await fetch('/api/partner/stats?' + q, { headers: { 'X-Api-Key': key } });
       const d = await r.json();
       if (!d.ok) { $('out').innerHTML = `<div class="err">Ошибка / Error: ${esc(d.error)}</div>`; return; }
       const t = d.total, lv = Object.keys(t.levels);
+      const sel = $('utm'), cur = sel.value; sel.innerHTML = '<option value="">Все / All</option>' + (d.utms || []).map((u) => `<option value="${esc(u)}">utm_${esc(u)}</option>`).join(''); sel.value = cur;
       const card = (n, v, sub) => `<div class="card"><b>${v}</b>${n}${sub ? `<div class="muted">${sub}</div>` : ''}</div>`;
       let h = `<div class="muted">${esc(d.partner)} · метка ${esc(d.tag)} · ${new Date(d.updated_at).toLocaleString()}</div><div class="cards">`
         + card('Открыли игру / Opened', t.opened) + card('Создали героя / Registered', t.registered, pc(t.registered, t.opened))
         + lv.map((l) => card(`Уровень ${l}+ / Level ${l}+`, t.levels[l], pc(t.levels[l], t.registered))).join('')
         + card('Вернулись на 2-й день / D1', pc(t.d1, t.d1_base), `${t.d1} из ${t.d1_base}`) + card('Платили / Payers', t.payers) + '</div>';
+      const row = (n, x) => `<tr><td>${n}</td><td>${x.opened}</td><td>${x.registered}</td>${lv.map((l) => `<td>${x.levels[l]}</td>`).join('')}<td>${pc(x.d1, x.d1_base)}</td><td>${x.payers}</td></tr>`;
+      if (!d.utm && (d.by_utm || []).length > 1) h += `<div class="wrap"><table><tr><th>Метка / Label</th><th>Открыли</th><th>Герой</th>${lv.map((l) => `<th>Ур. ${l}+</th>`).join('')}<th>D1</th><th>Платили</th></tr>`
+        + d.by_utm.map((x) => row(esc(x.utm === d.tag ? x.utm : 'utm_' + x.utm), x)).join('') + '</table></div>';
       h += `<div class="wrap"><table><tr><th>Дата (МСК) / Date</th><th>Открыли</th><th>Герой</th>${lv.map((l) => `<th>Ур. ${l}+</th>`).join('')}<th>D1</th><th>Платили</th></tr>`
         + d.days.map((x) => `<tr><td>${x.date}</td><td>${x.opened}</td><td>${x.registered}</td>${lv.map((l) => `<td>${x.levels[l]}</td>`).join('')}<td>${pc(x.d1, x.d1_base)}</td><td>${x.payers}</td></tr>`).join('')
         + '</table></div>';
@@ -71,6 +77,7 @@
     } catch (e) { $('out').innerHTML = `<div class="err">Нет связи / Network error</div>`; }
   }
   $('f').addEventListener('submit', (e) => { e.preventDefault(); load(); });
+  $('utm').addEventListener('change', load);
   if ($('key').value) load();
 })();
 </script>
