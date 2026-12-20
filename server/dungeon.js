@@ -1143,18 +1143,19 @@ module.exports = function createDungeons(d) {
   const tooStrong = (s, uid) => heroLvl(uid) > TOWN_LV[s.z.town][1] + OVER_WORLD;
   function exitReward(s, uid, w, trial) {
     if (w < 1) return;
-    const pr = d.getProfile(uid), k = trial ? 1.5 : 1, t = s.z.tier, W = Math.min(30, w);
+    // 20.12: награда растёт до 60 волн (было 30): ларец за каждые 10, ядро мира за каждые 20, чертёж за каждые 30; золото после 30-й — линейно
+    const pr = d.getProfile(uid), k = trial ? 1.5 : 1, t = s.z.tier, W = Math.min(30, w), W2 = Math.min(60, w);
     const o = [...players.values()].find((x) => x.uid === uid && !x.offline);
     if (tooStrong(s, uid)) {
       const msg = `🏆 Пройдено волн — ${w}. Награда за прохождение — только в выживании своего мира: ваш герой сильнее этого мира (потолок ${TOWN_LV[s.z.town][1]} ур.)`;
       if (o) o.socket.emit('chat', { sys: true, text: msg }); else d.notifyUid(uid, msg);
       return;
     }
-    const gold = Math.round(8 * (s.lv + 4) * (W * (W + 1) / 2) * (X.bal2() ? 0.25 : 1) * k);
-    const mats = { [`ore${t}`]: Math.round(W * k), [`ess${t}`]: Math.round(Math.floor(W / 2) * k) };
-    if (W >= 10) mats.chestWander = Math.round((W >= 20 ? 2 : 1) * k);
-    if (W >= 20) mats[`core${t}`] = Math.round(k);
-    if (W >= 30) mats.bpBox = 1;
+    const gold = Math.round(8 * (s.lv + 4) * (W * (W + 1) / 2 + 30 * (W2 - W)) * (X.bal2() ? 0.25 : 1) * k);
+    const mats = { [`ore${t}`]: Math.round(W2 * k), [`ess${t}`]: Math.round(Math.floor(W2 / 2) * k) };
+    if (W2 >= 10) mats.chestWander = Math.round(Math.floor(W2 / 10) * k);
+    if (W2 >= 20) mats[`core${t}`] = Math.round(Math.floor(W2 / 20) * k);
+    if (W2 >= 30) mats.bpBox = Math.floor(W2 / 30);
     for (const [m, n] of Object.entries(mats)) if (n > 0) I.addMat(pr, m, n);
     let xp = 0;
     if (o && d.grantXp) { xp = Math.round(Math.min(X.XP_HOUR(o.char.level) * 0.5 / 30, X.XP_BASE(o.char.level) * 0.01) * W * k); d.grantXp(o, xp, 0, true); } // 30 волн — как полчаса охоты в данже своего уровня, но не больше 30% уровня
@@ -1219,8 +1220,8 @@ module.exports = function createDungeons(d) {
       if (!o.autofarm && o.survAfW !== s.wave) pr.survMan = Math.max(pr.survMan, s.wave); // 19.12: волна без автобоя — ручной рекорд (до него работает автобой)
       d.quest(o.uid, 'survival', s.wave, { town: s.z.town, strong: tooStrong(s, o.uid) }); // сильнее мира — ивент «Волна за волной» не засчитывает
       o.socket.emit('chat', { sys: true, text: `Волна ${s.wave} пройдена! +${gold} 💰 · рекорд: ${pr.survivalBest}` });
-      // Каждая 10-я волна — шанс на чертёж мира (16.12: I–II мир 10%, III–IV 5%, раньше был гарантирован), иначе 10% — ресурс данжа этого мира
-      if (s.wave % 10 === 0) { const bp = Math.random() < (z.tier >= 3 ? 0.05 : 0.1) && I.rollBlueprint(z.tier, I.BP_RAR[z.tier][0], false, I.classOf(o.heroId)); if (bp) d.giveMats(o, pr, { [bp]: 1 }, o); }
+      // Каждая 10-я волна — шанс на чертёж мира (20.12: I–II мир 15%, III–IV 8%; 16.12 было 10% / 5%), иначе 10% — ресурс данжа этого мира
+      if (s.wave % 10 === 0) { const bp = Math.random() < (z.tier >= 3 ? 0.08 : 0.15) && I.rollBlueprint(z.tier, I.BP_RAR[z.tier][0], false, I.classOf(o.heroId)); if (bp) d.giveMats(o, pr, { [bp]: 1 }, o); }
       else if (Math.random() < 0.1) d.giveMats(o, pr, { [I.resId(z.tier, Math.floor(Math.random() * 6))]: 1 }, o);
       d.markDirty(o);
     }

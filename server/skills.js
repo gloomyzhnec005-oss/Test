@@ -619,7 +619,7 @@ const SKILLS = {
         if (el === 'fire') { m.burnUntil = tn + 4000; m.dots = (m.dots || []).concat({ until: tn + 4000, dps: p.dmg * 0.35 * pw, by: p.id }); }
         if (el === 'ice') m.slowUntil = Math.max(m.slowUntil || 0, tn + 4000);
         if (el === 'earth') m.stunUntil = Math.max(m.stunUntil || 0, tn + 1200);
-        ctx.damageMonster(p, m, p.dmg * 1.6 * pw * [1, 0.8, 0.6][i]);
+        ctx.damageMonster(p, m, p.dmg * 1.3 * pw * [1, 0.8, 0.6][i]);
       });
     }, el === 'lightning' ? 0 : flight);
     return null;
@@ -631,10 +631,10 @@ const SKILLS = {
     const pw = p.castPower || 1, el = p.form, r = 120, x = t.x, y = t.y;
     ctx.pushFx({ t: 'skill', s: 'elementStorm', from: p.id, x, y, r, el });
     const hit = (mult, fn) => { for (const m of inRadius(ctx, x, y, r)) { if (fn) fn(m, Date.now()); ctx.damageMonster(p, m, p.dmg * mult * pw); } };
-    if (el === 'fire') setTimeout(() => alive(ctx, p) && hit(2, (m, tn) => { m.burnUntil = tn + 5000; m.dots = (m.dots || []).concat({ until: tn + 5000, dps: p.dmg * 0.4 * pw, by: p.id }); }), 300);
-    if (el === 'ice') setTimeout(() => alive(ctx, p) && hit(1.5, (m, tn) => { m.stunUntil = Math.max(m.stunUntil || 0, tn + 2000); m.frozenUntil = tn + 2000; }), 300);
-    if (el === 'lightning') for (let i = 0; i < 3; i++) setTimeout(() => alive(ctx, p) && hit(0.8), 200 + i * 300);
-    if (el === 'earth') setTimeout(() => alive(ctx, p) && hit(2.2, (m, tn) => {
+    if (el === 'fire') setTimeout(() => alive(ctx, p) && hit(1.5, (m, tn) => { m.burnUntil = tn + 5000; m.dots = (m.dots || []).concat({ until: tn + 5000, dps: p.dmg * 0.4 * pw, by: p.id }); }), 300);
+    if (el === 'ice') setTimeout(() => alive(ctx, p) && hit(1.1, (m, tn) => { m.stunUntil = Math.max(m.stunUntil || 0, tn + 2000); m.frozenUntil = tn + 2000; }), 300);
+    if (el === 'lightning') for (let i = 0; i < 3; i++) setTimeout(() => alive(ctx, p) && hit(0.6), 200 + i * 300);
+    if (el === 'earth') setTimeout(() => alive(ctx, p) && hit(1.65, (m, tn) => {
       m.stunUntil = Math.max(m.stunUntil || 0, tn + 1000);
       const dx = m.x - x, dy = m.y - y, d = Math.hypot(dx, dy) || 1;
       ctx.knockback(m, dx / d, dy / d, 60);

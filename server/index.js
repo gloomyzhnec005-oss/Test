@@ -1960,7 +1960,7 @@ function deathPenalty(p) {
 // [поле, бафф?, значок (assets/ui/status/<…>.webp или items/<…>), название, описание]
 const FX_TIMED = [
   ['roarUntil', 1, 'rage', 'Рёв ярости', 'Урон +40%'], ['frenzyUntil', 1, 'rage', 'Безумие', 'Урон +50%'],
-  ['linkUntil', 1, 'rage', 'Связь душ', 'Урон +30%'], ['blessUntil', 1, 'rage', 'Благословение', 'Урон +20%'],
+  ['linkUntil', 1, 'rage', 'Связь душ', 'Урон +30%'], ['blessUntil', 1, 'rage', 'Благословение', 'Урон +20%, получаемый урон −20%, скорость атаки +20%'],
   ['cryUntil', 1, 'rage', 'Клич валькирии', 'Урон +20%'], ['songUntil', 1, 'rage', 'Песнь вдохновения', 'Урон увеличен'],
   ['pactUntil', 1, 'rage', 'Пакт', 'Сила пакта действует'], ['mightUntil', 1, 'rage', 'Мощь', 'Сила атак увеличена'],
   ['atkBuffUntil', 1, 'rage', 'Усиление атаки', 'Урон увеличен'], ['empoweredUntil', 1, 'rage', 'Усиленный удар', 'Следующая атака сильнее'],
@@ -2651,9 +2651,11 @@ function hurtPlayer(target, raw, m, now, viaVow = false) {
 }
 
 // Отправить клиенту оставшееся время перезарядки умений (после сокращения)
+// Ключ перезарядки: у умений с formCd (Аурелиус) — своя перезарядка в каждой стихии
+const cdKey = (p, sk) => (sk.formCd && p.form ? `${sk.id}:${p.form}` : sk.id);
 function syncCooldowns(p, now) {
   const left = {};
-  for (const sk of p.hero.skills) left[sk.id] = { left: Math.max(0, (p.skillReadyAt[sk.id] || 0) - now), total: sk.cooldown };
+  for (const sk of p.hero.skills) left[sk.id] = { left: Math.max(0, (p.skillReadyAt[cdKey(p, sk)] || 0) - now), total: sk.cooldown };
   p.socket.emit('skillCds', left);
 }
 // Улучшение умения (+3% за уровень) — не только урон и лечение: щиты умения крепче, а усиления, ослабления и контроль,
@@ -3737,7 +3739,8 @@ io.on('connection', (socket) => {
     // Умения открываются по уровню или дубликатам героя
     const si = p.hero.skills.indexOf(sk);
     if (si >= p.unlocked) { const u = C.SKILL_UNLOCK[si]; return fail(`🔒 Откроется на ${u.lvl} уровне или с ${u.dup} дубл.`); }
-    if (now < (p.skillReadyAt[sk.id] || 0)) return fail('Умение ещё не готово');
+    const ck = cdKey(p, sk), form0 = p.form;
+    if (now < (p.skillReadyAt[ck] || 0)) return fail('Умение ещё не готово');
     const ps = passiveOf(p);
     const cast = ps && ps.beforeCast ? ps.beforeCast(p, sk) : { free: false, power: 1 };
     if (!cast.free && p.res < sk.cost) return fail(`Не хватает: ${p.hero.resource.name}`);
@@ -3782,8 +3785,9 @@ io.on('connection', (socket) => {
     // Успешная казнь (Кассиан) не уходит на перезарядку
     const cd = p.skillNoCd ? 0 : Math.round(sk.cooldown * (1 - ((p.gear && p.gear.cdr) || 0) / 100)); // перезарядка с экипировки
     p.skillNoCd = false;
-    p.skillReadyAt[sk.id] = now + cd;
+    p.skillReadyAt[ck] = now + cd;
     socket.emit('skillUsed', { id: sk.id, cooldown: cd });
+    if (p.form !== form0 && p.hero.skills.some((x) => x.formCd)) syncCooldowns(p, now); // своя перезарядка у каждой стихии — показать её
     markDirty(p);
   });
 
@@ -3919,7 +3923,7 @@ io.on('connection', (socket) => {
     if (!p || !d || typeof d.hero !== 'string' || !C.HEROES[d.hero]) return;
     const ids = new Set(C.HEROES[d.hero].skills.map((s) => s.id));
     const pr = getProfile(p.uid); pr.skillCfg ??= {};
-    pr.skillCfg[d.hero] = { order: (Array.isArray(d.order) ? d.order : []).filter((x) => ids.has(x)).slice(0, 12), off: (Array.isArray(d.off) ? d.off : []).filter((x) => ids.has(x)).slice(0, 12) };
+    pr.skillCfg[d.hero] = { order: (Array.isArray(d.order) ? d.order : []).filter((x) => ids.has(x)).slice(0, 12), off: (Array.isArray(d.off) ? d.off : []).filter((x) => ids.has(x)).slice(0, 12), on: (Array.isArray(d.on) ? d.on : []).filter((x) => ids.has(x)).slice(0, 12) };
   });
 
   // Друзья (до 50): заявка → принять. Телепорт к другу онлайн — если ни он, ни вы не флагнуты (розовый/красный)

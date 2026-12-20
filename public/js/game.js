@@ -3095,16 +3095,17 @@ window.GameScene = class GameScene extends Phaser.Scene {
   }
 
   // Умения героя по настройке игрока: порядок и флаги (Settings.skillCfg[герой]). Переключатели облика/стихии
-  // (бесплатные) в автоматику не входят. mode 'af' — для автобоя (все, кроме выключенных), 'auto' — само по перезарядке
+  // (бесплатные) входят в автоматику, только если игрок включил их сам (cfg.afOn / cfg.auto). mode 'af' — для автобоя (все, кроме выключенных), 'auto' — само по перезарядке
   skillPlan(heroId) {
     const skills = (this.heroes[heroId] || {}).skills || [], cfg = (Settings.get('skillCfg') || {})[heroId] || {};
     const ord = (cfg.order || []).filter((id) => skills.some((s) => s.id === id));
     const list = [...ord, ...skills.map((s) => s.id).filter((id) => !ord.includes(id))].map((id) => skills.find((s) => s.id === id));
-    return list.map((s) => ({ s, idx: skills.indexOf(s), toggle: s.cost === 0 && s.costLabel === 'бесплатно', auto: !!(cfg.auto || {})[s.id], af: !(cfg.off || {})[s.id] }));
+    return list.map((s) => ({ s, idx: skills.indexOf(s), toggle: s.cost === 0 && s.costLabel === 'бесплатно', auto: !!(cfg.auto || {})[s.id],
+      af: s.cost === 0 && s.costLabel === 'бесплатно' ? !!(cfg.afOn || {})[s.id] : !(cfg.off || {})[s.id] })); // переключатель — в автобое, только если включил сам
   }
   readySkill(mode) {
     const me = this.me, st = this.myStats || {};
-    const row = this.skillPlan(me.data.hero).find((x) => !x.toggle && x.idx < (st.unlocked ?? 1) && (mode === 'af' ? x.af : x.auto)
+    const row = this.skillPlan(me.data.hero).find((x) => x.idx < (st.unlocked ?? 1) && (mode === 'af' ? x.af : x.auto)
       && (st.res === undefined || st.res >= (x.s.cost || 0)) && this.ui.skillReady && this.ui.skillReady(x.s.id)
       && performance.now() >= ((this.skillReady || {})[x.s.id] || 0));
     return row ? row.s : null;

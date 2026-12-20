@@ -101,17 +101,17 @@ module.exports = function createAfBot({ C, world, players, monsters, SOLID, getP
       // Умения — по очереди, когда готовы (сервер сам откажет, если перезарядка или нет ресурса)
       if (now - (b.skAt || 0) > 900) {
         b.skAt = now;
-        // Порядок и выбор умений — из настройки игрока (окно «Умения: авто и порядок»); переключатели не трогаем
-        const open = p.hero.skills.slice(0, p.unlocked || 1).filter((x) => !(x.cost === 0 && x.costLabel === 'бесплатно'));
-        const cfg = (deps.getProfile(p.uid).skillCfg || {})[p.heroId] || {}, off = new Set(cfg.off || []), ord = cfg.order || [];
+        // Порядок и выбор умений — из настройки игрока (окно «Умения: авто и порядок»)
+        const cfg = (deps.getProfile(p.uid).skillCfg || {})[p.heroId] || {}, off = new Set(cfg.off || []), on = new Set(cfg.on || []), ord = cfg.order || [];
+        const open = p.hero.skills.slice(0, p.unlocked || 1).filter((x) => !(x.cost === 0 && x.costLabel === 'бесплатно') || on.has(x.id)); // переключатель — только если игрок включил
         const rank = (x) => { const i = ord.indexOf(x.id); return i < 0 ? 100 + p.hero.skills.indexOf(x) : i; };
         const sk = open.filter((x) => !off.has(x.id)).sort((a, c) => rank(a) - rank(c));
         const skip = (b.skSkip ??= {});
-        const s = sk.find((x) => now >= ((p.skillReadyAt || {})[x.id] || 0) && now >= (skip[x.id] || 0) && (p.res === undefined || p.res >= (x.cost || 0)));
+        const s = sk.find((x) => now >= ((p.skillReadyAt || {})[x.formCd && p.form ? `${x.id}:${p.form}` : x.id] || 0) && now >= (skip[x.id] || 0) && (p.res === undefined || p.res >= (x.cost || 0)));
         if (s) {
           call(p, 'skill', { id: s.id, targetId: m.id, x: m.x, y: m.y });
           // Не сработало (условие: «жертва ещё сильна», «нет окаменевших»…) — откладываем на 3 с, чтобы не застревать на нём
-          if (!(((p.skillReadyAt || {})[s.id] || 0) > now)) skip[s.id] = now + 3000;
+          if (!(((p.skillReadyAt || {})[s.formCd && p.form ? `${s.id}:${p.form}` : s.id] || 0) > now)) skip[s.id] = now + 3000;
         }
       }
       b.movedAt = now; b.path = null;
