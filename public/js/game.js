@@ -3099,9 +3099,12 @@ window.GameScene = class GameScene extends Phaser.Scene {
   skillPlan(heroId) {
     const skills = (this.heroes[heroId] || {}).skills || [], cfg = (Settings.get('skillCfg') || {})[heroId] || {};
     const ord = (cfg.order || []).filter((id) => skills.some((s) => s.id === id));
-    const list = [...ord, ...skills.map((s) => s.id).filter((id) => !ord.includes(id))].map((id) => skills.find((s) => s.id === id));
-    return list.map((s) => ({ s, idx: skills.indexOf(s), toggle: s.cost === 0 && s.costLabel === 'бесплатно', auto: !!(cfg.auto || {})[s.id],
-      af: s.cost === 0 && s.costLabel === 'бесплатно' ? !!(cfg.afOn || {})[s.id] : !(cfg.off || {})[s.id] })); // переключатель — в автобое, только если включил сам
+    const tog = (s) => s.cost === 0 && s.costLabel === 'бесплатно', fcd = skills.some((s) => s.formCd);
+    const rest = skills.filter((s) => !ord.includes(s.id)), list = [...ord.map((id) => skills.find((s) => s.id === id)), ...rest.filter((s) => !tog(s)), ...rest.filter(tog)]; // переключатели по умолчанию — в конце
+    // переключатель — в автобое, если включил сам; у героя со своей перезарядкой на каждый стиль (Аурелиус) — включён по умолчанию
+    const afOn = cfg.afOn || {};
+    return list.map((s) => ({ s, idx: skills.indexOf(s), toggle: tog(s), auto: !!(cfg.auto || {})[s.id],
+      af: tog(s) ? (s.id in afOn ? !!afOn[s.id] : fcd) : !(cfg.off || {})[s.id] }));
   }
   readySkill(mode) {
     const me = this.me, st = this.myStats || {};

@@ -1,4 +1,4 @@
-// Точки сбора (16.12): Лунные травы, Рудная жила, Магические кристаллы. Точка общая: кто первым дособирал, тот и забрал,
+// Точки сбора (16.12): Лунные травы, Рудная жила, Магические кристаллы (собирают только нужные профессии — см. WHO). Точка общая: кто первым дособирал, тот и забрал,
 // потом она пустеет и вырастает заново. В городах — минимум (руда у краёв карты, травы на траве, кристалл у камня телепорта),
 // в обычных данжах — по одной точке каждого вида, в опасных — по четыре (за них дерутся).
 const { T, SOLID: SOLID_LIST } = require('./world');
@@ -7,6 +7,10 @@ const SOLID = new Set(SOLID_LIST);
 const KINDS = ['herb', 'ore', 'crys'];
 const HERBS = ['moonLeaf', 'fireBloom', 'bloodRoot'];
 const GATHER_MS = 2500, REACH = 75;
+// 20.12: собирают только те, кому ресурс нужен по профессии: травы — Добытчик, Мистик (Алхимик) и Повар (грибы);
+// руду и кристаллы — Добытчик и Мастер (ковка)
+const WHO = { herb: ['gath', 'myst', 'cook'], ore: ['gath', 'craft'], crys: ['gath', 'craft'] };
+const WHO_TXT = { herb: 'Травы собирают Добытчик, Мистик и Повар — профессию выбирают в Доме ремёсел', ore: 'Руду добывают Добытчик и Мастер — профессию выбирают в Доме ремёсел', crys: 'Кристаллы добывают Добытчик и Мастер — профессию выбирают в Доме ремёсел' };
 const RESPAWN = { town: 36 * 60e3, dungeon: 24 * 60e3, pk: 15 * 60e3 }; // через сколько точка вырастает снова (17.12: втрое дольше — при малом онлайне фарм был слишком лёгким)
 
 module.exports = function createGather(d) {
@@ -90,6 +94,8 @@ module.exports = function createGather(d) {
     if (p.dead) return { error: 'Недоступно' };
     if (n.readyAt > now) return { error: `Здесь уже собрали — вырастет через ${Math.ceil((n.readyAt - now) / 60e3)} мин` };
     if (Math.hypot(n.x - p.x, n.y - p.y) > REACH) return { error: 'Подойдите ближе' };
+    const pf = (d.getProfile(p.uid).prof || {}).id;
+    if (!WHO[n.kind].includes(pf)) return { error: WHO_TXT[n.kind] };
     p.gat = { id: n.id, until: now + GATHER_MS, x: p.x, y: p.y };
     return { ok: 1, ms: GATHER_MS };
   }

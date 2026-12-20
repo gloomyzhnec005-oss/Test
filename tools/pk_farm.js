@@ -42,7 +42,7 @@ const SLOTS = ['weapon', 'helm', 'armor', 'cloak', 'gloves', 'belt', 'boots', 'r
     await new Promise((r) => setTimeout(r, SEC * 1000));
     const ov = await api('overview', {}); const s = ov.sessions.find((x) => x.uid === uid); const g = (s && s.dbg) || {}, m = 60 / SEC;
     out[h] = { rar: C.HEROES[h].rarity, cls, eq, kills: +((g.kills || 0) * m).toFixed(1), xp: Math.round((g.xp || 0) * m), gold: Math.round((g.gold || 0) * m), dps: Math.round((g.dmg || 0) / SEC), takenPct: s && s.maxHp ? Math.round((g.taken || 0) * m / s.maxHp * 100) : 0, peakPct: s && s.maxHp ? Math.round((g.peak || 0) / s.maxHp * 100) : 0,
-      rank: g.rank || {}, mats: Object.fromEntries(Object.entries(g.mats || {}).map(([k, v]) => [k, +(v * m).toFixed(2)])), maxHp: s && s.maxHp, afBot: s && s.afBot, zone: s && s.zone };
+      starvePct: g.skT ? Math.round(100 * (g.starve || 0) / g.skT) : null, casts: g.casts || {}, rank: g.rank || {}, mats: Object.fromEntries(Object.entries(g.mats || {}).map(([k, v]) => [k, +(v * m).toFixed(2)])), maxHp: s && s.maxHp, afBot: s && s.afBot, zone: s && s.zone };
     console.log(h, JSON.stringify(out[h]));
     fs.writeFileSync(RES, JSON.stringify(out, null, 1));
     await api('edit', { uid, action: 'teleport', zone: 'town2' });

@@ -567,7 +567,8 @@ module.exports = function createDungeons(d) {
   const SAFE_MOB = { hp: 0.8, dmg: 0.75 };
   // Чертог трёх печатей: монстры трёх последних данжей мира — втрое крепче, урон ×1,5, опыт и золото ×3.
   // Боссы уровней и Страж печатей рассчитаны на группу из трёх; на 4–5 героев здоровье растёт (sealHeads)
-  const SEAL = { mob: { hp: 3, dmg: 1.5, xp: 3, gold: 3 }, mini: { hp: 2, dmg: 1.2 }, boss: { hp: 1.35, dmg: 1.3 }, warden: { hp: 0.225, dmg: 0.75 },
+  // 20.12: здоровье всех монстров чертога вдвое меньше (группа втроём шла 1,5 ч), награда Стража — больше
+  const SEAL = { mob: { hp: 1.5, dmg: 1.5, xp: 3, gold: 3 }, mini: { hp: 1, dmg: 1.2 }, boss: { hp: 0.675, dmg: 1.3 }, warden: { hp: 0.1125, dmg: 0.75 },
     minGroup: 3, limitMs: 90 * 60e3, emptyMs: 2 * 60e3 };
   const sealHeads = (n) => Math.max(1, (n || 3) / 3);
   const sealRuns = new Map();
@@ -981,11 +982,12 @@ module.exports = function createDungeons(d) {
       const mats = {}, items = [];
       const bp = I.rollBlueprint(bt, rar, Math.random() < 0.35, cls) || I.rollBlueprint(bt, rar, false, cls);
       if (bp) mats[bp] = 1;
-      mats[`core${tier}`] = 2;
-      for (let i = 0; i < 2; i++) { const r = I.resId(tier, Math.floor(Math.random() * 6), true); mats[r] = (mats[r] || 0) + 1; }
-      if (Math.random() < 0.3) mats.luckStone = 1;
+      mats[`core${tier}`] = 3;
+      for (let i = 0; i < 3; i++) { const r = I.resId(tier, Math.floor(Math.random() * 6), true); mats[r] = (mats[r] || 0) + 1; }
+      mats.chestWander = 1;
+      if (Math.random() < 0.4) mats.luckStone = 1;
       if (Math.random() < 0.003) { const cats = I.WEAR_CATS || ['weapon']; items.push(d.bindLoot(I.createItem(cats[Math.floor(Math.random() * cats.length)], rar, bt, null, cls))); }
-      const gold = Math.round(400 * tier * 1.5);
+      const gold = Math.round(400 * tier * 2.25);
       d.addPassXp(pr, 40);
       if (d.quest) { d.quest(uid, 'dungeon', 1, { zone: m.zone, rank: 'boss' }); d.quest(uid, 'boss', 1, { zone: m.zone }); }
       const text = `Страж печатей повержен! Чертёж: ${bp ? `${I.MATS[bp].icon} ${I.MATS[bp].name}` : '—'}${items.length ? ' · и готовая вещь!' : ''}. Заберите награду кнопкой «Забрать».`;

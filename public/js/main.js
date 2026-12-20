@@ -621,7 +621,7 @@
   function markAutoSkills(heroId) {
     const cfg = (Settings.get('skillCfg') || {})[heroId] || {};
     for (const b of Object.values(skillBtns)) b.el.classList.toggle('auto-sk', !!(cfg.auto || {})[b.sk.id]);
-    if (socket) socket.emit('skillCfg', { hero: heroId, order: cfg.order || [], off: Object.keys(cfg.off || {}).filter((k) => cfg.off[k]), on: Object.keys(cfg.afOn || {}).filter((k) => cfg.afOn[k]) });
+    if (socket) socket.emit('skillCfg', { hero: heroId, order: cfg.order || [], off: [...Object.keys(cfg.off || {}).filter((k) => cfg.off[k]), ...Object.keys(cfg.afOn || {}).filter((k) => cfg.afOn[k] === false)], on: Object.keys(cfg.afOn || {}).filter((k) => cfg.afOn[k]) });
   }
   window.markAutoSkills = markAutoSkills;
   function startSkillCd(id, ms, total = ms) {
@@ -1253,7 +1253,7 @@
           else if (op === 'up' && i > 0) [cfg.order[i - 1], cfg.order[i]] = [cfg.order[i], cfg.order[i - 1]];
           else if (op === 'down' && i < cfg.order.length - 1) [cfg.order[i + 1], cfg.order[i]] = [cfg.order[i], cfg.order[i + 1]];
           else if (op === 'auto') cfg.auto[id] = !cfg.auto[id];
-          else if (op === 'af' && plan0(id).toggle) cfg.afOn[id] = !cfg.afOn[id];
+          else if (op === 'af' && plan0(id).toggle) cfg.afOn[id] = !plan0(id).af;
           else if (op === 'af') cfg.off[id] = !cfg.off[id];
           save(); draw();
         };

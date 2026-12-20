@@ -65,7 +65,7 @@ module.exports = {
   // скорость фарма — маги > ловкачи > бойцы > защитники, внутри группы — по редкости. За раз не больше −25% / +50%; 2-й шаг (мягче) — по повторному замеру (tools/pk_farm.js)
   HERO_PVE: {
     // Маги
-    ilyria: 1.39, flare: 1.48, sirocco: 1.5, leblanc: 2.1, elnaeris: 1.08, aurelius: 1.7, orion: 1.39, zukra: 1.32, sanguine: 1.23, blaze: 1.3, gideon: 1.21, itilior: 1.74, torden: 1.45, brilda: 1.51,
+    ilyria: 1.39, flare: 1.48, sirocco: 1.5, leblanc: 2.1, elnaeris: 1.08, aurelius: 1.15, orion: 1.39, zukra: 1.32, sanguine: 1.23, blaze: 1.3, gideon: 1.21, itilior: 1.74, torden: 1.45, brilda: 1.51,
     // Ловкачи
     tibor: 0.96, bohai: 0.94, ursus: 0.85, nairi: 0.65, malakor: 1.49, kira: 0.89, kassian: 0.96, faelin: 0.78, ingrid: 0.68,
     // Бойцы
