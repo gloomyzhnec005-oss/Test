@@ -319,6 +319,8 @@ window.Town = (() => {
     }
     return { ok, bad };
   }
+  // Картинка приза; нет файла — эмодзи
+  const lotPic = (z) => (z.art ? `<img class="lot-pic" src="assets/${z.art}.webp" alt="${z.icon}" onerror="this.replaceWith(this.alt)">` : z.icon);
   async function lotteryPanel(tab = 0) {
     const L = await lot('view');
     if (!L || L.error) return toast((L && L.error) || 'Нет связи');
@@ -376,7 +378,7 @@ window.Town = (() => {
       }
       box.querySelector('.lot-gem').insertAdjacentHTML('beforeend', `<small>За золото ещё ${fmtN(L.buy.goldLeft)} · за 💎 ещё ${L.buy.gemLeft} на этой неделе</small>`);
       // Призы
-      box.querySelector('.lot-prizes').innerHTML = L.prizes.map((z) => `<div class="top-row"><span>${z.icon}</span><b>${z.name}</b><em>×${z.n}</em>${z.main ? '<small>только обычные билеты</small>' : ''}</div>`).join('');
+      box.querySelector('.lot-prizes').innerHTML = L.prizes.map((z) => `<div class="top-row"><span>${lotPic(z)}</span><b>${z.name}</b><em>×${z.n}</em>${z.main ? '<small>только обычные билеты</small>' : ''}</div>`).join('');
       return box;
     };
     // Мои призы и итог прошлого розыгрыша
@@ -392,7 +394,7 @@ window.Town = (() => {
       if (!L.my.length) list.innerHTML = '<small>Пока призов нет. Удачи в воскресенье!</small>';
       for (const z of L.my) {
         const st = z.claimed ? (z.manual ? '⏳ отправит администратор' : '✓ получен') : z.lost ? '✗ срок вышел' : `забрать до ${new Date(z.until).toLocaleDateString('ru-RU')}`;
-        const row = el(`<div class="nb-step ${z.claimed ? 'done' : z.lost ? '' : 'ready'}"><span class="nb-ic">${z.icon}</span><div class="nb-txt"><b>${z.name}</b><small>Билет №${fmtN(z.num)} · ${st}</small></div>${!z.claimed && !z.lost ? '<button class="l2-btn nb-go">Забрать</button>' : ''}</div>`).firstElementChild;
+        const row = el(`<div class="nb-step ${z.claimed ? 'done' : z.lost ? '' : 'ready'}"><span class="nb-ic">${lotPic(z)}</span><div class="nb-txt"><b>${z.name}</b><small>Билет №${fmtN(z.num)} · ${st}</small></div>${!z.claimed && !z.lost ? '<button class="l2-btn nb-go">Забрать</button>' : ''}</div>`).firstElementChild;
         const b = row.querySelector('button');
         if (b) b.onclick = async () => { b.disabled = true; done(1)(await lot('claim', { id: z.id })); };
         list.append(row);
@@ -403,7 +405,7 @@ window.Town = (() => {
     const shop = () => {
       const box = el(`<div class="pass-head lot-dust"><img class="lot-ic" src="assets/ui/ic_lotDust.webp" alt=""><b>✨ Пыль удачи: ${fmtN(L.dust)}</b><small>Без приза в розыгрыше — 1 пыль за каждые ${L.cfg.dustPer} билетов</small></div><div class="lot-shop"></div>`);
       for (const x of L.shop) {
-        const row = el(`<div class="top-row"><span>${x.icon}</span><b>${x.name}</b><button class="l2-btn" ${x.own || L.dust < x.price ? 'disabled' : ''}>${x.own ? '✓ есть' : `${x.price} ✨`}</button></div>`).firstElementChild;
+        const row = el(`<div class="top-row"><span>${lotPic(x)}</span><b>${x.name}</b><button class="l2-btn" ${x.own || L.dust < x.price ? 'disabled' : ''}>${x.own ? '✓ есть' : `${x.price} ✨`}</button></div>`).firstElementChild;
         row.querySelector('button').onclick = async () => { if (!(await askGram(`Купить «${x.name}» за ${x.price} пыли удачи?`))) return; done(2)(await lot('shop', { id: x.id })); };
         box.querySelector('.lot-shop').append(row);
       }
@@ -421,7 +423,7 @@ window.Town = (() => {
           <small>${won.length} из ${h.prizes.length} призов разыграно${h.lucky ? ` · клан удачи [${h.lucky.tag}]` : ''}</small><div class="lot-wins"></div>
           <small class="notr lot-hash">Число: ${h.seed}<br>Отпечаток: ${h.commit}</small><button class="l2-btn wide lot-ver">🔍 Проверить розыгрыш</button>${!k ? '<button class="l2-btn wide lot-play">▶️ Смотреть розыгрыш</button>' : ''}</div>`).firstElementChild;
         const W = card.querySelector('.lot-wins');
-        for (const z of won.slice(0, 30)) { const r = el(`<div class="top-row"><span>${z.icon}</span><b class="notr"></b><em>№${fmtN(z.num)}</em><small></small></div>`).firstElementChild; r.querySelector('b').textContent = z.who; r.querySelector('small').textContent = z.name; W.append(r); }
+        for (const z of won.slice(0, 30)) { const r = el(`<div class="top-row"><span>${lotPic(z)}</span><b class="notr"></b><em>№${fmtN(z.num)}</em><small></small></div>`).firstElementChild; r.querySelector('b').textContent = z.who; r.querySelector('small').textContent = z.name; W.append(r); }
         card.querySelector('.lot-ver').onclick = async (e) => { const v = await lotVerify(h); e.target.textContent = !v ? 'Браузер не умеет проверять' : v.ok && !v.bad ? '✅ Всё сходится: отпечаток и все номера' : `❌ Не сходится (${v.ok ? '' : 'отпечаток, '}${v.bad} номеров)`; };
         const pl = card.querySelector('.lot-play'); if (pl) pl.onclick = () => lotShow(h);
         hb.append(card);
@@ -440,11 +442,11 @@ window.Town = (() => {
     open('🎟️ Розыгрыш', box);
     const drum = box.querySelector('.lot-drum'), cur = box.querySelector('.lot-cur'), feed = box.querySelector('.lot-feed');
     let i = 0, stop = false;
-    const add = (z) => { const r = el(`<div class="top-row"><span>${z.icon}</span><b class="notr"></b><em>№${fmtN(z.num)}</em><small></small></div>`).firstElementChild; r.querySelector('b').textContent = z.who; r.querySelector('small').textContent = z.name; feed.prepend(r); };
+    const add = (z) => { const r = el(`<div class="top-row"><span>${lotPic(z)}</span><b class="notr"></b><em>№${fmtN(z.num)}</em><small></small></div>`).firstElementChild; r.querySelector('b').textContent = z.who; r.querySelector('small').textContent = z.name; feed.prepend(r); };
     const next = () => {
       if (stop || !document.body.contains(box)) return;
       if (i >= won.length) { cur.innerHTML = `<b>🎉 Розыгрыш окончен</b>`; drum.textContent = `${won.length} призов`; return; }
-      const z = won[i++]; cur.innerHTML = `<b>${z.icon} ${z.name}</b>`;
+      const z = won[i++]; cur.innerHTML = `<b>${lotPic(z)} ${z.name}</b>`;
       let n = 0; const T = i <= 3 ? 26 : 10;
       const spin = setInterval(() => {
         if (stop || !document.body.contains(box)) return clearInterval(spin);

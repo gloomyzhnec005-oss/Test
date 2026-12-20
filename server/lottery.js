@@ -28,14 +28,14 @@ const SET = [
 ];
 // Лавка Фортуны: за пыль удачи
 const SHOP = [
-  { id: 'hero', name: 'Печать призыва героя', icon: '🔮', price: 150, give: { heroSpins: 1 } },
-  { id: 'item', name: 'Печать снаряжения', icon: '🎁', price: 40, give: { itemSpins: 1 } },
-  { id: 'luck', name: 'Камень удачи', icon: '🔷', price: 30, give: { mats: { luckStone: 1 } } },
-  { id: 'chest', name: 'Ларец странника', icon: '🧳', price: 20, give: { mats: { chestWander: 1 } } },
-  { id: 'bp', name: 'Свёрток с чертежом', icon: '📜', price: 60, give: { mats: { bpBox: 1 } } },
-  { id: 'crys', name: 'Кристалл мастерства', icon: '💠', price: 120, give: { mats: { skillCrystal: 1 } } },
-  { id: 'title', name: 'Титул «🍀 Любимец Фортуны»', icon: '🏷️', price: 300, give: { title: '🍀 Любимец Фортуны' }, once: true },
-  { id: 'frame', name: 'Рамка Фортуны', icon: '🖼️', price: 600, give: { frame: 'fortune' }, once: true },
+  { id: 'hero', name: 'Печать призыва героя', icon: '🔮', art: 'ui/ic_sealHero', price: 150, give: { heroSpins: 1 } },
+  { id: 'item', name: 'Печать снаряжения', icon: '🎁', art: 'ui/ic_sealItem', price: 40, give: { itemSpins: 1 } },
+  { id: 'luck', name: 'Камень удачи', icon: '🔷', art: 'items/mat_luckStone', price: 30, give: { mats: { luckStone: 1 } } },
+  { id: 'chest', name: 'Ларец странника', icon: '🧳', art: 'items/mat_chestWander', price: 20, give: { mats: { chestWander: 1 } } },
+  { id: 'bp', name: 'Свёрток с чертежом', icon: '📜', art: 'items/mat_bpBox', price: 60, give: { mats: { bpBox: 1 } } },
+  { id: 'crys', name: 'Кристалл мастерства', icon: '💠', art: 'items/mat_skillCrystal', price: 120, give: { mats: { skillCrystal: 1 } } },
+  { id: 'title', name: 'Титул «🍀 Любимец Фортуны»', icon: '🏷️', art: 'ui/ic_lotTitle', price: 300, give: { title: '🍀 Любимец Фортуны' }, once: true },
+  { id: 'frame', name: 'Рамка Фортуны', icon: '🖼️', art: 'ui/ava/fortune', price: 600, give: { frame: 'fortune' }, once: true },
 ];
 
 module.exports = function createLottery(d) {
@@ -125,21 +125,21 @@ module.exports = function createLottery(d) {
     const out = [];
     for (const a of String(S().lotGram || '').split(/[\s,;]+/).map(Number).filter((x) => x > 0 && x <= 100).slice(0, 20)) out.push(P_GRAM(a));
     const gifts = Math.max(0, Math.min(10, Math.floor(+S().lotGifts || 0)));
-    for (let i = 0; i < gifts; i++) out.push({ kind: 'gift', stars: Math.max(15, Math.min(500, +S().lotGiftStars || 25)), name: 'Подарок Telegram', icon: '🎁', main: true });
+    for (let i = 0; i < gifts; i++) out.push({ kind: 'gift', stars: Math.max(15, Math.min(500, +S().lotGiftStars || 25)), name: 'Подарок Telegram', icon: '🎁', art: 'ui/ic_gift', main: true });
     for (const x of c.extra || []) out.push({ ...x, carried: true });
     const G = Math.floor(c.gold), M = Math.floor(c.gems);
-    if (G >= 100) for (const k of [0.4, 0.2, 0.1, 0.1, 0.05, 0.05, 0.05, 0.05]) out.push({ kind: 'gold', amt: Math.floor(G * k), name: `${fmt(Math.floor(G * k))} 💰`, icon: '💰' });
-    if (M >= 10) for (const k of [0.5, 0.25, 0.25]) if (Math.floor(M * k) > 0) out.push({ kind: 'gems', amt: Math.floor(M * k), name: `${Math.floor(M * k)} 💎`, icon: '💎' });
-    out.push({ kind: 'frame', name: 'Рамка Фортуны', icon: '🖼️' });
+    if (G >= 100) for (const k of [0.4, 0.2, 0.1, 0.1, 0.05, 0.05, 0.05, 0.05]) out.push({ kind: 'gold', amt: Math.floor(G * k), name: `${fmt(Math.floor(G * k))} 💰`, icon: '💰', art: 'ui/ic_coins' });
+    if (M >= 10) for (const k of [0.5, 0.25, 0.25]) if (Math.floor(M * k) > 0) out.push({ kind: 'gems', amt: Math.floor(M * k), name: `${Math.floor(M * k)} 💎`, icon: '💎', art: 'ui/ic_gem' });
+    out.push({ kind: 'frame', name: 'Рамка Фортуны', icon: '🖼️', art: 'ui/ava/fortune' });
     const sets = Math.max(1, Math.min(CFG.maxSets, Math.floor(tot / CFG.setPer) + 1));
     for (let s = 0; s < sets; s++) for (const x of SET) for (let i = 0; i < x.n; i++) out.push(setPrize(x));
     return out;
   }
   function setPrize(x) {
-    if (x.heroSpins) return { kind: 'give', give: { heroSpins: x.heroSpins }, name: 'Печать призыва героя', icon: '🔮' };
-    if (x.itemSpins) return { kind: 'give', give: { itemSpins: x.itemSpins }, name: `Печать снаряжения ×${x.itemSpins}`, icon: '🎁' };
+    if (x.heroSpins) return { kind: 'give', give: { heroSpins: x.heroSpins }, name: 'Печать призыва героя', icon: '🔮', art: 'ui/ic_sealHero' };
+    if (x.itemSpins) return { kind: 'give', give: { itemSpins: x.itemSpins }, name: `Печать снаряжения ×${x.itemSpins}`, icon: '🎁', art: 'ui/ic_sealItem' };
     const [k, n] = Object.entries(x.mats)[0], M = I.MATS[k] || { name: k, icon: '📦' };
-    return { kind: 'give', give: { mats: { [k]: n } }, name: `${M.name}${n > 1 ? ` ×${n}` : ''}`, icon: M.icon };
+    return { kind: 'give', give: { mats: { [k]: n } }, name: `${M.name}${n > 1 ? ` ×${n}` : ''}`, icon: M.icon, art: 'items/mat_' + k };
   }
   const numOf = (seed, id, i, tr, total) => Number(BigInt('0x' + crypto.createHmac('sha256', Buffer.from(seed, 'hex')).update(`${id}:${i}:${tr}`).digest('hex').slice(0, 12)) % BigInt(total)) + 1;
   // Номера билетов: обычные — с 1 по порядку игроков, самоцветные — после всех обычных
@@ -218,7 +218,7 @@ module.exports = function createLottery(d) {
       }
     } catch (e) { console.error('lottery clan', e); }
     const h = { id: c.id, at: c.at, seed: c.seed, commit: c.commit, M, T, players: c.order.length, gold: Math.floor(c.gold), gems: Math.floor(c.gems), lucky,
-      prizes: res.map((r) => ({ name: r.name, icon: r.icon, kind: r.kind, main: !!r.main, num: r.num, tr: r.tr ?? null, who: r.who || null, carried: !!r.carried })) };
+      prizes: res.map((r) => ({ name: r.name, icon: r.icon, art: r.art, kind: r.kind, main: !!r.main, num: r.num, tr: r.tr ?? null, who: r.who || null, carried: !!r.carried })) };
     st.hist.unshift(h); st.hist.length = Math.min(st.hist.length, 8);
     d.save();
     openWeek();
@@ -242,7 +242,7 @@ module.exports = function createLottery(d) {
       for (const z of L.prizes) if (!z.claimed && !z.lost && z.until < now) {
         z.lost = true; n++;
         if (z.kind === 'gold') st.cur.gold += z.amt; else if (z.kind === 'gems') st.cur.gems += z.amt;
-        else if (z.kind !== 'frame') st.cur.extra.push(clean({ kind: z.kind, amt: z.amt, stars: z.stars, give: z.give, name: z.name, icon: z.icon, main: z.main }));
+        else if (z.kind !== 'frame') st.cur.extra.push(clean({ kind: z.kind, amt: z.amt, stars: z.stars, give: z.give, name: z.name, icon: z.icon, art: z.art, main: z.main }));
       }
     }
     if (n) { save(); d.save(); }
@@ -349,15 +349,15 @@ module.exports = function createLottery(d) {
     const pr = d.getProfile(p.uid), L = me(pr), c = st.cur, x = c.t[p.uid] || { m: 0, g: 0 };
     const tot = Object.values(c.t).reduce((s, y) => s + y.m + y.g, 0), sets = Math.max(1, Math.min(CFG.maxSets, Math.floor(tot / CFG.setPer) + 1));
     const prizes = prizeList(c);
-    const sum = {}; for (const z of prizes) { const k = z.name; (sum[k] ??= { name: z.name, icon: z.icon, n: 0, main: !!z.main }).n++; }
+    const sum = {}; for (const z of prizes) { const k = z.name; (sum[k] ??= { name: z.name, icon: z.icon, art: z.art, n: 0, main: !!z.main }).n++; }
     return {
       on: on(), why: canPlay(p.uid, pr), at: c.at, left: Math.max(0, c.at - Date.now()), id: c.id, commit: c.commit,
       players: c.order.length, tickets: tot, mine: { m: x.m, g: x.g, s: x.s || {} }, fund: { gold: Math.floor(c.gold), gems: Math.floor(c.gems) },
       sets, nextSet: sets < CFG.maxSets ? sets * CFG.setPer - tot : null, prizes: Object.values(sum),
       day: { got: L.day === dayKey(), streak: L.day === dayKey() || L.day === dayKey(Date.now() - 864e5) ? (L.streak || 0) : 0, n: CFG.dayTicket, need: CFG.streakDays },
       buy: { gold: CFG.goldPrice, gem: CFG.gemPrice, goldLeft: CFG.goldWeek - (wk(L, 'bw').n), gemLeft: CFG.gemWeek - (wk(L, 'gw').n), cap: CFG.cap, gold0: pr.gold || 0, gems0: pr.gems || 0 },
-      dust: L.dust, shop: SHOP.map((s) => ({ id: s.id, name: shopName(s), icon: s.icon, price: s.price, own: !!(s.once && (s.give.frame ? ownFrame(pr) : (pr.titles || []).includes(s.give.title))) })),
-      my: L.prizes.slice(0, 20).map((z) => ({ id: z.id, draw: z.draw, name: z.name, icon: z.icon, num: z.num, until: z.until, claimed: !!z.claimed, lost: !!z.lost, manual: !!z.manual })),
+      dust: L.dust, shop: SHOP.map((s) => ({ id: s.id, name: shopName(s), icon: s.icon, art: s.art, price: s.price, own: !!(s.once && (s.give.frame ? ownFrame(pr) : (pr.titles || []).includes(s.give.title))) })),
+      my: L.prizes.slice(0, 20).map((z) => ({ id: z.id, draw: z.draw, name: z.name, icon: z.icon, art: z.art, num: z.num, until: z.until, claimed: !!z.claimed, lost: !!z.lost, manual: !!z.manual })),
       last: L.last && L.last.draw === (st.hist[0] || {}).id ? L.last : null,
       hist: st.hist.slice(0, 4), lucky: (st.hist[0] || {}).lucky || null,
       cfg: { minLv: CFG.minLv, ageDays: CFG.ageDays, claimDays: CFG.claimDays, dustPer: CFG.dustPer, perUser: CFG.perUser, setPer: CFG.setPer, clanMin: CFG.clanMin, clanMembers: CFG.clanMembers },

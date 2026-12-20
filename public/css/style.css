@@ -1849,3 +1849,6 @@ canvas.skin { object-fit: contain; }
 .pass-head.lot-dust .lot-ic { margin: 0; }
 .pass-head.lot-dust small { flex-basis: 100%; }
 .lot-drum-art { display: block; width: 100%; max-width: 360px; margin: 0 auto; border-radius: 10px; box-shadow: 0 4px 14px rgba(0,0,0,.6); }
+.lot-pic { width: 28px; height: 28px; object-fit: contain; vertical-align: middle; }
+.nb-ic .lot-pic { width: 32px; height: 32px; }
+.lot-cur .lot-pic { width: 40px; height: 40px; }
