@@ -1581,7 +1581,7 @@ window.Town = (() => {
     // Чертёжник: копии своих чертежей
     const copies = async () => {
       const C = await cft('copyList');
-      const box = el(`<p class="sheet-hint">Копии ваших чертежей: сегодня ${C.used || 0} / ${C.max || 0}. Чертёж остаётся у вас, копия — в сумку. Копию можно продать или отдать мастеру.${C.up ? ` Шанс, что копия выйдет старшей редкости мира: ${C.up}%.` : ''}</p>`);
+      const box = el(`<p class="sheet-hint">Копии ваших чертежей: сегодня ${C.used || 0} / ${C.max || 0}. Чертёж остаётся у вас, копия — в сумку. Копию можно продать или отдать мастеру.${C.up ? ` Шанс, что копия выйдет старшей редкости мира: ${C.up}%; у древних — шанс второй копии ${+(C.up / 2).toFixed(1)}%.` : ''}</p>`);
       if (!C.list.length) box.insertAdjacentHTML('beforeend', soon('Нет чертежей — они падают с монстров данжей'));
       for (const b of C.list) {
         const row = el(`<div class="nb-step ${b.why ? 'done' : ''}"><div class="nb-txt"><b style="color:${b.color}">${b.name}</b><small>${b.why || `${b.gold.toLocaleString('ru-RU')} 💰 · ${b.mats.map((m) => `${m.icon} ${m.name} ${m.have}/${m.need}`).join(', ')}`}</small></div>${b.why ? '' : '<button class="l2-btn nb-go">Копия</button>'}</div>`).firstElementChild;

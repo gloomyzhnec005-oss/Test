@@ -190,8 +190,8 @@ module.exports = function createOrders(d) {
       giveBack(cpr, { esc: { mats: { [o.bp]: 1 }, gold: 0 } }); // чертёж — назад заказчику
       const spare = o.esc.gold - r.gold; if (spare > 0) { cpr.gold += spare; d.Econ.gold('order', spare); } // Копировщику копия дешевле — разница заказчику
       for (const [k, n] of Object.entries(o.esc.mats)) if (k !== o.bp && n - (r.mats[k] || 0) > 0) I.addMat(cpr, k, n - (r.mats[k] || 0));
-      I.addMat(cpr, r.out, 1);
-      return finish(p, o, mine, pay, `копия «${I.MATS[r.out].name}»`);
+      I.addMat(cpr, r.out, r.n);
+      return finish(p, o, mine, pay, `копия «${I.MATS[r.out].name}»${r.n > 1 ? ' ×2' : ''}`);
     }
     // Ковка: бонусы мастера; ресурсы и золото — из залога
     const R = I.bpRecipe(o.bp), pm = d.craft.forgeMods(pr, R);

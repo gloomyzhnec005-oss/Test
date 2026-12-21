@@ -43,7 +43,7 @@ const BR = {
   healer: { name: 'Целитель', of: 'alch', desc: 'Зелья здоровья и энергии на 40% дешевле и чаще выходят двойной порцией.' },
   battle: { name: 'Боевой алхимик', of: 'alch', desc: 'Эликсиры на 40% дешевле и чаще выходят двойной порцией.' },
   copy: { name: 'Копировщик', of: 'draft', desc: 'Вдвое больше копий в день и дешевле.' },
-  constr: { name: 'Конструктор', of: 'draft', desc: 'Копирует чертежи комплектов; копия может выйти старшей редкости мира.' },
+  constr: { name: 'Конструктор', of: 'draft', desc: 'Копирует чертежи комплектов; копия может выйти старшей редкости мира, а у древних — второй копией.' },
 };
 const MAX = 100;
 // Опыт на уровень: 10 × L^1,5; с 60 — ×1,5, с 80 — ×2,5; с 30 — × множитель ветки
@@ -302,14 +302,14 @@ module.exports = function createCraft(d) {
     const why = copyWhy(pr, id);
     if (why) return { error: why };
     const pf = pfOf(pr), B = I.MATS[id], c = copyCost(pf, id);
-    let out = id;
+    let out = id, n = 1;
     if (pf.b60 === 'constr' && UP_RAR[B.rar] && Math.random() < 0.01 * step(pf)) {
       const up = I.bpId(B.cat, B.tpl, UP_RAR[B.rar]);
       if (I.MATS[up]) out = up;
-    }
+    } else if (pf.b60 === 'constr' && !UP_RAR[B.rar] && Math.random() < 0.005 * step(pf)) n = 2; // древние: вторая копия (мифические не копируются)
     pf.cp = { day: dayKey(), n: copiesUsed(pf) + 1 };
     gain(p.uid, pr, Math.round((CRAFT_XP[B.rar] || 60) * 0.5));
-    return { out, mats: c.mats, gold: c.gold };
+    return { out, n, mats: c.mats, gold: c.gold };
   }
   function copy(p, id) {
     const pr = d.getProfile(p.uid), M = pr.mats || {};
@@ -323,9 +323,9 @@ module.exports = function createCraft(d) {
     const r = copyFor(p, pr, id);
     pr.gold -= c.gold; d.Econ.gold('craft', -c.gold);
     I.takeMats(pr, c.mats);
-    I.addMat(pr, r.out, 1);
+    I.addMat(pr, r.out, r.n);
     d.refresh(p); d.save();
-    return { toast: r.out !== id ? `📜 Удача! Копия вышла лучше: ${I.MATS[r.out].name}` : `📜 Готова копия: ${I.MATS[id].name}` };
+    return { toast: r.out !== id ? `📜 Удача! Копия вышла лучше: ${I.MATS[r.out].name}` : r.n > 1 ? `📜 Удача! Две копии: ${I.MATS[id].name} ×2` : `📜 Готова копия: ${I.MATS[id].name}` };
   }
 
   // ---------- Мистик: слияние рун, Рунолог — вырезать руну, Алхимик — варка ----------
@@ -622,7 +622,7 @@ module.exports = function createCraft(d) {
       if (pf.b60 === 'wpn') out.push(`Выкованное оружие сильнее на ${+(0.5 * s).toFixed(1)}%`);
       if (pf.b60 === 'arm') out.push(`Выкованные доспехи и украшения сильнее на ${+(0.5 * s).toFixed(1)}%`);
       if (pf.b30 === 'draft') out.push(`Копий чертежей в день: ${copiesMax(pf)}`);
-      if (pf.b60 === 'constr') out.push(`Шанс, что копия выйдет старшей редкости мира: ${s}%`);
+      if (pf.b60 === 'constr') out.push(`Шанс, что копия выйдет старшей редкости мира: ${s}%; для древних — шанс второй копии ${+(s / 2).toFixed(1)}%`);
     } else if (pf.id === 'cook') {
       out.push(`Шанс двойной порции: ${cookDouble(pf)}%`);
       if (pf.b30 === 'chef') out.push(`Готовка на ${Math.round((1 - cookGoldK(pf, null)) * 100)}% дешевле`);
