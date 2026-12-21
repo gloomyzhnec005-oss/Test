@@ -109,6 +109,31 @@ X-Api-Key: <ваш ключ>
 
 Только числа — без имён, ID и сумм. Лимит общий с проверкой: 600 запросов в минуту на ключ.
 
+## Открытые проверки заданий (без ключа)
+
+Отвечают только `{"ok":true,"result":true}` или `{"ok":true,"result":false}`. Подходят для любой площадки заданий. Лимит — 120 запросов в минуту с одного адреса.
+
+| Задание | Ссылка |
+|---|---|
+| Открыл игру | `https://test-production-327e.up.railway.app/api/open/opened?tg_user_id=<TG_ID>` |
+| Провёл 1 бой (убил монстра) | `https://test-production-327e.up.railway.app/api/open/battle?tg_user_id=<TG_ID>` |
+| Достиг уровня N | `https://test-production-327e.up.railway.app/api/open/level?level=5&tg_user_id=<TG_ID>` |
+
+Уровень можно указать любой: `level=2`, `level=5`, `level=10` и т. д.
+
+## Покупки за ⭐ (только с ключом)
+
+```
+GET https://test-production-327e.up.railway.app/api/partner/purchases?tg_id=<TG_ID>&stars=125&after_date=2026-11-22
+X-Api-Key: <ваш ключ>
+```
+
+`stars` — сколько звёзд игрок должен потратить в сумме, `after_date` — считать покупки с этой даты (по Москве, можно не указывать). Ответ:
+
+```json
+{"ok":true,"tg_id":123,"stars_min":125,"after_date":"2026-11-22","done":true,"from_partner":true}
+```
+
 ## Пример
 
 ```bash

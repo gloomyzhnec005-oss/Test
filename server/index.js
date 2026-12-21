@@ -499,6 +499,43 @@ app.get('/api/partner/check', (req, res) => {
   res.json({ ok: true, tg_id: Number(id), registered: has, level, min_level: need, done: has && level >= need,
     registered_at: has && pr.created ? new Date(pr.created).toISOString() : null, from_partner: !!(pr && pr.tgInfo && partnerOwns(P, pr.tgInfo.src)), utm: (pr && pr.tgInfo && partnerOwns(P, pr.tgInfo.src) && utmOf(pr.tgInfo.src)) || null });
 });
+// 21.12: покупки игрока за ⭐ после даты — только с ключом. GET /api/partner/purchases?tg_id=123&stars=125&after_date=2026-11-22
+app.get('/api/partner/purchases', (req, res) => {
+  const P = partnerAuth(req, res); if (!P) return;
+  const id = String(req.query.tg_id || req.query.tg_user_id || req.query.user_id || '');
+  if (!/^\d{1,15}$/.test(id)) return res.status(400).json({ ok: false, error: 'bad_tg_id' });
+  const need = Math.max(1, Math.min(1e6, Math.floor(Number(req.query.stars || req.query.amount) || 1)));
+  const after = String(req.query.after_date || '');
+  if (after && !/^\d{4}-\d{2}-\d{2}$/.test(after)) return res.status(400).json({ ok: false, error: 'bad_date' });
+  const t0 = after ? Date.parse(after + 'T00:00:00+03:00') : 0, pr = profiles['tg' + id];
+  const stars = ((pr && pr.payments) || []).filter((x) => x.charge && !x.refunded && !/^(dev|zbt)/.test(x.charge) && (x.cur || 'XTR') === 'XTR' && (x.t || 0) >= t0).reduce((a, x) => a + (+x.amount || 0), 0);
+  res.json({ ok: true, tg_id: Number(id), stars_min: need, after_date: after || null, done: stars >= need, from_partner: !!(pr && pr.tgInfo && partnerOwns(P, pr.tgInfo.src)) });
+});
+// 21.12: открытые проверки заданий без ключа — только «да/нет», без чисел и имён. Лимит 120 запросов в минуту с адреса
+// GET /api/open/opened|battle|level?tg_user_id=123[&level=5]  →  { ok: true, result: true|false }
+const openHits = new Map();
+setInterval(() => openHits.clear(), 60e3).unref();
+app.get('/api/open/:task', (req, res) => {
+  res.set('Cache-Control', 'no-store'); res.set('Access-Control-Allow-Origin', '*');
+  const ip = String(req.get('x-forwarded-for') || req.ip || '').split(',').pop().trim(), n = (openHits.get(ip) || 0) + 1;
+  openHits.set(ip, n);
+  if (n > 120) return res.status(429).json({ ok: false, error: 'rate_limit' });
+  const id = String(req.query.tg_user_id || req.query.tg_id || '');
+  if (!/^\d{1,15}$/.test(id)) return res.status(400).json({ ok: false, error: 'bad_tg_user_id' });
+  const pr = profiles['tg' + id], chars = Object.values((pr && pr.chars) || {}), has = !!(pr && (pr.heroes || []).length);
+  let result;
+  switch (req.params.task) {
+    case 'opened': result = !!pr; break;
+    case 'battle': result = has && chars.some((c) => (c.kills || 0) > 0); break;
+    case 'level': {
+      const need = Math.floor(Number(req.query.level));
+      if (!(need >= 1 && need <= 1000)) return res.status(400).json({ ok: false, error: 'bad_level' });
+      result = has && Math.max(1, ...chars.map((c) => c.level || 1)) >= need; break;
+    }
+    default: return res.status(404).json({ ok: false, error: 'unknown_task' });
+  }
+  res.json({ ok: true, result });
+});
 // 20.12: статистика по метке партнёра — сколько пришло по ссылке, дошло до уровней, вернулось, заплатило. Только числа, без игроков.
 // Подсчёт по меткам: match(src) → название метки (или null — чужой игрок). Общий для API, страницы /partner и команды /stats в боте
 function partnerCount(match, { from = '', to = '', levels = [2, 5, 10, 20] } = {}) {
