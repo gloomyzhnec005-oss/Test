@@ -1469,6 +1469,14 @@
       $('qMap').onclick = () => openWorldMap();
       $('qTower').onclick = () => openTower();
       $('qPass').onclick = () => Town.openPlace('pass');
+      // Розыгрыш лотереи вживую: мигающая кнопка на 3 минуты — нажал, смотришь барабан (бой не прерываем)
+      let lotLiveTm = 0;
+      socket.on('lotLive', (h) => {
+        const b = $('lotLiveBtn'); b.classList.remove('hidden');
+        b.onclick = () => { b.classList.add('hidden'); Town.lotLive(h); };
+        clearTimeout(lotLiveTm); lotLiveTm = setTimeout(() => b.classList.add('hidden'), 180e3);
+        if (window.Sfx) Sfx.play('reward');
+      });
       evRefresh(); setInterval(() => { if (!document.hidden) evRefresh(); }, 60000);
       socket.on('chat', (m) => { if (m && m.ev === 'event') setTimeout(evRefresh, 500); }); // начался или закончился ивент — плашка сразу
       // ---------- Карта мира: города и места с метками сюжета (📖), поручителей (❗ ❓ …), друзей и «вы здесь» ----------

@@ -349,6 +349,7 @@ window.Town = (() => {
           • Билет дня в этом окне — ${L.day.n}, серия ${L.day.need} дней подряд — вдвое больше<br>
           • Монстры (иногда), полубосс — 2, босс данжа — 5, мировой босс — 30<br>
           • Задание дня — 10, волна выживания — 1, этаж башни — 3<br>
+          • Друг по вашей ссылке дошёл до 10 уровня — 5<br>
           • За золото — до ${fmtN(L.buy.goldLeft + 0)} ещё на этой неделе; всего не больше ${fmtN(L.buy.cap)} обычных билетов в неделю<br>
           • С ${L.cfg.minLv} уровня, аккаунт старше ${L.cfg.ageDays} дней. Билеты личные, не передаются<br>
           • Каждый приз — случайному билету. Одному игроку — не больше ${L.cfg.perUser} призов и одного приза GRAM или подарка Telegram<br>
@@ -1099,7 +1100,7 @@ window.Town = (() => {
       const box = document.createElement('div');
       box.innerHTML = '<p class="sheet-hint">Разовые задания с наградой самоцветами: перейдите по ссылке, подпишитесь — и заберите награду.</p>';
       for (const t of list) {
-        const row = el(`<div class="tw-ev quest sp-quest ${t.done ? 'claimed' : 'hot'}"><span class="tw-ev-i q-ic">${t.icon}</span><div><b></b><small></small><small class="q-rew">🎁 ${t.gems} 💎</small></div>
+        const row = el(`<div class="tw-ev quest sp-quest ${t.done ? 'claimed' : 'hot'}"><span class="tw-ev-i q-ic">${t.img ? `<img class="sp-ava" src="${t.img.replace(/"/g, '')}" alt="" onerror="this.replaceWith(document.createTextNode('${t.icon}'))">` : t.icon}</span><div><b></b><small></small><small class="q-rew">🎁 ${t.gems} 💎</small></div>
           <div class="sp-btns">${t.done ? '<button class="l2-btn" disabled>✔</button>' : `<button class="l2-btn sp-go">Перейти</button><button class="l2-btn sp-claim" ${t.went ? '' : 'disabled'}>Забрать</button>`}</div></div>`).firstElementChild;
         row.querySelector('b').textContent = t.name; row.querySelector('small').textContent = t.desc;
         const go = row.querySelector('.sp-go'), cl = row.querySelector('.sp-claim');
@@ -1860,6 +1861,8 @@ window.Town = (() => {
   return {
     setContext: (c) => { ctx = { ...ctx, ...c }; },
     placeImg,
+    // Розыгрыш вживую (событие lotLive): показать барабан и запомнить, что итог уже видели
+    lotLive: (h) => { try { localStorage.setItem(SEEN_KEY, h.id); } catch { /* приватный режим */ } lotShow(h); },
     openPlace: (id, arg) => { if (!PANELS[id]) return; Promise.resolve().then(() => PANELS[id](arg)).catch((e) => { console.error(id, e); toast('Не удалось открыть — попробуйте ещё раз'); }); },
     openSalvage: async () => open('♻️ Разбор вещей', await salvageBody()), // из сумки — где угодно
     open, close, tabs, toast, brawlView, craftPanel, openNpc: (id) => npcPanel(id).catch((e) => { console.error('npc', e); toast('Не удалось открыть — попробуйте ещё раз'); }),

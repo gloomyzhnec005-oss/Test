@@ -233,7 +233,7 @@ function refReward(inv, r, why) {
 function refLevel(uid, lvl) {
   const pr = profiles[uid]; if (!pr || !pr.refBy) return;
   const who = pr.name || 'Друг';
-  if (lvl >= 10 && !pr.refL10) { pr.refL10 = true; refReward(pr.refBy, REF.l10, `${who} достиг 10 уровня`); try { Events.track(pr.refBy, 'mentor', 50, { ref: true }); } catch (e) { console.error('events ref', e); } }
+  if (lvl >= 10 && !pr.refL10) { pr.refL10 = true; refReward(pr.refBy, REF.l10, `${who} достиг 10 уровня`); try { if (Lottery && Lottery.add(pr.refBy, 5, 'ref')) notifyUid(pr.refBy, `🎟️ +5 билетов лотереи: ${who} достиг 10 уровня`); } catch (e) { console.error('lottery ref', e); } try { Events.track(pr.refBy, 'mentor', 50, { ref: true }); } catch (e) { console.error('events ref', e); } }
   if (lvl >= 20 && !pr.refL20) { pr.refL20 = true; refReward(pr.refBy, REF.l20, `${who} достиг 20 уровня`); }
 }
 function refPaid(pr, info) {
@@ -1040,7 +1040,7 @@ let fx = []; // события за тик (удары, снаряды, смер
 // Задания «Квесты» (server/quests.js)
 let Lottery = null; // лотерея Фортуны — создаётся ниже (server/lottery.js); события игры до этого — без билетов
 const Q = createQuests({
-  getProfile: (uid) => getProfile(uid), notifyUid: (uid, t) => notifyUid(uid, t), onDaily: (pr, uid) => (Lottery ? Lottery.onDaily(pr, uid) : ''),
+  getProfile: (uid) => getProfile(uid), notifyUid: (uid, t) => notifyUid(uid, t), onDaily: (pr, uid) => (Lottery ? Lottery.onDaily(pr, uid) : ''), lotOn: (pr) => S.lotOn === true && maxHeroLevel(pr) >= 10,
   reward: (...a) => meta.reward(...a), addPassXp: (pr, n) => meta.addPassXp(pr, n), save: () => saveProfiles(),
   maxLv: (pr) => maxHeroLevel(pr), afBonus: (pr, off, min) => afAddBonus(pr, off, min), afUnlim: (pr, off) => afLimitMs(null, pr, off) === Infinity, emitUid: (uid, ev, x) => { for (const p of players.values()) if (p.uid === uid) p.socket.emit(ev, x); },
 });
@@ -1101,6 +1101,12 @@ const meta = createMeta({
 // Торговля за GRAM: баланс, Рынок (вещи игры), Торговый дом (между игроками), вывод, торговые ордена (server/trade.js)
 // Особые задания (подписка на канал/чат, партнёры) → самоцветы: server/special.js
 const SP = require('./special')({ S, getProfile: (uid) => getProfile(uid), botToken: BOT_TOKEN, save: () => saveProfiles() });
+// Аватар особого задания (картинка канала/бота с t.me) — только для заданий из списка
+app.get('/api/spava/:id', async (req, res) => {
+  const img = /^[a-z0-9_]{2,20}$/i.test(req.params.id) ? await SP.avatar(req.params.id) : null;
+  if (!img) return res.status(404).end();
+  res.set('Content-Type', img.type); res.set('Cache-Control', 'public, max-age=86400'); res.send(img.buf);
+});
 const Trade = require('./trade')({
   I, store, getProfile, profiles: () => profiles, notifyUid: (uid, t) => notifyUid(uid, t), saveProfiles: () => saveProfiles(),
   bagSize: (pr) => meta.bagSize(pr), isSub: (pr) => meta.isSub(pr), tierOf: (p) => p.zoneTier || 1, classOf: (h) => I.classOf(h),
@@ -1456,6 +1462,11 @@ Lottery = require('./lottery')({
   I, store, Econ, players, settings: () => S, getProfile: (uid) => getProfile(uid), profiles: () => profiles, save: () => saveProfiles(),
   refresh: (p) => refreshPlayer(p), clanOf: (uid) => clanOf(uid), log: (t) => admin.log('event', t), alert: (t) => adminAlert(t),
   cast: (t) => evCast({ ev: 'event', title: t }), pushAll: (t) => Push.sendAll('lotDay', t, (pr) => !!(pr.lot && (pr.lot.day || pr.lot.prizes.length))),
+  push: (uid, t) => Push.send(uid, 'lotDay', t), qtrack: (uid, n) => Q.track(uid, 'lot', n),
+  chatAll: (t) => { for (const p of players.values()) if (!p.offline) p.socket.emit('chat', { sys: true, keep: true, text: t }); },
+  emitAll: (ev, x) => { for (const p of players.values()) if (!p.offline && p.char && p.char.level >= 10) p.socket.emit(ev, x); },
+  // Итоги — в канал игры (бот должен быть админом канала; ссылка — Настройки → «Канал и чат игры»)
+  toChannel: (t) => { const m = /^https:\/\/t\.me\/([A-Za-z0-9_]{4,64})$/.exec(S.channel || ''); if (!bot || !m) return; const bn = (bot && bot.botInfo && bot.botInfo.username) || process.env.BOT_USERNAME, url = bn ? `https://t.me/${bn}/${(process.env.APP_SHORT_NAME || 'play').trim()}` : ''; bot.telegram.sendMessage('@' + m[1], t, url ? { reply_markup: { inline_keyboard: [[{ text: '🎟️ Играть', url }]] } } : {}).catch((e) => admin.log('event', `лотерея: пост в канал не отправлен — ${e.message}`)); },
   notifyWin: (uid, t) => { let on = false; for (const p of players.values()) if (p.uid === uid) { p.socket.emit('chat', { sys: true, keep: true, text: t }); if (!p.offline) on = true; } if (!on) Push.send(uid, 'lot', t); },
   grantGram: (uid, gram, text) => Trade.grant(uid, Math.round(gram * 1e9), 'prize', text),
   sendGift: async (uid, stars) => {

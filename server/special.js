@@ -14,12 +14,36 @@ module.exports = ({ S, getProfile, botToken, save }) => {
     const out = [];
     if (S.channel && S.spChannel > 0) out.push({ id: 'channel', icon: '📢', name: 'Подпишитесь на канал игры', desc: 'Новости, мировые боссы, подарки — не пропустите', url: S.channel, gems: S.spChannel });
     if (S.chat && S.spChat > 0) out.push({ id: 'chat', icon: '💬', name: 'Вступите в чат игроков', desc: 'Советы, поиск группы, общение', url: S.chat, gems: S.spChat });
-    if (S.bugChat && S.spBug > 0) out.push({ id: 'bug', icon: '🐞', name: 'Вступите в чат замечаний', desc: 'Сообщайте об ошибках и неисправностях — так игра станет лучше', url: S.bugChat, gems: S.spBug });
-    for (const x of S.special || []) out.push({ id: pid(x.url), icon: '⭐', name: x.name, desc: x.desc || '', url: x.url, gems: x.gems });
+    if (S.bugChat && S.spBug > 0) out.push({ id: 'bug', icon: '💬', name: 'Вступите в чат замечаний', desc: 'Сообщайте об ошибках и неисправностях — так игра станет лучше', url: S.bugChat, gems: S.spBug });
+    for (const x of S.special || []) out.push({ id: pid(x.url), icon: '⭐', name: x.name, desc: x.desc || '', url: x.url, gems: x.gems, img: x.img || '', api: x.api || '', key: x.key || '' });
     return out;
   }
   const state = (pr) => (pr.special ??= {});
   const tgId = (uid) => (/^tg\d+$/.test(uid) ? uid.slice(2) : null);
+  const tmeName = (url) => { const m = /^https:\/\/t\.me\/([A-Za-z0-9_]{4,64})(?:[/?]|$)/.exec(url || ''); return m && !/^(joinchat|addlist|share|proxy)$/i.test(m[1]) ? m[1] : null; };
+  // Аватар по ссылке t.me/имя: картинка og:image со страницы t.me, кэш на сутки
+  const avaCache = new Map();
+  async function avatar(id) {
+    const t = list().find((x) => x.id === id), name = t && tmeName(t.url);
+    if (!name) return null;
+    const c = avaCache.get(name);
+    if (c && Date.now() - c.at < 864e5) return c.img;
+    let img = null;
+    try {
+      const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 8000);
+      const html = await (await fetch(`https://t.me/${name}`, { signal: ctl.signal })).text();
+      const m = /<meta property="og:image" content="(https:\/\/[^"]+)"/.exec(html);
+      if (m && !/t_logo|telegram_logo/i.test(m[1])) {
+        const r = await fetch(m[1].replace(/&amp;/g, '&'), { signal: ctl.signal });
+        const type = r.headers.get('content-type') || '';
+        const buf = Buffer.from(await r.arrayBuffer());
+        if (r.ok && /^image\//.test(type) && buf.length < 600e3) img = { type, buf };
+      }
+      clearTimeout(tm);
+    } catch (e) { console.warn('special avatar', name, e.message); }
+    avaCache.set(name, { at: Date.now() - (img ? 0 : 864e5 - 30 * 60e3), img }); // нет картинки — повторим через 30 мин
+    return img;
+  }
   const handle = (url) => { const m = /^https:\/\/t\.me\/([A-Za-z0-9_]{4,64})\/?$/.exec(url || ''); return m ? '@' + m[1] : null; };
   // true — подписан, false — нет, null — Telegram проверить не может
   async function member(url, id) {
@@ -37,7 +61,20 @@ module.exports = ({ S, getProfile, botToken, save }) => {
   }
   function view(pr) {
     const s = state(pr);
-    return list().map((t) => ({ id: t.id, icon: t.icon, name: t.name, desc: t.desc, url: t.url, gems: t.gems, done: !!(s[t.id] && s[t.id].done), went: !!(s[t.id] && s[t.id].go) }));
+    // Картинка: своя (img) или аватар канала/бота по ссылке t.me (сервер берёт его со страницы t.me и кэширует). Ключ API — никогда не уходит игроку
+    return list().map((t) => ({ id: t.id, icon: t.icon, name: t.name, desc: t.desc, url: t.url, gems: t.gems, api: !!t.api,
+      img: t.img || (tmeName(t.url) ? `/api/spava/${t.id}` : ''), done: !!(s[t.id] && s[t.id].done), went: !!(s[t.id] && s[t.id].go) }));
+  }
+  // Проверка у партнёра по API: { ok: true } — выполнено, { ok: false } — нет, null — не ответил
+  async function apiDone(t, id) {
+    try {
+      const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 8000);
+      const r = await fetch(t.api.replace(/\{id\}/g, encodeURIComponent(id)), { headers: t.key ? { 'X-Api-Key': t.key, Accept: 'application/json' } : { Accept: 'application/json' }, signal: ctl.signal });
+      clearTimeout(tm);
+      if (!r.ok) { console.warn('special api', t.name, r.status); return null; }
+      const j = await r.json();
+      return j && (j.done === true || j.completed === true || j.result === true);
+    } catch (e) { console.warn('special api', t.name, e.message); return null; }
   }
   const pending = (pr) => view(pr).filter((t) => !t.done).length;
   async function act(p, d) {
@@ -51,6 +88,14 @@ module.exports = ({ S, getProfile, botToken, save }) => {
     const tid = tgId(p.uid);
     if (!tid) return { error: 'Особые задания доступны в игре через Telegram' };
     if (!s[id] || !s[id].go) return { error: 'Сначала перейдите по ссылке' };
+    if (t.api) {
+      const ok = await apiDone(t, tid);
+      if (ok === null) return { error: 'Не удалось проверить у партнёра — попробуйте через минуту', special: view(pr) };
+      if (!ok) return { error: 'Партнёр пока не видит выполнения — выполните задание по ссылке и нажмите снова', special: view(pr) };
+      if (s[id].done) return { error: 'Награда уже получена', special: view(pr) };
+      s[id].done = Date.now(); pr.gems = (pr.gems || 0) + t.gems; save();
+      return { toast: `🎁 +${t.gems} 💎 — спасибо!`, special: view(pr), gems: pr.gems };
+    }
     const ok = await member(t.url, tid);
     if (ok === false) return { error: t.id === 'chat' || t.id === 'bug' ? 'Вы ещё не в чате — вступите и нажмите снова' : 'Подписка не найдена — подпишитесь и нажмите снова', special: view(pr) };
     if (ok === null && Date.now() - s[id].go < HONOR_MS) return { error: 'Загляните по ссылке и вернитесь через несколько секунд', special: view(pr) };
@@ -60,5 +105,5 @@ module.exports = ({ S, getProfile, botToken, save }) => {
     save();
     return { toast: `🎁 +${t.gems} 💎 — спасибо!`, special: view(pr), gems: pr.gems };
   }
-  return { act, view, pending, list };
+  return { act, view, pending, list, avatar };
 };

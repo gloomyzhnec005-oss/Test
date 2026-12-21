@@ -1050,9 +1050,24 @@ module.exports = function createAdmin(ctx) {
       // Особые задания партнёров/блогеров: «Название | описание | ссылка | самоцветы» (до 10, награда 1–500)
       if (d.set.special !== undefined) {
         const url = (v) => { v = String(v || '').trim(); if (/^https:\/\/[^\s<>"']{4,300}$/.test(v)) return v; return tme(v); };
-        settings.special = String(d.set.special).split('\n').map((l) => l.split('|').map((x) => x.trim())).filter((a) => a[0] && a.length >= 3)
-          .map((a) => { const g = a.length >= 4 ? a[3] : a[2], u = a.length >= 4 ? a[2] : a[1]; return { name: a[0].slice(0, 50), desc: (a.length >= 4 ? a[1] : '').slice(0, 90), url: url(u), gems: num(g, 1, 500, 0) }; })
-          .filter((x) => x.url && x.gems > 0).slice(0, 10);
+        // Доп. поля с метками в любом порядке после самоцветов: «img: картинка», «api: адрес проверки с {id}», «key: ключ API» (key: *** — оставить старый)
+        const oldKey = new Map((settings.special || []).filter((x) => x.key).map((x) => [x.url, x.key]));
+        settings.special = String(d.set.special).split('\n').map((l) => l.split('|').map((x) => x.trim())).filter((a) => a[0])
+          .map((all) => {
+            const tag = {}, a = [];
+            for (const x of all) { const m = /^(img|api|key):\s*(.*)$/i.exec(x); if (m) tag[m[1].toLowerCase()] = m[2].trim(); else a.push(x); }
+            if (a.length < 3) return null;
+            const g = a.length >= 4 ? a[3] : a[2], u = url(a.length >= 4 ? a[2] : a[1]);
+            const o = { name: a[0].slice(0, 50), desc: (a.length >= 4 ? a[1] : '').slice(0, 90), url: u, gems: num(g, 1, 500, 0) };
+            if (/^https:\/\/[^\s<>"']{4,300}$/.test(tag.img || '')) o.img = tag.img;
+            if (/^https:\/\/[^\s<>"']{4,400}$/.test(tag.api || '') && (tag.api || '').includes('{id}')) {
+              o.api = tag.api;
+              const k = tag.key === '***' ? oldKey.get(u) : tag.key;
+              if (k && /^[\x21-\x7e]{8,200}$/.test(k)) o.key = k;
+            }
+            return o;
+          })
+          .filter((x) => x && x.url && x.gems > 0).slice(0, 10);
       }
       // Партнёры: строки «Название | описание | ссылка» (ссылка — @имя, t.me/… или https://…), до 12
       if (d.set.partners !== undefined) {
