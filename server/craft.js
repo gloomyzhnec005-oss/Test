@@ -496,6 +496,65 @@ module.exports = function createCraft(d) {
     return { toast: `🧂 Куплено: Мешочек специй ×${k}` };
   }
 
+  // ---------- Заказы (server/orders.js): мастер работает из материалов заказчика ----------
+  // Залог по базовому рецепту (без скидок мастера): что и сколько положить
+  const ORD = { brew: BREW, cook: COOK, ench: ENCHS };
+  function ordPledge(type, id, k = 1, rar = '', tier = 1) {
+    if (type === 'fuse') return FUSE_GOLD[rar] && NEXT_RUNE[rar] ? { mats: {}, gold: Math.round(FUSE_GOLD[rar] * (I.TIER_MULT[tier] || 1)) } : null;
+    const r = ORD[type] && ORD[type][id];
+    if (!r) return null;
+    return { mats: Object.fromEntries(Object.entries(r.need).map(([h, n]) => [h, n * k])), gold: r.gold * k };
+  }
+  // Что заказ даст на выходе у новичка (для подписи на доске)
+  const ordName = (type, id) => (type === 'brew' ? I.MATS[brewOut({ lv: 1 }, id)].name.replace(/ I$/, '') : (I.MATS[id] || {}).name || id);
+  // Может ли мастер взяться: '' — да, иначе почему нет
+  function ordWhy(pr, type, rar) {
+    const pf = pfOf(pr);
+    if (type === 'brew') return pf && pf.b30 === 'alch' ? '' : 'Зелья варит Алхимик';
+    if (type === 'cook') return isCook(pf) ? '' : 'Еду готовит Повар';
+    if (type === 'ench') return !pf || pf.b60 !== 'enchanter' ? 'Свитки делает Зачарователь' : enchUsed(pf) >= enchMax(pf) ? 'Свитки на сегодня закончились' : '';
+    if (type === 'fuse') {
+      if (!isMyst(pf)) return 'Руны сливает Мистик';
+      if (!canFuse(pf, rar)) return rar === 'ancient' ? 'Древние руны сливает Рунолог с 80 уровня' : `С ${FUSE_LV[rar]} уровня ремесла`;
+      return fuseUsed(pf) >= fuseMax(pf) ? 'Слияния на сегодня закончились' : '';
+    }
+    return 'Нет такой работы';
+  }
+  // Выполнить: бонусы мастера (двойная порция, ступень зелья, выбор руны), опыт и дневные лимиты — мастеру.
+  // → { out, n } для материалов или { item } для руны; gold — сколько золота рецепта ушло с учётом скидок мастера
+  function ordDo(p, pr, o) {
+    const why = ordWhy(pr, o.type, o.rar);
+    if (why) return { error: why };
+    const pf = pfOf(pr), k = o.k || 1;
+    if (o.type === 'brew') {
+      const r = BREW[o.rec], out = brewOut(pf, o.rec); let n = 0;
+      for (let i = 0; i < k; i++) n += r.n * (Math.random() < brewDouble(pf, o.rec) / 100 ? 2 : 1);
+      gain(p.uid, pr, r.xp * k); ev(p.uid, pr, 'art', k);
+      return { out, n, gold: Math.round(r.gold * brewGoldK(pf, o.rec, pr)) * k };
+    }
+    if (o.type === 'cook') {
+      const r = COOK[o.rec]; let n = 0;
+      for (let i = 0; i < k; i++) n += cookN(pf, r) * (Math.random() < cookDouble(pf) / 100 ? 2 : 1);
+      gain(p.uid, pr, r.xp * k); ev(p.uid, pr, 'cook', k);
+      return { out: o.rec, n, gold: Math.round(r.gold * cookGoldK(pf, pr)) * k };
+    }
+    if (o.type === 'ench') {
+      const r = ENCHS[o.rec];
+      pf.en = { day: dayKey(), n: enchUsed(pf) + 1 };
+      gain(p.uid, pr, r.xp); ev(p.uid, pr, 'art');
+      return { out: o.rec, n: 1, gold: enchGold(r, pr, pf) };
+    }
+    // Слияние: вид руны выбирает только Рунолог (заказчик мог указать желаемый)
+    const item = I.createItem('rune', NEXT_RUNE[o.rar], o.tier, pf.b30 === 'runer' && I.TEMPLATES.rune[o.tpl] ? o.tpl : null);
+    if (o.bound) item.bound = 1;
+    pf.fu = { day: dayKey(), n: fuseUsed(pf) + 1 };
+    gain(p.uid, pr, FUSE_XP[o.rar] || 40); ev(p.uid, pr, 'art');
+    return { item, gold: fuseGold(pf, o.rar, o.tier, pr) };
+  }
+  const ordRecipes = () => ({ brew: Object.keys(BREW).map((id) => ({ id, name: ordName('brew', id), ...ordPledge('brew', id), n: BREW[id].n })),
+    cook: Object.keys(COOK).map((id) => ({ id, name: ordName('cook', id), ...ordPledge('cook', id), n: COOK[id].n })),
+    ench: Object.keys(ENCHS).map((id) => ({ id, name: ordName('ench', id), ...ordPledge('ench', id), n: 1 })) });
+
   // ---------- Выбор профессии и веток ----------
   function pick(p, id, sure) {
     const pr = d.getProfile(p.uid), pf = pfOf(pr);
@@ -619,5 +678,5 @@ module.exports = function createCraft(d) {
       default: return info(p);
     }
   }
-  return { act, loot, gather, forgeMods, copyFor, copyWhy, onForge, onEnchant, onAbsorb, onSalvage, title: (pr) => title(pfOf(pr)), PROF, BR, need, SCROLL };
+  return { act, loot, gather, forgeMods, copyFor, copyWhy, ordPledge, ordName, ordWhy, ordDo, ordRecipes, FUSE_LV, NEXT_RUNE, onForge, onEnchant, onAbsorb, onSalvage, title: (pr) => title(pfOf(pr)), PROF, BR, need, SCROLL };
 };

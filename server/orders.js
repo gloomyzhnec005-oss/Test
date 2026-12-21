@@ -1,4 +1,5 @@
-// Доска заказов (Дом ремёсел, 13.12): игроки заказывают у мастеров ковку по своему чертежу или копию чертежа.
+// Доска заказов (Дом ремёсел, 13.12): игроки заказывают у мастеров ковку по своему чертежу или копию чертежа;
+//   с 21.12 — ещё зелья (Алхимик), еду (Повар), слияние рун (Мистик/Рунолог) и свитки заточки (Зачарователь).
 //   Заказчик кладёт в залог чертёж, ресурсы и золото рецепта и платит за работу в ⭐ (счёт Telegram) или GRAM (баланс / кошелёк) —
 //   цена задаётся в ⭐, в GRAM — по курсу игры, как у всех покупок. Неоплаченный заказ на доску не попадает и через 30 минут снимается.
 //   Мастер (профессия Мастер; копии — Чертёжник) выполняет заказ сразу: работают его бонусы (шанс, «работа мастера», копии в день).
@@ -21,6 +22,20 @@ module.exports = function createOrders(d) {
   const tell = (uid, text) => { const on = online(uid); if (on.length) for (const o of on) { o.socket.emit('chat', { sys: true, keep: true, text }); d.refresh(o); } else d.notifyUid(uid, text); };
   const pfOf = (pr) => (pr && pr.prof && pr.prof.id ? pr.prof : null);
   const bpName = (id) => (I.MATS[id] || {}).name || id;
+  const WORK = ['brew', 'cook', 'ench', 'fuse']; // заказы из материалов (не по чертежу)
+  const LABEL = { forge: '⚒️ Ковка', copy: '📜 Копия', brew: '⚗️ Зелья', cook: '🍲 Еда', ench: '📃 Свиток', fuse: '🔮 Слияние рун' };
+  const RAR_RU = { common: 'обычных', rare: 'редких', epic: 'эпических', legendary: 'легендарных', ancient: 'древних' };
+  const ROMAN = ['', 'I', 'II', 'III', 'IV'];
+  // Что заказано — одной строкой (доска, счёт, сообщения)
+  const what0 = (o) => (o.type === 'forge' || o.type === 'copy' ? bpName(o.bp)
+    : o.type === 'fuse' ? `3 ${RAR_RU[o.rar] || ''} руны мира ${ROMAN[o.tier] || o.tier}${o.tpl && I.TEMPLATES.rune[o.tpl] ? ` → «${I.TEMPLATES.rune[o.tpl].name}»` : ''}`
+      : `${d.craft.ordName(o.type, o.rec)}${(o.k || 1) > 1 ? ` · ${o.k} раза` : ''}`);
+  // Кто может взяться за работу (профессия/ветка), без дневных лимитов
+  const roleOk = (pf, type) => !!pf && (type === 'forge' ? pf.id === 'craft' : type === 'copy' ? pf.b30 === 'draft' : type === 'brew' ? pf.b30 === 'alch'
+    : type === 'cook' ? pf.id === 'cook' : type === 'ench' ? pf.b60 === 'enchanter' : type === 'fuse' ? pf.id === 'myst' : false);
+  const ROLE = { forge: 'Ковку делает Мастер', copy: 'Копии делает Чертёжник', brew: 'Зелья варит Алхимик', cook: 'Еду готовит Повар', ench: 'Свитки делает Зачарователь', fuse: 'Руны сливает Мистик' };
+  const runeFree = (pr) => (pr.items || []).filter((i) => i.cat === 'rune' && i.loc !== 'wh');
+  const runeKey = (i) => `${i.rar}|${i.tier || 1}|${i.bound ? 1 : 0}`;
 
   // Залог: чертёж, ресурсы и золото рецепта (ковка) или стоимость копии (ore/ess и золото по базовой цене копии)
   function pledge(type, bp) {
@@ -33,6 +48,7 @@ module.exports = function createOrders(d) {
   }
   const giveBack = (pr, o, burn = {}) => {
     for (const [k, n] of Object.entries(o.esc.mats)) { const left = n - (burn[k] || 0); if (left > 0) I.addMat(pr, k, left); }
+    for (const r of o.esc.runes || []) { const it = I.createItem('rune', r.rar, r.tier, r.tpl); if (r.bound) it.bound = 1; I.addItem(pr, it, 1e9); } // руны из залога
     if (o.esc.gold) { pr.gold += o.esc.gold; d.Econ.gold('order', o.esc.gold); }
   };
   // Плата: ⭐ → GRAM по курсу от базовой цены (без наценки на звёзды), как у остальных покупок
@@ -62,18 +78,19 @@ module.exports = function createOrders(d) {
   function create(p, x) {
     const pr = d.getProfile(p.uid);
     if (!/^tg/.test(p.uid)) return { error: 'Заказы — для игроков из Telegram' };
-    const type = x.type === 'copy' ? 'copy' : 'forge', bp = String(x.bp || ''), B = I.MATS[bp];
-    if (!B || B.kind !== 'bp' || !((pr.mats || {})[bp] > 0)) return { error: 'Выберите свой чертёж' };
+    const type = LABEL[x.type] ? x.type : 'forge', bp = String(x.bp || ''), B = I.MATS[bp];
+    if (!WORK.includes(type) && (!B || B.kind !== 'bp' || !((pr.mats || {})[bp] > 0))) return { error: 'Выберите свой чертёж' };
     const stars = Math.round(+x.stars || 0);
     if (!(stars >= CFG.minStars && stars <= CFG.maxStars)) return { error: `Плата за работу — от ${CFG.minStars} до ${fmt(CFG.maxStars)} ⭐` };
     if (Object.values(st.list).filter((o) => o.uid === p.uid && ['unpaid', 'open'].includes(o.st)).length >= CFG.perUser) return { error: `Не больше ${CFG.perUser} заказов сразу` };
     let master = null;
     if (x.master) {
       const mp = d.profiles()[x.master], mf = pfOf(mp);
-      if (!mp || !mf || mf.id !== 'craft' || x.master === p.uid) return { error: 'Мастер не найден' };
-      if (type === 'copy' && mf.b30 !== 'draft') return { error: 'Копии делает Чертёжник' };
+      if (!mp || !mf || x.master === p.uid) return { error: 'Мастер не найден' };
+      if (!roleOk(mf, type)) return { error: ROLE[type] };
       master = x.master;
     }
+    if (WORK.includes(type)) return createWork(p, pr, type, x, stars, master);
     const esc = pledge(type, bp);
     if (pr.gold < esc.gold) return { error: `Для залога нужно ${fmt(esc.gold)} 💰` };
     const miss = Object.entries(esc.mats).filter(([k, n]) => ((pr.mats || {})[k] || 0) < n);
@@ -84,9 +101,41 @@ module.exports = function createOrders(d) {
     save(); d.refresh(p); d.save();
     return { ok: true, id, stars };
   }
+  // Заказ из материалов: рецепт и сколько раз (зелья, еда, свиток) или 3 руны одной редкости и мира (слияние)
+  function createWork(p, pr, type, x, stars, master) {
+    let esc, o = {};
+    if (type === 'fuse') {
+      const [rar, tier, bound] = String(x.runes || '').split('|'), T = Math.floor(+tier || 0);
+      if (!d.craft.NEXT_RUNE[rar] || !d.craft.FUSE_LV[rar] || !(T >= 1 && T <= 4)) return { error: 'Выберите руны для слияния' };
+      const pick = runeFree(pr).filter((i) => runeKey(i) === `${rar}|${T}|${bound === '1' ? 1 : 0}`);
+      if (pick.reduce((n, i) => n + 1 + (i.dupes || 0), 0) < 3) return { error: 'Нужно три руны одной редкости и одного мира' };
+      esc = d.craft.ordPledge('fuse', '', 1, rar, T);
+      if (pr.gold < esc.gold) return { error: `Для залога нужно ${fmt(esc.gold)} 💰` };
+      esc.runes = [];
+      for (const it of pick) while (esc.runes.length < 3 && it) { // по одной копии: сначала звёзды-дубли, потом сама руна
+        esc.runes.push({ tpl: it.tpl, rar: it.rar, tier: it.tier || 1, bound: !!it.bound });
+        if ((it.dupes || 0) > 0) it.dupes--; else { pr.items = pr.items.filter((i) => i !== it); break; }
+      }
+      o = { rar, tier: T, bound: bound === '1', tpl: I.TEMPLATES.rune[x.tpl] ? String(x.tpl) : null };
+    } else {
+      const rec = String(x.rec || ''), k = type === 'ench' ? 1 : Math.max(1, Math.min(10, Math.floor(+x.k || 1)));
+      esc = d.craft.ordPledge(type, rec, k);
+      if (!esc) return { error: 'Выберите рецепт' };
+      if (pr.gold < esc.gold) return { error: `Для залога нужно ${fmt(esc.gold)} 💰` };
+      const miss = Object.entries(esc.mats).filter(([m, n]) => ((pr.mats || {})[m] || 0) < n);
+      if (miss.length) return { error: `Для залога не хватает: ${miss.map(([m, n]) => `${I.MATS[m].name} ×${n - ((pr.mats || {})[m] || 0)}`).join(', ')}` };
+      I.takeMats(pr, esc.mats);
+      o = { rec, k };
+    }
+    pr.gold -= esc.gold; d.Econ.gold('order', -esc.gold);
+    const id = String(++seq);
+    st.list[id] = { id, uid: p.uid, name: p.name, type, ...o, stars, esc, master, masterName: master ? d.profiles()[master].name : null, st: 'unpaid', at: Date.now() };
+    save(); d.refresh(p); d.save();
+    return { ok: true, id, stars };
+  }
   // Проверка перед оплатой (server/index.js → isValidPayload) и сама оплата (onPaid)
   const payable = (id, uid) => { const o = st.list[id]; return !!o && o.uid === uid && o.st === 'unpaid'; };
-  const invoice = (id) => { const o = st.list[id]; return o && { title: `Заказ №${o.id}`, description: `${o.type === 'forge' ? 'Ковка' : 'Копия'}: ${bpName(o.bp)}`.slice(0, 255), stars: o.stars }; };
+  const invoice = (id) => { const o = st.list[id]; return o && { title: `Заказ №${o.id}`, description: `${LABEL[o.type].slice(LABEL[o.type].indexOf(' ') + 1)}: ${what0(o)}`.slice(0, 255), stars: o.stars }; };
   const known = (id, uid) => { const o = st.list[id]; return !!o && o.uid === uid; };
   function paid(id, uid, info) {
     const o = st.list[id];
@@ -98,7 +147,7 @@ module.exports = function createOrders(d) {
     o.st = 'open'; o.paid = { cur: info.currency || 'XTR', at: Date.now(), charge: info.charge, parts: info.parts }; o.openAt = Date.now();
     save();
     tell(uid, `📋 Заказ №${o.id} оплачен и висит на доске заказов${o.master ? ` — ждёт мастера ${o.masterName}` : ''}`);
-    if (o.master) tell(o.master, `📋 Вам заказ №${o.id} от ${o.name}: ${o.type === 'forge' ? 'ковка' : 'копия'} «${bpName(o.bp)}», плата ${fmt(o.stars)} ⭐. Дом ремёсел → Заказы`);
+    if (o.master) tell(o.master, `📋 Вам заказ №${o.id} от ${o.name}: ${LABEL[o.type]} — ${what0(o)}, плата ${fmt(o.stars)} ⭐. Дом ремёсел → Заказы`);
     return true;
   }
   function cancel(p, id) {
@@ -123,11 +172,18 @@ module.exports = function createOrders(d) {
     if (!o || o.st !== 'open') return { error: 'Заказ уже выполнен или снят' };
     if (o.uid === p.uid) return { error: 'Свой заказ выполнить нельзя' };
     if (o.master && o.master !== p.uid) return { error: `Этот заказ — для мастера ${o.masterName}` };
-    if (!pf || pf.id !== 'craft') return { error: 'Заказы выполняет Мастер' };
+    if (!roleOk(pf, o.type)) return { error: ROLE[o.type] };
     if (!/^tg/.test(p.uid)) return { error: 'Заказы — для игроков из Telegram' };
     const cpr = d.profiles()[o.uid];
     if (!cpr) return { error: 'Заказчик не найден' };
     const pay = nanoOf(o), mine = Math.round(pay * (1 - CFG.fee));
+    if (WORK.includes(o.type)) { // зелья, еда, свиток, слияние: материалы залога уходят в работу, результат — заказчику
+      const r = d.craft.ordDo(p, pr, o);
+      if (r.error) return r;
+      if (r.item) I.addItem(cpr, r.item, 1e9); else I.addMat(cpr, r.out, r.n);
+      const spare = o.esc.gold - r.gold; if (spare > 0) { cpr.gold += spare; d.Econ.gold('order', spare); } // скидка мастера — заказчику
+      return finish(p, o, mine, pay, r.item ? `руна «${I.itemView(r.item).name}»` : `«${I.MATS[r.out].name}» ×${r.n}`);
+    }
     if (o.type === 'copy') {
       const r = d.craft.copyFor(p, pr, o.bp); // проверки Чертёжника: уровень, комплекты, копии в день
       if (r.error) return r;
@@ -172,14 +228,15 @@ module.exports = function createOrders(d) {
 
   // ---------- Окно ----------
   const view = (o, uid, pr) => {
-    const pf = pfOf(pr), R = I.bpRecipe(o.bp);
+    const pf = pfOf(pr), R = WORK.includes(o.type) ? null : I.bpRecipe(o.bp);
     let chance = null, why = '';
-    if (pf && pf.id === 'craft' && R) {
+    if (WORK.includes(o.type)) why = d.craft.ordWhy(pr, o.type, o.rar);
+    else if (pf && pf.id === 'craft' && R) {
       if (o.type === 'forge') chance = Math.min(1, R.chance + d.craft.forgeMods(pr, R).chance);
       else why = d.craft.copyWhy(pr, o.bp) || '';
     } else why = o.type === 'copy' ? 'Копии делает Чертёжник' : 'Заказы выполняет Мастер';
     if (o.master && o.master !== uid) why = `Для мастера ${o.masterName}`;
-    return { id: o.id, type: o.type, bp: bpName(o.bp), rar: o.rar, color: (I.MATS[o.bp] || {}).color, tier: o.tier, set: o.set, stars: o.stars, gram: nanoOf(o) / NANO * (1 - CFG.fee),
+    return { id: o.id, type: o.type, label: LABEL[o.type], bp: what0(o), rar: o.rar, color: WORK.includes(o.type) ? '' : (I.MATS[o.bp] || {}).color, tier: o.tier, set: o.set, stars: o.stars, gram: nanoOf(o) / NANO * (1 - CFG.fee),
       name: o.name, mine: o.uid === uid, master: o.masterName, forMe: o.master === uid, st: o.st, at: o.at, chance, why, by: o.byName || null, what: o.what || null };
   };
   function board(p) {
@@ -197,15 +254,27 @@ module.exports = function createOrders(d) {
       const cells = (e) => Object.entries(e.mats).filter(([k]) => k !== id).map(([k, n]) => ({ ...I.matView(k, n), need: n, have: M[k] || 0 }));
       return { id, name: B.name, color: B.color, tier: B.tier, rar: B.rar, set: !!B.set, forge: { gold: f.gold, mats: cells(f) }, copy: { gold: c.gold, mats: cells(c) } };
     });
-    return { bps, gold: pr.gold, masters: masters(p.uid) };
+    // Рецепты заказа из материалов: залог за один раз и сколько есть у заказчика
+    const have = (mats) => Object.entries(mats).map(([k, n]) => ({ ...I.matView(k, n), need: n, have: M[k] || 0 }));
+    const R = d.craft.ordRecipes(), rec = {};
+    for (const t of ['brew', 'cook', 'ench']) rec[t] = R[t].map((r) => ({ id: r.id, name: r.name, n: r.n, gold: r.gold, mats: have(r.mats) }));
+    // Руны для слияния: группы «редкость · мир · личная» по 3+ копии
+    const groups = {};
+    for (const i of runeFree(pr)) { if (!d.craft.NEXT_RUNE[i.rar] || !d.craft.FUSE_LV[i.rar]) continue; const g = (groups[runeKey(i)] ??= { key: runeKey(i), rar: i.rar, tier: i.tier || 1, bound: !!i.bound, n: 0, names: new Set() }); g.n += 1 + (i.dupes || 0); g.names.add(I.itemView(i).name); }
+    const runes = Object.values(groups).filter((g) => g.n >= 3).map((g) => ({ key: g.key, rar: g.rar, tier: g.tier, bound: g.bound, n: g.n, to: d.craft.NEXT_RUNE[g.rar], color: (I.ITEM_RARITIES[g.rar] || {}).color || '',
+      names: [...g.names].slice(0, 4).join(', '), gold: d.craft.ordPledge('fuse', '', 1, g.rar, g.tier).gold, lv: d.craft.FUSE_LV[g.rar] }));
+    const tpls = Object.entries(I.TEMPLATES.rune).map(([id, t]) => ({ id, name: t.name, icon: t.icon }));
+    return { bps, gold: pr.gold, masters: masters(p.uid), rec, runes, tpls };
   }
   function masters(me) {
     const out = [];
     for (const [uid, pr] of Object.entries(d.profiles())) {
       const pf = pfOf(pr);
-      if (uid !== me && pf && pf.id === 'craft' && pf.lv >= 5 && /^tg/.test(uid)) out.push({ uid, name: pr.name || 'Мастер', lv: pf.lv, t: d.craft.title(pr), ord: pf.ord || 0, copy: pf.b30 === 'draft' });
+      if (uid === me || !pf || pf.lv < 5 || !/^tg/.test(uid)) continue;
+      const kinds = Object.keys(LABEL).filter((t) => roleOk(pf, t));
+      if (kinds.length) out.push({ uid, name: pr.name || 'Мастер', lv: pf.lv, t: d.craft.title(pr), ord: pf.ord || 0, copy: pf.b30 === 'draft', kinds });
     }
-    return out.sort((a, b) => b.ord - a.ord || b.lv - a.lv).slice(0, 30);
+    return out.sort((a, b) => b.ord - a.ord || b.lv - a.lv).slice(0, 80);
   }
   function act(p, op, x) {
     switch (op) {
