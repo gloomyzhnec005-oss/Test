@@ -1335,7 +1335,20 @@ module.exports = function createMeta(deps) {
 
   // Сила лучшего героя игрока (рейтинг «Сила»)
   const powerOf = (pr) => Math.max(0, ...(pr.heroes || []).map((h) => { try { return fighter(deps, pr, h, '').power; } catch { return 0; } }));
-  return { loginStreak: (pr) => { const L = loginState(pr); return L.done ? L.streak : L.next === 0 ? 0 : L.streak; }, passEnds, cosmLook, powerOf, canBuy, handle, addPassXp, passOf, passTier, passReady, passInvoice, isSub, bagSize, whSize, onPaid, INVOICES, SHOP, reward, grant: (pr, item) => I.addItem(pr, item, bagSize(pr)) };
+  // 21.12: разово — ордена, купленные за последние 15 дней текущего сезона, действуют и весь следующий (подарки — получателю)
+  function carryLate(ms) {
+    const from = passEnds() - ms, seen = new Set();
+    for (const [uid, pr] of Object.entries(profiles)) {
+      for (const x of pr.payments || []) {
+        if (!/^pass([1-9]|10)?$/.test(x.kind || '') || x.refunded || !(x.t >= from)) continue;
+        const to = x.giftTo ? profiles[x.giftTo] : pr; if (!to) continue;
+        const ps = passOf(to); if (!ps.tier) continue;
+        ps.carry = { season: passSeason() + 1, tier: ps.tier }; seen.add(x.giftTo || uid);
+      }
+    }
+    return seen.size;
+  }
+  return { loginStreak: (pr) => { const L = loginState(pr); return L.done ? L.streak : L.next === 0 ? 0 : L.streak; }, passEnds, carryLate, cosmLook, powerOf, canBuy, handle, addPassXp, passOf, passTier, passReady, passInvoice, isSub, bagSize, whSize, onPaid, INVOICES, SHOP, reward, grant: (pr, item) => I.addItem(pr, item, bagSize(pr)) };
 };
 module.exports.simulate = simulate;
 module.exports.STAR_K = STAR_K;
