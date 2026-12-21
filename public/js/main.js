@@ -1463,6 +1463,12 @@
       };
       window.openEvents = openEvents;
       $('evChip').onclick = () => openEvents();
+      // Быстрые кнопки под ивентами: лотерея (если включена), карта мира, башня, сезонные ордена
+      $('qLot').classList.toggle('hidden', !(window.GameLinks || {}).lottery);
+      $('qLot').onclick = () => Town.openPlace('lottery');
+      $('qMap').onclick = () => openWorldMap();
+      $('qTower').onclick = () => openTower();
+      $('qPass').onclick = () => Town.openPlace('pass');
       evRefresh(); setInterval(() => { if (!document.hidden) evRefresh(); }, 60000);
       socket.on('chat', (m) => { if (m && m.ev === 'event') setTimeout(evRefresh, 500); }); // начался или закончился ивент — плашка сразу
       // ---------- Карта мира: города и места с метками сюжета (📖), поручителей (❗ ❓ …), друзей и «вы здесь» ----------
@@ -1470,24 +1476,43 @@
         const r = await Bag.act('worldMap');
         if (!r || r.error) { Town.toast((r && r.error) || 'Карта недоступна'); return; }
         const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-        const NM = { new: ['❗', 'новое задание'], ready: ['❓', 'сдать задание'], prog: ['…', 'в работе'] };
-        const KIND = { dungeon: '🕳️', pk: '☠️', wb: '👹' };
+        const NM = { new: ['❗', 'Новое задание'], ready: ['❓', 'Сдать задание'], prog: ['…', 'В работе'] };
+        const KIND = { dungeon: '🌀', pk: '☠️', wb: '👹' };
+        const ic = (src, emo, cls) => `<span class="${cls}"><img src="assets/ui/${src}.webp" alt="" onerror="this.replaceWith(document.createTextNode('${emo}'))"></span>`;
+        const tName = Object.fromEntries(r.towns.map((t) => [t.id, t.name]));
+        const routes = []; // все цели, на которые можно нажать
+        const go = (k) => `data-go="${routes.push(k) - 1}"`;
+        // Задания: сюжет и поручители открытых городов
+        const tasks = [];
+        if (r.story && r.story.route) tasks.push(`<div class="wm-task" ${go({ ...r.story.route, kill: true, label: r.story.name })}><b>${r.story.icon} ${esc(r.story.name)}</b><small>Сюжет · ${r.story.prog} · ${esc(tName[r.story.route.town] || '')}</small><em>🧭</em></div>`);
+        for (const t of r.towns) if (t.open) for (const n of t.npc) if (n.route) tasks.push(`<div class="wm-task" ${go({ ...n.route, label: n.route.npc ? n.name : '' })}><b>${NM[n.mark][0]} ${esc(n.name)}${n.quest ? ': ' + esc(n.quest) : ''}</b><small>${NM[n.mark][1]}${n.prog ? ' · ' + n.prog : ''} · ${esc(t.name)}</small><em>🧭</em></div>`);
         const chips = (x) => [
           x.here ? '<span class="wm-c here">📍 вы здесь</span>' : '',
-          x.story ? `<span class="wm-c story">📖 ${esc(r.story.name)} · ${r.story.prog}</span>` : '',
-          ...(x.npc || []).map((n) => `<span class="wm-c npc">${n.mark ? NM[n.mark][0] : '📜'} ${esc(n.name)}${n.quest ? ': ' + esc(n.quest) : ''}${n.prog ? ' · ' + n.prog : ''}</span>`),
+          x.story ? '<span class="wm-c story">📖 сюжет</span>' : '',
+          ...(x.npc || []).filter((n) => !n.route).map((n) => `<span class="wm-c npc">📜 ${esc(n.name)}${n.prog ? ' · ' + n.prog : ''}</span>`),
           (x.friends || []).length ? `<span class="wm-c fr">🤝 ${x.friends.map(esc).join(', ')}</span>` : '',
         ].join('');
         const box = document.createElement('div');
-        box.innerHTML = `<p class="sheet-hint">📖 — шаг сюжета · ❗ новое задание у поручителя · ❓ можно сдать · … задание в работе · 🤝 друзья · 📍 вы здесь. Между городами — телепорт в центре города, в данжи — порталы.</p>
-          ${r.story ? `<div class="tw-banner pass"><b>${r.story.icon} ${esc(r.story.name)} · ${r.story.prog}</b><small>Текущий шаг сюжета — отмечен 📖 на карте</small></div>` : ''}
-          ${r.towns.map((t) => `<div class="wm-town wm-${t.theme} ${t.open ? '' : 'locked'}">
-            <div class="wm-h"><b>${t.open ? '🏰' : '🔒'} ${esc(t.name)}</b><small>${esc(t.sub)} · ур. ${t.level}${t.open ? '' : ` · откроется с ${t.minLevel} ур.`}</small></div>
-            <div class="wm-chips">${chips({ ...t, here: t.inTown })}</div>
-            ${t.places.map((pl) => `<div class="wm-pl ${pl.open ? '' : 'locked'} ${pl.here || pl.story || pl.npc.length ? 'hot' : ''}">
-              <div><b>${pl.open ? KIND[pl.kind] : '🔒'} ${esc(pl.name)}</b>${pl.lv ? `<small>ур. ${pl.lv}${pl.kind === 'pk' ? ' · опасный, PvP' : ''}</small>` : ''}</div>
-              <div class="wm-chips">${chips(pl)}</div></div>`).join('')}
-          </div>`).join('')}`;
+        box.className = 'wm-map';
+        box.innerHTML = `${window.Route ? `<button class="l2-btn wide" id="wmStop">✖ Сбросить путь: ${esc(window.Route.label || tName[window.Route.town] || '')}</button>` : ''}
+          ${tasks.length ? `<div class="ic-sec">🧭 Задания — нажмите, стрелка покажет дорогу</div>${tasks.join('')}` : ''}
+          <div class="ic-sec">🌍 Миры</div>
+          <div class="wm-road">${r.towns.map((t, ti) => `<div class="wm-town wm-${t.theme} ${t.open ? '' : 'locked'} ${t.here ? 'cur' : ''}">
+            <div class="wm-h" ${t.open ? go({ town: t.id, obj: null, zone: t.id, label: t.name }) : ''}>${ic('wm_' + t.id, t.open ? '🏰' : '🔒', 'wm-emb')}
+              <div><b>${['I', 'II', 'III', 'IV', 'V'][ti] || ''} · ${esc(t.name)}</b><small>${esc(t.sub)} · ур. ${t.level}${t.open ? '' : ` · откроется с ${t.minLevel} ур.`}</small><div class="wm-chips">${chips({ ...t, here: t.inTown })}</div></div></div>
+            <div class="wm-grid">${t.places.map((pl) => `<div class="wm-pl ${pl.open ? '' : 'locked'} ${pl.here || pl.story || pl.npc.length ? 'hot' : ''}" ${pl.open && pl.route ? go({ ...pl.route, kill: true, label: pl.name }) : ''}>
+              ${ic('wm_' + pl.kind, pl.open ? KIND[pl.kind] : '🔒', 'wm-pic')}<div><b>${esc(pl.name)}</b><small>${pl.lv ? `ур. ${pl.lv}` : ''}${pl.kind === 'pk' ? ' · PvP' : ''}</small>
+              <div class="wm-chips">${chips(pl)}</div></div></div>`).join('')}</div>
+          </div>`).join('')}</div>
+          <p class="sheet-hint">Нажмите на задание, город или данж — золотая стрелка у героя поведёт туда: через телепорт в центре города и порталы. 📖 сюжет · ❗ новое задание · ❓ сдать · … в работе · 🤝 друзья.</p>`;
+        box.onclick = (e) => {
+          if (e.target.id === 'wmStop') { window.Route = null; Town.toast('Путь сброшен'); openWorldMap(); return; }
+          const el = e.target.closest('[data-go]'); if (!el) return;
+          const R = routes[+el.dataset.go];
+          if (R.zone === r.here && !R.kill && !R.npc) { Town.toast('📍 Вы уже здесь'); return; }
+          window.Route = { ...R, townName: tName[R.town] || '' };
+          Town.close(); Town.toast('🧭 Следуйте за золотой стрелкой');
+        };
         Town.open('🌍 Карта мира', box);
       };
       window.openWorldMap = openWorldMap;
@@ -1604,7 +1629,7 @@
       };
       socket.on('brk', (b) => { brk = b; showBrk(); });
       setInterval(showBrk, 20000);
-      fetch('/api/status').then((r) => r.json()).then((st) => { lastOnline = st.online; brk = st.brk; window.GameLinks = st.links || {}; showOnline(); showBrk(); }).catch(() => {});
+      fetch('/api/status').then((r) => r.json()).then((st) => { lastOnline = st.online; brk = st.brk; window.GameLinks = st.links || {}; $('qLot').classList.toggle('hidden', !window.GameLinks.lottery); showOnline(); showBrk(); }).catch(() => {});
       socket.on('dungeon', (d) => {
         window.hallInfo = d; // для подсказки у запечатанных ворот босса
         if (d.seal && window.gameScene && window.gameScene.sealState) window.gameScene.sealState(!!d.open, !!d.done);

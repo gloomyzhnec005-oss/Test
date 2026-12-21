@@ -3619,7 +3619,34 @@ window.GameScene = class GameScene extends Phaser.Scene {
   // Указатель для новичка (до 15 ур.): золотая стрелка у героя и подпись — куда идти по текущему шагу сюжета.
   // В городе — к нужному зданию или порталу; в данже — к ближайшему подходящему монстру (обычному, «синему»/«жёлтому»,
   // полубоссу, боссу) или, если шаг городской, — к выходу
+  // Маршрут с карты мира (window.Route): { town, obj, zone, npc, kill, label } — стрелка ведёт через телепорт и порталы
+  routeTarget() {
+    const R = window.Route, z = this.zone, me = this.me;
+    if (!R || !z || !me) return null;
+    const obj = (id) => (z.objs || []).find((x) => x.id === id);
+    const done = (txt) => { window.Route = null; if (window.Town) Town.toast(txt || '📍 Вы на месте'); return null; };
+    if (z.id === R.zone && z.kind !== 'town') { // в нужном данже: к ближайшему монстру, если там задание
+      if (!R.kill) return done();
+      let bd = 1e9, t = null;
+      for (const e of this.monsters.values()) { if (e.pvp || !e.data || !e.data.hp) continue; const d = Math.hypot(e.c.x - me.x, e.c.y - me.y); if (d < bd) { bd = d; t = [e.c.x, e.c.y, 'Монстры']; } }
+      return t;
+    }
+    if (z.kind === 'town' && z.id === R.town) {
+      if (!R.obj) return done();
+      const o = obj(R.obj); if (!o) return done();
+      if (Math.hypot(o.x - me.x, o.y - me.y) < 110 && R.npc) return done('📍 Вы у поручителя — нажмите на него');
+      return [o.x, o.y, R.label || o.name || ''];
+    }
+    if (z.kind === 'town') {
+      const o = obj('teleport'); if (!o) return null;
+      if (Math.hypot(o.x - me.x, o.y - me.y) < 110 && R.tpHint !== z.id) { R.tpHint = z.id; if (window.Town) Town.toast(`🌀 Откройте телепорт и выберите «${R.townName || ''}»`); }
+      return [o.x, o.y, `Телепорт → ${R.townName || ''}`];
+    }
+    const o = obj('back'); return o ? [o.x, o.y, 'Выход в город'] : null;
+  }
   guideArrow(time) {
+    const rt = this.routeTarget();
+    if (rt) return this.drawGuide(time, rt[0], rt[1], rt[2]);
     const me = this.me, G = window.Guide && Guide.cur(), step = G ? null : window.storyStep, z = this.zone; // G — проводник (public/js/guide.js), важнее сюжета
     if (!me || !z || (!G && (!step || (me.data && me.data.lvl >= 15 && !['s13', 's14'].includes(step)) || !Settings.get('hints')))) { if (this.guide) { this.guide.setVisible(false); this.guideTxt.setVisible(false); } return; }
     const TOWN = { s1: ['portal1', 'К порталу I'], s2: ['portal1', 'В данж'], s4: ['equip', 'В лавку припасов'], s5: ['portal2', 'В данж'], s6: ['gacha', 'К алтарю призыва'],
@@ -3649,6 +3676,10 @@ window.GameScene = class GameScene extends Phaser.Scene {
         label = step === 's10' ? 'Полубосс' : step === 's12' ? 'Босс' : step === 's7' ? 'Сильный монстр' : 'Монстры';
       } else if (TOWN[step]) { const o = (z.objs || []).find((x) => x.id === 'back'); if (o) { tx = o.x; ty = o.y; label = 'Выход в город'; } }
     }
+    this.drawGuide(time, tx, ty, label);
+  }
+  drawGuide(time, tx, ty, label) {
+    const me = this.me;
     const d = tx == null ? 0 : Math.hypot(tx - me.x, ty - me.y);
     if (tx == null || d < 110) { if (this.guide) { this.guide.setVisible(false); this.guideTxt.setVisible(false); } return; }
     if (!this.guide) {

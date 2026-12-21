@@ -710,7 +710,7 @@ function itemStats(it) {
     if (NO_ITEM_ATTR.has(key)) continue;
     add(key, v * (flat ? ITEM_RARITIES[it.rar].mult * TIER_MULT[it.tier] : 1 + 0.5 * (RAR_RANK[it.rar] || 0) + 0.4 * (it.tier - 1)) * k);
   }
-  if (it.cat !== 'rune') for (const a of it.attrs) if (!NO_ITEM_ATTR.has(a.k)) add(a.k, a.v * (1 + DUPE_STEP * (it.dupes || 0)) * ek); // у рун старые доп. свойства не действуют
+  if (it.cat !== 'rune') for (const a of it.attrs) if (!NO_ITEM_ATTR.has(a.k)) add(a.k, a.v * (1 + DUPE_STEP * (it.dupes || 0)) * ek * (1 + (it.mw || 0) / 100)); // «работа мастера» — и на доп. свойства; у рун старые доп. свойства не действуют
   return out;
 }
 

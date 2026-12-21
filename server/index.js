@@ -1662,7 +1662,7 @@ function clanAct(p, d) {
   }
   // Список кланов по рейтингу и заявка на вступление (глава принимает или отклоняет во вкладке «Заявки»)
   if (d.op === 'list') {
-    const list = Object.values(clans).map((c) => ({ id: c.id, name: c.name, tag: c.tag, n: c.members.length, max: c.system ? 999 : CLAN.max, rating: clanRating(c),
+    const list = Object.values(clans).filter((c) => !c.system).map((c) => ({ id: c.id, name: c.name, tag: c.tag, n: c.members.length, max: c.system ? 999 : CLAN.max, rating: clanRating(c), // Академия героев в рейтинге не показывается
       leader: c.system ? 'Наставники' : getProfile(c.leader).name || 'Герой', reign: c.reignUntil > Date.now(), applied: (c.reqs || []).some((r) => r.uid === p.uid) })).sort((a, b) => b.rating - a.rating);
     list.forEach((x, i) => { x.place = i + 1; });
     return { list, mine: mine ? mine.id : null };
@@ -2012,10 +2012,10 @@ const Ranks = (() => {
     const pow = top(list.map(([uid, pr]) => ({ uid, name: nm(uid, pr), v: meta.powerOf(pr) })), (x) => `⚔️ ${x.v}`);
     const w = weekNo();
     const wb = top(list.filter(([, pr]) => pr.wbWeek && pr.wbWeek.w === w).map(([uid, pr]) => ({ uid, name: nm(uid, pr), v: pr.wbWeek.dmg, n: pr.wbWeek.n })), (x) => `${x.v.toLocaleString('ru-RU')} урона · боссов ${x.n}`);
-    const cl = Object.values(clans).map((c) => ({ uid: c.id, name: `[${c.tag}] ${c.name}`, v: c.members.reduce((s, u) => s + maxHeroLevel(getProfile(u)), 0), n: c.members.length }))
+    const cl = Object.values(clans).filter((c) => !c.system).map((c) => ({ uid: c.id, name: `[${c.tag}] ${c.name}`, v: c.members.reduce((s, u) => s + maxHeroLevel(getProfile(u)), 0), n: c.members.length }))
       .sort((a, b) => b.v - a.v).slice(0, 50).map((x, i) => ({ ...x, place: i + 1, val: `сила ${x.v} · участников ${x.n}` }));
     const ww = warWeek();
-    const war = Object.values(clans).filter((c) => c.war && c.war.w === ww && c.war.pts > 0).map((c) => ({ uid: c.id, name: `${c.reignUntil > Date.now() ? '👑 ' : ''}[${c.tag}] ${c.name}`, v: c.war.pts }))
+    const war = Object.values(clans).filter((c) => !c.system && c.war && c.war.w === ww && c.war.pts > 0).map((c) => ({ uid: c.id, name: `${c.reignUntil > Date.now() ? '👑 ' : ''}[${c.tag}] ${c.name}`, v: c.war.pts }))
       .sort((a, b) => b.v - a.v).slice(0, 50).map((x, i) => ({ ...x, place: i + 1, val: `${x.v} очков` }));
     return { lvl, pow, wb, cl, war, weekEnds: (w + 1) * 7 * 864e5 + Date.UTC(2024, 0, 1) - 3 * 36e5 };
   }
@@ -2190,7 +2190,16 @@ function worldMapView(p) {
   const npcs = NQ.mapInfo ? NQ.mapInfo(p) : [];
   const fr = {}; // зона → ники друзей онлайн
   for (const u of pr.friends || []) { const o = onlineOf(u); if (o) (fr[o.zone] ??= []).push(o.name); }
-  const place = (z, kind, name, lv, open) => ({ id: z.id, kind, name, lv, open, here: p.zone === z.id, story: storyZone === z.id,
+  // Куда вести стрелку: город, объект в городе (портал данжа, логово, поручитель) и сама зона
+  const routeOf = (zid) => {
+    const z = zid && world.byId.get(zid); if (!z) return null;
+    const m = /^dg_(town\d+)_(\d+)$/.exec(zid);
+    if (m) return { town: m[1], obj: 'portal' + (+m[2] + 1), zone: zid };
+    if (/^pk_/.test(zid)) return { town: zid.slice(3), obj: 'pkportal', zone: zid };
+    if (/^wb_/.test(zid)) return { town: zid.slice(3), obj: 'worldboss', zone: zid };
+    return { town: z.town || z.id, obj: null, zone: zid };
+  };
+  const place = (z, kind, name, lv, open) => ({ id: z.id, kind, name, lv, open, here: p.zone === z.id, story: storyZone === z.id, route: routeOf(z.id),
     npc: npcs.filter((n) => n.zone === z.id).map((n) => ({ name: n.name, quest: n.quest, prog: n.prog })), friends: fr[z.id] || [] });
   const towns = world.towns.map((t) => {
     const z = world.byId.get(t.id), places = [];
@@ -2203,11 +2212,13 @@ function worldMapView(p) {
     const wz = world.byId.get(`wb_${t.id}`);
     if (wz) places.push(place(wz, 'wb', 'Логово мирового босса', '', lvl >= (t.minLevel || 1)));
     // Поручители города: «!» новое, «?» сдать, «…» в работе
-    const tn = npcs.filter((n) => n.town === t.id && ['new', 'ready', 'prog'].includes(n.mark)).map((n) => ({ name: n.name, mark: n.mark, quest: n.quest, prog: n.prog }));
+    const tn = npcs.filter((n) => n.town === t.id && ['new', 'ready', 'prog'].includes(n.mark)).map((n) => ({ name: n.name, mark: n.mark, quest: n.quest, prog: n.prog,
+      // «!» и «?» — идти к поручителю; «…» — туда, где задание (если оно в данже), иначе к поручителю
+      route: n.mark === 'prog' && n.zone && routeOf(n.zone) ? { ...routeOf(n.zone), kill: true } : { town: t.id, obj: n.id, zone: t.id, npc: true } }));
     return { id: t.id, name: t.name, sub: t.sub, theme: t.theme, level: t.level, open: lvl >= (t.minLevel || 1), minLevel: t.minLevel || 1,
       here: hereTown === t.id, inTown: p.zone === t.id, story: storyZone === t.id, npc: tn, friends: z ? fr[z.id] || [] : [], places };
   });
-  return { towns, story: st ? { icon: st.icon, name: st.name, prog: `${Math.min(st.prog, st.goal)}/${st.goal}`, zone: storyZone } : null, lvl };
+  return { towns, story: st ? { icon: st.icon, name: st.name, prog: `${Math.min(st.prog, st.goal)}/${st.goal}`, zone: storyZone, route: routeOf(storyZone) } : null, lvl, here: p.zone };
 }
 
 // ---------- Друзья ----------
