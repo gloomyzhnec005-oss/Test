@@ -777,7 +777,7 @@ window.Town = (() => {
       return box;
     };
     const ordTab = () => {
-      const box = el(`<p class="sheet-hint">Торговые ордена — высшие ступени сезонных орденов, после Ордена Чемпиона. В цену уже входят все предыдущие ордена (Бронзовый, Серебряный, Золотой и Чемпиона) со всеми их наградами и бонусами; если часть уже куплена — доплачиваете только разницу. Действуют до конца сезона.${g.order ? `<br><b class="ok">Активен: ${g.order.icon} ${g.order.name}${g.order.until ? ' до ' + new Date(g.order.until).toLocaleDateString('ru-RU') : ''}</b>` : ''}</p>`);
+      const box = el(`<p class="sheet-hint">Торговые ордена — высшие ступени сезонных орденов, после Ордена Чемпиона. В цену уже входят все предыдущие ордена (Бронзовый, Серебряный, Золотой и Чемпиона) со всеми их наградами и бонусами; если часть уже куплена — доплачиваете только разницу. Действуют до конца сезона, а купленные за 7 дней до конца — и весь следующий сезон.${g.order ? `<br><b class="ok">Активен: ${g.order.icon} ${g.order.name}${g.order.until ? ' до ' + new Date(g.order.until).toLocaleDateString('ru-RU') : ''}</b>` : ''}</p>`);
       for (const o of g.orders) box.insertAdjacentHTML('beforeend', `<div class="tw-banner pass"><b>${orderIc(o, 'sm')} ${o.name}</b><ul class="gram-perks">${o.perks.map((x) => `<li>${x}</li>`).join('')}</ul>
         ${o.owned ? '<small class="ok">Уже открыт в этом сезоне</small>' : `<button class="l2-btn" data-buy="${o.kind}">${o.cost < o.price ? `Доплатить ${o.cost} ⭐` : `${o.cost} ⭐`} / ${o.gram} GRAM</button>`}</div>`);
       box.querySelectorAll('[data-buy]').forEach((b) => { b.onclick = () => buyStars(b.dataset.buy, () => walletPanel(2)); });
@@ -858,7 +858,8 @@ window.Town = (() => {
       <div class="tw-prog"><i style="width:${(ps.xp % ps.xpPerLevel) / ps.xpPerLevel * 100}%"></i><em>${ps.xp % ps.xpPerLevel} / ${ps.xpPerLevel} XP пропуска</em></div>
       <small>Опыт пропуска: монстры, боссы, волны выживания, арена, призывы · сезон закончится через ${fmtLeft(ps.ends - Date.now())}</small>
       <small class="ok">${cur ? `${orderIc(cur, 'sm')} ${cur.name} активен` : `${orderIc(ps.freeOrder, 'sm')} ${ps.freeOrder.name} активен`}</small>
-      ${cur ? '' : '<small>Платные ордена открывают премиум-награды и бонусы на весь сезон. Каждый следующий включает всё из предыдущих.</small>'}</div>
+      ${cur ? '' : '<small>Платные ордена открывают премиум-награды и бонусы на весь сезон. Каждый следующий включает всё из предыдущих.</small>'}
+      ${ps.carry ? '<small class="ok">🎁 До конца сезона меньше 7 дней: купленный сейчас орден действует и весь следующий сезон</small>' : '<small>Орден, купленный за 7 дней до конца сезона, действует и весь следующий сезон</small>'}</div>
       <div class="orders"><div class="order o-free own">
         <div class="order-h"><span class="order-ic">${orderIc(ps.freeOrder)}</span><b>${ps.freeOrder.name}</b></div>
         <ul>${ps.freeOrder.perks.map((p) => `<li>${p}</li>`).join('')}</ul>

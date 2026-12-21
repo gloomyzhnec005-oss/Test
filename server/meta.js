@@ -108,6 +108,7 @@ const inBagCount = (pr) => (pr.items || []).filter((i) => i.loc !== 'wh').length
 let relAtFn = () => 0; // задаётся в createMeta (deps.relAt)
 const relAt = () => relAtFn() || 0;
 const SEASON_MS = SHOP.pass.days * DAY;
+const CARRY_MS = 7 * DAY; // куплен за 7 дней до конца сезона — действует и весь следующий
 const passSeason = (t = Date.now()) => { const r = relAt(); return r && t >= r ? 1000 + Math.floor((t - r) / SEASON_MS) : Math.floor(t / SEASON_MS); };
 const passEnds = (t = Date.now()) => { const r = relAt(); if (r && t >= r) return r + (Math.floor((t - r) / SEASON_MS) + 1) * SEASON_MS; const e = (Math.floor(t / SEASON_MS) + 1) * SEASON_MS; return r && r > t ? Math.min(e, r) : e; };
 // Множитель ресурсов и чертежей премиум-наград по ордену (14.12) — по цене ордена; мифических чертежей на 30 уровне: Дракон 1, Вечность 2
@@ -126,7 +127,11 @@ const PASS_REWARDS = Array.from({ length: SHOP.pass.levels }, (_, i) => {
 });
 function passOf(pr) {
   const s = passSeason();
-  if (!pr.pass || pr.pass.season !== s) pr.pass = { season: s, xp: 0, tier: 0, free: [], prem: [] };
+  if (!pr.pass || pr.pass.season !== s) {
+    // Орден, купленный за последние 7 дней сезона, переходит и на следующий сезон
+    const c = pr.pass && pr.pass.carry && pr.pass.carry.season === s ? pr.pass.carry.tier : 0;
+    pr.pass = { season: s, xp: 0, tier: c, free: [], prem: [] };
+  }
   if (pr.pass.tier === undefined) pr.pass.tier = pr.pass.premium ? 2 : 0; // старый «премиум» за 300 ⭐ = Серебряный орден
   return pr.pass;
 }
@@ -1117,7 +1122,7 @@ module.exports = function createMeta(deps) {
       const ps = passOf(pr);
       const paid = ps.tier ? SHOP.passTiers[ps.tier - 1].price : 0;
       return { pass: { ...ps, premium: ps.tier >= 1, level: Math.floor(ps.xp / SHOP.pass.xpPerLevel), xpPerLevel: SHOP.pass.xpPerLevel,
-        ends: passEnds(), rewards: PASS_REWARDS.map((r) => ({ ...r, free: rwT(r.free, tierOf(p)), prem: passPremView(p, r, ps.tier) })),
+        ends: passEnds(), carry: passEnds() - Date.now() < CARRY_MS, rewards: PASS_REWARDS.map((r) => ({ ...r, free: rwT(r.free, tierOf(p)), prem: passPremView(p, r, ps.tier) })),
         freeOrder: SHOP.passFree, tiers: SHOP.passTiers.map((t) => { const deal = passDeal(pr, t.tier); return { ...t, cost: deal ? deal.stars : Math.max(0, t.price - paid), deal: !!deal, owned: ps.tier >= t.tier }; }) } };
     },
     passClaim(p, d, pr) {
@@ -1271,6 +1276,7 @@ module.exports = function createMeta(deps) {
     else if (/^pass([1-9]|10)$/.test(kind)) {
       const was = passOf(pr).tier;
       passOf(pr).tier = Math.max(was, +kind.slice(4));
+      if (passEnds() - Date.now() < CARRY_MS) passOf(pr).carry = { season: passSeason() + 1, tier: passOf(pr).tier };
       // Старшие ордена: печати снаряжения и кристаллы при первом получении в сезоне (за каждую новую ступень)
       for (const [t, spins, gems] of PASS_GIFTS) if (passOf(pr).tier >= t && was < t) { pr.itemSpins = (pr.itemSpins || 0) + spins; pr.gems = (pr.gems || 0) + gems; }
       if (pr.passDeal && passOf(pr).tier >= pr.passDeal.tier) delete pr.passDeal; // личная цена использована
