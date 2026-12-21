@@ -85,6 +85,8 @@ module.exports = function createLottery(d) {
     if (n <= 0) return 0;
     const x = row(uid); x.m += n; x.s[src] = (x.s[src] || 0) + n;
     save();
+    // Задание дня «Билеты удачи»: билеты за игру (не за задания, не за покупку)
+    if (!['daily', 'buy'].includes(src) && d.qtrack) try { d.qtrack(uid, n); } catch (e) { console.error('lottery quest', e); }
     return n;
   }
   const tell = (uid, text) => { for (const o of d.players.values()) if (o.uid === uid && !o.offline) o.socket.emit('chat', { sys: true, text }); };
@@ -224,7 +226,16 @@ module.exports = function createLottery(d) {
     openWeek();
     // Объявления: лента событий, личные сообщения победителям (бот — всегда), «в шаге», пыль
     const top = res.filter((r) => r.who).slice(0, 5).map((r) => `${r.who} — ${r.name}`).join(', ');
-    d.cast(`🎟️ Розыгрыш лотереи Фортуны! Участников: ${h.players}, билетов: ${fmt(T)}. ${top ? `Победители: ${top}` : 'Призы переходят на следующую неделю'}${lucky ? `. Клан удачи — [${lucky.tag}] ${lucky.name}` : ''}`);
+    const ann = `🎟️ Розыгрыш лотереи Фортуны! Участников: ${h.players}, билетов: ${fmt(T)}. ${top ? `Победители: ${top}` : 'Призы переходят на следующую неделю'}${lucky ? `. Клан удачи — [${lucky.tag}] ${lucky.name}` : ''}`;
+    d.cast(ann);
+    // Розыгрыш вживую: всем в игре (10+ ур.) — окно с барабаном; итог — в чат через 12 с, когда барабан докрутится
+    if (d.emitAll) d.emitAll('lotLive', { id: h.id, players: h.players, T, M, prizes: h.prizes.filter((z) => z.who).slice(0, 12).map((z) => ({ name: z.name, icon: z.icon, art: z.art, num: z.num, who: z.who, main: z.main })), lucky });
+    if (d.chatAll) setTimeout(() => d.chatAll(ann), 12e3).unref();
+    // Итоги — в канал игры
+    if (d.toChannel) {
+      const lines = h.prizes.filter((z) => z.who).slice(0, 15).map((z) => `${z.icon || '🎁'} ${z.name} — ${z.who} (билет №${z.num})`);
+      d.toChannel(`🎟️ Лотерея Фортуны — итоги недели\n\nУчастников: ${h.players} · билетов: ${fmt(T)}\n\n${lines.length ? lines.join('\n') : 'Главные призы переходят на следующую неделю — фонд растёт!'}${lucky ? `\n\n🍀 Клан удачи: [${lucky.tag}] ${lucky.name}` : ''}\n\nСледующий розыгрыш — в воскресенье в 19:00 МСК. Билеты — за бои, боссов и Билет дня в Таверне.`);
+    }
     const winsBy = {};
     for (const r of res) if (r.uid) (winsBy[r.uid] ??= []).push(r.name);
     for (const [uid, names] of Object.entries(winsBy)) d.notifyWin(uid, `🎟️ Вы выиграли в лотерее Фортуны: ${names.join(', ')}! Заберите в Таверне → Лотерея за ${CFG.claimDays} дней — потом приз перейдёт в следующий розыгрыш`);
@@ -254,7 +265,16 @@ module.exports = function createLottery(d) {
       if (!on()) return;
       const c = st.cur, now = Date.now();
       if (!c.ann.m10 && now >= c.at - 10 * 60e3 && now < c.at) { c.ann.m10 = 1; save(); d.cast(`🎟️ Через 10 минут — розыгрыш лотереи Фортуны в Таверне! Фонд: ${fmt(c.gold)} 💰${c.gems >= 10 ? ` и ${fmt(c.gems)} 💎` : ''}`); }
-      if (!c.ann.h3 && now >= c.at - 3 * 36e5 && now < c.at - 10 * 60e3) { c.ann.h3 = 1; save(); d.pushAll(`🎟️ Сегодня в 19:00 МСК — розыгрыш лотереи Фортуны. Заберите «Билет дня» в Таверне!`); }
+      // За час: каждому с билетами — сколько их; кто уже играл, но в эту неделю без билетов — позвать за Билетом дня
+      if (!c.ann.h1 && now >= c.at - 36e5 && now < c.at - 10 * 60e3) {
+        c.ann.h1 = 1; save();
+        for (const [uid, pr] of Object.entries(d.profiles())) {
+          const x = c.t[uid], n = x ? x.m + x.g : 0;
+          if (!/^tg/.test(uid) || (!n && !pr.lot)) continue;
+          if (n) d.push(uid, `🎟️ Через час, в 19:00 МСК — розыгрыш лотереи Фортуны. Ваших билетов: ${fmt(n)} — успейте добавить «Билет дня»!`);
+          else if (pr.lot.day || pr.lot.prizes.length) d.push(uid, '🎟️ Через час — розыгрыш лотереи Фортуны. Заберите «Билет дня» в Таверне, чтобы участвовать!');
+        }
+      }
       if (now >= c.at) draw();
       if (now - lastExp > 10 * 60e3) { lastExp = now; expire(); }
     } catch (e) { console.error('lottery tick', e); }

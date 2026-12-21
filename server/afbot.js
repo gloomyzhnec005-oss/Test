@@ -117,7 +117,7 @@ module.exports = function createAfBot({ C, world, players, monsters, SOLID, getP
         if (s) {
           call(p, 'skill', { id: s.id, targetId: m.id, x: m.x, y: m.y });
           // Не сработало (условие: «жертва ещё сильна», «нет окаменевших»…) — откладываем на 3 с, чтобы не застревать на нём
-          if (!(((p.skillReadyAt || {})[s.formCd && p.form ? `${s.id}:${p.form}` : s.id] || 0) > now)) skip[s.id] = now + 3000;
+          if (!(((p.skillReadyAt || {})[s.formCd && p.form ? `${s.id}:${p.form}` : s.id] || 0) > now)) skip[s.id] = p.cc && p.cc.until > now && ['stun', 'freeze'].includes(p.cc.type) ? p.cc.until + 50 : now + 3000; // оглушён — повторить сразу после
         }
       }
       b.movedAt = now; b.path = null;

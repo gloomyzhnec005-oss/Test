@@ -233,7 +233,7 @@ function refReward(inv, r, why) {
 function refLevel(uid, lvl) {
   const pr = profiles[uid]; if (!pr || !pr.refBy) return;
   const who = pr.name || 'Друг';
-  if (lvl >= 10 && !pr.refL10) { pr.refL10 = true; refReward(pr.refBy, REF.l10, `${who} достиг 10 уровня`); try { Events.track(pr.refBy, 'mentor', 50, { ref: true }); } catch (e) { console.error('events ref', e); } }
+  if (lvl >= 10 && !pr.refL10) { pr.refL10 = true; refReward(pr.refBy, REF.l10, `${who} достиг 10 уровня`); try { if (Lottery && Lottery.add(pr.refBy, 5, 'ref')) notifyUid(pr.refBy, `🎟️ +5 билетов лотереи: ${who} достиг 10 уровня`); } catch (e) { console.error('lottery ref', e); } try { Events.track(pr.refBy, 'mentor', 50, { ref: true }); } catch (e) { console.error('events ref', e); } }
   if (lvl >= 20 && !pr.refL20) { pr.refL20 = true; refReward(pr.refBy, REF.l20, `${who} достиг 20 уровня`); }
 }
 function refPaid(pr, info) {
@@ -498,6 +498,43 @@ app.get('/api/partner/check', (req, res) => {
   const level = has ? Math.max(1, ...Object.values(pr.chars || {}).map((c) => c.level || 1)) : 0;
   res.json({ ok: true, tg_id: Number(id), registered: has, level, min_level: need, done: has && level >= need,
     registered_at: has && pr.created ? new Date(pr.created).toISOString() : null, from_partner: !!(pr && pr.tgInfo && partnerOwns(P, pr.tgInfo.src)), utm: (pr && pr.tgInfo && partnerOwns(P, pr.tgInfo.src) && utmOf(pr.tgInfo.src)) || null });
+});
+// 21.12: покупки игрока за ⭐ после даты — только с ключом. GET /api/partner/purchases?tg_id=123&stars=125&after_date=2026-11-22
+app.get('/api/partner/purchases', (req, res) => {
+  const P = partnerAuth(req, res); if (!P) return;
+  const id = String(req.query.tg_id || req.query.tg_user_id || req.query.user_id || '');
+  if (!/^\d{1,15}$/.test(id)) return res.status(400).json({ ok: false, error: 'bad_tg_id' });
+  const need = Math.max(1, Math.min(1e6, Math.floor(Number(req.query.stars || req.query.amount) || 1)));
+  const after = String(req.query.after_date || '');
+  if (after && !/^\d{4}-\d{2}-\d{2}$/.test(after)) return res.status(400).json({ ok: false, error: 'bad_date' });
+  const t0 = after ? Date.parse(after + 'T00:00:00+03:00') : 0, pr = profiles['tg' + id];
+  const stars = ((pr && pr.payments) || []).filter((x) => x.charge && !x.refunded && !/^(dev|zbt)/.test(x.charge) && (x.cur || 'XTR') === 'XTR' && (x.t || 0) >= t0).reduce((a, x) => a + (+x.amount || 0), 0);
+  res.json({ ok: true, tg_id: Number(id), stars_min: need, after_date: after || null, done: stars >= need, from_partner: !!(pr && pr.tgInfo && partnerOwns(P, pr.tgInfo.src)) });
+});
+// 21.12: открытые проверки заданий без ключа — только «да/нет», без чисел и имён. Лимит 120 запросов в минуту с адреса
+// GET /api/open/opened|battle|level?tg_user_id=123[&level=5]  →  { ok: true, result: true|false }
+const openHits = new Map();
+setInterval(() => openHits.clear(), 60e3).unref();
+app.get('/api/open/:task', (req, res) => {
+  res.set('Cache-Control', 'no-store'); res.set('Access-Control-Allow-Origin', '*');
+  const ip = String(req.get('x-forwarded-for') || req.ip || '').split(',').pop().trim(), n = (openHits.get(ip) || 0) + 1;
+  openHits.set(ip, n);
+  if (n > 120) return res.status(429).json({ ok: false, error: 'rate_limit' });
+  const id = String(req.query.tg_user_id || req.query.tg_id || '');
+  if (!/^\d{1,15}$/.test(id)) return res.status(400).json({ ok: false, error: 'bad_tg_user_id' });
+  const pr = profiles['tg' + id], chars = Object.values((pr && pr.chars) || {}), has = !!(pr && (pr.heroes || []).length);
+  let result;
+  switch (req.params.task) {
+    case 'opened': result = !!pr; break;
+    case 'battle': result = has && chars.some((c) => (c.kills || 0) > 0); break;
+    case 'level': {
+      const need = Math.floor(Number(req.query.level));
+      if (!(need >= 1 && need <= 1000)) return res.status(400).json({ ok: false, error: 'bad_level' });
+      result = has && Math.max(1, ...chars.map((c) => c.level || 1)) >= need; break;
+    }
+    default: return res.status(404).json({ ok: false, error: 'unknown_task' });
+  }
+  res.json({ ok: true, result });
 });
 // 20.12: статистика по метке партнёра — сколько пришло по ссылке, дошло до уровней, вернулось, заплатило. Только числа, без игроков.
 // Подсчёт по меткам: match(src) → название метки (или null — чужой игрок). Общий для API, страницы /partner и команды /stats в боте
@@ -1003,7 +1040,7 @@ let fx = []; // события за тик (удары, снаряды, смер
 // Задания «Квесты» (server/quests.js)
 let Lottery = null; // лотерея Фортуны — создаётся ниже (server/lottery.js); события игры до этого — без билетов
 const Q = createQuests({
-  getProfile: (uid) => getProfile(uid), notifyUid: (uid, t) => notifyUid(uid, t), onDaily: (pr, uid) => (Lottery ? Lottery.onDaily(pr, uid) : ''),
+  getProfile: (uid) => getProfile(uid), notifyUid: (uid, t) => notifyUid(uid, t), onDaily: (pr, uid) => (Lottery ? Lottery.onDaily(pr, uid) : ''), lotOn: (pr) => S.lotOn === true && maxHeroLevel(pr) >= 10,
   reward: (...a) => meta.reward(...a), addPassXp: (pr, n) => meta.addPassXp(pr, n), save: () => saveProfiles(),
   maxLv: (pr) => maxHeroLevel(pr), afBonus: (pr, off, min) => afAddBonus(pr, off, min), afUnlim: (pr, off) => afLimitMs(null, pr, off) === Infinity, emitUid: (uid, ev, x) => { for (const p of players.values()) if (p.uid === uid) p.socket.emit(ev, x); },
 });
@@ -1064,6 +1101,12 @@ const meta = createMeta({
 // Торговля за GRAM: баланс, Рынок (вещи игры), Торговый дом (между игроками), вывод, торговые ордена (server/trade.js)
 // Особые задания (подписка на канал/чат, партнёры) → самоцветы: server/special.js
 const SP = require('./special')({ S, getProfile: (uid) => getProfile(uid), botToken: BOT_TOKEN, save: () => saveProfiles() });
+// Аватар особого задания (картинка канала/бота с t.me) — только для заданий из списка
+app.get('/api/spava/:id', async (req, res) => {
+  const img = /^[a-z0-9_]{2,20}$/i.test(req.params.id) ? await SP.avatar(req.params.id) : null;
+  if (!img) return res.status(404).end();
+  res.set('Content-Type', img.type); res.set('Cache-Control', 'public, max-age=86400'); res.send(img.buf);
+});
 const Trade = require('./trade')({
   I, store, getProfile, profiles: () => profiles, notifyUid: (uid, t) => notifyUid(uid, t), saveProfiles: () => saveProfiles(),
   bagSize: (pr) => meta.bagSize(pr), isSub: (pr) => meta.isSub(pr), tierOf: (p) => p.zoneTier || 1, classOf: (h) => I.classOf(h),
@@ -1419,6 +1462,11 @@ Lottery = require('./lottery')({
   I, store, Econ, players, settings: () => S, getProfile: (uid) => getProfile(uid), profiles: () => profiles, save: () => saveProfiles(),
   refresh: (p) => refreshPlayer(p), clanOf: (uid) => clanOf(uid), log: (t) => admin.log('event', t), alert: (t) => adminAlert(t),
   cast: (t) => evCast({ ev: 'event', title: t }), pushAll: (t) => Push.sendAll('lotDay', t, (pr) => !!(pr.lot && (pr.lot.day || pr.lot.prizes.length))),
+  push: (uid, t) => Push.send(uid, 'lotDay', t), qtrack: (uid, n) => Q.track(uid, 'lot', n),
+  chatAll: (t) => { for (const p of players.values()) if (!p.offline) p.socket.emit('chat', { sys: true, keep: true, text: t }); },
+  emitAll: (ev, x) => { for (const p of players.values()) if (!p.offline && p.char && p.char.level >= 10) p.socket.emit(ev, x); },
+  // Итоги — в канал игры (бот должен быть админом канала; ссылка — Настройки → «Канал и чат игры»)
+  toChannel: (t) => { const m = /^https:\/\/t\.me\/([A-Za-z0-9_]{4,64})$/.exec(S.channel || ''); if (!bot || !m) return; const bn = (bot && bot.botInfo && bot.botInfo.username) || process.env.BOT_USERNAME, url = bn ? `https://t.me/${bn}/${(process.env.APP_SHORT_NAME || 'play').trim()}` : ''; bot.telegram.sendMessage('@' + m[1], t, url ? { reply_markup: { inline_keyboard: [[{ text: '🎟️ Играть', url }]] } } : {}).catch((e) => admin.log('event', `лотерея: пост в канал не отправлен — ${e.message}`)); },
   notifyWin: (uid, t) => { let on = false; for (const p of players.values()) if (p.uid === uid) { p.socket.emit('chat', { sys: true, keep: true, text: t }); if (!p.offline) on = true; } if (!on) Push.send(uid, 'lot', t); },
   grantGram: (uid, gram, text) => Trade.grant(uid, Math.round(gram * 1e9), 'prize', text),
   sendGift: async (uid, stars) => {
@@ -1625,7 +1673,7 @@ function clanAct(p, d) {
   }
   // Список кланов по рейтингу и заявка на вступление (глава принимает или отклоняет во вкладке «Заявки»)
   if (d.op === 'list') {
-    const list = Object.values(clans).map((c) => ({ id: c.id, name: c.name, tag: c.tag, n: c.members.length, max: c.system ? 999 : CLAN.max, rating: clanRating(c),
+    const list = Object.values(clans).filter((c) => !c.system).map((c) => ({ id: c.id, name: c.name, tag: c.tag, n: c.members.length, max: c.system ? 999 : CLAN.max, rating: clanRating(c), // Академия героев в рейтинге не показывается
       leader: c.system ? 'Наставники' : getProfile(c.leader).name || 'Герой', reign: c.reignUntil > Date.now(), applied: (c.reqs || []).some((r) => r.uid === p.uid) })).sort((a, b) => b.rating - a.rating);
     list.forEach((x, i) => { x.place = i + 1; });
     return { list, mine: mine ? mine.id : null };
@@ -1975,10 +2023,10 @@ const Ranks = (() => {
     const pow = top(list.map(([uid, pr]) => ({ uid, name: nm(uid, pr), v: meta.powerOf(pr) })), (x) => `⚔️ ${x.v}`);
     const w = weekNo();
     const wb = top(list.filter(([, pr]) => pr.wbWeek && pr.wbWeek.w === w).map(([uid, pr]) => ({ uid, name: nm(uid, pr), v: pr.wbWeek.dmg, n: pr.wbWeek.n })), (x) => `${x.v.toLocaleString('ru-RU')} урона · боссов ${x.n}`);
-    const cl = Object.values(clans).map((c) => ({ uid: c.id, name: `[${c.tag}] ${c.name}`, v: c.members.reduce((s, u) => s + maxHeroLevel(getProfile(u)), 0), n: c.members.length }))
+    const cl = Object.values(clans).filter((c) => !c.system).map((c) => ({ uid: c.id, name: `[${c.tag}] ${c.name}`, v: c.members.reduce((s, u) => s + maxHeroLevel(getProfile(u)), 0), n: c.members.length }))
       .sort((a, b) => b.v - a.v).slice(0, 50).map((x, i) => ({ ...x, place: i + 1, val: `сила ${x.v} · участников ${x.n}` }));
     const ww = warWeek();
-    const war = Object.values(clans).filter((c) => c.war && c.war.w === ww && c.war.pts > 0).map((c) => ({ uid: c.id, name: `${c.reignUntil > Date.now() ? '👑 ' : ''}[${c.tag}] ${c.name}`, v: c.war.pts }))
+    const war = Object.values(clans).filter((c) => !c.system && c.war && c.war.w === ww && c.war.pts > 0).map((c) => ({ uid: c.id, name: `${c.reignUntil > Date.now() ? '👑 ' : ''}[${c.tag}] ${c.name}`, v: c.war.pts }))
       .sort((a, b) => b.v - a.v).slice(0, 50).map((x, i) => ({ ...x, place: i + 1, val: `${x.v} очков` }));
     return { lvl, pow, wb, cl, war, weekEnds: (w + 1) * 7 * 864e5 + Date.UTC(2024, 0, 1) - 3 * 36e5 };
   }
@@ -2153,7 +2201,16 @@ function worldMapView(p) {
   const npcs = NQ.mapInfo ? NQ.mapInfo(p) : [];
   const fr = {}; // зона → ники друзей онлайн
   for (const u of pr.friends || []) { const o = onlineOf(u); if (o) (fr[o.zone] ??= []).push(o.name); }
-  const place = (z, kind, name, lv, open) => ({ id: z.id, kind, name, lv, open, here: p.zone === z.id, story: storyZone === z.id,
+  // Куда вести стрелку: город, объект в городе (портал данжа, логово, поручитель) и сама зона
+  const routeOf = (zid) => {
+    const z = zid && world.byId.get(zid); if (!z) return null;
+    const m = /^dg_(town\d+)_(\d+)$/.exec(zid);
+    if (m) return { town: m[1], obj: 'portal' + (+m[2] + 1), zone: zid };
+    if (/^pk_/.test(zid)) return { town: zid.slice(3), obj: 'pkportal', zone: zid };
+    if (/^wb_/.test(zid)) return { town: zid.slice(3), obj: 'worldboss', zone: zid };
+    return { town: z.town || z.id, obj: null, zone: zid };
+  };
+  const place = (z, kind, name, lv, open) => ({ id: z.id, kind, name, lv, open, here: p.zone === z.id, story: storyZone === z.id, route: routeOf(z.id),
     npc: npcs.filter((n) => n.zone === z.id).map((n) => ({ name: n.name, quest: n.quest, prog: n.prog })), friends: fr[z.id] || [] });
   const towns = world.towns.map((t) => {
     const z = world.byId.get(t.id), places = [];
@@ -2166,11 +2223,13 @@ function worldMapView(p) {
     const wz = world.byId.get(`wb_${t.id}`);
     if (wz) places.push(place(wz, 'wb', 'Логово мирового босса', '', lvl >= (t.minLevel || 1)));
     // Поручители города: «!» новое, «?» сдать, «…» в работе
-    const tn = npcs.filter((n) => n.town === t.id && ['new', 'ready', 'prog'].includes(n.mark)).map((n) => ({ name: n.name, mark: n.mark, quest: n.quest, prog: n.prog }));
+    const tn = npcs.filter((n) => n.town === t.id && ['new', 'ready', 'prog'].includes(n.mark)).map((n) => ({ name: n.name, mark: n.mark, quest: n.quest, prog: n.prog,
+      // «!» и «?» — идти к поручителю; «…» — туда, где задание (если оно в данже), иначе к поручителю
+      route: n.mark === 'prog' && n.zone && routeOf(n.zone) ? { ...routeOf(n.zone), kill: true } : { town: t.id, obj: n.id, zone: t.id, npc: true } }));
     return { id: t.id, name: t.name, sub: t.sub, theme: t.theme, level: t.level, open: lvl >= (t.minLevel || 1), minLevel: t.minLevel || 1,
       here: hereTown === t.id, inTown: p.zone === t.id, story: storyZone === t.id, npc: tn, friends: z ? fr[z.id] || [] : [], places };
   });
-  return { towns, story: st ? { icon: st.icon, name: st.name, prog: `${Math.min(st.prog, st.goal)}/${st.goal}`, zone: storyZone } : null, lvl };
+  return { towns, story: st ? { icon: st.icon, name: st.name, prog: `${Math.min(st.prog, st.goal)}/${st.goal}`, zone: storyZone, route: routeOf(storyZone) } : null, lvl, here: p.zone };
 }
 
 // ---------- Друзья ----------

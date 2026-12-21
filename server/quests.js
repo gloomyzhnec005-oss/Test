@@ -20,6 +20,7 @@ const DEFS = {
     ['d_summon', '🎰', 'Удача дня', 'Сделайте 1 призыв героя или предмета', 'summon', 1, null, { gold: 100, gems: 10, passXp: 10 }],
     ['d_party', '🤝', 'Отряд', 'Победите 30 монстров в группе — союзник должен быть рядом, в той же локации', 'partyKill', 30, null, { gold: 300, gems: 10, mats: { ess: 3 }, passXp: 10 }],
     ['d_arena', '🏟️', 'Разминка на арене', 'Проведите 3 боя на PvP-арене', 'arena', 3, null, { gold: 200, gems: 10, passXp: 10 }],
+    ['d_lot', '🎟️', 'Билеты удачи', 'Получите 10 билетов лотереи в бою, за Билет дня или боссов', 'lot', 10, null, { gold: 200, gems: 10, passXp: 10 }], // видно, когда лотерея включена
   ],
   weekly: [
     ['w_kill', '⚔️', 'Крестовый поход', 'Победите 1200 монстров в любых мирах', 'kill', 1200, null, { gold: 1600, gems: 80, mats: { ess: 20 }, passXp: 60 }],
@@ -230,6 +231,7 @@ module.exports = function createQuests(deps) {
         endsIn: periodEnd(per) - Date.now(),
         list: DEFS[per].map((d) => BY_ID[d[0]])
           .filter((q) => !(q.reward.af && deps.afUnlim && deps.afUnlim(pr, false)) && !(q.reward.afOff && deps.afUnlim && deps.afUnlim(pr, true)))
+          .filter((q) => q.type !== 'lot' || (deps.lotOn && deps.lotOn(pr)))
           .filter((q) => (q.nov === undefined ? !q.tier || q.tier === tier || (st.prog[q.id] || 0) > 0 : q.nov === novDay(pr)))
           .map((q) => ({ id: q.id, icon: q.icon, name: q.name, desc: q.desc, goal: q.goal, prog: Math.min(q.goal, progOf(pr, q)), claimed: !!st.claimed[q.id],
             reward: rewardText(q.reward, tier), points: POINTS[per] })),

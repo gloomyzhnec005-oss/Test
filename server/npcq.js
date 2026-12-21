@@ -180,7 +180,7 @@ module.exports = function createNpcQuests({ X, I, getProfile, grantXp, refreshPl
   function mapInfo(p) {
     const pr = getProfile(p.uid);
     return Object.values(GIVERS).map((g) => { const c = current(pr, g.id), m = mark(pr, g.id, p.char.level);
-      return { town: g.town, name: g.name, title: g.title, mark: m, quest: c.q && m !== 'none' ? c.q.name : null, zone: c.acc && c.q && c.q.zone ? c.q.zone : null, prog: c.acc ? `${c.prog || 0}/${c.q.goal}` : null }; });
+      return { id: g.id, town: g.town, name: g.name, title: g.title, mark: m, quest: c.q && m !== 'none' ? c.q.name : null, zone: c.acc && c.q && c.q.zone ? c.q.zone : null, prog: c.acc ? `${c.prog || 0}/${c.q.goal}` : null }; });
   }
   return { GIVERS, Q, track, act, marks, mapInfo }; // Q — для проверок
 };
