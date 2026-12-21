@@ -736,7 +736,7 @@
     socket.on('skillFail', (msg) => {
       const sc = window.gameScene;
       // Автобой: умение не сработало из-за условия — 3 с его не берём, чтобы не застревать (и без всплывающих сообщений)
-      if (sc && sc.autoFarm && sc.lastSkillSent && performance.now() - sc.lastSkillSent.at < 1500) { (sc.skillReady ??= {})[sc.lastSkillSent.id] = performance.now() + 3000; return; }
+      if (sc && sc.autoFarm && sc.lastSkillSent && performance.now() - sc.lastSkillSent.at < 1500) { (sc.skillReady ??= {})[sc.lastSkillSent.id] = performance.now() + (/Оглушение|Заморожен|Не хватает/.test(msg) ? 400 : 3000); return; } // оглушили или не хватило ресурса — пробуем снова почти сразу (раньше умение пропадало на 3 с — заметно в выживании)
       hudToast(msg); if (sc) sc.skillAt = {};
     });
     // Обрыв связи: игра не останавливается, сверху — значок; через 2 минуты без связи сервер отпустит героя
