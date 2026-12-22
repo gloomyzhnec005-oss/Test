@@ -380,7 +380,7 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
 
   // ---------- Экономика ----------
   const SRC = { kills: 'монстры', autosell: 'авто-продажа', sell: 'продажа вещей', sellMat: 'продажа материалов', buy: 'лавки', refund: 'возврат в лавку',
-    quests: 'задания', npc: 'поручения НПС', clan: 'клан', craft: 'кузница', upgrade: 'улучшение', setCraft: 'комплекты', treeReset: 'сброс ветки характеристик', treeUp: 'Зал мастеров: характеристики',
+    quests: 'задания', npc: 'поручения НПС', clan: 'клан', craft: 'кузница', upgrade: 'улучшение', setCraft: 'комплекты', treeReset: 'сброс ветки характеристик', skillReset: 'сброс умений', treeUp: 'Зал мастеров: характеристики',
     pasUp: 'Зал мастеров: пассивка', skillUp: 'умения', whUpgrade: 'склад', marketBuy: 'рынок: покупка', marketSell: 'рынок', auctionBid: 'аукцион: ставка',
     itemSpin: 'призыв снаряжения', heroSummon: 'призыв героев', loginClaim: 'награда за вход', passClaim: 'орден', cardClaim: 'карта месяца', cosmeticBuy: 'косметика',
     companionBuy: 'спутники', unsocket: 'извлечь руну', other: 'прочее (боссы, арена, рынок…)' };
@@ -969,8 +969,10 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
         <div class="row"><label>GRAM в неделю <input id="spBudget" type="number" min="0" step="1" value="${sp.budget}" style="width:90px"></label>
           <label>с уровня <input id="spLv" type="number" min="1" max="60" value="${sp.minLv}" style="width:60px"></label>
           <label>аккаунт старше, дн. <input id="spAge" type="number" min="0" max="60" value="${sp.ageDays}" style="width:60px"></label>
+          <label>одному до, GRAM <input id="spMax" type="number" min="0" step="0.1" value="${sp.maxOne || 0}" style="width:70px"></label>
+          <label>выплата от, GRAM <input id="spMin" type="number" min="0" step="0.01" value="${sp.minPay || 0}" style="width:70px"></label>
           <button class="btn primary" id="spSave">Сохранить</button></div>
-        <small class="muted">0 — выключено. Сумма действует на текущую неделю.</small>
+        <small class="muted">0 — выключено. Сумма действует на текущую неделю. «Одному до» — потолок на игрока (0 — только 5% фонда), сверх него делится между остальными. «Выплата от» — меньшие суммы не платятся и остаются в фонде.</small>
         <h4>Неделя с ${esc(sp.wk || '')} · фонд ${sp.pool} GRAM${sp.carry ? ` (из них перенос ${sp.carry})` : ''}</h4>
         <small>Набирали искры: ${sp.earners} · проходят условия: ${sp.qualified} · всего искр: ${sp.sum.toLocaleString('ru-RU')} · если закончить сейчас, будет выплачено ${sp.willPay} GRAM</small>
         <table><tr><th>Игрок</th><th>Искры</th><th>Обычные / бонус</th><th>GRAM сейчас</th></tr>${sp.live.map(row).join('') || '<tr><td colspan="4">Пока никого</td></tr>'}</table>
@@ -980,7 +982,7 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
         e.stopPropagation();
         const b = Number($('spBudget').value);
         if (b > 0 && !confirm(`Каждую неделю будет раздаваться до ${b} GRAM. Сохранить?`)) return;
-        const r = await api('sparksSet', { budget: b, minLv: Number($('spLv').value), ageDays: Number($('spAge').value) });
+        const r = await api('sparksSet', { budget: b, minLv: Number($('spLv').value), ageDays: Number($('spAge').value), maxOne: Number($('spMax').value), minPay: Number($('spMin').value) });
         toast(r.error || r.text, !!r.error); if (!r.error) drawEvents();
       };
       c.onclick = (e) => { const it = e.target.closest('tr[data-uid]'); if (it) { e.stopPropagation(); openPlayer(it.dataset.uid); } };

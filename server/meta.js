@@ -348,6 +348,7 @@ module.exports = function createMeta(deps) {
         dust: (pr.mats || {}).dust || 0, crystals: (pr.mats || {}).skillCrystal || 0,
         // Зал мастеров: ветка характеристик и мастерство пассивки
         tree: Object.fromEntries(Object.entries(I.TREE).map(([k, n]) => { const L = ((p.char.tree || {})[k]) || 0; return [k, { name: n.name, desc: n.desc, per: n.stats, lvl: L, max: I.TREE_MAX, req: I.treeReq(L), cost: I.treeCost(L) }]; })),
+        skillReset: skillBack(pr, p.heroId),
         treeReset: { ...I.TREE_RESET, back: (() => { treeSpentInit(p.char); return Math.floor(p.char.treeGold * I.TREE_RESET.refund); })() },
         pas: (() => { const L = p.char.pasLv || 1; return { lvl: L, max: I.PAS_MAX, req: I.pasReq(L), cost: I.pasCost(L), pct: Math.round(I.PAS_STEP * (L - 1) * 100), next: Math.round(I.PAS_STEP * L * 100) }; })() },
       // Все характеристики героя с учётом снаряжения, комплектов, эликсиров, спутника и Зала мастеров
@@ -408,6 +409,15 @@ module.exports = function createMeta(deps) {
   // Что видно другим: цвет имени и цвет сияния
   const cosmLook = (pr) => { const C2 = pr.cosm || {}; return { nc: C2.name ? COSMETICS.name[C2.name].color : null, au: C2.aura ? COSMETICS.aura[C2.aura].color : null, fr: C2.frame || null, st: C2.st || null }; }; // st — короткий статус над ником («Перерождение»)
   const skillLv = (pr, heroId, i) => ((pr.skillLv || {})[heroId] || [])[i] || 1;
+  // Сброс умений героя (22.12): 300 💎 + 3 пыли (как сброс ветки); назад — вся пыль и кристаллы мастерства, 50% золота
+  const skillBack = (pr, heroId) => {
+    const b = { gems: I.TREE_RESET.gems, dust: I.TREE_RESET.dust, refund: I.TREE_RESET.refund, backDust: 0, backCrystal: 0, back: 0, any: false };
+    for (const L0 of (pr.skillLv || {})[heroId] || []) for (let L = 1; L < (L0 || 1); L++) {
+      const c = I.skillUpCost(L); b.backDust += c.dust; b.backCrystal += c.skillCrystal || 0; b.back += c.gold; b.any = true;
+    }
+    b.back = Math.floor(b.back * b.refund);
+    return b;
+  };
   const equipped = (pr, id) => Object.values(pr.equip || {}).includes(id);
   // Журнал покупок в лавках за сегодня (для возврата)
   const todayBuys = (pr) => (pr.buys || []).filter((b) => b.day === dayKey());
@@ -589,7 +599,19 @@ module.exports = function createMeta(deps) {
       refreshPlayer(p);
       return { toast: `${n.name}: уровень ${L + 1}`, inv: invView(p) };
     },
-    // Сброс ветки характеристик героя: 300 💎 + волшебная пыль; возвращается 70% золота, вложенного в ветку этого героя
+    skillReset(p, d, pr) {
+      const b = skillBack(pr, p.heroId), mats = pr.mats || {};
+      if (!b.any) return { error: 'Умения ещё не улучшены — сбрасывать нечего' };
+      if ((pr.gems || 0) < b.gems) return { error: `Нужно ${b.gems} 💎 (есть ${pr.gems || 0})` };
+      if ((mats.dust || 0) < b.dust) return { error: `Нужно ✨ ${b.dust} волшебной пыли (есть ${mats.dust || 0})` };
+      pr.gems -= b.gems; mats.dust -= b.dust; pr.mats = mats;
+      I.addMat(pr, 'dust', b.backDust); if (b.backCrystal) I.addMat(pr, 'skillCrystal', b.backCrystal);
+      pr.gold = (pr.gold || 0) + b.back;
+      delete pr.skillLv[p.heroId];
+      refreshPlayer(p);
+      return { toast: `Умения сброшены: возвращено ✨ ${b.backDust}${b.backCrystal ? ` · 💠 ${b.backCrystal}` : ''} · ${b.back.toLocaleString('ru-RU')} 💰`, inv: invView(p) };
+    },
+    // Сброс ветки характеристик героя: 300 💎 + волшебная пыль; возвращается 50% золота, вложенного в ветку этого героя
     treeReset(p, d, pr) {
       const t = p.char.tree || {}, lv = Object.values(t).reduce((a, n) => a + (n || 0), 0);
       if (!lv) return { error: 'Ветка ещё не прокачана — сбрасывать нечего' };

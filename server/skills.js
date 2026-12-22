@@ -1005,7 +1005,12 @@ const SKILLS = {
   // Талмира: клич валькирии — бафф союзникам и страх монстрам
   valkyrieCry(ctx, p, _t, now) {
     for (const o of ctx.allies(p)) if (!o.dead && dist(o, p) <= 200) o.cryUntil = now + 8000;
-    for (const m of inRadius(ctx, p.x, p.y, 150)) { m.fearUntil = now + 2000; m.fearX = p.x; m.fearY = p.y; m.target = null; }
+    // 22.12: урон ×0,8 вокруг; в полёте без страха — монстры остаются под ударом приземления
+    const fly = p.flyUntil > now;
+    for (const m of inRadius(ctx, p.x, p.y, 150)) {
+      ctx.damageMonster(p, m, p.dmg * 0.8);
+      if (!fly) { m.fearUntil = now + 2000; m.fearX = p.x; m.fearY = p.y; m.target = null; }
+    }
     ctx.pushFx({ t: 'skill', s: 'valkyrieCry', from: p.id, x: p.x, y: p.y, r: 200 });
     return null;
   },

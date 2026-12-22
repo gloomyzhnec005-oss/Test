@@ -392,6 +392,15 @@ window.Bag = (() => {
       }).join('')
       + `<p class="sheet-hint">⬆️ Улучшение умения: урон, лечение и щиты — +3% за уровень; усиления, ослабления и контроль (оглушение, замедление и т. п.) длятся на 1,5% дольше за уровень, до +30%. Сила самих усилений (например, «урон +20%») не меняется.</p>`
       + `<p class="sheet-hint">✨ Волшебная пыль: <b>${h.dust || 0}</b> · 💠 Кристаллы мастерства: <b>${h.crystals || 0}</b>. Пыль падает с полубоссов (редко), боссов данжей и мировых боссов, кристаллы — редко с боссов; топ-10 по урону мирового босса получают больше. Умение улучшается до уровня героя.</p>`;
+    const SR = h.skillReset;
+    if (SR && SR.any) {
+      box.insertAdjacentHTML('beforeend', `<div class="tw-reset"><small>Сброс умений этого героя: ${SR.gems} 💎 и ✨ ${SR.dust}. Вернётся вся пыль и кристаллы (✨ ${SR.backDust}${SR.backCrystal ? ` · 💠 ${SR.backCrystal}` : ''}) и ${Math.round(SR.refund * 100)}% золота — ${SR.back.toLocaleString('ru-RU')} 💰</small><button class="l2-btn" id="skReset">♻️ Сбросить умения</button></div>`);
+      box.querySelector('#skReset').onclick = async () => {
+        if (!confirm(`Сбросить все улучшения умений героя? Спишется ${SR.gems} 💎 и ✨ ${SR.dust}`)) return;
+        const r = await act('skillReset'); toast(r.error || r.toast);
+        if (r.inv) { inv = r.inv; onChange(inv); box.replaceWith(skillsTab()); }
+      };
+    }
     box.querySelectorAll('[data-up]').forEach((b) => { b.onclick = async () => {
       const r = await act('skillUp', { i: +b.dataset.up });
       toast(r.error || r.toast);
