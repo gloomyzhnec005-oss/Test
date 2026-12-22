@@ -4356,7 +4356,10 @@ setInterval(() => {
     if (m.starUntil > now) { m.fearUntil = 0; m.confusedUntil = 0; } // звёздная метка Фаэлина не даёт скрыться
     if (m.fearUntil > now) {
       const dx = m.x - m.fearX, dy = m.y - m.fearY, d = Math.hypot(dx, dy) || 1;
+      // 22.12: в страхе летающие и призрачные не уходят сквозь стены за текстуры — бегут как обычные, упираясь в стены
+      const nc = m.noclip; m.noclip = false;
       moveEntity(m, (dx / d) * mspeed * dt, (dy / d) * mspeed * dt);
+      m.noclip = nc;
       continue;
     }
     // Морок (Ле Блан): монстр нападает на соседа-монстра, без соседей — бродит
