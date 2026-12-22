@@ -296,6 +296,11 @@ module.exports = function createAdmin(ctx) {
         refresh();
         return { text: 'Прогресс ордена обнулён: уровень 0, награды можно получать заново. Орден остался' };
       }
+      case 'survRun': { // 22.12: вернуть попытку выживания (потерял при сбое); счётчик дня — server/dungeon.js (survRuns, 3 в день)
+        if (!(pr.survRuns > 0)) return { text: 'Сегодня попытки выживания не потрачены — возвращать нечего' };
+        pr.survRuns -= 1;
+        return { text: `Попытка выживания возвращена: потрачено сегодня ${pr.survRuns}` };
+      }
       case 'passXp': ctx.meta.addPassXp(pr, Math.round(num(d.value, 0, 1e6)), true); return { text: 'Опыт пропуска добавлен' };
       case 'ban': {
         pr.banned = { reason: String(d.reason || 'Нарушение правил').slice(0, 200), at: Date.now() };

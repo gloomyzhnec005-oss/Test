@@ -31,8 +31,12 @@ if (isMainThread) {
     try {
       const s = new inspector.Session();
       s.connectToMainThread();
+      // 22.12: у кадров стека url бывает пустым — берём имя файла по scriptId из Debugger.scriptParsed
+      const urls = new Map();
+      s.on('Debugger.scriptParsed', (m) => { if (m.params.url) urls.set(m.params.scriptId, m.params.url); });
       s.on('Debugger.paused', (m) => {
-        const fr = (m.params.callFrames || []).slice(0, 15).map((f) => `  at ${f.functionName || '(анонимная)'} (${(f.url || '').replace(/^.*\/app\//, '').replace(/^file:\/\//, '')}:${f.location.lineNumber + 1}:${f.location.columnNumber + 1})`);
+        const file = (f) => (f.url || urls.get(f.location.scriptId) || `script#${f.location.scriptId}`).replace(/^.*\/app\//, '').replace(/^file:\/\//, '').replace(/^.*\/node_modules\//, 'nm/');
+        const fr = (m.params.callFrames || []).slice(0, 25).map((f) => `  at ${f.functionName || '(анонимная)'} (${file(f)}:${f.location.lineNumber + 1}:${f.location.columnNumber + 1})`);
         finish(fr.join('\n') || '(пустой стек)');
       });
       s.post('Debugger.enable', () => s.post('Debugger.pause'));

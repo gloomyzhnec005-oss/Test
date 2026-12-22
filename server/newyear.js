@@ -64,9 +64,11 @@ module.exports = function createNewYear({ store, I, X, Events, getProfile, notif
   };
   const BQ_REWARD = 12;
   function pickQuests(pr, day, ids = Object.keys(QUESTS), cnt = 3) {
-    let h = cnt; for (const c of `${pr.created || 0}${pr.name || ''}${day}`) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-    const out = [];
-    while (out.length < cnt) { h = (h * 1103515245 + 12345) >>> 0; const id = ids[h % ids.length]; if (!out.includes(id)) out.push(id); }
+    // 22.12: Math.imul — обычное умножение больших чисел теряло младшие разряды, последовательность зацикливалась
+    // и цикл «3 разных задания» не кончался никогда (сервер вис). Теперь — выбор без повторов из оставшихся, без цикла
+    let h = cnt; for (const c of `${pr.created || 0}${pr.name || ''}${day}`) h = (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0;
+    const left = [...ids], out = [];
+    while (out.length < cnt && left.length) { h = (Math.imul(h, 1103515245) + 12345) >>> 0; out.push(left.splice((h >>> 8) % left.length, 1)[0]); }
     return out;
   }
 
