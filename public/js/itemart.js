@@ -2,6 +2,7 @@
 // Чего нет в списке — показывается эмодзи.
 window.ITEM_ART = [
   'mat_sealTicket', // Печать испытания (медальон)
+  'mat_chestWander', 'mat_bpBox', 'mat_profScroll', 'mat_enchBless', 'mat_shardE', 'mat_shardL', 'mat_shardA', 'mat_shardM', // 22.12 (осколки — одна картинка на все миры)
   'slot_bag', // сумки (пока одна картинка на все)
   'weapon_greatsword', 'weapon_mace', 'weapon_crossbow', 'weapon_claws', 'weapon_orb', 'weapon_scythe', 'weapon_scepter',
   'helm_horned', 'helm_bandana', 'helm_crown', 'armor_brigandine', 'armor_studded', 'armor_vestment',

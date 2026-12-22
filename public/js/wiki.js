@@ -12,7 +12,7 @@ window.Wiki = (() => {
   const ui = (n) => `<img class="wk-ic" src="assets/ui/${n}.webp" alt="">`;
   const itm = (n) => `<img class="wk-ic" src="assets/items/${n}.webp" alt="">`;
   const pet = (id) => `<i class="wk-pet" style="background-image:url(assets/pets/c_${id}.png)"></i>`;
-  const matImg = (k) => itm('mat_' + (String(k).startsWith('bp_') ? 'bp' : k));
+  const matImg = (k) => itm('mat_' + (String(k).startsWith('bp_') ? 'bp' : String(k).replace(/^(shard[ELAM])\d$/, '$1')));
   const rar = (k) => `<b style="color:${W.itemRar[k].color}">${W.itemRar[k].name}</b>`;
   const matN = (k) => (W.mats[k] ? `${matImg(k)}${W.mats[k].name}` : k);
   const mats = (o) => Object.entries(o).map(([k, n]) => `${matN(k)} ×${n}`).join(', ');
