@@ -23,7 +23,8 @@ window.ITEM_ART = [
   'mat_luckStone', 'mat_potHp', 'mat_potHp2', 'mat_potRes', 'mat_elxAtk', 'mat_elxDef', 'mat_elxAgi', 'mat_elxMind', 'mat_elxXp', 'mat_elxLuck', 'mat_dust', 'mat_skillCrystal', 'mat_elxWind', 'mat_elxVamp', 'mat_elxFury', 'mat_elxGold', 'mat_elxXp2', 'mat_elxGold2', 'mat_elxLuck2', 'mat_elxHero', 'mat_elxTitan',
 ];
 // Ресурсы данжей (22.12): mat_dr<мир>_<данж> и mat_drr… — добавлять сюда по мере готовности
-window.ITEM_ART.push(...['dr1_0', 'dr1_1', 'dr1_3', 'dr1_4', 'dr1_5', 'drr1_0', 'drr1_1', 'drr1_2', 'drr1_3', 'drr1_4', 'drr1_5'].map((k) => 'mat_' + k));
+window.ITEM_ART.push(...['dr1_0', 'dr1_1', 'dr1_3', 'dr1_4', 'dr1_5', 'drr1_0', 'drr1_1', 'drr1_2', 'drr1_3', 'drr1_4', 'drr1_5',
+  'dr2_0', 'dr2_1', 'dr2_2', 'dr2_3', 'dr2_4', 'dr2_5', 'drr2_0', 'drr2_1', 'drr2_2', 'drr2_3', 'drr2_4', 'drr2_5'].map((k) => 'mat_' + k));
 // Комплекты классов: 7 вещей <слот>_set_<класс> и герб crest_<класс>
 const SET_ART = ['warrior', 'knight', 'rogue', 'hunter', 'elemental', 'dark', 'nature', 'holy'];
 for (const c of SET_ART) {
