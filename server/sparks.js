@@ -16,7 +16,7 @@ module.exports = function createSparks({ store, getProfile, notifyUid, grantGram
     minWeek: 60, shareCap: 0.05, perVictimDay: 2, victimGap: 5,
   };
   const st = store.readJSON('sparks.json', null) || {};
-  st.budget ??= 0; st.carry ??= 0; st.minLv ??= 15; st.ageDays ??= 7; st.res ??= [];
+  st.budget ??= 0; st.carry ??= 0; st.minLv ??= 15; st.ageDays ??= 7; st.res ??= []; st.maxOne ??= 0; st.minPay ??= 0;
   let dirty = false;
   const save = () => { dirty = false; try { store.writeJSON('sparks.json', st); } catch (e) { console.error('sparks save', e.message); } };
   const touch = () => { dirty = true; };
@@ -96,13 +96,21 @@ module.exports = function createSparks({ store, getProfile, notifyUid, grantGram
     capMsg(killer, 'x');
   }
 
-  // Делёж фонда: пропорционально искрам, не больше shareCap фонда одному
+  // Делёж фонда: пропорционально искрам, не больше shareCap фонда и не больше st.maxOne GRAM одному.
+  // Излишек сверх потолка делится между остальными (пока есть кому). Меньше st.minPay — не платим (остаётся в фонде)
   function split(total, ws) {
     const list = ws.filter((x) => x.n >= CFG.minWeek);
-    const S = list.reduce((a, x) => a + x.n, 0);
-    if (!S || !(total > 0)) return { list: [], paid: 0 };
-    const cap = total * CFG.shareCap;
-    const out = list.map((x) => ({ ...x, gram: r2(Math.min(cap, (total * x.n) / S)) })).filter((x) => x.gram >= 0.01).sort((a, b) => b.n - a.n);
+    if (!list.length || !(total > 0)) return { list: [], paid: 0 };
+    const cap = Math.min(total * CFG.shareCap, st.maxOne > 0 ? st.maxOne : Infinity), min = Math.max(0.01, st.minPay || 0);
+    const g = new Map(); let left = total, rest = list;
+    for (let k = 0; k < 20 && rest.length && left > 0.005; k++) {
+      const S = rest.reduce((a, x) => a + x.n, 0), over = [];
+      for (const x of rest) { const v = (left * x.n) / S; if (v >= cap) over.push(x); }
+      if (!over.length) { for (const x of rest) g.set(x.uid, (left * x.n) / S); left = 0; break; }
+      for (const x of over) { g.set(x.uid, cap); left -= cap; }
+      rest = rest.filter((x) => !over.includes(x));
+    }
+    const out = list.map((x) => ({ ...x, gram: Math.floor((g.get(x.uid) || 0) * 100) / 100 })).filter((x) => x.gram >= min).sort((a, b) => b.n - a.n);
     return { list: out, paid: r2(out.reduce((a, x) => a + x.gram, 0)) };
   }
   function closeWeek() {
@@ -133,7 +141,7 @@ module.exports = function createSparks({ store, getProfile, notifyUid, grantGram
 
   function info(p) {
     const s = cur(), w = s.w[p.uid] || { b: 0, x: 0 }, d = s.d[p.uid] || { b: 0, x: 0 }, e = estimate(p.uid);
-    return { on: on(), pool: pool(), endsAt: weekEnds(), why: why(p), cfg: { ...CFG, minLv: st.minLv, ageDays: st.ageDays },
+    return { on: on(), pool: pool(), endsAt: weekEnds(), why: why(p), cfg: { ...CFG, minLv: st.minLv, ageDays: st.ageDays, maxOne: st.maxOne, minPay: st.minPay },
       day: { b: d.b, x: d.x }, week: { b: w.b, x: w.x }, est: e.gram, players: e.players };
   }
   const listItem = () => (on() ? { id: 'sparks', icon: '✨', name: 'Искры недели', short: `Фонд ${pool()} GRAM делится между всеми, кто играл`, start: 0, end: weekEnds(), live: true } : null);
@@ -141,20 +149,23 @@ module.exports = function createSparks({ store, getProfile, notifyUid, grantGram
     const s = cur();
     const ws = Object.entries(s.w).map(([uid, x]) => ({ uid, n: (x.b || 0) + (x.x || 0), b: x.b || 0, x: x.x || 0 }));
     const { list, paid } = split(pool(), ws);
-    return { budget: st.budget, carry: st.carry, pool: pool(), minLv: st.minLv, ageDays: st.ageDays, wk: s.wk, endsAt: weekEnds(), cfg: CFG,
+    return { budget: st.budget, carry: st.carry, pool: pool(), maxOne: st.maxOne, minPay: st.minPay, minLv: st.minLv, ageDays: st.ageDays, wk: s.wk, endsAt: weekEnds(), cfg: CFG,
       earners: ws.filter((x) => x.n > 0).length, qualified: list.length, sum: ws.reduce((a, x) => a + x.n, 0), willPay: paid,
       live: list.slice(0, 30).map((x) => ({ ...x, name: nameOf(x.uid) })), res: st.res.slice(0, 6) };
   }
   function set(d) {
     const num = (v, lo, hi) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : null; };
     const b = num(d.budget, 0, 10000), lv = num(d.minLv, 1, 60), age = num(d.ageDays, 0, 60);
+    const mx = d.maxOne === undefined ? st.maxOne : num(d.maxOne, 0, 10000), mn = d.minPay === undefined ? st.minPay : num(d.minPay, 0, 100);
+    if (mx === null || mn === null) return { error: 'Проверьте числа' };
+    st.maxOne = r2(mx); st.minPay = r2(mn);
     if (b === null || lv === null || age === null) return { error: 'Проверьте числа' };
     cur();
     const was = st.budget;
     st.budget = r2(b); st.minLv = Math.round(lv); st.ageDays = Math.round(age);
     if (!st.budget) st.carry = 0; // выключили — перенос сгорает (это не деньги игроков, а несостоявшийся фонд)
     save();
-    return { text: st.budget ? `Искры недели: фонд ${st.budget} GRAM в неделю${was ? '' : ' — включено'}, с ${st.minLv} ур., аккаунт старше ${st.ageDays} дн.` : 'Искры недели выключены' };
+    return { text: st.budget ? `Искры недели: фонд ${st.budget} GRAM в неделю${was ? '' : ' — включено'}, с ${st.minLv} ур., аккаунт старше ${st.ageDays} дн.${st.maxOne ? `, одному до ${st.maxOne}` : ''}${st.minPay ? `, от ${st.minPay}` : ''}` : 'Искры недели выключены' };
   }
   function wipe() { st.w = {}; st.d = {}; save(); }
   setInterval(() => { try { cur(); } catch (e) { console.error('sparks tick', e); } }, 60e3).unref();

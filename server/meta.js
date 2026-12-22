@@ -108,6 +108,7 @@ const inBagCount = (pr) => (pr.items || []).filter((i) => i.loc !== 'wh').length
 let relAtFn = () => 0; // задаётся в createMeta (deps.relAt)
 const relAt = () => relAtFn() || 0;
 const SEASON_MS = SHOP.pass.days * DAY;
+const CARRY_MS = 7 * DAY; // куплен за 7 дней до конца сезона — действует и весь следующий
 const passSeason = (t = Date.now()) => { const r = relAt(); return r && t >= r ? 1000 + Math.floor((t - r) / SEASON_MS) : Math.floor(t / SEASON_MS); };
 const passEnds = (t = Date.now()) => { const r = relAt(); if (r && t >= r) return r + (Math.floor((t - r) / SEASON_MS) + 1) * SEASON_MS; const e = (Math.floor(t / SEASON_MS) + 1) * SEASON_MS; return r && r > t ? Math.min(e, r) : e; };
 // Множитель ресурсов и чертежей премиум-наград по ордену (14.12) — по цене ордена; мифических чертежей на 30 уровне: Дракон 1, Вечность 2
@@ -126,7 +127,11 @@ const PASS_REWARDS = Array.from({ length: SHOP.pass.levels }, (_, i) => {
 });
 function passOf(pr) {
   const s = passSeason();
-  if (!pr.pass || pr.pass.season !== s) pr.pass = { season: s, xp: 0, tier: 0, free: [], prem: [] };
+  if (!pr.pass || pr.pass.season !== s) {
+    // Орден, купленный за последние 7 дней сезона, переходит и на следующий сезон
+    const c = pr.pass && pr.pass.carry && pr.pass.carry.season === s ? pr.pass.carry.tier : 0;
+    pr.pass = { season: s, xp: 0, tier: c, free: [], prem: [] };
+  }
   if (pr.pass.tier === undefined) pr.pass.tier = pr.pass.premium ? 2 : 0; // старый «премиум» за 300 ⭐ = Серебряный орден
   return pr.pass;
 }
@@ -343,6 +348,7 @@ module.exports = function createMeta(deps) {
         dust: (pr.mats || {}).dust || 0, crystals: (pr.mats || {}).skillCrystal || 0,
         // Зал мастеров: ветка характеристик и мастерство пассивки
         tree: Object.fromEntries(Object.entries(I.TREE).map(([k, n]) => { const L = ((p.char.tree || {})[k]) || 0; return [k, { name: n.name, desc: n.desc, per: n.stats, lvl: L, max: I.TREE_MAX, req: I.treeReq(L), cost: I.treeCost(L) }]; })),
+        skillReset: skillBack(pr, p.heroId),
         treeReset: { ...I.TREE_RESET, back: (() => { treeSpentInit(p.char); return Math.floor(p.char.treeGold * I.TREE_RESET.refund); })() },
         pas: (() => { const L = p.char.pasLv || 1; return { lvl: L, max: I.PAS_MAX, req: I.pasReq(L), cost: I.pasCost(L), pct: Math.round(I.PAS_STEP * (L - 1) * 100), next: Math.round(I.PAS_STEP * L * 100) }; })() },
       // Все характеристики героя с учётом снаряжения, комплектов, эликсиров, спутника и Зала мастеров
@@ -403,6 +409,15 @@ module.exports = function createMeta(deps) {
   // Что видно другим: цвет имени и цвет сияния
   const cosmLook = (pr) => { const C2 = pr.cosm || {}; return { nc: C2.name ? COSMETICS.name[C2.name].color : null, au: C2.aura ? COSMETICS.aura[C2.aura].color : null, fr: C2.frame || null, st: C2.st || null }; }; // st — короткий статус над ником («Перерождение»)
   const skillLv = (pr, heroId, i) => ((pr.skillLv || {})[heroId] || [])[i] || 1;
+  // Сброс умений героя (22.12): 300 💎 + 3 пыли (как сброс ветки); назад — вся пыль и кристаллы мастерства, 50% золота
+  const skillBack = (pr, heroId) => {
+    const b = { gems: I.TREE_RESET.gems, dust: I.TREE_RESET.dust, refund: I.TREE_RESET.refund, backDust: 0, backCrystal: 0, back: 0, any: false };
+    for (const L0 of (pr.skillLv || {})[heroId] || []) for (let L = 1; L < (L0 || 1); L++) {
+      const c = I.skillUpCost(L); b.backDust += c.dust; b.backCrystal += c.skillCrystal || 0; b.back += c.gold; b.any = true;
+    }
+    b.back = Math.floor(b.back * b.refund);
+    return b;
+  };
   const equipped = (pr, id) => Object.values(pr.equip || {}).includes(id);
   // Журнал покупок в лавках за сегодня (для возврата)
   const todayBuys = (pr) => (pr.buys || []).filter((b) => b.day === dayKey());
@@ -584,7 +599,19 @@ module.exports = function createMeta(deps) {
       refreshPlayer(p);
       return { toast: `${n.name}: уровень ${L + 1}`, inv: invView(p) };
     },
-    // Сброс ветки характеристик героя: 300 💎 + волшебная пыль; возвращается 70% золота, вложенного в ветку этого героя
+    skillReset(p, d, pr) {
+      const b = skillBack(pr, p.heroId), mats = pr.mats || {};
+      if (!b.any) return { error: 'Умения ещё не улучшены — сбрасывать нечего' };
+      if ((pr.gems || 0) < b.gems) return { error: `Нужно ${b.gems} 💎 (есть ${pr.gems || 0})` };
+      if ((mats.dust || 0) < b.dust) return { error: `Нужно ✨ ${b.dust} волшебной пыли (есть ${mats.dust || 0})` };
+      pr.gems -= b.gems; mats.dust -= b.dust; pr.mats = mats;
+      I.addMat(pr, 'dust', b.backDust); if (b.backCrystal) I.addMat(pr, 'skillCrystal', b.backCrystal);
+      pr.gold = (pr.gold || 0) + b.back;
+      delete pr.skillLv[p.heroId];
+      refreshPlayer(p);
+      return { toast: `Умения сброшены: возвращено ✨ ${b.backDust}${b.backCrystal ? ` · 💠 ${b.backCrystal}` : ''} · ${b.back.toLocaleString('ru-RU')} 💰`, inv: invView(p) };
+    },
+    // Сброс ветки характеристик героя: 300 💎 + волшебная пыль; возвращается 50% золота, вложенного в ветку этого героя
     treeReset(p, d, pr) {
       const t = p.char.tree || {}, lv = Object.values(t).reduce((a, n) => a + (n || 0), 0);
       if (!lv) return { error: 'Ветка ещё не прокачана — сбрасывать нечего' };
@@ -1117,7 +1144,7 @@ module.exports = function createMeta(deps) {
       const ps = passOf(pr);
       const paid = ps.tier ? SHOP.passTiers[ps.tier - 1].price : 0;
       return { pass: { ...ps, premium: ps.tier >= 1, level: Math.floor(ps.xp / SHOP.pass.xpPerLevel), xpPerLevel: SHOP.pass.xpPerLevel,
-        ends: passEnds(), rewards: PASS_REWARDS.map((r) => ({ ...r, free: rwT(r.free, tierOf(p)), prem: passPremView(p, r, ps.tier) })),
+        ends: passEnds(), carry: passEnds() - Date.now() < CARRY_MS, rewards: PASS_REWARDS.map((r) => ({ ...r, free: rwT(r.free, tierOf(p)), prem: passPremView(p, r, ps.tier) })),
         freeOrder: SHOP.passFree, tiers: SHOP.passTiers.map((t) => { const deal = passDeal(pr, t.tier); return { ...t, cost: deal ? deal.stars : Math.max(0, t.price - paid), deal: !!deal, owned: ps.tier >= t.tier }; }) } };
     },
     passClaim(p, d, pr) {
@@ -1271,6 +1298,7 @@ module.exports = function createMeta(deps) {
     else if (/^pass([1-9]|10)$/.test(kind)) {
       const was = passOf(pr).tier;
       passOf(pr).tier = Math.max(was, +kind.slice(4));
+      if (passEnds() - Date.now() < CARRY_MS) passOf(pr).carry = { season: passSeason() + 1, tier: passOf(pr).tier };
       // Старшие ордена: печати снаряжения и кристаллы при первом получении в сезоне (за каждую новую ступень)
       for (const [t, spins, gems] of PASS_GIFTS) if (passOf(pr).tier >= t && was < t) { pr.itemSpins = (pr.itemSpins || 0) + spins; pr.gems = (pr.gems || 0) + gems; }
       if (pr.passDeal && passOf(pr).tier >= pr.passDeal.tier) delete pr.passDeal; // личная цена использована
@@ -1329,7 +1357,20 @@ module.exports = function createMeta(deps) {
 
   // Сила лучшего героя игрока (рейтинг «Сила»)
   const powerOf = (pr) => Math.max(0, ...(pr.heroes || []).map((h) => { try { return fighter(deps, pr, h, '').power; } catch { return 0; } }));
-  return { loginStreak: (pr) => { const L = loginState(pr); return L.done ? L.streak : L.next === 0 ? 0 : L.streak; }, passEnds, cosmLook, powerOf, canBuy, handle, addPassXp, passOf, passTier, passReady, passInvoice, isSub, bagSize, whSize, onPaid, INVOICES, SHOP, reward, grant: (pr, item) => I.addItem(pr, item, bagSize(pr)) };
+  // 21.12: разово — ордена, купленные за последние 15 дней текущего сезона, действуют и весь следующий (подарки — получателю)
+  function carryLate(ms) {
+    const from = passEnds() - ms, seen = new Set();
+    for (const [uid, pr] of Object.entries(profiles)) {
+      for (const x of pr.payments || []) {
+        if (!/^pass([1-9]|10)?$/.test(x.kind || '') || x.refunded || !(x.t >= from)) continue;
+        const to = x.giftTo ? profiles[x.giftTo] : pr; if (!to) continue;
+        const ps = passOf(to); if (!ps.tier) continue;
+        ps.carry = { season: passSeason() + 1, tier: ps.tier }; seen.add(x.giftTo || uid);
+      }
+    }
+    return seen.size;
+  }
+  return { loginStreak: (pr) => { const L = loginState(pr); return L.done ? L.streak : L.next === 0 ? 0 : L.streak; }, passEnds, carryLate, cosmLook, powerOf, canBuy, handle, addPassXp, passOf, passTier, passReady, passInvoice, isSub, bagSize, whSize, onPaid, INVOICES, SHOP, reward, grant: (pr, item) => I.addItem(pr, item, bagSize(pr)) };
 };
 module.exports.simulate = simulate;
 module.exports.STAR_K = STAR_K;

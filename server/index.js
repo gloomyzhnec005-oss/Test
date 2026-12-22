@@ -1098,6 +1098,7 @@ const meta = createMeta({
   // Свиток возвращения: в город текущего мира
   toTown: (p) => { if (isPkZone(p.zone)) return false; /* из опасного данжа — только через порталы */ const z = world.byId.get(p.zone); const home = z && world.byId.get(z.town || z.id); if (!home || home.id === p.zone) return false; moveToZone(p, home.id); return true; },
 });
+if (!S.carryLateMig) { const n = meta.carryLate(15 * 864e5); S.carryLateMig = Date.now(); admin.saveSettings(); saveProfiles(); console.log(`[pass] ордена продлены на следующий сезон: ${n}`); } // 21.12 разово
 // Торговля за GRAM: баланс, Рынок (вещи игры), Торговый дом (между игроками), вывод, торговые ордена (server/trade.js)
 // Особые задания (подписка на канал/чат, партнёры) → самоцветы: server/special.js
 const SP = require('./special')({ S, getProfile: (uid) => getProfile(uid), botToken: BOT_TOKEN, save: () => saveProfiles() });
