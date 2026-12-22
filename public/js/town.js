@@ -817,17 +817,18 @@ window.Town = (() => {
       </div>
       <div class="tw-banner hero"><b>🔮 Призыв героев</b><small>Избранный недели и Зал героев · мифический герой гарантирован не позже 80-го призыва</small><button class="l2-btn" id="twHeroSpin">Открыть призыв</button></div>
       <div class="tw-banner items"><b>🎁 Призыв снаряжения</b>
-        <small><b class="ok">Чертёж вещи</b> — ресурсы к нему падают в данжах, ковка — в кузнице мира чертежа<br>
-        Редкие — I мир, эпические и легендарные — II, высшие — древние III мира<br>
-        Комплект недели: <b>${inv.gearBanner.name}</b> — половина легендарных чертежей и лучше · эпический и выше — не реже раза в 10 призывов<br>
-        Гарант легендарного: <b>${inv.pity} / ${inv.pityMax}</b></small>
+        <small><b class="ok">Всё — для мира, где вы открываете печать</b><br>
+        Чаще всего — ресурсы данжей, руда и эссенция мира · 25% — чертёж младшей редкости мира (в III–IV мире — ларец странника)<br>
+        3% и гарант — чертёж старшей редкости мира (I — редкий, II — легендарный, III — древний, IV — мифический) · 0,4% — чертёж следующего мира<br>
+        Комплект недели: <b>${inv.gearBanner.name}</b> — половина чертежей старшей редкости и лучше · эпический и выше — не реже раза в 10 призывов<br>
+        Гарант чертежа старшей редкости: <b>${inv.pity} / ${inv.pityMax}</b></small>
         <div class="btn-row"><button class="l2-btn" data-n="1">Призвать ×1</button><button class="l2-btn" data-n="10">×10</button></div>
         <div class="btn-row"><button class="l2-btn" data-buy="ispin">+1 · ${Pay.price(Pay.prices().ispin || 23)}</button><button class="l2-btn" data-buy="ispin10">+10 · ${Pay.price(Pay.prices().ispin10 || 203)}</button></div></div>`);
     box.querySelector('#twHeroSpin').onclick = () => ctx.onGacha();
     box.querySelectorAll('[data-n]').forEach((b) => { b.onclick = async () => {
       const r = await Bag.act('itemSpin', { n: +b.dataset.n });
       if (r.error) return toast(r.needPayment ? 'Нет круток — купите за Stars' : r.error);
-      const res = el(`<p class="sheet-hint">Результат призыва: чертежи — в сумке, ковка — в кузнице</p>`);
+      const res = el(`<p class="sheet-hint">Результат призыва: всё в сумке, ковка — в кузнице</p>`);
       res.append(Bag.grid(r.results, (it) => Bag.card(it)));
       // Карты лежат рубашкой вверх и переворачиваются от худшей к лучшей; перед легендарной — пауза и вспышка
       const RO = Bag.inv().rarOrder;

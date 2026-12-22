@@ -1105,10 +1105,25 @@ module.exports = function createMeta(deps) {
         const hi = I.RARITY_ORDER.indexOf(rar) >= 3;
         const setPiece = hi ? Math.random() < 0.5 : I.RARITY_ORDER.indexOf(rar) >= 2 && Math.random() < 0.25;
         const cls = hi ? feat.cls : Math.random() < 0.5 ? I.classOf(p.heroId) : null;
-        // Новая ковка (12.12): вместо вещи — только чертёж той же редкости (мир — по редкости, одинаково для всех; мифическая → древний чертёж III мира).
-        // Ресурсы к нему — из данжей (решение 12.12: печать не должна заменять походы в данжи)
-        const bRar = rar === 'mythic' ? 'ancient' : rar, bt = I.BP_TIER[bRar] || 1;
-        const bp = I.rollBlueprint(bt, bRar, setPiece, cls || I.classOf(p.heroId), !!cls && hi);
+        // 22.12: печать «по миру героя» (мир — где открыта, как у ларцов). Ступень по выпавшей редкости:
+        // редкая (71,6%) — ресурсы мира; эпическая (25%) — чертёж младшей редкости мира (I–II; в III–IV — ларец странника);
+        // легендарная и гарант — чертёж старшей редкости мира (I — редкий, II — легендарный, III — древний, IV — мифический);
+        // мифическая (0,4%) — чертёж следующего мира (в IV — мифический)
+        const t = tierOf(p), R = I.BP_RAR[t] || I.BP_RAR[1], step = I.RARITY_ORDER.indexOf(rar);
+        const giveMat = (k, c) => { if (!k || !(c > 0)) return; I.addMat(pr, k, c); results.push({ ...I.matView(k, c, t), rar: I.MATS[k].rar || 'rare' }); };
+        if (step <= 1) { // ресурсы мира героя
+          const ri = Math.floor(Math.random() * 6);
+          giveMat(I.resId(t, ri), 3); giveMat(`ore${t}`, 6); giveMat(`ess${t}`, 3);
+          continue;
+        }
+        let bt = t, bRar;
+        if (step === 2) {
+          if (t >= 3) { giveMat('chestWander', 1); continue; }
+          bRar = t === 1 ? 'rare' : R[0];
+        } else if (step === 3) bRar = R[R.length - 1];
+        else if (t >= 4) bRar = 'mythic';
+        else { bt = t + 1; bRar = I.BP_RAR[bt][0]; }
+        const bp = I.rollBlueprint(bt, bRar, setPiece, cls || I.classOf(p.heroId), !!cls && hi) || I.rollBlueprint(bt, bRar, false, I.classOf(p.heroId));
         if (!bp) continue;
         I.addMat(pr, bp, 1);
         results.push({ ...I.matView(bp, 1, bt), rar: bRar, bp: true });
