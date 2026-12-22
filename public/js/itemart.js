@@ -24,7 +24,8 @@ window.ITEM_ART = [
 ];
 // Ресурсы данжей (22.12): mat_dr<мир>_<данж> и mat_drr… — добавлять сюда по мере готовности
 window.ITEM_ART.push(...['dr1_0', 'dr1_1', 'dr1_3', 'dr1_4', 'dr1_5', 'drr1_0', 'drr1_1', 'drr1_2', 'drr1_3', 'drr1_4', 'drr1_5',
-  'dr2_0', 'dr2_1', 'dr2_2', 'dr2_3', 'dr2_4', 'dr2_5', 'drr2_0', 'drr2_1', 'drr2_2', 'drr2_3', 'drr2_4', 'drr2_5'].map((k) => 'mat_' + k));
+  'dr2_0', 'dr2_1', 'dr2_2', 'dr2_3', 'dr2_4', 'dr2_5', 'drr2_0', 'drr2_1', 'drr2_2', 'drr2_3', 'drr2_4', 'drr2_5',
+  'dr3_0', 'dr3_1', 'dr3_2', 'dr3_4', 'dr3_5', 'drr3_0', 'drr3_1', 'drr3_2', 'drr3_3', 'drr3_4', 'drr3_5'].map((k) => 'mat_' + k));
 // Комплекты классов: 7 вещей <слот>_set_<класс> и герб crest_<класс>
 const SET_ART = ['warrior', 'knight', 'rogue', 'hunter', 'elemental', 'dark', 'nature', 'holy'];
 for (const c of SET_ART) {
