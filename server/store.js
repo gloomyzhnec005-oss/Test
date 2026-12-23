@@ -142,6 +142,9 @@ async function flushNow(all = false) {
 // Postgres (jsonb) не принимает «половинку» эмодзи (одиночный суррогат UTF-16) — такая строка появляется, когда имя из Telegram
 // обрезают посередине эмодзи. Одна такая строка раньше срывала запись всей пачки игроков. Заменяем половинки на «�»
 const LONE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
+const yieldLoop = () => new Promise((r) => setImmediate(r));
+// Как safeJSON, но вдвое быстрее: обходчик строк нужен, только если в тексте есть одиночная половинка суррогатной пары
+const fastJSON = (v) => { const j = JSON.stringify(v); return /\\ud[89a-f]/i.test(j) ? safeJSON(v) : j; };
 const safeJSON = (v) => JSON.stringify(v, (k, x) => (typeof x === 'string' ? x.replace(LONE, '\ufffd') : x));
 // Игроки: только изменившиеся строки (сравниваем с тем, что уже лежит в базе), удалённые — удаляем
 // Кого проверять при записи: только профили, к которым обращались (touch), — не все тысячи аккаунтов каждые 1,5 с.
@@ -155,8 +158,13 @@ async function flushPlayers(players, full = false) {
   touched.clear();
   if (full) lastFull = Date.now();
   const uids = [], datas = [];
+  // 23.12: полная проверка — тысячи профилей; раньше подряд одним куском, и игра замирала (герои «дёргались» раз в 5 мин).
+  // Теперь по 100 с передышкой для игрового цикла
+  let n = 0;
   for (const uid of keys) {
-    const j = safeJSON(players[uid]);
+    if (++n % 100 === 0) await yieldLoop();
+    if (!(uid in players)) continue;
+    const j = fastJSON(players[uid]);
     if (saved.get(uid) !== j) { uids.push(uid); datas.push(j); }
   }
   const SQL = `INSERT INTO players (uid, data, updated_at) SELECT t.uid, t.data, now() FROM unnest($1::text[], $2::jsonb[]) AS t(uid, data)
@@ -290,7 +298,27 @@ function allDocs() {
 // Весь снимок сжатым буфером (для скачивания, Telegram и таблицы snapshots)
 async function dump() {
   const docs = allDocs();
-  const buf = await gzip(Buffer.from(JSON.stringify({ v: 1, at: new Date().toISOString(), docs })), { level: 6 });
+  // 23.12: тот же JSON, но игроки — по 100 с передышками и сразу в потоковое сжатие (раньше весь снимок одной строкой — игра замирала раз в час)
+  const z = zlib.createGzip({ level: 6 }), out = [];
+  z.on('data', (c) => out.push(c));
+  const ended = new Promise((res, rej) => { z.on('end', res); z.on('error', rej); });
+  let part = `{"v":1,"at":${JSON.stringify(new Date().toISOString())},"docs":{`;
+  const flush = async () => { if (!z.write(part)) await new Promise((r) => z.once('drain', r)); part = ''; await yieldLoop(); };
+  let first = true;
+  for (const [name, v] of Object.entries(docs)) {
+    part += `${first ? '' : ','}${JSON.stringify(name)}:`; first = false;
+    if (name !== 'players.json' || !v || typeof v !== 'object') { part += JSON.stringify(v); await flush(); continue; }
+    part += '{'; let f2 = true, n = 0;
+    for (const [uid, pr] of Object.entries(v)) {
+      const j = JSON.stringify(pr); if (j === undefined) continue;
+      part += `${f2 ? '' : ','}${JSON.stringify(uid)}:${j}`; f2 = false;
+      if (++n % 100 === 0) await flush();
+    }
+    part += '}';
+  }
+  part += '}}'; await flush(); z.end();
+  await ended;
+  const buf = Buffer.concat(out);
   return { buf, players: Object.keys(docs['players.json'] || {}).length };
 }
 async function snapshot(kind = 'hour') {
