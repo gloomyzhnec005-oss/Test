@@ -4727,6 +4727,60 @@ admin.setBotcast((text, testOnly) => {
   admin.saveSettings();
   return { text: `${testOnly ? 'Пробная рассылка (только админам)' : 'Рассылка'} запущена: ${ids.length} получателей, займёт ~${Math.ceil(ids.length * 0.05)} с. Итог — в этом окне (обновите вкладку)` };
 });
+// 23.12: рассылка ботом о бесплатном заработке — всем игрокам Telegram (как «Разослать ботом», кроме отключивших
+// уведомления и заблокировавших бота). Пн 12:00 МСК — сводка (Искры, ивенты с GRAM, лотерея); вс 12:00 — розыгрыш лотереи
+// сегодня. Только если есть что предложить. Выключить: админка → Ивенты → Лотерея → «Рассылка о заработке»
+{
+  const tr = require('./tr');
+  const audience = () => {
+    const set = new Set(botUsers);
+    for (const uid of Object.keys(profiles)) if (uid.startsWith('tg')) set.add(uid.slice(2));
+    return [...set].filter((id) => { const pr = profiles['tg' + id]; return !(pr && (pr.notifyOff || pr.pushBlocked)); });
+  };
+  const fmtG = (x) => String(Math.round(x * 100) / 100);
+  const lotLine = () => {
+    const gram = String(S.lotGram || '').split(/[\s,;]+/).map(Number).filter((x) => x > 0).reduce((a, x) => a + x, 0);
+    return gram > 0 ? `🎟️ Лотерея Фортуны: бесплатные билеты за игру, розыгрыш в воскресенье в 19:00 МСК · в призах ${fmtG(gram)} GRAM`
+      : '🎟️ Лотерея Фортуны: бесплатные билеты за игру, розыгрыш в воскресенье в 19:00 МСК';
+  };
+  function weekLines() {
+    const lines = [];
+    try { const sp = Sparks._test.st; if (sp.budget > 0) lines.push(`✨ Искры недели: ${fmtG(sp.budget)} GRAM делятся между игроками за бои`); } catch { /* искр нет */ }
+    for (const id of Object.keys(Events.CAT)) {
+      const r = Events.active(id);
+      if (!r || !r.gram) continue;
+      const fund = r.gram.reduce((a, x) => a + x, 0);
+      if (fund > 0) lines.push(`🏆 «${Events.CAT[id].name}»: призовой фонд ${fmtG(fund)} GRAM`);
+    }
+    if (S.lotOn === true) lines.push(lotLine());
+    return lines;
+  }
+  function earnCast(head, lines, foot, testOnly) {
+    if (!bot || !lines.length) return 0;
+    const ids = testOnly ? String(process.env.ADMIN_TG_IDS || '').split(/[\s,]+/).filter(Boolean) : audience();
+    const url = process.env.WEBAPP_URL;
+    ids.forEach((id, i) => setTimeout(() => {
+      const pr = profiles['tg' + id], L = pr && pr.lang, t = (x) => tr(L, x);
+      const text = [t(head), '', ...lines.map(t), '', t(foot)].join('\n');
+      const kb = url ? { reply_markup: { inline_keyboard: [[{ text: t('⚔️ Играть'), web_app: { url } }]] } } : {};
+      bot.telegram.sendMessage(id, text, kb).catch((e) => { if (pr && e && (e.code === 403 || /blocked|deactivated/i.test(e.message || ''))) pr.pushBlocked = true; });
+    }, i * 50));
+    return ids.length;
+  }
+  const HEAD = '💰 Заработок в Mystic Horizon — без вложений', FOOT = 'Просто играйте — вкладывать ничего не нужно. GRAM можно вывести в кошелёк.';
+  const castWeek = (testOnly) => earnCast(HEAD, weekLines(), FOOT, testOnly);
+  const castLot = (testOnly) => (S.lotOn === true ? earnCast('🎟️ Сегодня в 19:00 МСК — розыгрыш лотереи Фортуны', [lotLine()], 'Билеты бесплатные — их дают за обычную игру. Загляните в Таверну до розыгрыша.', testOnly) : 0);
+  admin.ctx.earnCast = (kind, testOnly) => (kind === 'lot' ? castLot(testOnly) : castWeek(testOnly));
+  setInterval(() => {
+    if (S.earnCastOff || !bot) return;
+    const m = new Date(Date.now() + 3 * 36e5), wd = m.getUTCDay(), h = m.getUTCHours(), day = m.toISOString().slice(0, 10);
+    if (h !== 12 || S.earnCastDay === day) return;
+    if (wd !== 1 && wd !== 0) return;
+    S.earnCastDay = day; admin.saveSettings();
+    const n = wd === 1 ? castWeek(false) : castLot(false);
+    if (n) admin.log('event', `рассылка о заработке (${wd === 1 ? 'неделя' : 'лотерея'}): ${n} получателей`);
+  }, 60e3).unref();
+}
 // Бэкап из админки — файлом администраторам в Telegram (на телефоне скачать иначе нельзя)
 admin.setSendFile(async (buf, filename, caption) => {
   if (!bot) return 0;
