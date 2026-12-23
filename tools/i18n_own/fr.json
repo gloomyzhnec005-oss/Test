@@ -3468,6 +3468,7 @@
 "Подготовка…":"Préparation…",
 "Подключение...":"Connexion...",
 "Поднимает до 3 павших рядом монстров (за последние 15 с) как слуг-утопленников на 30 с.":"Relève jusqu'à 3 monstres tombés à proximité (dans les 15 dernières s) en serviteurs noyés pendant 30 s.",
+"Поднимает монстра, павшего рядом в последние 15 с, как слугу на 30 с — в его облике, с его силой и долей силы Ориона. Армия — до 5 слуг.":"Relève un monstre tombé à proximité dans les 15 dernières s comme serviteur pendant 30 s — sous sa forme, avec sa force et une part de celle d'Orion. Armée : jusqu'à 5 serviteurs.",
 "Поднимает монстра, павшего рядом в последние 15 с, как слугу на 30 с — с его же силой и обликом. Армия — до 5 слуг.":"Relève un monstre tombé à proximité dans les 15 dernières s en serviteur pendant 30 s — avec sa force et son apparence. Armée de 5 serviteurs max.",
 "Поднимает недавно павшего врага рядом скелетом-слугой на 20 с. Одновременно — до двух слуг.":"Relève un ennemi récemment tombé à proximité en squelette serviteur pendant 20 s. Jusqu'à deux serviteurs à la fois.",
 "Поднимитесь как можно выше в Бесконечной башне":"Montez le plus haut possible dans la Tour infinie",
