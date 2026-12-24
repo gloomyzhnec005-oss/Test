@@ -1093,7 +1093,7 @@ const meta = createMeta({
   refreshPlayer: (p) => refreshPlayer(p), notifyUid: (uid, t) => notifyUid(uid, t),
   companionChanged: (uid) => { for (const o of players.values()) if (o.uid === uid) { o.cp = (getProfile(uid).comp || {}).active || null; refreshPlayer(o); markDirty(o); } },
   cosmeticsChanged: (uid) => { for (const o of players.values()) if (o.uid === uid) { Object.assign(o, { look: meta.cosmLook(getProfile(uid)) }); o.lastStats = 0; markDirty(o); } },
-  statsFor: (...a) => statsFor(...a), unlockedSkills: (...a) => unlockedSkills(...a),
+  statsFor: (...a) => statsFor(...a), unlockedSkills: (...a) => unlockedSkills(...a), bonusParts: (p, pr) => bonusParts(p, pr),
   gram: { nano: (s) => Trade.nanoOf(s), spend: (uid, n, t) => Trade.spendGram(uid, n, t), fmt: (n) => Trade.fmt(n) }, // внешний вид за GRAM
   // Свиток возвращения: в город текущего мира
   toTown: (p) => { if (isPkZone(p.zone)) return false; /* из опасного данжа — только через порталы */ const z = world.byId.get(p.zone); const home = z && world.byId.get(z.town || z.id); if (!home || home.id === p.zone) return false; moveToZone(p, home.id); return true; },
@@ -3113,13 +3113,17 @@ function lvPendClaim(p, pr, id) {
   return { toast: `🎁 Получено: ${got.join(', ')}`, reward: true, newbie: newbieView(p, pr) };
 }
 
+// 24.12: из чего складываются бонусы опыта и золота — для grantXp и строки в «Характеристиках»
+function bonusParts(p, pr = getProfile(p.uid), now = Date.now()) {
+  const sub = meta.isSub(pr) ? meta.SHOP.sub.xpBonus : 0, ord = meta.SHOP.passXpGold[meta.passTier(pr)] || 0;
+  return { sub, ordXp: Math.min(0.2, ord), ordGold: ord, clan: reignBonus(p.uid), nb: pr.xpNew > now ? NEWBIE_XP.k : 0, coll: Coll.k(pr, 'gold'),
+    gearXp: ((p.gear && p.gear.xp) || 0) / 100, gearGold: ((p.gear && p.gear.gold) || 0) / 100 };
+}
 function grantXp(p, amount, gold, shared = false) {
   const pr = getProfile(p.uid), now = Date.now();
-  const sub = (meta.isSub(pr) ? meta.SHOP.sub.xpBonus : 0) + (meta.SHOP.passXpGold[meta.passTier(pr)] || 0) + reignBonus(p.uid);
-  const passK = meta.SHOP.passXpGold[meta.passTier(pr)] || 0, subXp = sub - passK + Math.min(0.2, passK); // подписка + орден + клан-владыка; опыт от ордена — не больше +20% (14.12), золото — как в ордене
-  const nb = pr.xpNew > now ? NEWBIE_XP.k : 0; // разгон новичка
-  amount = Math.round(amount * (1 + ((p.gear && p.gear.xp) || 0) / 100 + subXp + nb) * S.xpMult * (p.deathUntil > now ? 1 - DEATH.xp : 1));
-  gold = Math.round(gold * (1 + ((p.gear && p.gear.gold) || 0) / 100 + sub + Coll.k(pr, 'gold')) * S.goldMult); // + «Память героев» (Тени)
+  const b = bonusParts(p, pr, now); // подписка + орден + клан-владыка; опыт от ордена — не больше +20% (14.12), золото — как в ордене
+  amount = Math.round(amount * (1 + b.gearXp + b.sub + b.ordXp + b.clan + b.nb) * S.xpMult * (p.deathUntil > now ? 1 - DEATH.xp : 1));
+  gold = Math.round(gold * (1 + b.gearGold + b.sub + b.ordGold + b.clan + b.coll) * S.goldMult); // + «Память героев» (Тени)
   p.char.xp += amount;
   { // опыт за сутки по МСК (вчера/сегодня) — замер для настройки «Длина уровней 50–59» в админке
     const day = new Date(now + 3 * 36e5).toISOString().slice(0, 10), x = (pr.xpDay ??= { d: day, n: 0, yd: '', y: 0 });
