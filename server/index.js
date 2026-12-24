@@ -2685,9 +2685,9 @@ function raiseMinion(owner, corpse, now, auto = false) {
   const minions = owner.pets.filter((pet) => pet.kind === 'minion');
   if (minions.length >= 5) removePet(minions[0]);
   const pet = createSummon(owner, 'minion', corpse.x, corpse.y, 30000, now);
-  // 23.12: слуга сильнее и от самого Ориона — + 30% урона и 25% здоровья героя к силе поднятого монстра
+  // 23.12: слуга сильнее и от самого Ориона — + 8% урона (24.12: при 30% урон по боссу был +60%, при 15% — +40%: слишком) и 25% здоровья героя к силе поднятого монстра
   pet.maxHp = Math.round(def.hp * 0.8 + (owner.maxHp || 0) * 0.25); pet.hp = pet.maxHp;
-  pet.dmgAbs = def.dmg * 1.2 + (owner.dmg || 0) * 0.3;
+  pet.dmgAbs = def.dmg * 1.2 + (owner.dmg || 0) * 0.08;
   pet.speedAbs = Math.max(110, def.speed * 1.3);
   pet.monsterType = corpse.type || 'skeleton';
   pet.label = def.name;
