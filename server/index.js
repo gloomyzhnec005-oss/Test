@@ -2516,6 +2516,7 @@ function damageMonster(p, m, raw, opt = {}) {
     * (m.curseUntil > now0 ? 1 + (m.curseAmp || 0.2) : 1) // проклятие Гидеона
     * (m.charmUntil > now0 ? 1.3 : 1) // очарование Галатеи
     * D.sealBack(p, m) // удар в спину Стража печатей — ×1,5
+    * (p.heroId === 'talmira' && !opt.pet && (m.rank === 'boss' || m.rank === 'world' || m.rank === 'mini') ? 1.4 : 1) // 24.12: Талмира +40% по боссам и полубоссам (замер: была ниже легендарных)
     * D.takenMult(m, opt, now0); // защита монстра: броня, иммунитеты, «Каменная кожа»
   // Следующая атака из дыма — критическая (Кира)
   if (opt.basic && p.nextCritUntil > now0) { crit = true; p.nextCritUntil = 0; }

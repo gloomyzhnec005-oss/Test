@@ -437,7 +437,7 @@ module.exports = function createCraft(d) {
   function enchList(p) {
     const pr = d.getProfile(p.uid), pf = pfOf(pr), M = pr.mats || {};
     if (!pf || pf.b60 !== 'enchanter') return { list: [] };
-    return { used: enchUsed(pf), max: enchMax(pf), list: Object.entries(ENCHS).map(([id, r]) => ({ id, ...I.matView(id, 1), desc: I.MATS[id].desc, gold: enchGold(r, pr, pf), have: M[id] || 0,
+    return { used: enchUsed(pf), max: enchMax(pf), list: Object.entries(ENCHS).map(([id, r]) => ({ ...I.matView(id, 1), id, desc: I.MATS[id].desc, gold: enchGold(r, pr, pf), have: M[id] || 0,
       need: Object.entries(r.need).map(([h, n]) => ({ icon: I.MATS[h].icon, name: I.MATS[h].name, n, have: M[h] || 0 })) })) };
   }
   function enchMake(p, id) {
@@ -467,7 +467,7 @@ module.exports = function createCraft(d) {
     const pr = d.getProfile(p.uid), pf = pfOf(pr), M = pr.mats || {};
     if (!isCook(pf)) return { list: [] };
     return { ingr: ['meat', 'mushroom', 'spices'].map((h) => ({ ...I.matView(h, M[h] || 0), have: M[h] || 0 })), double: cookDouble(pf), spice: SPICE_PRICE,
-      list: Object.entries(COOK).map(([id, r]) => ({ id, ...I.matView(id, r.n), desc: I.MATS[id].desc, need: Object.entries(r.need).map(([h, n]) => ({ icon: I.MATS[h].icon, name: I.MATS[h].name, n, have: M[h] || 0 })), gold: Math.round(r.gold * cookGoldK(pf, pr)), n: cookN(pf, r), have: M[id] || 0 })) };
+      list: Object.entries(COOK).map(([id, r]) => ({ ...I.matView(id, r.n), id, desc: I.MATS[id].desc, need: Object.entries(r.need).map(([h, n]) => ({ icon: I.MATS[h].icon, name: I.MATS[h].name, n, have: M[h] || 0 })), gold: Math.round(r.gold * cookGoldK(pf, pr)), n: cookN(pf, r), have: M[id] || 0 })) };
   }
   function cook(p, id, times) {
     const pr = d.getProfile(p.uid), pf = pfOf(pr), r = COOK[id];
