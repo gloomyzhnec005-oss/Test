@@ -818,7 +818,7 @@ window.Town = (() => {
       <div class="tw-banner hero"><b>🔮 Призыв героев</b><small>Избранный недели и Зал героев · мифический герой гарантирован не позже 80-го призыва</small><button class="l2-btn" id="twHeroSpin">Открыть призыв</button></div>
       <div class="tw-banner items"><b>🎁 Призыв снаряжения</b>
         <small><b class="ok">Всё — для мира, где вы открываете печать</b><br>
-        Чаще всего — ресурсы данжей, руда и эссенция мира · 25% — чертёж младшей редкости мира (в III–IV мире — ларец странника)<br>
+        Чаще всего — ресурсы данжей, руда и эссенция мира (и 30% — ядро мира) · 25% — чертёж младшей редкости мира (в III–IV мире — ларец странника)<br>
         3% и гарант — чертёж старшей редкости мира (I — редкий, II — легендарный, III — древний, IV — мифический) · 0,4% — чертёж следующего мира<br>
         Комплект недели: <b>${inv.gearBanner.name}</b> — половина чертежей старшей редкости и лучше · эпический и выше — не реже раза в 10 призывов<br>
         Гарант чертежа старшей редкости: <b>${inv.pity} / ${inv.pityMax}</b></small>
@@ -951,7 +951,7 @@ window.Town = (() => {
         ${s.card.until ? `<small class="ok">Активна ещё ${hrs(s.card.until - Date.now())}</small><div class="btn-row"><button class="l2-btn" id="cardClaim" ${s.card.ready ? '' : 'disabled'}>${s.card.ready ? '💎 Забрать 100 сегодня' : 'Сегодня получено'}</button><button class="l2-btn" data-buy="card30">Продлить · ${Pay.price(s.card.amount)}</button></div>`
           : `<button class="l2-btn" data-buy="card30">${Pay.price(s.card.amount)}</button>`}</div>` : ''}`;
     const box = el(`${special}${s.firstBuy ? '<div class="first-buy">🎁 <b>−50% на первую покупку</b><small>Любой товар за ⭐ Stars или 💎 GRAM — за полцены. Скидка действует один раз.</small></div>' : ''}<div class="tw-banner hero has-art"><img class="tw-art" src="assets/ui/shop/sub.webp" alt=""><b>👑 Подписка «Покровитель» · 30 дней</b>
-        <small>+25% опыта и золота · 2 бесплатных призыва предметов в день · комиссия рынка 5% вместо 10% · сумка 80 ячеек · 8 боёв на арене в день</small>
+        <small>+15% опыта и золота · 2 бесплатных призыва предметов в день · комиссия рынка 5% вместо 10% · сумка 80 ячеек · 8 боёв на арене в день</small>
         ${s.sub ? `<small class="ok">Активна до ${new Date(s.sub).toLocaleDateString('ru-RU')}</small>` : ''}
         <button class="l2-btn" data-buy="sub">${s.sub ? 'Продлить' : 'Оформить'} · ${Pay.price(s.subPrice)}</button></div>
       <div class="tw-banner hero"><b>✨ Внешний вид</b><small>Цвет имени и сияние под героем — видно всем игрокам; особые рамки портрета. За самоцветы</small><button class="l2-btn" id="openLooks">Открыть</button></div>
@@ -1103,9 +1103,11 @@ window.Town = (() => {
       box.innerHTML = '<p class="sheet-hint">Разовые задания с наградой самоцветами: перейдите по ссылке, подпишитесь — и заберите награду.</p>';
       for (const t of list) {
         const row = el(`<div class="tw-ev quest sp-quest ${t.done ? 'claimed' : 'hot'}"><span class="tw-ev-i q-ic">${t.img ? `<img class="sp-ava" src="${t.img.replace(/"/g, '')}" alt="" onerror="this.replaceWith(document.createTextNode('${t.icon}'))">` : t.icon}</span><div><b></b><small></small><small class="q-rew">🎁 ${t.gems} 💎</small></div>
-          <div class="sp-btns">${t.done ? '<button class="l2-btn" disabled>✔</button>' : `<button class="l2-btn sp-go">Перейти</button><button class="l2-btn sp-claim" ${t.went ? '' : 'disabled'}>Забрать</button>`}</div></div>`).firstElementChild;
+          <div class="sp-btns">${t.done ? '<button class="l2-btn" disabled>✔</button>' : `<button class="l2-btn sp-go">Перейти</button><button class="l2-btn sp-claim" ${t.went ? '' : 'disabled'}>Забрать</button><button class="l2-btn sp-hide" title="Скрыть">✕</button>`}</div></div>`).firstElementChild;
         row.querySelector('b').textContent = t.name; row.querySelector('small').textContent = t.desc;
         const go = row.querySelector('.sp-go'), cl = row.querySelector('.sp-claim');
+        const hd = row.querySelector('.sp-hide');
+        if (hd) hd.onclick = async () => { if (!confirm('Скрыть это задание? Вернуть его будет нельзя.')) return; const res = await Bag.act('spHide', { id: t.id }); if (res.error) return toast(res.error); list.splice(list.indexOf(t), 1); spHot(list); redraw(); };
         if (go) go.onclick = async () => { openUrl(t.url); const res = await Bag.act('spGo', { id: t.id }); if (res.special) { t.went = true; cl.disabled = false; } };
         if (cl) cl.onclick = async () => {
           cl.disabled = true;

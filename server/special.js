@@ -62,7 +62,7 @@ module.exports = ({ S, getProfile, botToken, save }) => {
   function view(pr) {
     const s = state(pr);
     // Картинка: своя (img) или аватар канала/бота по ссылке t.me (сервер берёт его со страницы t.me и кэширует). Ключ API — никогда не уходит игроку
-    return list().map((t) => ({ id: t.id, icon: t.icon, name: t.name, desc: t.desc, url: t.url, gems: t.gems, api: !!t.api,
+    return list().filter((t) => !(s[t.id] && s[t.id].hide && !s[t.id].done)).map((t) => ({ id: t.id, icon: t.icon, name: t.name, desc: t.desc, url: t.url, gems: t.gems, api: !!t.api,
       img: t.img || (tmeName(t.url) ? `/api/spava/${t.id}` : ''), done: !!(s[t.id] && s[t.id].done), went: !!(s[t.id] && s[t.id].go) }));
   }
   // Проверка у партнёра по API: { ok: true } — выполнено, { ok: false } — нет, null — не ответил
@@ -83,6 +83,7 @@ module.exports = ({ S, getProfile, botToken, save }) => {
     const t = list().find((x) => x.id === id);
     if (!t) return { error: 'Задание не найдено' };
     if (s[id] && s[id].done) return { error: 'Награда уже получена', special: view(pr) };
+    if (d.op === 'spHide') { s[id] = { ...(s[id] || {}), hide: Date.now() }; save(); return { special: view(pr) }; } // 24.12: не может выполнить — скрыть у себя
     if (d.op === 'spGo') { s[id] = { ...(s[id] || {}), go: Date.now() }; save(); return { special: view(pr) }; }
     if (d.op !== 'spClaim') return { error: 'Неизвестное действие' };
     const tid = tgId(p.uid);

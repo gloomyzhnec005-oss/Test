@@ -1114,6 +1114,7 @@ module.exports = function createMeta(deps) {
         if (step <= 1) { // ресурсы мира героя
           const ri = Math.floor(Math.random() * 6);
           giveMat(I.resId(t, ri), 3); giveMat(`ore${t}`, 6); giveMat(`ess${t}`, 3);
+          if (Math.random() < 0.3) giveMat(`core${t}`, 1); // 24.12: и ядро мира — 30%
           continue;
         }
         let bt = t, bRar;
