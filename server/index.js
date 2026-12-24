@@ -4737,22 +4737,14 @@ admin.setBotcast((text, testOnly) => {
     for (const uid of Object.keys(profiles)) if (uid.startsWith('tg')) set.add(uid.slice(2));
     return [...set].filter((id) => { const pr = profiles['tg' + id]; return !(pr && (pr.notifyOff || pr.pushBlocked)); });
   };
-  const fmtG = (x) => String(Math.round(x * 100) / 100);
-  const lotLine = () => {
-    const gram = String(S.lotGram || '').split(/[\s,;]+/).map(Number).filter((x) => x > 0).reduce((a, x) => a + x, 0);
-    return gram > 0 ? `🎟️ Лотерея Фортуны: бесплатные билеты за игру, розыгрыш в воскресенье в 19:00 МСК · в призах ${fmtG(gram)} GRAM`
-      : '🎟️ Лотерея Фортуны: бесплатные билеты за игру, розыгрыш в воскресенье в 19:00 МСК';
-  };
+  // 24.12: коротко и без цифр — что заработать можно фармом и боями между собой
   function weekLines() {
     const lines = [];
-    try { const sp = Sparks._test.st; if (sp.budget > 0) lines.push(`✨ Искры недели: ${fmtG(sp.budget)} GRAM делятся между игроками за бои`); } catch { /* искр нет */ }
-    for (const id of Object.keys(Events.CAT)) {
-      const r = Events.active(id);
-      if (!r || !r.gram) continue;
-      const fund = r.gram.reduce((a, x) => a + x, 0);
-      if (fund > 0) lines.push(`🏆 «${Events.CAT[id].name}»: призовой фонд ${fmtG(fund)} GRAM`);
-    }
-    if (S.lotOn === true) lines.push(lotLine());
+    let sparks = false; try { sparks = Sparks._test.st.budget > 0; } catch { /* искр нет */ }
+    const ev = Object.keys(Events.CAT).some((id) => { const r = Events.active(id); return r && r.gram && r.gram.some((x) => x > 0); });
+    if (sparks) lines.push('⚔️ Фармите монстров и боссов — каждую неделю часть фонда GRAM делится между игроками');
+    if (sparks || ev) lines.push('🗡️ Побеждайте других игроков в боях и поднимайтесь в рейтингах ивентов — за это тоже GRAM');
+    if (S.lotOn === true) lines.push('🎟️ Билеты лотереи — бесплатно за игру, в призах есть GRAM');
     return lines;
   }
   function earnCast(head, lines, foot, testOnly) {
@@ -4767,9 +4759,9 @@ admin.setBotcast((text, testOnly) => {
     }, i * 50));
     return ids.length;
   }
-  const HEAD = '💰 Заработок в Mystic Horizon — без вложений', FOOT = 'Просто играйте — вкладывать ничего не нужно. GRAM можно вывести в кошелёк.';
+  const HEAD = '💰 В Mystic Horizon можно заработать GRAM — без вложений', FOOT = 'Заработанное выводится в кошелёк.';
   const castWeek = (testOnly) => earnCast(HEAD, weekLines(), FOOT, testOnly);
-  const castLot = (testOnly) => (S.lotOn === true ? earnCast('🎟️ Сегодня в 19:00 МСК — розыгрыш лотереи Фортуны', [lotLine()], 'Билеты бесплатные — их дают за обычную игру. Загляните в Таверну до розыгрыша.', testOnly) : 0);
+  const castLot = (testOnly) => (S.lotOn === true ? earnCast('🎟️ Сегодня в 19:00 МСК — розыгрыш лотереи Фортуны', ['Билеты бесплатные — их дают за обычную игру, в призах есть GRAM.'], 'Загляните в Таверну до розыгрыша.', testOnly) : 0);
   admin.ctx.earnCast = (kind, testOnly) => (kind === 'lot' ? castLot(testOnly) : castWeek(testOnly));
   setInterval(() => {
     if (S.earnCastOff || !bot) return;
