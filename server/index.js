@@ -4742,9 +4742,9 @@ admin.setBotcast((text, testOnly) => {
     const lines = [];
     let sparks = false; try { sparks = Sparks._test.st.budget > 0; } catch { /* искр нет */ }
     const ev = Object.keys(Events.CAT).some((id) => { const r = Events.active(id); return r && r.gram && r.gram.some((x) => x > 0); });
-    if (sparks) lines.push('⚔️ Фармите монстров и боссов — каждую неделю часть фонда GRAM делится между игроками');
-    if (sparks || ev) lines.push('🗡️ Побеждайте других игроков в боях и поднимайтесь в рейтингах ивентов — за это тоже GRAM');
-    if (S.lotOn === true) lines.push('🎟️ Билеты лотереи — бесплатно за игру, в призах есть GRAM');
+    if (sparks) lines.push('⚔️ Фармите монстров и боссов — каждую неделю часть фонда делится между игроками.');
+    if (sparks || ev) lines.push('🗡️ Побеждайте других игроков в боях и поднимайтесь в рейтингах ивентов.');
+    if (S.lotOn === true) lines.push('🎟️ Билеты лотереи можно найти в игре — получайте награды и набивайте карманы.');
     return lines;
   }
   function earnCast(head, lines, foot, testOnly) {
@@ -4759,7 +4759,7 @@ admin.setBotcast((text, testOnly) => {
     }, i * 50));
     return ids.length;
   }
-  const HEAD = '💰 В Mystic Horizon можно заработать GRAM — без вложений', FOOT = 'Заработанное выводится в кошелёк.';
+  const HEAD = '💰 Фармите вместе с нами в Mystic Horizon и зарабатывайте!', FOOT = 'Играйте и выводите 💵';
   const castWeek = (testOnly) => earnCast(HEAD, weekLines(), FOOT, testOnly);
   const castLot = (testOnly) => (S.lotOn === true ? earnCast('🎟️ Сегодня в 19:00 МСК — розыгрыш лотереи Фортуны', ['Билеты бесплатные — их дают за обычную игру, в призах есть GRAM.'], 'Загляните в Таверну до розыгрыша.', testOnly) : 0);
   admin.ctx.earnCast = (kind, testOnly) => (kind === 'lot' ? castLot(testOnly) : castWeek(testOnly));
