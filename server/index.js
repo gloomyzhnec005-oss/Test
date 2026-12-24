@@ -3817,7 +3817,8 @@ io.on('connection', (socket) => {
     p.cp = (getProfile(uid).comp || {}).active || null; // спутник рядом с героем
 
     // Вход сразу в данж: пока грузится мир — защита (loadingIn); после автобоя — сервер ведёт героя до конца загрузки
-    if ((world.byId.get(p.zone) || {}).kind === 'dungeon') {
+    // 24.12: и в выживании/башне (kind 'survival') — раньше там герой стоял без автобоя, пока грузилась игра, и погибал
+    if (['dungeon', 'survival'].includes((world.byId.get(p.zone) || {}).kind)) {
       p.loadUntil = Date.now() + 60e3;
       if (afz && afResume.af !== false) p.loadBot = { sock: socket, skip: new Map(), nextPlan: 0, pr: () => getProfile(uid), at: Date.now() };
     }

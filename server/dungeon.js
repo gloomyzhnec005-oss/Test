@@ -927,6 +927,15 @@ module.exports = function createDungeons(d) {
     return cos < -0.35 ? 1.5 : 1;
   }
   // Механики Стража: купол с кристаллами на 75/50/25%, «Удар печати» по случайному герою
+  // 24.12: место кристалла — рядом со Стражем и в его комнате (видно без стен). Раньше freeNear мог унести кристалл за стену,
+  // в соседнюю комнату или к входу — приходилось бегать
+  const sealPt = (b, a0) => {
+    for (const r of [150, 120, 95, 70, 50]) for (let k = 0; k < 12; k++) {
+      const a = a0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI / 12), x = b.x + Math.cos(a) * r, y = b.y + Math.sin(a) * r;
+      if (!world.isSolidAt(x, y) && world.lineOfSight(b.x, b.y, x, y)) return { x, y };
+    }
+    return { x: b.x, y: b.y };
+  };
   function sealMechanics(b, now) {
     const frac = b.hp / b.maxHp;
     b.sealPh ??= 0;
@@ -935,7 +944,7 @@ module.exports = function createDungeons(d) {
       const z = world.byId.get(b.zone);
       for (let i = 0; i < 3; i++) {
         const a = (i / 3) * Math.PI * 2 + Math.random();
-        const pt = freeNear({ x: b.x + Math.cos(a) * 150, y: b.y + Math.sin(a) * 150 });
+        const pt = sealPt(b, a);
         const o = create(z, 'sealCrystal', pt, b.level, { rank: 'normal', lootMult: 0 });
         o.hp = o.maxHp = Math.round(b.maxHp * 0.02); o.wbOf = b.id; o.still = true; o.xp = 1; o.room = b.room;
       }
@@ -949,7 +958,7 @@ module.exports = function createDungeons(d) {
         for (const o of left) o.hp = o.maxHp;
         const z = world.byId.get(b.zone);
         for (let i = left.length; i < 3; i++) {
-          const a = Math.random() * Math.PI * 2, pt = freeNear({ x: b.x + Math.cos(a) * 150, y: b.y + Math.sin(a) * 150 });
+          const pt = sealPt(b, Math.random() * Math.PI * 2);
           const o = create(z, 'sealCrystal', pt, b.level, { rank: 'normal', lootMult: 0 });
           o.hp = o.maxHp = left[0].maxHp; o.wbOf = b.id; o.still = true; o.xp = 1; o.room = b.room;
         }
