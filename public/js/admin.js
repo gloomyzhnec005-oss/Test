@@ -946,7 +946,7 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
         <div class="row"><label><input type="checkbox" id="lotEarn" ${L.set.earn ? 'checked' : ''}> 📣 Рассылка ботом о бесплатном заработке</label>
           <button class="btn" data-ec="week" data-t="1">Проба: сводка</button> <button class="btn" data-ec="lot" data-t="1">Проба: лотерея</button>
           <button class="btn" data-ec="week">Разослать сводку всем сейчас</button></div>
-        <small class="muted">Сама: понедельник 12:00 МСК — сводка (Искры, ивенты с GRAM, лотерея), воскресенье 12:00 — «сегодня розыгрыш». Всем игрокам Telegram, кроме отключивших уведомления. Проба — только администраторам. Галочка сохраняется кнопкой «Сохранить».</small>
+        <small class="muted">Сама: понедельник и четверг в 12:00 МСК. Всем игрокам Telegram, кроме отключивших уведомления. Проба — только администраторам. Галочка сохраняется кнопкой «Сохранить».</small>
         <small class="muted">GRAM-призы — суммы через запятую (каждая — отдельный приз). Пусто — без GRAM. Изменения действуют на ближайший розыгрыш.</small>
         <h4>Подарки и GRAM к выдаче (${L.pend.length})</h4>
         ${L.pend.length ? `<table><tr><th>Игрок</th><th>Приз</th><th>Состояние</th><th></th></tr>${L.pend.map((x) => `<tr><td>${esc(x.name)}<br><small class="muted">${esc(x.uid)}</small></td><td>${esc(x.prize)}</td><td>${x.manual ? '⚠️ отправить вручную' : x.claimed ? '✅ получен' : `ждёт игрока до ${D2(x.until)}`}</td><td>${x.manual ? `<button class="btn small" data-lg="${esc(x.uid)}" data-id="${esc(x.id)}">Отправил</button>` : ''}</td></tr>`).join('')}</table>` : '<p class="muted">Нет</p>'}
