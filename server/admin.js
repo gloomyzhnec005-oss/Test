@@ -433,7 +433,10 @@ module.exports = function createAdmin(ctx) {
       let pos = { x: at.x + Math.cos(a) * r, y: at.y + Math.sin(a) * r };
       if (ctx.world.isSolidAt(pos.x, pos.y)) pos = { x: at.x, y: at.y };
       const affixes = rank === 'rare' ? affixKeys.sort(() => Math.random() - 0.5).slice(0, 2) : [];
-      ctx.D.create(z, d.type, pos, level, { rank, affixes });
+      // Только тестовый стенд (HERO_DBG=1): манекен для замера урона по боссу — огромное здоровье, почти без урона, стоит на месте
+      const dummy = d.dummy && process.env.HERO_DBG === '1';
+      const m = ctx.D.create(z, d.type, pos, level, { rank, affixes, ...(dummy ? { hpMult: 5000, dmgMult: 0.001 } : {}) });
+      if (dummy && m) { m.still = true; m.dummy = true; }
     }
     return { text: `Создано: ${def.name} ×${n}, ур. ${level} (${zoneName(z.id)})` };
   }
