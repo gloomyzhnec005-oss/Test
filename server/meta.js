@@ -357,7 +357,7 @@ module.exports = function createMeta(deps) {
         return { hp: st.maxHp, dmg: st.dmg, res: st.resMax, resName: H.resource.name, regen: H.resource.regen, range: H.range,
           atkSec: Math.round(1000 / (H.cooldown / (1 + (g.aspd || 0) / 100)) * 100) / 100, aspd: g.aspd || 0, atkP: g.atkP || 0, hpP: g.hpP || 0,
           crit: Math.round((15 + (g.crit || 0)) * 10) / 10, critDmg: 200 + (g.critDmg || 0), def: g.def || 0, ls: g.ls || 0, skill: g.skill || 0, cdr: g.cdr || 0,
-          ms: Math.round(H.speed * (1 + (g.ms || 0) / 100)), msP: g.ms || 0, gold: g.gold || 0, xp: g.xp || 0, luck: Math.round((I.buffLuck(pr) - 1) * 100), caps: I.CAPS, raw };
+          ms: Math.round(H.speed * (1 + (g.ms || 0) / 100)), msP: g.ms || 0, gold: g.gold || 0, xp: g.xp || 0, bp: deps.bonusParts ? deps.bonusParts(p, pr) : null, luck: Math.round((I.buffLuck(pr) - 1) * 100), caps: I.CAPS, raw };
       })(),
       classNames: Object.fromEntries(Object.entries(I.CLASSES).map(([k, c]) => [k, `${c.icon} ${c.name}`])),
       power: (({ hp, dmg, crit, power }) => ({ hp, dmg: Math.round(dmg), crit: Math.round(crit * 100), power }))(fighter(deps, pr, p.heroId, '')),
@@ -1114,6 +1114,7 @@ module.exports = function createMeta(deps) {
         if (step <= 1) { // ресурсы мира героя
           const ri = Math.floor(Math.random() * 6);
           giveMat(I.resId(t, ri), 3); giveMat(`ore${t}`, 6); giveMat(`ess${t}`, 3);
+          if (Math.random() < 0.3) giveMat(`core${t}`, 1); // 24.12: и ядро мира — 30%
           continue;
         }
         let bt = t, bRar;

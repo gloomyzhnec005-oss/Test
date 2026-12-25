@@ -26,12 +26,13 @@ const BR = {
   hunter: { name: 'Охотник', of: 'cook', k: 1, desc: 'Больше мяса и специй с монстров данжей и грибов у точек трав.', b60: ['trapper', 'forager'] },
   runer: { name: 'Рунолог', of: 'myst', k: 1.1, desc: 'Вдвое больше слияний в день и дешевле, сам выбирает вид новой руны, вырезает руны из эссенции. С 80 уровня сливает древние руны в мифическую.', b60: ['rmaster', 'enchanter'] },
   alch: { name: 'Алхимик', of: 'myst', k: 1, desc: 'Варит из трав (Лунный лист, Огнецвет, Кровяной корень) зелья целителя и эликсиры сильнее лавочных: чем выше уровень ремесла, тем сильнее и дольше (до 75% здоровья и +10% урона).', b60: ['healer', 'battle'] },
-  smith: { name: 'Кузнец', of: 'craft', k: 1.15, desc: 'Шанс ковки ещё выше, при неудаче сгорает четверть ресурсов, а не половина.', b60: ['wpn', 'arm'] },
+  smith: { name: 'Кузнец', of: 'craft', k: 1.15, desc: 'Шанс ковки ещё выше, при неудаче сгорает четверть ресурсов, а не половина.', b60: [] },
   draft: { name: 'Чертёжник', of: 'craft', k: 1.15, desc: 'Делает копии своих чертежей: обычных и редких с 30 уровня, эпических с 45, легендарных с 60, древних с 75.', b60: ['copy', 'constr'] },
   digger: { name: 'Рудокоп', of: 'miner', desc: 'Ещё больше руды, эссенции и ресурсов данжей.' },
   seeker: { name: 'Искатель', of: 'miner', desc: 'Чаще редкие ресурсы данжей и ядра.' },
-  wpn: { name: 'Оружейник', of: 'smith', desc: 'Выкованное оружие — «работа мастера»: сильнее обычного.' },
-  arm: { name: 'Бронник', of: 'smith', desc: 'Выкованные доспехи и украшения — «работа мастера»: сильнее обычных.' },
+  // 24.12: Оружейник и Бронник объединены — с 60 уровня у Кузнеца «работа мастера» на любые вещи (старые выборы — то же самое)
+  wpn: { name: 'Мастер-кузнец', of: 'smith', desc: 'Выкованные вещи — «работа мастера»: сильнее обычных.' },
+  arm: { name: 'Мастер-кузнец', of: 'smith', desc: 'Выкованные вещи — «работа мастера»: сильнее обычных.' },
   zna: { name: 'Знахарь', of: 'herb', desc: 'Ещё больше трав с точек сбора, вторая трава — вдвое чаще.' },
   garden: { name: 'Садовник', of: 'herb', desc: 'Иногда точка трав после сбора не пустеет — её можно собрать снова; чаще растут грибы.' },
   gourmet: { name: 'Гурман', of: 'chef', desc: 'Ещё чаще двойная порция, готовка ещё на четверть дешевле.' },
@@ -239,7 +240,7 @@ module.exports = function createCraft(d) {
     mods.goldK *= 1 - 0.01 * s;
     mods.chance = 0.005 * s + (pf.b30 === 'smith' ? 0.0025 * s : 0);
     if (pf.b30 === 'smith') mods.lose = 0.25;
-    if ((pf.b60 === 'wpn' && r.cat === 'weapon') || (pf.b60 === 'arm' && r.cat !== 'weapon')) mods.mw = 0.5 * s;
+    if (pf.b30 === 'smith' && (pf.lv >= 60 || pf.b60)) mods.mw = 0.5 * s; // «работа мастера» — на любые вещи
     return mods;
   }
   function onForge(p, pr, r, ok) {
@@ -436,7 +437,7 @@ module.exports = function createCraft(d) {
   function enchList(p) {
     const pr = d.getProfile(p.uid), pf = pfOf(pr), M = pr.mats || {};
     if (!pf || pf.b60 !== 'enchanter') return { list: [] };
-    return { used: enchUsed(pf), max: enchMax(pf), list: Object.entries(ENCHS).map(([id, r]) => ({ id, ...I.matView(id, 1), desc: I.MATS[id].desc, gold: enchGold(r, pr, pf), have: M[id] || 0,
+    return { used: enchUsed(pf), max: enchMax(pf), list: Object.entries(ENCHS).map(([id, r]) => ({ ...I.matView(id, 1), id, desc: I.MATS[id].desc, gold: enchGold(r, pr, pf), have: M[id] || 0,
       need: Object.entries(r.need).map(([h, n]) => ({ icon: I.MATS[h].icon, name: I.MATS[h].name, n, have: M[h] || 0 })) })) };
   }
   function enchMake(p, id) {
@@ -466,7 +467,7 @@ module.exports = function createCraft(d) {
     const pr = d.getProfile(p.uid), pf = pfOf(pr), M = pr.mats || {};
     if (!isCook(pf)) return { list: [] };
     return { ingr: ['meat', 'mushroom', 'spices'].map((h) => ({ ...I.matView(h, M[h] || 0), have: M[h] || 0 })), double: cookDouble(pf), spice: SPICE_PRICE,
-      list: Object.entries(COOK).map(([id, r]) => ({ id, ...I.matView(id, r.n), desc: I.MATS[id].desc, need: Object.entries(r.need).map(([h, n]) => ({ icon: I.MATS[h].icon, name: I.MATS[h].name, n, have: M[h] || 0 })), gold: Math.round(r.gold * cookGoldK(pf, pr)), n: cookN(pf, r), have: M[id] || 0 })) };
+      list: Object.entries(COOK).map(([id, r]) => ({ ...I.matView(id, r.n), id, desc: I.MATS[id].desc, need: Object.entries(r.need).map(([h, n]) => ({ icon: I.MATS[h].icon, name: I.MATS[h].name, n, have: M[h] || 0 })), gold: Math.round(r.gold * cookGoldK(pf, pr)), n: cookN(pf, r), have: M[id] || 0 })) };
   }
   function cook(p, id, times) {
     const pr = d.getProfile(p.uid), pf = pfOf(pr), r = COOK[id];
@@ -619,8 +620,7 @@ module.exports = function createCraft(d) {
       const m = forgeMods({ prof: pf }, { cat: '' });
       out.push(`Ковка по чертежам: −${s}% золота, +${+(m.chance * 100).toFixed(2)}% к шансу`);
       if (pf.b30 === 'smith') out.push('При неудачной ковке сгорает четверть ресурсов, а не половина');
-      if (pf.b60 === 'wpn') out.push(`Выкованное оружие сильнее на ${+(0.5 * s).toFixed(1)}%`);
-      if (pf.b60 === 'arm') out.push(`Выкованные доспехи и украшения сильнее на ${+(0.5 * s).toFixed(1)}%`);
+      if (pf.b30 === 'smith' && (pf.lv >= 60 || pf.b60)) out.push(`Выкованные вещи сильнее на ${+(0.5 * s).toFixed(1)}% («работа мастера»)`);
       if (pf.b30 === 'draft') out.push(`Копий чертежей в день: ${copiesMax(pf)}`);
       if (pf.b60 === 'constr') out.push(`Шанс, что копия выйдет старшей редкости мира: ${s}%; для древних — шанс второй копии ${+(s / 2).toFixed(1)}%`);
     } else if (pf.id === 'cook') {

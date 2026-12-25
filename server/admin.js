@@ -433,7 +433,10 @@ module.exports = function createAdmin(ctx) {
       let pos = { x: at.x + Math.cos(a) * r, y: at.y + Math.sin(a) * r };
       if (ctx.world.isSolidAt(pos.x, pos.y)) pos = { x: at.x, y: at.y };
       const affixes = rank === 'rare' ? affixKeys.sort(() => Math.random() - 0.5).slice(0, 2) : [];
-      ctx.D.create(z, d.type, pos, level, { rank, affixes });
+      // Только тестовый стенд (HERO_DBG=1): манекен для замера урона по боссу — огромное здоровье, почти без урона, стоит на месте
+      const dummy = d.dummy && process.env.HERO_DBG === '1';
+      const m = ctx.D.create(z, d.type, pos, level, { rank, affixes, ...(dummy ? { hpMult: 5000, dmgMult: 0.001 } : {}) });
+      if (dummy && m) { m.still = true; m.dummy = true; }
     }
     return { text: `Создано: ${def.name} ×${n}, ур. ${level} (${zoneName(z.id)})` };
   }
@@ -652,9 +655,16 @@ module.exports = function createAdmin(ctx) {
   r.post('/blood', act(() => (ctx.blood ? ctx.blood.adminView() : { error: 'Недоступно' })));
   r.post('/sparks', act(() => (ctx.sparks ? ctx.sparks.adminView() : { error: 'Недоступно' })));
   // Лотерея Фортуны (server/lottery.js): состав недели, ручные подарки Telegram, настройки призов GRAM и подарков
-  r.post('/lottery', act(() => (ctx.lottery ? { ...ctx.lottery.adminView(), set: { on: settings.lotOn === true, gram: settings.lotGram || '', gifts: settings.lotGifts || 0, giftStars: settings.lotGiftStars || 25 } } : { error: 'Недоступно' })));
+  r.post('/lottery', act(() => (ctx.lottery ? { ...ctx.lottery.adminView(), set: { on: settings.lotOn === true, gram: settings.lotGram || '', gifts: settings.lotGifts || 0, giftStars: settings.lotGiftStars || 25, earn: !settings.earnCastOff } } : { error: 'Недоступно' })));
+  // Рассылка о заработке вручную: проба — только админам (ADMIN_TG_IDS), иначе всем
+  r.post('/earnCast', act((d) => {
+    if (!ctx.earnCast) return { error: 'Недоступно' };
+    const n = ctx.earnCast(d.kind === 'lot' ? 'lot' : 'week', !!d.test);
+    return n ? { text: `${d.test ? 'Проба' : 'Рассылка'} запущена: ${n} получателей` } : { error: 'Нечего рассылать: нет Искр, ивентов с GRAM и лотереи (или бот не запущен)' };
+  }, (d) => `рассылка о заработке${d.test ? ' (проба)' : ''}`));
   r.post('/lotterySet', act((d) => {
     if (d.on !== undefined) settings.lotOn = !!d.on;
+    if (d.earn !== undefined) settings.earnCastOff = !d.earn; // рассылка ботом о бесплатном заработке (server/index.js)
     if (d.gram !== undefined) settings.lotGram = String(d.gram).split(/[\s,;]+/).map(Number).filter((x) => x > 0 && x <= 100).slice(0, 20).join(', ');
     if (d.gifts !== undefined) settings.lotGifts = Math.max(0, Math.min(10, Math.floor(+d.gifts || 0)));
     if (d.giftStars !== undefined) settings.lotGiftStars = Math.max(15, Math.min(500, Math.floor(+d.giftStars || 25)));

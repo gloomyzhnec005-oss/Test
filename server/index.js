@@ -1093,7 +1093,7 @@ const meta = createMeta({
   refreshPlayer: (p) => refreshPlayer(p), notifyUid: (uid, t) => notifyUid(uid, t),
   companionChanged: (uid) => { for (const o of players.values()) if (o.uid === uid) { o.cp = (getProfile(uid).comp || {}).active || null; refreshPlayer(o); markDirty(o); } },
   cosmeticsChanged: (uid) => { for (const o of players.values()) if (o.uid === uid) { Object.assign(o, { look: meta.cosmLook(getProfile(uid)) }); o.lastStats = 0; markDirty(o); } },
-  statsFor: (...a) => statsFor(...a), unlockedSkills: (...a) => unlockedSkills(...a),
+  statsFor: (...a) => statsFor(...a), unlockedSkills: (...a) => unlockedSkills(...a), bonusParts: (p, pr) => bonusParts(p, pr),
   gram: { nano: (s) => Trade.nanoOf(s), spend: (uid, n, t) => Trade.spendGram(uid, n, t), fmt: (n) => Trade.fmt(n) }, // внешний вид за GRAM
   // Свиток возвращения: в город текущего мира
   toTown: (p) => { if (isPkZone(p.zone)) return false; /* из опасного данжа — только через порталы */ const z = world.byId.get(p.zone); const home = z && world.byId.get(z.town || z.id); if (!home || home.id === p.zone) return false; moveToZone(p, home.id); return true; },
@@ -2516,6 +2516,7 @@ function damageMonster(p, m, raw, opt = {}) {
     * (m.curseUntil > now0 ? 1 + (m.curseAmp || 0.2) : 1) // проклятие Гидеона
     * (m.charmUntil > now0 ? 1.3 : 1) // очарование Галатеи
     * D.sealBack(p, m) // удар в спину Стража печатей — ×1,5
+    * (p.heroId === 'talmira' && !opt.pet && (m.rank === 'boss' || m.rank === 'world' || m.rank === 'mini') ? 1.4 : 1) // 24.12: Талмира +40% по боссам и полубоссам (замер: была ниже легендарных)
     * D.takenMult(m, opt, now0); // защита монстра: броня, иммунитеты, «Каменная кожа»
   // Следующая атака из дыма — критическая (Кира)
   if (opt.basic && p.nextCritUntil > now0) { crit = true; p.nextCritUntil = 0; }
@@ -2685,8 +2686,9 @@ function raiseMinion(owner, corpse, now, auto = false) {
   const minions = owner.pets.filter((pet) => pet.kind === 'minion');
   if (minions.length >= 5) removePet(minions[0]);
   const pet = createSummon(owner, 'minion', corpse.x, corpse.y, 30000, now);
-  pet.maxHp = Math.round(def.hp * 0.8); pet.hp = pet.maxHp;
-  pet.dmgAbs = def.dmg * 1.2;
+  // 23.12: слуга сильнее и от самого Ориона — + 8% урона (24.12: при 30% урон по боссу был +60%, при 15% — +40%: слишком) и 25% здоровья героя к силе поднятого монстра
+  pet.maxHp = Math.round(def.hp * 0.8 + (owner.maxHp || 0) * 0.25); pet.hp = pet.maxHp;
+  pet.dmgAbs = def.dmg * 1.2 + (owner.dmg || 0) * 0.08;
   pet.speedAbs = Math.max(110, def.speed * 1.3);
   pet.monsterType = corpse.type || 'skeleton';
   pet.label = def.name;
@@ -3111,13 +3113,17 @@ function lvPendClaim(p, pr, id) {
   return { toast: `🎁 Получено: ${got.join(', ')}`, reward: true, newbie: newbieView(p, pr) };
 }
 
+// 24.12: из чего складываются бонусы опыта и золота — для grantXp и строки в «Характеристиках»
+function bonusParts(p, pr = getProfile(p.uid), now = Date.now()) {
+  const sub = meta.isSub(pr) ? meta.SHOP.sub.xpBonus : 0, ord = meta.SHOP.passXpGold[meta.passTier(pr)] || 0;
+  return { sub, ordXp: Math.min(0.2, ord), ordGold: ord, clan: reignBonus(p.uid), nb: pr.xpNew > now ? NEWBIE_XP.k : 0, coll: Coll.k(pr, 'gold'),
+    gearXp: ((p.gear && p.gear.xp) || 0) / 100, gearGold: ((p.gear && p.gear.gold) || 0) / 100 };
+}
 function grantXp(p, amount, gold, shared = false) {
   const pr = getProfile(p.uid), now = Date.now();
-  const sub = (meta.isSub(pr) ? meta.SHOP.sub.xpBonus : 0) + (meta.SHOP.passXpGold[meta.passTier(pr)] || 0) + reignBonus(p.uid);
-  const passK = meta.SHOP.passXpGold[meta.passTier(pr)] || 0, subXp = sub - passK + Math.min(0.2, passK); // подписка + орден + клан-владыка; опыт от ордена — не больше +20% (14.12), золото — как в ордене
-  const nb = pr.xpNew > now ? NEWBIE_XP.k : 0; // разгон новичка
-  amount = Math.round(amount * (1 + ((p.gear && p.gear.xp) || 0) / 100 + subXp + nb) * S.xpMult * (p.deathUntil > now ? 1 - DEATH.xp : 1));
-  gold = Math.round(gold * (1 + ((p.gear && p.gear.gold) || 0) / 100 + sub + Coll.k(pr, 'gold')) * S.goldMult); // + «Память героев» (Тени)
+  const b = bonusParts(p, pr, now); // подписка + орден + клан-владыка; опыт от ордена — не больше +20% (14.12), золото — как в ордене
+  amount = Math.round(amount * (1 + b.gearXp + b.sub + b.ordXp + b.clan + b.nb) * S.xpMult * (p.deathUntil > now ? 1 - DEATH.xp : 1));
+  gold = Math.round(gold * (1 + b.gearGold + b.sub + b.ordGold + b.clan + b.coll) * S.goldMult); // + «Память героев» (Тени)
   p.char.xp += amount;
   { // опыт за сутки по МСК (вчера/сегодня) — замер для настройки «Длина уровней 50–59» в админке
     const day = new Date(now + 3 * 36e5).toISOString().slice(0, 10), x = (pr.xpDay ??= { d: day, n: 0, yd: '', y: 0 });
@@ -3816,7 +3822,8 @@ io.on('connection', (socket) => {
     p.cp = (getProfile(uid).comp || {}).active || null; // спутник рядом с героем
 
     // Вход сразу в данж: пока грузится мир — защита (loadingIn); после автобоя — сервер ведёт героя до конца загрузки
-    if ((world.byId.get(p.zone) || {}).kind === 'dungeon') {
+    // 24.12: и в выживании/башне (kind 'survival') — раньше там герой стоял без автобоя, пока грузилась игра, и погибал
+    if (['dungeon', 'survival'].includes((world.byId.get(p.zone) || {}).kind)) {
       p.loadUntil = Date.now() + 60e3;
       if (afz && afResume.af !== false) p.loadBot = { sock: socket, skip: new Map(), nextPlan: 0, pr: () => getProfile(uid), at: Date.now() };
     }
@@ -4726,6 +4733,52 @@ admin.setBotcast((text, testOnly) => {
   admin.saveSettings();
   return { text: `${testOnly ? 'Пробная рассылка (только админам)' : 'Рассылка'} запущена: ${ids.length} получателей, займёт ~${Math.ceil(ids.length * 0.05)} с. Итог — в этом окне (обновите вкладку)` };
 });
+// 23.12: рассылка ботом о бесплатном заработке — всем игрокам Telegram (как «Разослать ботом», кроме отключивших
+// уведомления и заблокировавших бота). Пн и чт в 12:00 МСК — сводка (фарм, бои, лотерея). Только если есть что предложить. Выключить: админка → Ивенты → Лотерея → «Рассылка о заработке»
+{
+  const tr = require('./tr');
+  const audience = () => {
+    const set = new Set(botUsers);
+    for (const uid of Object.keys(profiles)) if (uid.startsWith('tg')) set.add(uid.slice(2));
+    return [...set].filter((id) => { const pr = profiles['tg' + id]; return !(pr && (pr.notifyOff || pr.pushBlocked)); });
+  };
+  // 24.12: коротко и без цифр — что заработать можно фармом и боями между собой
+  function weekLines() {
+    const lines = [];
+    let sparks = false; try { sparks = Sparks._test.st.budget > 0; } catch { /* искр нет */ }
+    const ev = Object.keys(Events.CAT).some((id) => { const r = Events.active(id); return r && r.gram && r.gram.some((x) => x > 0); });
+    if (sparks) lines.push('⚔️ Фармите монстров и боссов — каждую неделю часть фонда делится между игроками.');
+    if (sparks || ev) lines.push('🗡️ Побеждайте других игроков в боях и поднимайтесь в рейтингах ивентов.');
+    if (S.lotOn === true) lines.push('🎟️ Билеты лотереи можно найти в игре — получайте награды и набивайте карманы.');
+    return lines;
+  }
+  function earnCast(head, lines, foot, testOnly) {
+    if (!bot || !lines.length) return 0;
+    const ids = testOnly ? String(process.env.ADMIN_TG_IDS || '').split(/[\s,]+/).filter(Boolean) : audience();
+    const url = process.env.WEBAPP_URL;
+    ids.forEach((id, i) => setTimeout(() => {
+      const pr = profiles['tg' + id], L = pr && pr.lang, t = (x) => tr(L, x);
+      const text = [t(head), '', ...lines.map(t), '', t(foot)].join('\n');
+      const kb = url ? { reply_markup: { inline_keyboard: [[{ text: t('⚔️ Играть'), web_app: { url } }]] } } : {};
+      bot.telegram.sendMessage(id, text, kb).catch((e) => { if (pr && e && (e.code === 403 || /blocked|deactivated/i.test(e.message || ''))) pr.pushBlocked = true; });
+    }, i * 50));
+    return ids.length;
+  }
+  const HEAD = '💰 Фармите вместе с нами в Mystic Horizon и зарабатывайте!', FOOT = 'Играйте и выводите 💵';
+  const castWeek = (testOnly) => earnCast(HEAD, weekLines(), FOOT, testOnly);
+  const castLot = (testOnly) => (S.lotOn === true ? earnCast('🎟️ Сегодня в 19:00 МСК — розыгрыш лотереи Фортуны', ['Билеты бесплатные — их дают за обычную игру, в призах есть GRAM.'], 'Загляните в Таверну до розыгрыша.', testOnly) : 0);
+  admin.ctx.earnCast = (kind, testOnly) => (kind === 'lot' ? castLot(testOnly) : castWeek(testOnly));
+  setInterval(() => {
+    if (S.earnCastOff || !bot) return;
+    const m = new Date(Date.now() + 3 * 36e5), wd = m.getUTCDay(), h = m.getUTCHours(), day = m.toISOString().slice(0, 10);
+    // 24.12: дважды в неделю — пн и чт с 12:00 МСК (не успели в 12 — например, перезапуск — то до 20:00, но не ночью)
+    if (h < 12 || h >= 20 || S.earnCastDay === day) return;
+    if (wd !== 1 && wd !== 4) return;
+    S.earnCastDay = day; admin.saveSettings();
+    const n = castWeek(false);
+    if (n) admin.log('event', `рассылка о заработке: ${n} получателей`);
+  }, 60e3).unref();
+}
 // Бэкап из админки — файлом администраторам в Telegram (на телефоне скачать иначе нельзя)
 admin.setSendFile(async (buf, filename, caption) => {
   if (!bot) return 0;

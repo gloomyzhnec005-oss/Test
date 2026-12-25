@@ -3124,15 +3124,18 @@ window.GameScene = class GameScene extends Phaser.Scene {
       return;
     }
     if (t && (t.pvp || t.heroClone || gone(t) || skip.get(t.data.id) > time)) t = null;
+    const surv = this.zone && this.zone.kind === 'survival';
     if (!t) { // ближайший монстр; видимые напрямую — в приоритете
       let bd = 1e9;
       for (const e of this.monsters.values()) {
         if (e.pvp || e.heroClone || gone(e) || skip.get(e.data.id) > time) continue;
         let d = Math.hypot(e.c.x - me.x, e.c.y - me.y);
-        if (d > 1200) continue;
+        if (d > 1200 && !surv) continue; // в выживании волна не кончится, пока живы все, — берём и дальних
         if (!this.lineOfSight(me.x, me.y, e.c.x, e.c.y)) d += 400;
         if (d < bd) { bd = d; t = e; }
       }
+      // 24.12: в выживании брошенные цели (не теряли здоровье 15 с / недостижимы) — снова в деле, если других нет, а не стоим
+      if (!t && surv && skip.size && [...this.monsters.values()].some((e) => !e.pvp && !e.heroClone && !gone(e))) { skip.clear(); return; }
       this.targetId = t ? t.data.id : null;
       if (skip.size > 200) for (const [id, until] of skip) if (until < time) skip.delete(id);
     }

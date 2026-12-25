@@ -138,7 +138,7 @@ function updatePets(ctx, owner, now, dt) {
     else {
       pet.sicTarget = null;
       if (pet.target && ctx.monsters.has(pet.target.id) && pet.target.pvpOf !== owner.id && Math.hypot(pet.target.x - owner.x, pet.target.y - owner.y) < LEASH) target = pet.target;
-      else target = nearestMonster(ctx, owner.x, owner.y, AGGRO, owner.zone, owner);
+      else target = nearestMonster(ctx, owner.x, owner.y, pet.kind === 'minion' ? 300 : AGGRO, owner.zone, owner); // 23.12: слуги Ориона ищут врагов дальше
     }
     // Хозяин отступает — звери бросают бой и бегут за ним (приказ натравливания держит дольше)
     if (target && fromOwner > (pet.sicTarget ? LEASH * 1.5 : LEASH)) target = null;

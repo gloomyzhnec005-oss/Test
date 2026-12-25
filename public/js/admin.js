@@ -943,15 +943,20 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
           <label>подарков <input id="lotGifts" type="number" min="0" max="10" value="${L.set.gifts}" style="width:56px"></label>
           <label>по ⭐ <input id="lotStars" type="number" min="15" max="500" value="${L.set.giftStars}" style="width:64px"></label>
           <button class="btn primary" id="lotSave">Сохранить</button></div>
+        <div class="row"><label><input type="checkbox" id="lotEarn" ${L.set.earn ? 'checked' : ''}> 📣 Рассылка ботом о бесплатном заработке</label>
+          <button class="btn" data-ec="week" data-t="1">Проба: сводка</button> <button class="btn" data-ec="lot" data-t="1">Проба: лотерея</button>
+          <button class="btn" data-ec="week">Разослать сводку всем сейчас</button></div>
+        <small class="muted">Сама: понедельник и четверг в 12:00 МСК. Всем игрокам Telegram, кроме отключивших уведомления. Проба — только администраторам. Галочка сохраняется кнопкой «Сохранить».</small>
         <small class="muted">GRAM-призы — суммы через запятую (каждая — отдельный приз). Пусто — без GRAM. Изменения действуют на ближайший розыгрыш.</small>
         <h4>Подарки и GRAM к выдаче (${L.pend.length})</h4>
         ${L.pend.length ? `<table><tr><th>Игрок</th><th>Приз</th><th>Состояние</th><th></th></tr>${L.pend.map((x) => `<tr><td>${esc(x.name)}<br><small class="muted">${esc(x.uid)}</small></td><td>${esc(x.prize)}</td><td>${x.manual ? '⚠️ отправить вручную' : x.claimed ? '✅ получен' : `ждёт игрока до ${D2(x.until)}`}</td><td>${x.manual ? `<button class="btn small" data-lg="${esc(x.uid)}" data-id="${esc(x.id)}">Отправил</button>` : ''}</td></tr>`).join('')}</table>` : '<p class="muted">Нет</p>'}
         ${L.hist.length ? `<h4>Прошлые розыгрыши</h4>${L.hist.map((h) => `<div><small>${esc(h.id)}: участников ${h.players}, билетов ${h.T}, разыграно ${h.won} из ${h.all}</small></div>`).join('')}` : ''}`;
       c.querySelector('#lotSave').onclick = async (e) => {
         e.stopPropagation();
-        const r = await api('lotterySet', { on: $('lotOn').checked, gram: $('lotGram').value, gifts: $('lotGifts').value, giftStars: $('lotStars').value });
+        const r = await api('lotterySet', { earn: $('lotEarn').checked, on: $('lotOn').checked, gram: $('lotGram').value, gifts: $('lotGifts').value, giftStars: $('lotStars').value });
         toast(r.error || r.text, !!r.error); if (!r.error) drawEvents();
       };
+      c.querySelectorAll('[data-ec]').forEach((b) => { b.onclick = async (e) => { e.stopPropagation(); if (!b.dataset.t && !confirm('Разослать сводку о заработке всем игрокам сейчас?')) return; const r = await api('earnCast', { kind: b.dataset.ec, test: !!b.dataset.t }); toast(r.error || r.text, !!r.error); }; });
       c.querySelectorAll('[data-lg]').forEach((b) => { b.onclick = async (e) => { e.stopPropagation(); const r = await api('lotteryGift', { uid: b.dataset.lg, id: b.dataset.id }); toast(r.error || r.text, !!r.error); if (!r.error) drawEvents(); }; });
       holder.replaceWith(c);
     });
