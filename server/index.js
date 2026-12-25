@@ -2541,6 +2541,12 @@ function damageMonster(p, m, raw, opt = {}) {
   let left = dmg;
   const realDmg = Math.min(dmg, Math.max(0, m.hp) + Math.max(0, m.shieldHp || 0)); // сколько удар реально снял: отражение — не больше этого (05.12)
   if (m.shieldHp > 0) { const a = Math.min(m.shieldHp, left); m.shieldHp -= a; left -= a; }
+  // 25.12: мировой босс — один игрок снимает не больше 25% его здоровья за 10 с: остальные успевают поучаствовать
+  if (m.rank === 'world' && !p.oneShot && left > 0) {
+    const cw = (m.capW ??= {}), key = p.uid || p.id, w = cw[key] && now0 - cw[key].at < 10000 ? cw[key] : (cw[key] = { at: now0, sum: 0 });
+    left = Math.max(0, Math.min(left, m.maxHp * 0.25 - w.sum)); w.sum += left;
+    if (!left) return 0;
+  }
   if (HERO_DBG) { const d = Math.max(0, Math.min(left, m.hp)); p.dbg ??= { dmg: 0, casts: {}, fails: {}, pet: 0 }; p.dbg.dmg += d; if (opt.pet) p.dbg.pet += d; (p.dbg.byT ??= {})[m.id] = (p.dbg.byT[m.id] || 0) + d; }
   m.hp -= left;
   if (!m.pvpOf && p.socket) p.stDmg = (p.stDmg || 0) + Math.min(realDmg, Math.max(0, m.hp + left)); // статистика героев: урон по монстрам
