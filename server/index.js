@@ -2021,7 +2021,7 @@ const Ranks = (() => {
     const since = Date.now() - 30 * 864e5, list = Object.entries(profiles).filter(([, pr]) => (pr.heroes || []).length && (pr.lastSeen || 0) > since && !pr.banned);
     const top = (arr, val) => arr.sort((a, b) => b.v - a.v).slice(0, 100).map((x, i) => ({ ...x, place: i + 1, val: val(x) }));
     const lvl = top(list.map(([uid, pr]) => { const c = Object.values(pr.chars || {}).sort((a, b) => (b.level || 1) - (a.level || 1) || (b.xp || 0) - (a.xp || 0))[0] || {}; return { uid, name: nm(uid, pr), v: (c.level || 1) * 1e7 + (c.xp || 0), lvl: c.level || 1 }; }), (x) => `ур. ${x.lvl}`);
-    const pow = top(list.map(([uid, pr]) => { const b = meta.powerBest(pr); return { uid, name: nm(uid, pr), v: b.v, hero: b.hero }; }), (x) => `⚔️ ${x.v}`);
+    const pow = top(list.map(([uid, pr]) => { const b = meta.powerMain(pr); return { uid, name: nm(uid, pr), v: b.v, hero: b.hero }; }), (x) => `⚔️ ${x.v}`);
     const w = weekNo();
     const wb = top(list.filter(([, pr]) => pr.wbWeek && pr.wbWeek.w === w).map(([uid, pr]) => ({ uid, name: nm(uid, pr), v: pr.wbWeek.dmg, n: pr.wbWeek.n })), (x) => `${x.v.toLocaleString('ru-RU')} урона · боссов ${x.n}`);
     const cl = Object.values(clans).filter((c) => !c.system).map((c) => ({ uid: c.id, name: `[${c.tag}] ${c.name}`, v: c.members.reduce((s, u) => s + maxHeroLevel(getProfile(u)), 0), n: c.members.length }))
@@ -3771,6 +3771,7 @@ io.on('connection', (socket) => {
     if (who.tg && !getProfile(uid).nick) { const pj = getProfile(uid), v = freeNick(who.name || 'Герой', uid); pj.nick = v; pj.nickAuto = true; claimNick(uid, v); } // ник из Telegram, занят — с номером
     const name = (who.tg ? cleanName(getProfile(uid).nick || who.name) : cleanName(data.guestName).slice(0, 16)) || (who.tg ? 'Герой' : 'Гость');
     const char = getChar(uid, heroId);
+    getProfile(uid).mainHero = heroId; // 25.12: рейтинг «Сила» — по герою, которым играют
     const p = {
       id: socket.id, uid, name: name.slice(0, 20), heroId, hero, char, socket,
       x: 0, y: 0, zone: null,
