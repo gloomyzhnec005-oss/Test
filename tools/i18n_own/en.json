@@ -6777,6 +6777,7 @@
 "📥 Положить из сумки":"📥 Put from bag",
 "📦 {0} взял из хранилища: {1}":"📦 {0} took from the vault: {1}",
 "📦 {0} положил в хранилище: {1}":"📦 {0} put in the vault: {1}",
+"📦 Взять":"📦 Take",
 "📦 Вложения забраны":"📦 Attachments collected",
 "📦 Забрать":"📦 Collect",
 "📦 Запретить брать":"📦 Disallow taking",

@@ -1029,6 +1029,7 @@
             const row = document.createElement('div'); row.className = 'tw-ev';
             row.innerHTML = `<span class="tw-ev-i">${Bag.art(it)}</span><div><b style="color:${it.color}"></b><small>${it.rarName} · положил ${it.by || '—'}</small></div><button class="l2-btn">Взять</button>`;
             row.querySelector('b').textContent = it.name;
+            const ic = row.querySelector('.tw-ev-i'), nb = row.querySelector('b'); ic.style.cursor = nb.style.cursor = 'pointer'; ic.onclick = nb.onclick = () => Bag.card(it, [['📦 Взять', () => { $('itemCard').classList.add('hidden'); row.querySelector('button').click(); }]]); // 25.12: характеристики вещи
             row.querySelector('button').onclick = async () => { const x = await clanAct({ op: 'vaultTake', id: it.id }); Town.toast(x.error || x.toast); if (!x.error) Bag.refresh(); reopen(2); };
             box.append(row);
           }
