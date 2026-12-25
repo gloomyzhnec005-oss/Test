@@ -949,6 +949,11 @@ function cleanItem(it) {
   return true;
 }
 function migrate(pr) {
+  { // 25.12: снятые эликсиры из новогодних сундуков (в сумке их не видно): 2 эликсира опыта на 30 мин → 1 великий на час, эликсир богатства → 300 золота
+    const M = pr.mats || {};
+    if (M.elxXp > 0) { M.elxXp2 = (M.elxXp2 || 0) + Math.ceil(M.elxXp / 2); delete M.elxXp; }
+    if (M.elxGold > 0) { pr.gold = (pr.gold || 0) + M.elxGold * 300; delete M.elxGold; }
+  }
   for (const it of pr.items || []) {
     cleanItem(it);
     if (it.cat === 'jewel') { it.cat = OLD_JEWEL[it.tpl] || 'ring'; if (it.tpl === 'earring') it.tpl = 'ringWind'; }

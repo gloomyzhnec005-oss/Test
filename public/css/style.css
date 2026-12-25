@@ -1474,7 +1474,7 @@ canvas.skin { object-fit: contain; }
 .tw-pas small.ok { color: #8fe36a; }
 .tw-pas .l2-btn { margin-top: 6px; }
 /* Все характеристики героя */
-.st-full { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; margin: 6px 0 4px; }
+.st-full { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 10px; margin: 6px 0 4px; }
 .st-full div { display: flex; justify-content: space-between; gap: 6px; padding: 5px 8px; border-radius: 7px; background: rgba(20, 14, 8, .6); font-size: 12.5px; }
 .st-full div span { color: #cdbd9a; }
 .st-full div b { color: #ffe9b0; white-space: nowrap; }
@@ -1757,7 +1757,7 @@ canvas.skin { object-fit: contain; }
 /* Прибавка вещи в единицах (карточка) и суммы процентов до убывания (окно характеристик) */
 .ic-gain .up { color: #7dff8a; } .ic-gain .down { color: #ff7a6a; }
 .st-full b { text-align: right; }
-.st-full small.st-sum { display: block; font-weight: 400; font-size: 10.5px; color: #a8987a; }
+.st-full small.st-sum { display: block; font-weight: 400; font-size: 10.5px; color: #a8987a; white-space: normal; } /* 25.12: длинная разбивка (золото, опыт) — в несколько строк, не раздвигает сетку */
 .wb-half { margin: 6px 0 2px; padding: 6px 10px; border-radius: 8px; background: rgba(255, 120, 40, .16); border: 1px solid rgba(255, 150, 60, .45); color: #ffcf8a; font-size: 13px; text-align: center; }
 /* Путь новичка */
 .nb-list { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }

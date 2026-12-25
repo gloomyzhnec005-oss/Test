@@ -4058,7 +4058,7 @@ io.on('connection', (socket) => {
     const p = players.get(socket.id);
     if (!p || typeof cb !== 'function') return;
     const op = d && typeof d.op === 'string' ? d.op : '';
-    if (/^sp(List|Go|Claim)$/.test(op)) { // особые задания: проверка подписки — запрос в Telegram, ответ асинхронный
+    if (/^sp(List|Go|Claim|Hide)$/.test(op)) { // особые задания: проверка подписки — запрос в Telegram, ответ асинхронный
       SP.act(p, d).then((res) => { cb(res); markDirty(p); }, (e) => { console.error('special', e); cb({ error: 'Ошибка сервера' }); });
       return;
     }
