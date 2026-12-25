@@ -1101,7 +1101,7 @@ const meta = createMeta({
 if (!S.carryLateMig) { const n = meta.carryLate(15 * 864e5); S.carryLateMig = Date.now(); admin.saveSettings(); saveProfiles(); console.log(`[pass] ордена продлены на следующий сезон: ${n}`); } // 21.12 разово
 // Торговля за GRAM: баланс, Рынок (вещи игры), Торговый дом (между игроками), вывод, торговые ордена (server/trade.js)
 // Особые задания (подписка на канал/чат, партнёры) → самоцветы: server/special.js
-const SP = require('./special')({ S, getProfile: (uid) => getProfile(uid), botToken: BOT_TOKEN, save: () => saveProfiles() });
+const SP = require('./special')({ S, getProfile: (uid) => getProfile(uid), botToken: BOT_TOKEN, save: () => saveProfiles(), passTier: (pr) => meta.passTier(pr) });
 // Аватар особого задания (картинка канала/бота с t.me) — только для заданий из списка
 app.get('/api/spava/:id', async (req, res) => {
   const img = /^[a-z0-9_]{2,20}$/i.test(req.params.id) ? await SP.avatar(req.params.id) : null;

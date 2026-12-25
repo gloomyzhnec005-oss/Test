@@ -27,7 +27,7 @@ module.exports = function createOrders(d) {
   const RAR_RU = { common: 'обычных', rare: 'редких', epic: 'эпических', legendary: 'легендарных', ancient: 'древних' };
   const ROMAN = ['', 'I', 'II', 'III', 'IV'];
   // Что заказано — одной строкой (доска, счёт, сообщения)
-  const what0 = (o) => (o.type === 'forge' || o.type === 'copy' ? bpName(o.bp)
+  const what0 = (o) => (o.type === 'forge' || o.type === 'copy' ? bpName(o.bp) + (o.stones ? ` · 🔷 камней удачи: ${o.stones}` : '')
     : o.type === 'fuse' ? `3 ${RAR_RU[o.rar] || ''} руны мира ${ROMAN[o.tier] || o.tier}${o.tpl && I.TEMPLATES.rune[o.tpl] ? ` → «${I.TEMPLATES.rune[o.tpl].name}»` : ''}`
       : `${d.craft.ordName(o.type, o.rec)}${(o.k || 1) > 1 ? ` · ${o.k} раза` : ''}`);
   // Кто может взяться за работу (профессия/ветка), без дневных лимитов
@@ -38,6 +38,8 @@ module.exports = function createOrders(d) {
   const runeKey = (i) => `${i.rar}|${i.tier || 1}|${i.bound ? 1 : 0}`;
 
   // Залог: чертёж, ресурсы и золото рецепта (ковка) или стоимость копии (ore/ess и золото по базовой цене копии)
+  // Шанс ковки по заказу — как в кузнице: бонус мастера + камни удачи (по 10%, до предела)
+  const ordChance = (R, pm, st) => Math.min(R.chance >= 1 ? 1 : I.LUCK_STONE.cap + pm.chance, R.chance + pm.chance + st * I.LUCK_STONE.per);
   function pledge(type, bp) {
     const r = I.bpRecipe(bp);
     if (!r) return null;
@@ -92,12 +94,14 @@ module.exports = function createOrders(d) {
     }
     if (WORK.includes(type)) return createWork(p, pr, type, x, stars, master);
     const esc = pledge(type, bp);
+    const stones = type === 'forge' ? Math.max(0, Math.min(I.LUCK_STONE.max, Math.floor(+x.stones || 0))) : 0; // 25.12: камни удачи — в залог, мастер кладёт их в ковку
+    if (stones) esc.mats = { ...esc.mats, luckStone: (esc.mats.luckStone || 0) + stones };
     if (pr.gold < esc.gold) return { error: `Для залога нужно ${fmt(esc.gold)} 💰` };
     const miss = Object.entries(esc.mats).filter(([k, n]) => ((pr.mats || {})[k] || 0) < n);
     if (miss.length) return { error: `Для залога не хватает: ${miss.map(([k, n]) => `${I.MATS[k].name} ×${n - ((pr.mats || {})[k] || 0)}`).join(', ')}` };
     I.takeMats(pr, esc.mats); pr.gold -= esc.gold; d.Econ.gold('order', -esc.gold);
     const id = String(++seq);
-    st.list[id] = { id, uid: p.uid, name: p.name, type, bp, rar: B.rar, tier: B.tier, set: !!B.set, stars, esc, master, masterName: master ? d.profiles()[master].name : null, st: 'unpaid', at: Date.now() };
+    st.list[id] = { id, uid: p.uid, name: p.name, type, bp, rar: B.rar, tier: B.tier, set: !!B.set, stars, esc, stones, master, masterName: master ? d.profiles()[master].name : null, st: 'unpaid', at: Date.now() };
     save(); d.refresh(p); d.save();
     return { ok: true, id, stars };
   }
@@ -194,12 +198,13 @@ module.exports = function createOrders(d) {
       return finish(p, o, mine, pay, `копия «${I.MATS[r.out].name}»${r.n > 1 ? ' ×2' : ''}`);
     }
     // Ковка: бонусы мастера; ресурсы и золото — из залога
-    const R = I.bpRecipe(o.bp), pm = d.craft.forgeMods(pr, R);
-    const chance = Math.min(1, R.chance + pm.chance);
+    const R = I.bpRecipe(o.bp), pm = d.craft.forgeMods(pr, R), stones = o.stones || 0;
+    const chance = ordChance(R, pm, stones);
     const gold = Math.round(R.gold * pm.goldK);
     if (Math.random() >= chance) {
       const burn = Object.fromEntries(Object.entries(R.need).map(([k, n]) => [k, Math.ceil(n * pm.lose)]));
-      giveBack(cpr, { esc: { mats: o.esc.mats, gold: o.esc.gold - gold } }, burn); // золото рецепта сгорело, как в кузнице
+      const back = { ...o.esc.mats }; if (stones) { back.luckStone -= stones; if (!(back.luckStone > 0)) delete back.luckStone; } // камни удачи сгорают, как в кузнице
+      giveBack(cpr, { esc: { mats: back, gold: o.esc.gold - gold } }, burn); // золото рецепта сгорело, как в кузнице
       d.craft.onForge(p, pr, R, false);
       refundPay(o, 'ковка не удалась');
       o.st = 'failed'; o.by = p.uid; o.byName = p.name; o.doneAt = Date.now();
@@ -232,7 +237,7 @@ module.exports = function createOrders(d) {
     let chance = null, why = '';
     if (WORK.includes(o.type)) why = d.craft.ordWhy(pr, o.type, o.rar);
     else if (pf && pf.id === 'craft' && R) {
-      if (o.type === 'forge') chance = Math.min(1, R.chance + d.craft.forgeMods(pr, R).chance);
+      if (o.type === 'forge') chance = ordChance(R, d.craft.forgeMods(pr, R), o.stones || 0);
       else why = d.craft.copyWhy(pr, o.bp) || '';
     } else why = o.type === 'copy' ? 'Копии делает Чертёжник' : 'Заказы выполняет Мастер';
     if (o.master && o.master !== uid) why = `Для мастера ${o.masterName}`;
@@ -264,7 +269,7 @@ module.exports = function createOrders(d) {
     const runes = Object.values(groups).filter((g) => g.n >= 3).map((g) => ({ key: g.key, rar: g.rar, tier: g.tier, bound: g.bound, n: g.n, to: d.craft.NEXT_RUNE[g.rar], color: (I.ITEM_RARITIES[g.rar] || {}).color || '',
       names: [...g.names].slice(0, 4).join(', '), gold: d.craft.ordPledge('fuse', '', 1, g.rar, g.tier).gold, lv: d.craft.FUSE_LV[g.rar] }));
     const tpls = Object.entries(I.TEMPLATES.rune).map(([id, t]) => ({ id, name: t.name, icon: t.icon }));
-    return { bps, gold: pr.gold, masters: masters(p.uid), rec, runes, tpls };
+    return { bps, gold: pr.gold, masters: masters(p.uid), rec, runes, tpls, stones: M.luckStone || 0, stoneMax: I.LUCK_STONE.max, stonePer: I.LUCK_STONE.per };
   }
   function masters(me) {
     const out = [];

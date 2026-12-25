@@ -1810,6 +1810,7 @@ window.Town = (() => {
       const w = el(`<div><div class="ic-sec" style="color:${b.color}">${b.name}</div>
         <label class="ord-l"><input type="radio" name="ot" value="forge" checked> ⚒️ Ковка: вещь по чертежу</label><small class="ord-c">${cost(b.forge)}</small>
         <label class="ord-l"><input type="radio" name="ot" value="copy"> 📜 Копия чертежа (Чертёжник)</label><small class="ord-c">${cost(b.copy)}</small>
+        ${F.stones ? `<div class="ic-sec">🔷 Камни удачи в ковку (+${Math.round(F.stonePer * 100)}% к шансу каждый, у вас ${F.stones})</div><select class="ord-st">${Array.from({ length: Math.min(F.stoneMax, F.stones) + 1 }, (_, i) => `<option value="${i}">${i}</option>`).join('')}</select>` : ''}
         <div class="ic-sec">Мастер</div><select class="ord-m"><option value="">Любой мастер</option></select>
         <div class="ic-sec">Плата за работу, ⭐</div><input class="ord-s" type="number" min="10" max="10000" value="50">
         <button class="l2-btn wide ord-go">Создать и оплатить</button><button class="l2-btn wide ord-b">← Назад</button></div>`).firstElementChild;
@@ -1818,7 +1819,8 @@ window.Town = (() => {
       w.querySelector('.ord-b').onclick = () => ordBps(F);
       w.querySelector('.ord-go').onclick = async () => {
         const type = w.querySelector('input[name=ot]:checked').value;
-        const r = await cft('ordNew', { type, bp: b.id, stars: +w.querySelector('.ord-s').value, master: sel.value || null });
+        const stEl = w.querySelector('.ord-st'); // 25.12: камни удачи — только для ковки, уходят в залог
+        const r = await cft('ordNew', { type, bp: b.id, stars: +w.querySelector('.ord-s').value, master: sel.value || null, stones: type === 'forge' && stEl ? +stEl.value : 0 });
         if (!r || r.error) { if (window.Sfx) Sfx.play('error'); return toast((r && r.error) || 'Нет связи'); }
         await back();
         ordPay(r.id);
