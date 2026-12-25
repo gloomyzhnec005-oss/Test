@@ -912,15 +912,16 @@
       };
       window.openPlayer = openPlayer; // профиль игрока из чата (меню по нику)
       // ---------- Рейтинги ----------
-      const openRanks = (tab = 'lvl') => {
+      const openRanks = window.openRanks = (tab = 'lvl') => {
         const page = (t) => async () => {
           const r = await new Promise((res) => socket.emit('ranks', { tab: t }, res));
           const box = document.createElement('div');
           if (r.error) { box.textContent = r.error; return box; }
           const hint = { war: 'Очки клана за неделю: босс данжа +13, полубосс +3, мировой босс +8, бой на арене +1 — за каждого участника. Лучший клан недели — «Владыки»: всем участникам +100 💎 и +10% опыта и золота на следующую неделю', lvl: 'Самый прокачанный герой каждого игрока', pow: 'Сила лучшего героя: здоровье, урон, крит и скорость атаки с экипировкой', cl: 'Сила клана — сумма уровней лучших героев участников',
             wb: `Урон по мировым боссам за неделю (и по Крампусу). В понедельник в 00:00 МСК тройка лидеров получит на почту 🥇 ${r.prize[0]} 💎 · 🥈 ${r.prize[1]} 💎 · 🥉 ${r.prize[2]} 💎` }[t];
-          box.innerHTML = `<p class="sheet-hint">${hint}</p>${r.me ? `<div class="top-row me"><span>${r.me.place}</span><b>Вы</b><em>${r.me.val}</em></div>` : '<small>Вас пока нет в этом рейтинге</small>'}
-            <div class="tour-top">${r.list.map((x) => `<div class="top-row"><span>${x.place <= 3 ? ['🥇', '🥈', '🥉'][x.place - 1] : x.place}</span><b></b><em>${x.val}</em></div>`).join('') || '<small>Пока пусто</small>'}</div>`;
+          const hn = (x) => { const H = x.hero && (Town.heroes() || {})[x.hero]; return H ? ` <small class="top-hero">· ${H.name}</small>` : ''; }; // 25.12: какой герой в «Силе»
+          box.innerHTML = `<p class="sheet-hint">${hint}</p>${r.me ? `<div class="top-row me"><span>${r.me.place}</span><b>Вы</b><em>${r.me.val}${hn(r.me)}</em></div>` : '<small>Вас пока нет в этом рейтинге</small>'}
+            <div class="tour-top">${r.list.map((x) => `<div class="top-row"><span>${x.place <= 3 ? ['🥇', '🥈', '🥉'][x.place - 1] : x.place}</span><b></b><em>${x.val}${hn(x)}</em></div>`).join('') || '<small>Пока пусто</small>'}</div>`;
           box.querySelectorAll('.tour-top .top-row b').forEach((b, i) => { b.textContent = r.list[i].name; });
           if (r.last && r.last.length) { // победители прошлой недели
             const lw = document.createElement('div');
