@@ -130,7 +130,9 @@ module.exports = function createLottery(d) {
     for (let i = 0; i < gifts; i++) out.push({ kind: 'gift', stars: Math.max(15, Math.min(500, +S().lotGiftStars || 25)), name: 'Подарок Telegram', icon: '🎁', art: 'ui/ic_gift', main: true });
     for (const x of c.extra || []) out.push({ ...x, carried: true });
     const G = Math.floor(c.gold), M = Math.floor(c.gems);
-    if (G >= 100) for (const k of [0.4, 0.2, 0.1, 0.1, 0.05, 0.05, 0.05, 0.05]) out.push({ kind: 'gold', amt: Math.floor(G * k), name: `${fmt(Math.floor(G * k))} 💰`, icon: '💰', art: 'ui/ic_coins' });
+    // 25.12: мелкие призы золотом (4 × 5%) заменены: фонд золота — 4 приза покрупнее, вместо мелких — ядра IV мира и печати снаряжения
+    for (const x of [{ mats: { core4: 1 } }, { mats: { core4: 1 } }, { itemSpins: 1 }, { itemSpins: 1 }]) out.push(setPrize(x));
+    if (G >= 100) for (const k of [0.4, 0.25, 0.2, 0.15]) out.push({ kind: 'gold', amt: Math.floor(G * k), name: `${fmt(Math.floor(G * k))} 💰`, icon: '💰', art: 'ui/ic_coins' });
     if (M >= 10) for (const k of [0.5, 0.25, 0.25]) if (Math.floor(M * k) > 0) out.push({ kind: 'gems', amt: Math.floor(M * k), name: `${Math.floor(M * k)} 💎`, icon: '💎', art: 'ui/ic_gem' });
     out.push({ kind: 'frame', name: 'Рамка Фортуны', icon: '🖼️', art: 'ui/ava/fortune' });
     const sets = Math.max(1, Math.min(CFG.maxSets, Math.floor(tot / CFG.setPer) + 1));

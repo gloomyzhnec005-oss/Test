@@ -224,11 +224,11 @@ module.exports = function createNewYear({ store, I, X, Events, getProfile, notif
   }, 2000).unref();
 
   // ---------- Награды ----------
-  const CHEST = [ // праздничный сундук: одно случайное
-    [22, { mats: { potHp2: 3 } }], [18, { mats: { elxXp: 1 } }], [14, { mats: { dust: 2 } }], [12, { gold: 1500 }],
-    [10, { mats: { chestWander: 1 } }], [8, { mats: { elxGold: 1 } }], [8, { mats: { luckStone: 1 } }], [5, { itemSpins: 1 }], [3, { mats: { elxXp2: 1 } }],
+  const CHEST = [ // праздничный сундук: одно случайное (25.12: снятые эликсиры опыта и богатства не виднелись в сумке — заменены)
+    [22, { mats: { potHp2: 3 } }], [9, { mats: { elxAtk: 1 } }], [9, { mats: { elxDef: 1 } }], [14, { mats: { dust: 2 } }], [12, { gold: 1500 }],
+    [10, { mats: { chestWander: 1 } }], [8, { mats: { elxAgi: 1 } }], [8, { mats: { luckStone: 1 } }], [5, { itemSpins: 1 }], [3, { mats: { elxXp2: 1 } }],
   ];
-  const GIFT = [[40, { gold: 400 }], [25, { mats: { potHp2: 2 } }], [15, { mats: { dust: 1 } }], [10, { mats: { elxXp: 1 } }], [10, { fl: 5 }]];
+  const GIFT = [[40, { gold: 400 }], [25, { mats: { potHp2: 2 } }], [15, { mats: { dust: 1 } }], [10, { mats: { elxAtk: 1 } }], [10, { fl: 5 }]];
   const roll = (list) => { let r = Math.random() * list.reduce((a, [w]) => a + w, 0); for (const [w, v] of list) if ((r -= w) <= 0) return v; return list[0][1]; };
   function give(pr, r, out = []) {
     const n = my(pr);

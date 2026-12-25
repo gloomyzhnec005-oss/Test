@@ -409,7 +409,7 @@ module.exports = function createCraft(d) {
     if (!pf || pf.b30 !== 'alch') return { list: [] };
     const t = Math.max(1, I.alchTier(pf.lv)), nx = I.ALCH_TIER[t + 1];
     return { herbs: HERBS.map((h) => ({ ...I.matView(h, M[h] || 0), have: M[h] || 0 })), double: step(pf), tier: t, next: nx ? nx.lv : 0,
-      list: Object.entries(BREW).map(([id, r]) => { const out = brewOut(pf, id); return { id, ...I.matView(out, r.n), desc: I.MATS[out].desc, need: Object.entries(r.need).map(([h, n]) => ({ icon: I.MATS[h].icon, name: I.MATS[h].name, n, have: M[h] || 0 })), gold: Math.round(r.gold * brewGoldK(pf, id, pr)), n: r.n, dbl: brewDouble(pf, id), have: M[out] || 0 }; }) };
+      list: Object.entries(BREW).map(([id, r]) => { const out = brewOut(pf, id); return { ...I.matView(out, r.n), id, desc: I.MATS[out].desc, need: Object.entries(r.need).map(([h, n]) => ({ icon: I.MATS[h].icon, name: I.MATS[h].name, n, have: M[h] || 0 })), gold: Math.round(r.gold * brewGoldK(pf, id, pr)), n: r.n, dbl: brewDouble(pf, id), have: M[out] || 0 }; }) };
   }
   function brew(p, id, times) {
     const pr = d.getProfile(p.uid), pf = pfOf(pr), r = BREW[id];

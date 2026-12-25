@@ -7,7 +7,7 @@
 // Только для аккаунтов Telegram (у гостей подписку не проверить).
 const crypto = require('crypto');
 
-module.exports = ({ S, getProfile, botToken, save }) => {
+module.exports = ({ S, getProfile, botToken, save, passTier }) => {
   const HONOR_MS = 15e3;
   const pid = (url) => 'p_' + crypto.createHash('md5').update(url).digest('hex').slice(0, 8);
   function list() {
@@ -83,6 +83,7 @@ module.exports = ({ S, getProfile, botToken, save }) => {
     const t = list().find((x) => x.id === id);
     if (!t) return { error: 'Задание не найдено' };
     if (s[id] && s[id].done) return { error: 'Награда уже получена', special: view(pr) };
+    if (d.op === 'spHide' && passTier && !(passTier(pr) >= 1)) return { error: 'Скрывать задания можно с любым сезонным орденом' }; // 25.12: совет игрока — задания партнёров видны всем без ордена
     if (d.op === 'spHide') { s[id] = { ...(s[id] || {}), hide: Date.now() }; save(); return { special: view(pr) }; } // 24.12: не может выполнить — скрыть у себя
     if (d.op === 'spGo') { s[id] = { ...(s[id] || {}), go: Date.now() }; save(); return { special: view(pr) }; }
     if (d.op !== 'spClaim') return { error: 'Неизвестное действие' };

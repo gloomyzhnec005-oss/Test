@@ -360,7 +360,7 @@ module.exports = function createMeta(deps) {
           ms: Math.round(H.speed * (1 + (g.ms || 0) / 100)), msP: g.ms || 0, gold: g.gold || 0, xp: g.xp || 0, bp: deps.bonusParts ? deps.bonusParts(p, pr) : null, luck: Math.round((I.buffLuck(pr) - 1) * 100), caps: I.CAPS, raw };
       })(),
       classNames: Object.fromEntries(Object.entries(I.CLASSES).map(([k, c]) => [k, `${c.icon} ${c.name}`])),
-      power: (({ hp, dmg, crit, power }) => ({ hp, dmg: Math.round(dmg), crit: Math.round(crit * 100), power }))(fighter(deps, pr, p.heroId, '')),
+      power: (({ hp, dmg, crit, power }) => ({ hp, dmg: Math.round(dmg), crit: Math.round(crit * 100), power }))(fighter(deps, { ...pr, buffs: {}, food: null }, p.heroId, '')), // без эликсиров и еды — как в рейтинге
       itemSpins: pr.itemSpins || 0, heroSpins: pr.paidSpins || 0, freeItemSpins: freeSpinsLeft(pr), pity: typeof pr.pity === 'number' ? pr.pity : 0, pityMax: SHOP.pity, pityE: pr.pityE || 0, gems: pr.gems || 0, glitter: pr.glitter || 0, gemsPerWish: SHOP.gemsPerWish, gearBanner: gearBanner(),
       attrs: I.ATTRS, rarities: I.ITEM_RARITIES, rarOrder: I.RARITY_ORDER, cats: I.CATEGORIES, slots: I.SLOT_ORDER, slotNames: I.SLOT_NAMES,
     };
@@ -1145,7 +1145,7 @@ module.exports = function createMeta(deps) {
         const it = items.find((i) => i.id === id);
         return it ? { ...I.itemView(it), slot } : null;
       }).filter(Boolean);
-      const f = fighter(deps, pr, t.heroId, '');
+      const f = fighter(deps, { ...pr, buffs: {}, food: null }, t.heroId, ''); // «Сила» без эликсиров и еды — как в рейтинге
       const a = pr.arena || {};
       return { player: {
         id: t.id, name: t.name, hero: t.heroId, level: t.char.level, dupes: (pr.heroDupes || {})[t.heroId] || 0,
@@ -1373,6 +1373,13 @@ module.exports = function createMeta(deps) {
 
   // Сила лучшего героя игрока (рейтинг «Сила»)
   const powerOf = (pr) => Math.max(0, ...(pr.heroes || []).map((h) => { try { return fighter(deps, pr, h, '').power; } catch { return 0; } }));
+  // 25.12: «Сила» — одно число везде (окно героя, профиль игрока, рейтинг): герой и снаряжение, без эликсиров и еды
+  const powerNoBuff = (pr, h) => { try { return fighter(deps, { ...pr, buffs: {}, food: null }, h, ''); } catch { return null; } };
+  // Рейтинг: герой, которым игрок играет (последний вход), если его нет — самый сильный
+  const powerMain = (pr) => {
+    if (pr.mainHero && (pr.heroes || []).includes(pr.mainHero)) { const f = powerNoBuff(pr, pr.mainHero); if (f) return { v: f.power, hero: pr.mainHero }; }
+    let v = 0, hero = null; for (const h of pr.heroes || []) { const f = powerNoBuff(pr, h); if (f && f.power > v) { v = f.power; hero = h; } } return { v, hero };
+  };
   // 21.12: разово — ордена, купленные за последние 15 дней текущего сезона, действуют и весь следующий (подарки — получателю)
   function carryLate(ms) {
     const from = passEnds() - ms, seen = new Set();
@@ -1386,7 +1393,7 @@ module.exports = function createMeta(deps) {
     }
     return seen.size;
   }
-  return { loginStreak: (pr) => { const L = loginState(pr); return L.done ? L.streak : L.next === 0 ? 0 : L.streak; }, passEnds, carryLate, cosmLook, powerOf, canBuy, handle, addPassXp, passOf, passTier, passReady, passInvoice, isSub, bagSize, whSize, onPaid, INVOICES, SHOP, reward, grant: (pr, item) => I.addItem(pr, item, bagSize(pr)) };
+  return { loginStreak: (pr) => { const L = loginState(pr); return L.done ? L.streak : L.next === 0 ? 0 : L.streak; }, passEnds, carryLate, cosmLook, powerOf, powerMain, canBuy, handle, addPassXp, passOf, passTier, passReady, passInvoice, isSub, bagSize, whSize, onPaid, INVOICES, SHOP, reward, grant: (pr, item) => I.addItem(pr, item, bagSize(pr)) };
 };
 module.exports.simulate = simulate;
 module.exports.STAR_K = STAR_K;

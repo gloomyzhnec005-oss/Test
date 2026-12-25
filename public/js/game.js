@@ -3106,9 +3106,12 @@ window.GameScene = class GameScene extends Phaser.Scene {
     return list.map((s) => ({ s, idx: skills.indexOf(s), toggle: tog(s), auto: !!(cfg.auto || {})[s.id],
       af: tog(s) ? (s.id in afOn ? !!afOn[s.id] : fcd) : !(cfg.off || {})[s.id] }));
   }
-  readySkill(mode) {
+  // 25.12: умение «вокруг себя» (радиус N в описании) — только если цель в этом радиусе, а не впустую по перезарядке
+  selfAoeR(sk) { const m = /вокруг[^.]{0,40}?радиус\D{0,3}(\d+)/i.exec((sk && sk.desc) || ''); return m ? +m[1] : 0; }
+  readySkill(mode, dist = 0) {
     const me = this.me, st = this.myStats || {};
     const row = this.skillPlan(me.data.hero).find((x) => x.idx < (st.unlocked ?? 1) && (mode === 'af' ? x.af : x.auto)
+      && !(dist && this.selfAoeR(x.s) && dist > this.selfAoeR(x.s) + 10)
       && (st.res === undefined || st.res >= (x.s.cost || 0)) && this.ui.skillReady && this.ui.skillReady(x.s.id)
       && performance.now() >= ((this.skillReady || {})[x.s.id] || 0));
     return row ? row.s : null;
@@ -3136,13 +3139,19 @@ window.GameScene = class GameScene extends Phaser.Scene {
       }
       // 24.12: в выживании брошенные цели (не теряли здоровье 15 с / недостижимы) — снова в деле, если других нет, а не стоим
       if (!t && surv && skip.size && [...this.monsters.values()].some((e) => !e.pvp && !e.heroClone && !gone(e))) { skip.clear(); return; }
+      // 25.12: и везде — брошенный монстр на виду (до 500, без стены) и других нет: снова бьём его, а не стоим
+      if (!t && skip.size && [...this.monsters.values()].some((e) => !e.pvp && !e.heroClone && !gone(e) && Math.hypot(e.c.x - me.x, e.c.y - me.y) < 500 && this.lineOfSight(me.x, me.y, e.c.x, e.c.y))) { skip.clear(); return; }
       this.targetId = t ? t.data.id : null;
       if (skip.size > 200) for (const [id, until] of skip) if (until < time) skip.delete(id);
     }
     if (t) {
       const d = Math.hypot(t.c.x - me.x, t.c.y - me.y);
       if (d > range - 6) {
-        if (this.lineOfSight(me.x, me.y, t.c.x, t.c.y)) { this.walkTo = null; this.autoWalk = t.data.id; }
+        // 25.12: идёт напрямую, но упёрся (статуя, ящик, угол) и 1,5 с не сдвинулся — обходит по пути
+        const st = this.afStuck && this.afStuck.id === t.data.id ? this.afStuck : (this.afStuck = { id: t.data.id, x: me.x, y: me.y, at: time });
+        if (Math.hypot(me.x - st.x, me.y - st.y) > 8) { st.x = me.x; st.y = me.y; st.at = time; }
+        if (time - st.at > 1500) { this.afDetour = time + 3000; st.at = time; this.afPathAt = 0; } // 3 с — по пути в обход
+        if (this.lineOfSight(me.x, me.y, t.c.x, t.c.y) && !(this.afDetour > time)) { this.walkTo = null; this.autoWalk = t.data.id; }
         else if (time > (this.afPathAt || 0)) { // за стеной — обходим по пути
           this.afPathAt = time + 700;
           const path = this.findPath(me.x, me.y, t.c.x, t.c.y);
@@ -3159,7 +3168,7 @@ window.GameScene = class GameScene extends Phaser.Scene {
       // Умения: готовые по перезарядке и ресурсу; переключатели облика/стихии/обета не трогаем
       if (d <= range + 20 && time > (this.afSkillAt || 0) && this.lineOfSight(me.x, me.y, t.c.x, t.c.y)) {
         this.afSkillAt = time + 450;
-        const sk = this.readySkill('af'); // порядок и выбор умений — из настройки «Умения: авто и порядок»
+        const sk = this.readySkill('af', d); // порядок и выбор умений — из настройки «Умения: авто и порядок»; «вокруг себя» — только если цель рядом
         if (sk) this.input_.skill = sk.id;
       }
       return;
