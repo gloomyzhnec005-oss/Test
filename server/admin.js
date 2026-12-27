@@ -1082,7 +1082,7 @@ module.exports = function createAdmin(ctx) {
             }
             return o;
           })
-          .filter((x) => x && x.url && x.gems > 0).slice(0, 10);
+          .filter((x) => x && x.url && x.gems > 0).slice(0, 30); // 27.12: было 10
       }
       // Партнёры: строки «Название | описание | ссылка» (ссылка — @имя, t.me/… или https://…), до 12
       if (d.set.partners !== undefined) {

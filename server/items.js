@@ -794,12 +794,15 @@ function gearStats(pr, heroId = null, raw = null) { // raw — объект: т�
   }
   if (heroId) for (const b of setState(pr, heroId).active) add(b.stats);
   const now = Date.now();
-  for (const [k, st] of Object.entries(BUFF_STATS)) if ((pr.buffs || {})[k] > now) add(st);
-  if (pr.food && pr.food.until > now && FOOD_STATS[pr.food.k]) add(FOOD_STATS[pr.food.k]); // еда повара
+  // 27.12: эликсиры и еда — поверх мягкого предела (полная прибавка, а не доли процента у сильных героев)
+  const over = {}; const addOver = (st) => { for (const [k, v] of Object.entries(st)) over[k] = (over[k] || 0) + v; };
+  for (const [k, st] of Object.entries(BUFF_STATS)) if ((pr.buffs || {})[k] > now) addOver(st);
+  if (pr.food && pr.food.until > now && FOOD_STATS[pr.food.k]) addOver(FOOD_STATS[pr.food.k]); // еда повара
   const cmp = companionOf(pr); if (cmp) add(cmp.bonus); // бонус спутника
   if (heroId) add(treeStats(pr, heroId)); // ветка характеристик и мастерство пассивки из Зала мастеров
   if (heroId) { const hp = require('./collection').perks(pr).hpP; if (hp) add({ hpP: hp }); } // «Память героев»: Воители — здоровье
   for (const [k, cap] of Object.entries(CAPS)) if (total[k]) { if (raw) raw[k] = round1(total[k]); total[k] = softCap(total[k], cap); }
+  for (const [k, v] of Object.entries(over)) { total[k] = (total[k] || 0) + v; if (raw && CAPS[k]) raw[k] = round1((raw[k] || 0) + v); }
   for (const k of Object.keys(total)) total[k] = round1(total[k]);
   return total;
 }

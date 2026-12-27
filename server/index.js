@@ -322,7 +322,7 @@ app.post('/api/ref', (req, res) => {
 const NEWS = require('./news');
 // Посты «Обновлений»: черновик (draft) показывается, когда его опубликовали в админке; любой пост можно скрыть
 // После релиза (02.12) окно начинается с чистого листа: показываются только посты с rel: true (написанные после обнуления)
-const newsShown = (n) => (S.zbtReleased && !n.rel ? false : n.draft ? !!(S.newsPub || {})[n.id] : !(S.newsHide || {})[n.id]);
+const newsShown = (n) => (S.zbtReleased && !n.rel ? false : !(S.newsHide || {})[n.id]); // 27.12: посты видны сразу после выкладки (черновиков нет)
 app.get('/api/news', (req, res) => res.json({ list: NEWS.filter(newsShown).slice(0, 20) }));
 admin.ctx.news = () => NEWS.map((n) => ({ id: n.id, date: n.date, title: n.title, items: n.items, draft: !!n.draft, shown: newsShown(n) }));
 
@@ -1996,7 +1996,7 @@ setInterval(() => {
   for (const [uid, pr] of Object.entries(profiles)) {
     if (!uid.startsWith('tg') || !(pr.heroes || []).length) continue;
     const away = now - (pr.lastSeen || now);
-    if (away < 864e5 || away > 14 * 864e5) continue;
+    if (away < 864e5 || away > 60 * 864e5) continue;
     // Новичок (аккаунту меньше 7 дней): через сутки и через 3 дня — с тем, что именно его ждёт
     if (isNewbie(pr) && now - (pr.created || now) < 7 * 864e5) {
       const N = (pr.nbPush && pr.nbPush.for === pr.lastSeen) ? pr.nbPush : (pr.nbPush = { for: pr.lastSeen, sent: [] });
@@ -2006,6 +2006,14 @@ setInterval(() => {
         continue;
       }
     }
+    // 27.12: 3+ дня без игры — личный призыв: уровень героя, Новый год, подарок и 3 дня +50% опыта и золота
+    if (away >= 3 * 864e5 && !(pr.comeback && pr.comeback.for === pr.lastSeen && pr.comeback.big)) {
+      const lv = Math.max(1, ...Object.values(pr.chars || {}).map((c) => c.level || 1));
+      const txt = [`⚔️ Ваш герой ${lv} уровня ждёт вас в Mystic Horizon!`, NY.on() ? '🎄 В игре Новый год: Санта, Крампус, подарки под ёлкой.' : '', '🎁 Вернитесь — подарок: 100 💎, Великий эликсир опыта и 3 дня +50% опыта и золота.'].filter(Boolean).join('\n');
+      if (Push.send(uid, 'back', txt)) pr.comeback = { for: pr.lastSeen, gift: true, big: true };
+      continue;
+    }
+    if (away > 14 * 864e5) continue;
     if (pr.comeback && pr.comeback.for === pr.lastSeen) continue;
     if (Push.send(uid, 'comeback', '⚔️ Ваш герой ждёт вас в Mystic Horizon! Зайдите сегодня — +50 💎 за возвращение')) pr.comeback = { for: pr.lastSeen, gift: true };
   }
@@ -3122,14 +3130,14 @@ function lvPendClaim(p, pr, id) {
 // 24.12: из чего складываются бонусы опыта и золота — для grantXp и строки в «Характеристиках»
 function bonusParts(p, pr = getProfile(p.uid), now = Date.now()) {
   const sub = meta.isSub(pr) ? meta.SHOP.sub.xpBonus : 0, ord = meta.SHOP.passXpGold[meta.passTier(pr)] || 0;
-  return { sub, ordXp: Math.min(0.2, ord), ordGold: ord, clan: reignBonus(p.uid), nb: pr.xpNew > now ? NEWBIE_XP.k : 0, coll: Coll.k(pr, 'gold'),
+  return { sub, ordXp: Math.min(0.2, ord), ordGold: ord, clan: reignBonus(p.uid), nb: pr.xpNew > now ? NEWBIE_XP.k : 0, coll: Coll.k(pr, 'gold'), back: pr.backUntil > now ? 0.5 : 0,
     gearXp: ((p.gear && p.gear.xp) || 0) / 100, gearGold: ((p.gear && p.gear.gold) || 0) / 100 };
 }
 function grantXp(p, amount, gold, shared = false) {
   const pr = getProfile(p.uid), now = Date.now();
   const b = bonusParts(p, pr, now); // подписка + орден + клан-владыка; опыт от ордена — не больше +20% (14.12), золото — как в ордене
-  amount = Math.round(amount * (1 + b.gearXp + b.sub + b.ordXp + b.clan + b.nb) * S.xpMult * (p.deathUntil > now ? 1 - DEATH.xp : 1));
-  gold = Math.round(gold * (1 + b.gearGold + b.sub + b.ordGold + b.clan + b.coll) * S.goldMult); // + «Память героев» (Тени)
+  amount = Math.round(amount * (1 + b.gearXp + b.sub + b.ordXp + b.clan + b.nb + b.back) * S.xpMult * (p.deathUntil > now ? 1 - DEATH.xp : 1));
+  gold = Math.round(gold * (1 + b.gearGold + b.sub + b.ordGold + b.clan + b.coll + b.back) * S.goldMult); // + «Память героев» (Тени)
   p.char.xp += amount;
   { // опыт за сутки по МСК (вчера/сегодня) — замер для настройки «Длина уровней 50–59» в админке
     const day = new Date(now + 3 * 36e5).toISOString().slice(0, 10), x = (pr.xpDay ??= { d: day, n: 0, yd: '', y: 0 });
@@ -3758,6 +3766,10 @@ io.on('connection', (socket) => {
       setTimeout(() => socket.emit('chat', { sys: true, text: '🎁 Подарок основателя: 300 💎, 2 печати призыва героев, 3 печати снаряжения, Великий эликсир опыта и Рамка основателя (больше никогда не будет в продаже). Спасибо, что вы с нами с первых дней!' }), 2500);
     }
     if (prj.zbtGiftMsg) { const m = prj.zbtGiftMsg; delete prj.zbtGiftMsg; setTimeout(() => socket.emit('chat', { sys: true, text: m }), 3500); }
+    // 27.12: неделя возвращения — не заходил 7+ дней: 3 дня +50% опыта и золота
+    { const away = Date.now() - (prj.lastSeen || Date.now()); if (away >= 7 * 864e5 && (prj.heroes || []).length) { prj.backUntil = Date.now() + 3 * 864e5; setTimeout(() => socket.emit('chat', { sys: true, text: '🔥 С возвращением! 3 дня +50% опыта и золота' }), 4000); } }
+    if (prj.comeback && prj.comeback.gift && prj.comeback.big) { prj.comeback.gift = false; prj.gems = (prj.gems || 0) + 100; I.addMat(prj, 'elxXp2', 1); prj.backUntil = Math.max(prj.backUntil || 0, Date.now() + 3 * 864e5);
+      setTimeout(() => socket.emit('chat', { sys: true, text: '🎁 С возвращением! +100 💎, Великий эликсир опыта и 3 дня +50% опыта и золота' }), 3000); }
     if (prj.comeback && prj.comeback.gift) { prj.comeback.gift = false; prj.gems = (prj.gems || 0) + 50; setTimeout(() => socket.emit('chat', { sys: true, text: '💎 С возвращением! +50 самоцветов' }), 3000); }
     if (!C.HEROES[heroId] || !getProfile(uid).heroes.includes(heroId)) {
       socket.emit('error_msg', 'Сначала получите персонажа');
@@ -3907,7 +3919,7 @@ io.on('connection', (socket) => {
     if (ccA === 'stun' || ccA === 'freeze') return;
     const m = monsters.get(d.targetId);
     if (!m || m.hp <= 0 || hiddenFrom(p, m)) return;
-    if (Math.hypot(m.x - p.x, m.y - p.y) > formOf(p).range + 20) return;
+    if (Math.hypot(m.x - p.x, m.y - p.y) > formOf(p).range + 20 + Math.max(0, (m.size || 1) - 1) * 22) return; // 27.12: крупного монстра (босс, дракон) достаём по краю тела, а не только до центра
     if (!world.lineOfSight(p.x, p.y, m.x, m.y)) return socket.emit('skillFail', 'Цель за стеной');
     p.lastAttack = now;
     p.dir = m.x < p.x ? -1 : 1;
@@ -4146,7 +4158,8 @@ io.on('connection', (socket) => {
     if (typeof text !== 'string') return;
     const clean = text.replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 160);
     const now = Date.now();
-    if (!clean || now - (p.chatAt || 0) < 700) return;
+    if (!clean) return;
+    if (now - (p.chatAt || 0) < 700) return socket.emit('chat', { sys: true, ch: ['party', 'clan', 'pm'].includes(ch) ? ch : 'talk', text: 'Не так быстро — сообщение не отправлено, повторите через секунду' }); // 27.12: раньше молча терялось
     p.chatAt = now;
     { const st = /^\[st:(\w+)\]$/.exec(clean); if (st && NY.NY_STICKERS.includes(st[1]) && !NY.stickersOf(getProfile(p.uid)).includes(st[1])) return; } // новогодние стикеры — только купившим
     const msg = { name: p.name, text: clean, t: now, sid: socket.id, ch: 'talk' };
@@ -4154,7 +4167,9 @@ io.on('connection', (socket) => {
     // Карточку собирает сервер из вещи отправителя (подделать статы нельзя) — снимок на момент отправки
     if (d && typeof d === 'object' && Array.isArray(d.items) && d.items.length && /\[#[0-2]\]/.test(clean)) {
       const own = getProfile(p.uid).items || [];
-      const views = d.items.slice(0, 3).map((id) => own.find((it) => String(it.id) === String(id))).filter(Boolean).map(linkView);
+      const pm = getProfile(p.uid).mats || {};
+      const views = d.items.slice(0, 3).map((id) => { const mk = /^mat:(\w+)$/.exec(String(id)); if (mk) return I.MATS[mk[1]] && pm[mk[1]] > 0 ? { ...I.matView(mk[1], 1), id: 'ln' + Math.random().toString(36).slice(2, 10), link: 1 } : null; // 27.12: чертежи и ресурсы
+        const it = own.find((x) => String(x.id) === String(id)); return it ? linkView(it) : null; }).filter(Boolean);
       msg.text = clean.replace(/\[#(\d)\]/g, (m0, k) => (+k < views.length ? m0 : ''));
       if (views.length && /\[#\d\]/.test(msg.text)) msg.items = views;
       if (!msg.text.trim()) return;
@@ -4773,16 +4788,24 @@ admin.setBotcast((text, testOnly) => {
   }
   const HEAD = '💰 Фармите вместе с нами в Mystic Horizon и зарабатывайте!', FOOT = 'Играйте и выводите 💵';
   const castWeek = (testOnly) => earnCast(HEAD, weekLines(), FOOT, testOnly);
+  // 27.12: каждый день — свой способ заработать (по дню недели МСК); нечего предложить в этот день — общая сводка
+  const T_TRADE = () => ['🏪 Продавайте добычу за GRAM в Mystic Horizon!', ['Редкие вещи и руны с монстров можно выставить в Торговом доме — другие игроки покупают их за GRAM.'], 'Заработанное выводится 💵'];
+  const T_SPARKS = () => ((() => { try { return Sparks._test.st.budget > 0; } catch { return false; } })() ? ['✨ Фонд Искр этой недели ждёт игроков!', ['Фармите монстров и боссов — каждую неделю фонд GRAM делится между игроками по их вкладу.'], 'Загляните в игру'] : null);
+  const T_FARM = () => ['🔥 Больше фарма — больше добычи', ['Больше времени — больше добычи: фармите данжи и продавайте находки в Торговом доме за GRAM.'], 'Удачного фарма ⚔️'];
+  const T_LOT = () => (S.lotOn === true ? ['🎟️ Бесплатные билеты лотереи ждут вас', ['Билеты дают за обычную игру, а в призах розыгрыша есть GRAM.'], 'Соберите билеты до розыгрыша'] : null);
+  const T_SPEC = () => ['⭐ Особые задания — лёгкие награды', ['В «Квестах» → «Особые» — простые задания партнёров с самоцветами за выполнение.'], 'Загляните в игру'];
+  // 27.12: пн и чт — сводка (как раньше), вт — фарм, ср — Искры, пт — особые задания, сб — лотерея, вс — Торговый дом
+  const DAILY = [T_TRADE, () => null, T_FARM, T_SPARKS, () => null, T_SPEC, T_LOT];
+  const castDay = (testOnly, wd) => { const d = DAILY[wd](); return d ? earnCast(d[0], d[1], d[2], testOnly) : castWeek(testOnly); };
   const castLot = (testOnly) => (S.lotOn === true ? earnCast('🎟️ Сегодня в 19:00 МСК — розыгрыш лотереи Фортуны', ['Билеты бесплатные — их дают за обычную игру, в призах есть GRAM.'], 'Загляните в Таверну до розыгрыша.', testOnly) : 0);
-  admin.ctx.earnCast = (kind, testOnly) => (kind === 'lot' ? castLot(testOnly) : castWeek(testOnly));
+  admin.ctx.earnCast = (kind, testOnly) => (kind === 'lot' ? castLot(testOnly) : castDay(testOnly, new Date(Date.now() + 3 * 36e5).getUTCDay()));
   setInterval(() => {
     if (S.earnCastOff || !bot) return;
     const m = new Date(Date.now() + 3 * 36e5), wd = m.getUTCDay(), h = m.getUTCHours(), day = m.toISOString().slice(0, 10);
     // 24.12: дважды в неделю — пн и чт с 12:00 МСК (не успели в 12 — например, перезапуск — то до 20:00, но не ночью)
     if (h < 12 || h >= 20 || S.earnCastDay === day) return;
-    if (wd !== 1 && wd !== 4) return;
     S.earnCastDay = day; admin.saveSettings();
-    const n = castWeek(false);
+    const n = castDay(false, wd); // 27.12: каждый день, тема — по дню недели
     if (n) admin.log('event', `рассылка о заработке: ${n} получателей`);
   }, 60e3).unref();
 }

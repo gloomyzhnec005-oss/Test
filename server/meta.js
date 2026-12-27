@@ -251,6 +251,17 @@ module.exports = function createMeta(deps) {
     shardL2: { from: ['shardE1', 'shardE2', 'shardE3', 'shardE4'], n: 3, gold: 10000 },
     shardA3: { from: ['shardL1', 'shardL2', 'shardL3', 'shardL4'], n: 3, gold: 30000 },
   };
+  // 27.12: обмен ресурсов между соседними мирами: из младшего — 4 за 1, из старшего — 1 за 2 (+ золото)
+  const resParts = (k) => { let m = /^(ore|ess|core)([1-4])$/.exec(k); if (m) return { pre: m[1], t: +m[2], suf: '' }; m = /^(drr?)([1-4])_(\d)$/.exec(k); return m ? { pre: m[1], t: +m[2], suf: '_' + m[3] } : null; };
+  const resSwapOf = (k, M) => {
+    const r = resParts(k); if (!r) return null;
+    const opts = [];
+    if (r.t < 4 && I.MATS[`${r.pre}${r.t + 1}${r.suf}`]) opts.push({ to: k, from: `${r.pre}${r.t + 1}${r.suf}`, n: 1, get: 2, gold: 100 * r.t });
+    if (r.t > 1 && I.MATS[`${r.pre}${r.t - 1}${r.suf}`]) opts.push({ to: k, from: `${r.pre}${r.t - 1}${r.suf}`, n: 4, get: 1, gold: 200 * r.t });
+    if (!opts.length) return null;
+    const o = opts.find((x) => (M[x.from] || 0) >= x.n) || opts[0];
+    return { ...o, fromName: I.MATS[o.from].name, have: M[o.from] || 0 };
+  };
   const srcOf = (k) => { const m = I.MATS[k]; if (!m) return ''; if (m.kind === 'res') return `Данж «${I.DG_NAMES[m.tier][m.dg]}»${m.rareRes ? ', полубосс и босс' : ''}`; if (m.kind === 'shard') return 'Разбор вещей'; return ''; };
   const UPGRADE_OFF = 'Повышения редкости больше нет: вещи куются по чертежам';
   const forgePts = (p, rar) => { if (FORGE_PTS[rar] && deps.quest) try { deps.quest(p.uid, 'forge', FORGE_PTS[rar]); } catch { /* ивент — не главное */ } }; // добыча и призыв: дубликат усиливает оригинал
@@ -725,7 +736,7 @@ module.exports = function createMeta(deps) {
       const M = pr.mats || {}, here = tierOf(p);
       const list = Object.keys(M).filter((k) => M[k] > 0 && I.MATS[k] && I.MATS[k].kind === 'bp').map((id) => {
         const r = I.bpRecipe(id), B = I.MATS[id], T = I.TEMPLATES[B.cat][B.tpl];
-        const mats = Object.entries(r.need).map(([k, n]) => ({ ...I.matView(k, n), need: n, have: M[k] || 0, src: srcOf(k), ...(SHARD_SWAP[k] ? { swap: { to: k, n: SHARD_SWAP[k].n, gold: SHARD_SWAP[k].gold, from: I.MATS[SHARD_SWAP[k].from[0]].name.replace(/ [IV]+$/, ''), have: SHARD_SWAP[k].from.reduce((a, x) => a + (M[x] || 0), 0) } } : {}) }));
+        const mats = Object.entries(r.need).map(([k, n]) => ({ ...I.matView(k, n), need: n, have: M[k] || 0, src: srcOf(k), ...(!SHARD_SWAP[k] && resSwapOf(k, M) ? { rswap: resSwapOf(k, M) } : {}), ...(SHARD_SWAP[k] ? { swap: { to: k, n: SHARD_SWAP[k].n, gold: SHARD_SWAP[k].gold, from: I.MATS[SHARD_SWAP[k].from[0]].name.replace(/ [IV]+$/, ''), have: SHARD_SWAP[k].from.reduce((a, x) => a + (M[x] || 0), 0) } } : {}) }));
         return { id, n: M[id], name: T.name, cat: B.cat, tpl: B.tpl, slotName: I.SLOT_NAMES[B.cat], rar: B.rar, rarName: I.ITEM_RARITIES[B.rar].name, color: I.ITEM_RARITIES[B.rar].color,
           tier: B.tier, set: B.set, setName: B.set ? I.SETS[`${T.setGrp}${B.tier}`].name : '', icon: T.icon, gold: r.gold, chance: r.chance, mats, here: B.tier === here,
           wear: (I.classesFor({ cat: B.cat, tpl: B.tpl }) || []).map((c) => I.CLASSES[c] && I.CLASSES[c].name).filter(Boolean),
@@ -735,6 +746,23 @@ module.exports = function createMeta(deps) {
       return { tier: here, gold: pr.gold, stones: M.luckStone || 0, stone: { ...I.LUCK_STONE, ...I.matView('luckStone') }, list };
     },
     // Обмен осколков (15.12): 3 осколка ступенью ниже (любого мира) + золото → осколок, нужный рецепту
+    // 27.12: какая вещь выйдет из чертежа — базовые свойства, классы, комплект; случайные свойства — числом
+    bpPreview(p, d) {
+      const B = I.MATS[String(d.id || '')];
+      if (!B || B.kind !== 'bp') return { error: 'Это не чертёж' };
+      const item = I.itemView({ id: 'bpprev', cat: B.cat, tpl: B.tpl, rar: B.rar, tier: B.tier, attrs: [], dupes: 0 });
+      return { item, rnd: (I.ITEM_RARITIES[B.rar].attrs || [0])[0] };
+    },
+    resSwap(p, d, pr) {
+      const to = String(d.to || ''), from = String(d.from || ''), M = pr.mats || {};
+      const o = resSwapOf(to, { [from]: 1e9 }); // проверка пары и курса
+      if (!o || o.from !== from) return { error: 'Такой обмен невозможен' };
+      if ((M[from] || 0) < o.n) return { error: `Нужно ${o.n} × «${I.MATS[from].name}», у вас ${M[from] || 0}` };
+      if ((pr.gold || 0) < o.gold) return { error: `Нужно ${o.gold.toLocaleString('ru-RU')} 💰` };
+      pr.gold -= o.gold; I.takeMats(pr, { [from]: o.n }); I.addMat(pr, to, o.get);
+      refreshPlayer(p);
+      return { ok: true, toast: `🔄 Получено: ${I.MATS[to].icon} ${I.MATS[to].name} ×${o.get}` };
+    },
     shardSwap(p, d, pr) {
       const to = String(d.to || ''), S = SHARD_SWAP[to];
       if (!S) return { error: 'Такой осколок не обменивают' };
