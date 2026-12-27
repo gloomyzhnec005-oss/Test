@@ -3027,7 +3027,7 @@ window.GameScene = class GameScene extends Phaser.Scene {
     if (now - this.lastAttack < (this.myStats.cd || hero.cooldown)) return;
     const t = this.findTarget();
     if (!t) return;
-    const d = Phaser.Math.Distance.Between(me.x, me.y, t.c.x, t.c.y);
+    const d = Phaser.Math.Distance.Between(me.x, me.y, t.c.x, t.c.y) - Math.max(0, ((t.data && t.data.sz) || 1) - 1) * 22; // до края крупного монстра
     if (d > hero.range) {
       // Подходим к цели, если она чуть дальше дальности атаки
       if (force || this.input_.attack) this.autoWalk = t.data.id;
@@ -3145,7 +3145,7 @@ window.GameScene = class GameScene extends Phaser.Scene {
       if (skip.size > 200) for (const [id, until] of skip) if (until < time) skip.delete(id);
     }
     if (t) {
-      const d = Math.hypot(t.c.x - me.x, t.c.y - me.y);
+      const d = Math.max(0, Math.hypot(t.c.x - me.x, t.c.y - me.y) - Math.max(0, ((t.data && t.data.sz) || 1) - 1) * 22); // 27.12: до края крупного монстра
       if (d > range - 6) {
         // 25.12: идёт напрямую, но упёрся (статуя, ящик, угол) и 1,5 с не сдвинулся — обходит по пути
         const st = this.afStuck && this.afStuck.id === t.data.id ? this.afStuck : (this.afStuck = { id: t.data.id, x: me.x, y: me.y, at: time });

@@ -3907,7 +3907,7 @@ io.on('connection', (socket) => {
     if (ccA === 'stun' || ccA === 'freeze') return;
     const m = monsters.get(d.targetId);
     if (!m || m.hp <= 0 || hiddenFrom(p, m)) return;
-    if (Math.hypot(m.x - p.x, m.y - p.y) > formOf(p).range + 20) return;
+    if (Math.hypot(m.x - p.x, m.y - p.y) > formOf(p).range + 20 + Math.max(0, (m.size || 1) - 1) * 22) return; // 27.12: крупного монстра (босс, дракон) достаём по краю тела, а не только до центра
     if (!world.lineOfSight(p.x, p.y, m.x, m.y)) return socket.emit('skillFail', 'Цель за стеной');
     p.lastAttack = now;
     p.dir = m.x < p.x ? -1 : 1;
@@ -4146,7 +4146,8 @@ io.on('connection', (socket) => {
     if (typeof text !== 'string') return;
     const clean = text.replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 160);
     const now = Date.now();
-    if (!clean || now - (p.chatAt || 0) < 700) return;
+    if (!clean) return;
+    if (now - (p.chatAt || 0) < 700) return socket.emit('chat', { sys: true, ch: ['party', 'clan', 'pm'].includes(ch) ? ch : 'talk', text: 'Не так быстро — сообщение не отправлено, повторите через секунду' }); // 27.12: раньше молча терялось
     p.chatAt = now;
     { const st = /^\[st:(\w+)\]$/.exec(clean); if (st && NY.NY_STICKERS.includes(st[1]) && !NY.stickersOf(getProfile(p.uid)).includes(st[1])) return; } // новогодние стикеры — только купившим
     const msg = { name: p.name, text: clean, t: now, sid: socket.id, ch: 'talk' };

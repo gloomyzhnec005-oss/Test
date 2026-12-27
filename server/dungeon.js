@@ -32,7 +32,17 @@ module.exports = function createDungeons(d) {
     unstuckAt = now + 2000;
     for (const m of monsters.values()) {
       const z = world.byId.get(m.zone);
-      if (!z || z.kind !== 'survival' || !world.isSolidAt(m.x, m.y)) continue;
+      if (!z || z.kind !== 'survival') continue;
+      m.bornAt ??= now;
+      if (!world.isSolidAt(m.x, m.y)) {
+        // 27.12: монстр 25 с не бил и его не били (застрял за камнями, герой не может подойти) — выходит к ближайшему герою
+        if (now - Math.max(m.bornAt, m.hurtAt || 0, m.lastAttack || 0) < 25000) continue;
+        let near = null, bd = 1e9;
+        for (const pl of players.values()) if (pl.zone === m.zone && !pl.dead) { const d = Math.hypot(pl.x - m.x, pl.y - m.y); if (d < bd) { bd = d; near = pl; } }
+        if (!near) continue;
+        const q = freeNear({ x: near.x + (Math.random() - 0.5) * 120, y: near.y + (Math.random() - 0.5) * 120 }); m.x = q.x; m.y = q.y; m.homeX = q.x; m.homeY = q.y; m.bornAt = now;
+        continue;
+      }
       const p = freeNear(m); m.x = p.x; m.y = p.y; m.homeX = p.x; m.homeY = p.y;
     }
   }
