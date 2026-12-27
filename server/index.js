@@ -4776,16 +4776,26 @@ admin.setBotcast((text, testOnly) => {
   }
   const HEAD = '💰 Фармите вместе с нами в Mystic Horizon и зарабатывайте!', FOOT = 'Играйте и выводите 💵';
   const castWeek = (testOnly) => earnCast(HEAD, weekLines(), FOOT, testOnly);
+  // 27.12: каждый день — свой способ заработать (по дню недели МСК); нечего предложить в этот день — общая сводка
+  const DAILY = [
+    () => ['🏪 Продавайте добычу за GRAM в Mystic Horizon!', ['Редкие вещи и руны с монстров можно выставить в Торговом доме — другие игроки покупают их за GRAM.'], 'Заработанное выводится 💵'], // вс
+    () => (Sparks && (() => { try { return Sparks._test.st.budget > 0; } catch { return false; } })() ? ['✨ Новая неделя — новый фонд Искр!', ['Фармите монстров и боссов — каждую неделю фонд GRAM делится между игроками по их вкладу.'], 'Начните неделю в игре ⚔️'] : null), // пн
+    () => ['🗡️ Сражайтесь и зарабатывайте в Mystic Horizon', ['Ивенты, арена и рейтинги — за места дают награды, а в некоторых ивентах и GRAM.'], 'Загляните в «Ивенты» в игре'], // вт
+    () => (S.lotOn === true ? ['🎟️ Бесплатные билеты лотереи ждут вас', ['Билеты дают за обычную игру, а в призах розыгрыша есть GRAM.'], 'Соберите билеты до розыгрыша'] : null), // ср
+    () => ['👹 Мировые боссы ждут героев', ['Бейте мировых боссов вместе с другими игроками — добыча с них продаётся в Торговом доме за GRAM.'], 'Играйте и выводите 💵'], // чт
+    () => ['⭐ Особые задания — лёгкие награды', ['В «Квестах» → «Особые» — простые задания партнёров с самоцветами за выполнение.'], 'Загляните в игру'], // пт
+    () => ['🔥 Выходные в Mystic Horizon', ['Больше времени — больше добычи: фармите данжи и продавайте находки в Торговом доме за GRAM.'], 'Хороших выходных и удачного фарма ⚔️'], // сб
+  ];
+  const castDay = (testOnly, wd) => { const d = DAILY[wd](); return d ? earnCast(d[0], d[1], d[2], testOnly) : castWeek(testOnly); };
   const castLot = (testOnly) => (S.lotOn === true ? earnCast('🎟️ Сегодня в 19:00 МСК — розыгрыш лотереи Фортуны', ['Билеты бесплатные — их дают за обычную игру, в призах есть GRAM.'], 'Загляните в Таверну до розыгрыша.', testOnly) : 0);
-  admin.ctx.earnCast = (kind, testOnly) => (kind === 'lot' ? castLot(testOnly) : castWeek(testOnly));
+  admin.ctx.earnCast = (kind, testOnly) => (kind === 'lot' ? castLot(testOnly) : castDay(testOnly, new Date(Date.now() + 3 * 36e5).getUTCDay()));
   setInterval(() => {
     if (S.earnCastOff || !bot) return;
     const m = new Date(Date.now() + 3 * 36e5), wd = m.getUTCDay(), h = m.getUTCHours(), day = m.toISOString().slice(0, 10);
     // 24.12: дважды в неделю — пн и чт с 12:00 МСК (не успели в 12 — например, перезапуск — то до 20:00, но не ночью)
     if (h < 12 || h >= 20 || S.earnCastDay === day) return;
-    if (wd !== 1 && wd !== 4) return;
     S.earnCastDay = day; admin.saveSettings();
-    const n = castWeek(false);
+    const n = castDay(false, wd); // 27.12: каждый день, тема — по дню недели
     if (n) admin.log('event', `рассылка о заработке: ${n} получателей`);
   }, 60e3).unref();
 }
