@@ -4155,7 +4155,9 @@ io.on('connection', (socket) => {
     // Карточку собирает сервер из вещи отправителя (подделать статы нельзя) — снимок на момент отправки
     if (d && typeof d === 'object' && Array.isArray(d.items) && d.items.length && /\[#[0-2]\]/.test(clean)) {
       const own = getProfile(p.uid).items || [];
-      const views = d.items.slice(0, 3).map((id) => own.find((it) => String(it.id) === String(id))).filter(Boolean).map(linkView);
+      const pm = getProfile(p.uid).mats || {};
+      const views = d.items.slice(0, 3).map((id) => { const mk = /^mat:(\w+)$/.exec(String(id)); if (mk) return I.MATS[mk[1]] && pm[mk[1]] > 0 ? { ...I.matView(mk[1], 1), id: 'ln' + Math.random().toString(36).slice(2, 10), link: 1 } : null; // 27.12: чертежи и ресурсы
+        const it = own.find((x) => String(x.id) === String(id)); return it ? linkView(it) : null; }).filter(Boolean);
       msg.text = clean.replace(/\[#(\d)\]/g, (m0, k) => (+k < views.length ? m0 : ''));
       if (views.length && /\[#\d\]/.test(msg.text)) msg.items = views;
       if (!msg.text.trim()) return;

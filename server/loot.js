@@ -69,6 +69,7 @@ function rollMats(m, tier, dungeon, luck = 1, cls = null, luckN = luck) {
   if (rank === 'mini') {
     add(`ore${tier}`, few(2, 4)); add(`ess${tier}`, few(1, 2));
     if (chance(0.12 * td)) add(`core${tier}`); // 17.12: ядра мира вдвое чаще (были под старым «÷4» баланса)
+    if (tier >= 3 && chance(0.08)) add('core2'); // 27.12: Демоническое сердце для легендарных чертежей — и в III–IV мирах
     if (chance(0.015)) add('luckStone');
     if (chance(0.3)) add('dust');
     if (dungeon) { const i = dgi(); add(I.resId(tier, i), n(1, 2)); if (chanceN(0.3 * DROP_K)) add(I.resId(tier, i, true)); }
@@ -86,6 +87,7 @@ function rollMats(m, tier, dungeon, luck = 1, cls = null, luckN = luck) {
   } else {
     // Мировой босс — награда каждому участнику (вызывается по вкладу): ресурсы разных данжей мира
     add(`ore${tier}`, few(10, 15)); add(`ess${tier}`, few(6, 10)); add(`core${tier}`, few(1, 3));
+    if (tier === 3) add('core2', n(1, 2)); // 27.12: мировой босс III мира — и Демонические сердца
     for (let j = n(2, 3); j > 0; j--) add(I.resId(tier, n(0, 5)));
     if (chanceN(DROP_K)) add(I.resId(tier, n(0, 5), true));
     if (chance(0.12)) add('luckStone');

@@ -79,8 +79,9 @@ window.Bag = (() => {
   function matCard(m, actions) {
     const wrap = $('itemCard'), c = wrap.querySelector('.item-card');
     c.style.setProperty('--rc', m.color);
-    c.innerHTML = `<div class="ic-head"><span class="ic-icon">${art(m)}</span><div><b>${m.name}</b><small>${m.rarName} · в наличии ${m.n}</small></div></div>
+    c.innerHTML = `<div class="ic-head"><span class="ic-icon">${art(m)}</span><div><b>${m.name}</b><small>${m.rarName}${m.link ? '' : ` · в наличии ${m.n}`}</small></div></div>
       <div class="ic-attr">${m.desc}</div><div class="ic-btns"></div>`;
+    if (m.kind === 'bp' && !actions.some((x) => x[0] === '👁 Какая вещь выйдет')) actions = [['👁 Какая вещь выйдет', () => { bpPreview(m.mat || String(m.id).replace(/^mat:/, '')); return false; }], ...actions]; // 27.12
     addBtns(c, wrap, actions);
     wrap.classList.remove('hidden');
   }
@@ -106,6 +107,14 @@ window.Bag = (() => {
     const rows = it.attrs.map((a) => `<div class="ic-attr">◆ ${statLine(a.k, a.v)}${cmp ? diff(mine[a.k] - (was[a.k] || 0)) : ''}</div>`);
     if (cmp) for (const [k, v] of Object.entries(was)) if (!(k in mine)) rows.push(`<div class="ic-attr lost">◇ ${statLine(k, 0)} <small>(есть у надетого)</small>${diff(-v)}</div>`);
     return rows.join('') || '<div class="ic-attr">—</div>';
+  }
+  // 27.12: превью вещи из чертежа — та же карточка, что у вещи, плюс число случайных свойств
+  async function bpPreview(id) {
+    const r = await act('bpPreview', { id });
+    if (r.error) { toast(r.error); return; }
+    card(r.item, [], null);
+    const b = $('itemCard').querySelector('.ic-btns');
+    if (b && r.rnd) b.insertAdjacentHTML('beforebegin', `<div class="ic-attr">Плюс ${r.rnd} случайных свойства — выпадут при ковке</div>`);
   }
   function card(it, actions, cmp) {
     if (!inv) { refresh().then(() => card(it, actions, cmp)); return; } // справочники статов ещё не загружены
@@ -223,6 +232,7 @@ window.Bag = (() => {
   // Действия с материалом/расходником: использовать, открыть ларец (с выбором класса), продать торговцу
   function matActions(m, after = () => rerender()) {
     const acts = [];
+    if (window.chatLinkItem && m.mat) acts.push(['🔗 В чат', () => window.chatLinkItem(m)]); // 27.12: ссылка на чертёж или ресурс
     const run = async (op, data) => { const r = await act(op, data); toast(r.error || r.toast || 'Готово'); await refresh(); after(); return !r.error; };
     if (m.mat === 'chestSet') {
       acts.push(['Открыть: мой класс', () => { if (window.Sfx) Sfx.play('chest'); return run('useMat', { mat: m.mat }); }]);
@@ -530,7 +540,7 @@ window.Bag = (() => {
 
   return {
     init: (o) => { socket = o.socket; onChange = o.onChange || onChange; },
-    act, refresh, art, open: openBag, grid, cell, card, pick, itemActions, matActions, statLine, isEquipped,
+    act, refresh, art, open: openBag, grid, cell, card, bpPreview, pick, itemActions, matActions, statLine, isEquipped,
     inv: () => inv,
   };
 })();

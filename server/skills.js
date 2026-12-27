@@ -315,10 +315,9 @@ const SKILLS = {
   shieldWall(ctx, p, _t, now) {
     const r = 150, amount = p.maxHp * 0.25;
     ctx.pushFx({ t: 'skill', s: 'shieldWall', from: p.id, x: p.x, y: p.y, r });
-    for (const o of ctx.allies(p)) {
-      if (o.dead || dist(o, p) > r) continue;
-      ctx.giveShield(o, amount, now + 8000);
-    }
+    const near = ctx.allies(p).filter((o) => o !== p && !o.dead && dist(o, p) <= r);
+    for (const o of near) ctx.giveShield(o, amount, now + 8000);
+    ctx.giveShield(p, near.length ? amount : amount * 2, now + 8000); // 27.12: один — барьер себе вдвое сильнее
     return null;
   },
 
@@ -326,20 +325,28 @@ const SKILLS = {
   taunt(ctx, p, _t, now) {
     const r = 180;
     const targets = inRadius(ctx, p.x, p.y, r);
-    for (const m of targets) { m.tauntBy = p.id; m.tauntUntil = now + 5000; m.target = p.id; }
+    const pw = p.castPower || 1;
+    for (const m of targets) { m.tauntBy = p.id; m.tauntUntil = now + 5000; m.target = p.id; ctx.damageMonster(p, m, p.dmg * 1.5 * pw); } // 27.12: и удар ×1,5
+    ctx.giveShield(p, p.maxHp * 0.1, now + 5000); // 27.12: и щит 10% здоровья на 5 с
     ctx.pushFx({ t: 'skill', s: 'taunt', from: p.id, x: p.x, y: p.y, r, ids: targets.map((m) => m.id) });
     return null;
   },
 
   // Брендан: обет защиты — связь с ближайшим союзником
-  vowOfProtection(ctx, p, _t, now) {
+  vowOfProtection(ctx, p, t, now) {
     let ally = null, best = 250;
     for (const o of ctx.allies(p)) {
       if (o === p || o.dead) continue;
       const d = dist(o, p);
       if (d < best) { best = d; ally = o; }
     }
-    if (!ally) return 'Нет союзника рядом';
+    if (!ally) { // 27.12: союзника нет — «Удар щитом»: ×2,5 и оглушение 1,5 с
+      if (!t) return 'Нет союзника рядом и нет цели';
+      t.stunUntil = Math.max(t.stunUntil || 0, now + 1500);
+      ctx.damageMonster(p, t, p.dmg * 2.5 * (p.castPower || 1));
+      ctx.pushFx({ t: 'skill', s: 'shieldWall', from: p.id, x: t.x, y: t.y, r: 50 });
+      return null;
+    }
     ally.vowBy = p.id;
     ally.vowUntil = now + 12000;
     ctx.pushFx({ t: 'skill', s: 'vow', from: p.id, x: p.x, y: p.y, ally: ally.id, ax: ally.x, ay: ally.y });
