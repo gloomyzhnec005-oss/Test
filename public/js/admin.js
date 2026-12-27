@@ -1052,7 +1052,6 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
     const r = await api('settings');
     if (r.error) return;
     const s = r.settings;
-    const nw = await api('news', {});
     $('tab-comm').innerHTML = `
       <p class="muted tab-hint">Всё, что видят и получают игроки: сообщения в чат и от бота, посты окна «Обновления», технический перерыв, ссылки на канал и партнёров.</p>
       <div class="card"><h3>📢 Объявление в чат</h3><p class="muted">Сразу всем, кто сейчас в игре.</p>
@@ -1061,9 +1060,6 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
         <textarea id="botcastText" class="wide" rows="4" placeholder="⏰ Уже сегодня в 21:00 по Москве — открытие Mystic Horizon! …"></textarea>
         <div class="row"><button class="btn" id="botcastTest">Сначала себе</button><button class="btn primary" id="botcastAll">Разослать всем</button></div>
         ${s.botcastLog ? `<p>Последняя рассылка${s.botcastLog.test ? ' (проба)' : ''}: ${new Date(s.botcastLog.at).toLocaleString('ru-RU', { timeZone: 'Europe/Moscow' })} МСК — «${esc(s.botcastLog.text)}…»: получателей ${s.botcastLog.n}, доставлено ${s.botcastLog.ok}, не доставлено ${s.botcastLog.fail}</p>` : ''}</div>
-      <div class="card"><h3>📰 Посты окна «Обновления»</h3><p class="muted">Черновик не виден игрокам, пока его не показать. Любой пост можно скрыть.</p>
-        ${(nw.list || []).map((n) => `<div class="row"><span class="grow"><b>${esc(n.title)}</b> <small class="muted">${esc(n.date)}${n.draft ? ' · черновик' : ''}</small><br><small>${n.items.map(esc).join('<br>')}</small></span>
-          <button class="btn small ${n.shown ? '' : 'primary'}" data-news="${esc(n.id)}" data-show="${n.shown ? '' : '1'}">${n.shown ? 'Скрыть' : 'Показать игрокам'}</button></div>`).join('')}</div>
       <div class="card"><h3>🔧 Технический перерыв</h3>
         ${s.brk ? `<p>Запланирован: <b>${new Date(s.brk.at).toLocaleString('ru-RU')}</b> на ${s.brk.min} мин</p>` : '<p class="muted">Игроки сразу увидят плашку в игре и получат предупреждения в чат за 60, 30, 15, 5 и 1 минуту; в начале перерыва все, кроме тестеров, выйдут; по окончании вход откроется сам.</p>'}
         <div class="row"><label>В (МСК)</label><input id="sBrkAt" type="time" value="00:00"><label>или через (мин)</label><input id="sBrkIn" type="number" min="1" placeholder="—"><label>длительность (мин)</label><input id="sBrkLen" type="number" min="1" value="30"></div>
@@ -1099,7 +1095,6 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
       await api('settings', { set: { motd: $('sMotd').value, channel: $('sChannel').value, chat: $('sChat').value, bugChat: $('sBug').value, spBug: $('sSpBug').value, partners: $('sPartners').value, partnerApi: $('sPartnerApi').value, spChannel: $('sSpChannel').value, spChat: $('sSpChat').value, special: $('sSpecial').value } });
       drawComm();
     };
-    $('tab-comm').querySelectorAll('[data-news]').forEach((b) => { b.onclick = async () => { const x = await api('newsSet', { id: b.dataset.news, show: !!b.dataset.show }); toast(x.error || x.text, !!x.error); drawComm(); }; });
     $('botcastTest').onclick = async () => { const t = $('botcastText').value.trim(); if (!t) return toast('Напишите текст', true); await api('botcast', { text: t, test: true }); };
     $('botcastAll').onclick = async () => { const t = $('botcastText').value.trim(); if (!t) return toast('Напишите текст', true); if (!confirm('Разослать это сообщение ВСЕМ игрокам от бота? Отменить будет нельзя.')) return; await api('botcast', { text: t }); setTimeout(drawComm, 3000); };
     $('sBrkSet').onclick = async () => {
