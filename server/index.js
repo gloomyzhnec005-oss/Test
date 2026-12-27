@@ -324,6 +324,22 @@ const NEWS = require('./news');
 // После релиза (02.12) окно начинается с чистого листа: показываются только посты с rel: true (написанные после обнуления)
 const newsShown = (n) => (S.zbtReleased && !n.rel ? false : !(S.newsHide || {})[n.id]); // 27.12: посты видны сразу после выкладки (черновиков нет)
 app.get('/api/news', (req, res) => res.json({ list: NEWS.filter(newsShown).slice(0, 20) }));
+// 27.12: пост обновления в канал — в указанное время (news.js: chanAt «ГГГГ-ММ-ДДTЧЧ:ММ» по МСК, chanText — текст для канала).
+// Один раз на пост; опоздали больше чем на 6 ч (выкладка позже) — не отправляем, пишем в журнал
+setInterval(() => {
+  const m = /^https:\/\/t\.me\/([A-Za-z0-9_]{4,64})$/.exec(S.channel || '');
+  if (!bot || !m) return;
+  for (const n of NEWS) {
+    if (!n.chanText || !n.chanAt || (S.newsChan || {})[n.id]) continue;
+    const t = Date.parse(n.chanAt + ':00+03:00'), now = Date.now();
+    if (!(t <= now)) continue;
+    S.newsChan = { ...(S.newsChan || {}), [n.id]: now }; admin.saveSettings();
+    if (now - t > 6 * 36e5) { admin.log('event', `пост «${n.title}» в канал не отправлен: время ${n.chanAt} давно прошло`); continue; }
+    const bn = (bot.botInfo && bot.botInfo.username) || process.env.BOT_USERNAME, url = bn ? `https://t.me/${bn}/${(process.env.APP_SHORT_NAME || 'play').trim()}` : '';
+    bot.telegram.sendMessage('@' + m[1], n.chanText, url ? { reply_markup: { inline_keyboard: [[{ text: '⚔️ Играть', url }]] } } : {})
+      .then(() => admin.log('event', `пост «${n.title}» отправлен в канал`), (e) => admin.log('event', `пост «${n.title}» в канал не отправлен — ${e.message}`));
+  }
+}, 60e3).unref();
 admin.ctx.news = () => NEWS.map((n) => ({ id: n.id, date: n.date, title: n.title, items: n.items, draft: !!n.draft, shown: newsShown(n) }));
 
 app.post('/api/profile', (req, res) => {
