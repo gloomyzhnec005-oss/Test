@@ -1996,7 +1996,7 @@ setInterval(() => {
   for (const [uid, pr] of Object.entries(profiles)) {
     if (!uid.startsWith('tg') || !(pr.heroes || []).length) continue;
     const away = now - (pr.lastSeen || now);
-    if (away < 864e5 || away > 14 * 864e5) continue;
+    if (away < 864e5 || away > 60 * 864e5) continue;
     // Новичок (аккаунту меньше 7 дней): через сутки и через 3 дня — с тем, что именно его ждёт
     if (isNewbie(pr) && now - (pr.created || now) < 7 * 864e5) {
       const N = (pr.nbPush && pr.nbPush.for === pr.lastSeen) ? pr.nbPush : (pr.nbPush = { for: pr.lastSeen, sent: [] });
@@ -2006,6 +2006,14 @@ setInterval(() => {
         continue;
       }
     }
+    // 27.12: 3+ дня без игры — личный призыв: уровень героя, Новый год, подарок и 3 дня +50% опыта и золота
+    if (away >= 3 * 864e5 && !(pr.comeback && pr.comeback.for === pr.lastSeen && pr.comeback.big)) {
+      const lv = Math.max(1, ...Object.values(pr.chars || {}).map((c) => c.level || 1));
+      const txt = [`⚔️ Ваш герой ${lv} уровня ждёт вас в Mystic Horizon!`, NY.on() ? '🎄 В игре Новый год: Санта, Крампус, подарки под ёлкой.' : '', '🎁 Вернитесь — подарок: 100 💎, Великий эликсир опыта и 3 дня +50% опыта и золота.'].filter(Boolean).join('\n');
+      if (Push.send(uid, 'back', txt)) pr.comeback = { for: pr.lastSeen, gift: true, big: true };
+      continue;
+    }
+    if (away > 14 * 864e5) continue;
     if (pr.comeback && pr.comeback.for === pr.lastSeen) continue;
     if (Push.send(uid, 'comeback', '⚔️ Ваш герой ждёт вас в Mystic Horizon! Зайдите сегодня — +50 💎 за возвращение')) pr.comeback = { for: pr.lastSeen, gift: true };
   }
@@ -3122,14 +3130,14 @@ function lvPendClaim(p, pr, id) {
 // 24.12: из чего складываются бонусы опыта и золота — для grantXp и строки в «Характеристиках»
 function bonusParts(p, pr = getProfile(p.uid), now = Date.now()) {
   const sub = meta.isSub(pr) ? meta.SHOP.sub.xpBonus : 0, ord = meta.SHOP.passXpGold[meta.passTier(pr)] || 0;
-  return { sub, ordXp: Math.min(0.2, ord), ordGold: ord, clan: reignBonus(p.uid), nb: pr.xpNew > now ? NEWBIE_XP.k : 0, coll: Coll.k(pr, 'gold'),
+  return { sub, ordXp: Math.min(0.2, ord), ordGold: ord, clan: reignBonus(p.uid), nb: pr.xpNew > now ? NEWBIE_XP.k : 0, coll: Coll.k(pr, 'gold'), back: pr.backUntil > now ? 0.5 : 0,
     gearXp: ((p.gear && p.gear.xp) || 0) / 100, gearGold: ((p.gear && p.gear.gold) || 0) / 100 };
 }
 function grantXp(p, amount, gold, shared = false) {
   const pr = getProfile(p.uid), now = Date.now();
   const b = bonusParts(p, pr, now); // подписка + орден + клан-владыка; опыт от ордена — не больше +20% (14.12), золото — как в ордене
-  amount = Math.round(amount * (1 + b.gearXp + b.sub + b.ordXp + b.clan + b.nb) * S.xpMult * (p.deathUntil > now ? 1 - DEATH.xp : 1));
-  gold = Math.round(gold * (1 + b.gearGold + b.sub + b.ordGold + b.clan + b.coll) * S.goldMult); // + «Память героев» (Тени)
+  amount = Math.round(amount * (1 + b.gearXp + b.sub + b.ordXp + b.clan + b.nb + b.back) * S.xpMult * (p.deathUntil > now ? 1 - DEATH.xp : 1));
+  gold = Math.round(gold * (1 + b.gearGold + b.sub + b.ordGold + b.clan + b.coll + b.back) * S.goldMult); // + «Память героев» (Тени)
   p.char.xp += amount;
   { // опыт за сутки по МСК (вчера/сегодня) — замер для настройки «Длина уровней 50–59» в админке
     const day = new Date(now + 3 * 36e5).toISOString().slice(0, 10), x = (pr.xpDay ??= { d: day, n: 0, yd: '', y: 0 });
@@ -3758,6 +3766,10 @@ io.on('connection', (socket) => {
       setTimeout(() => socket.emit('chat', { sys: true, text: '🎁 Подарок основателя: 300 💎, 2 печати призыва героев, 3 печати снаряжения, Великий эликсир опыта и Рамка основателя (больше никогда не будет в продаже). Спасибо, что вы с нами с первых дней!' }), 2500);
     }
     if (prj.zbtGiftMsg) { const m = prj.zbtGiftMsg; delete prj.zbtGiftMsg; setTimeout(() => socket.emit('chat', { sys: true, text: m }), 3500); }
+    // 27.12: неделя возвращения — не заходил 7+ дней: 3 дня +50% опыта и золота
+    { const away = Date.now() - (prj.lastSeen || Date.now()); if (away >= 7 * 864e5 && (prj.heroes || []).length) { prj.backUntil = Date.now() + 3 * 864e5; setTimeout(() => socket.emit('chat', { sys: true, text: '🔥 С возвращением! 3 дня +50% опыта и золота' }), 4000); } }
+    if (prj.comeback && prj.comeback.gift && prj.comeback.big) { prj.comeback.gift = false; prj.gems = (prj.gems || 0) + 100; I.addMat(prj, 'elxXp2', 1); prj.backUntil = Math.max(prj.backUntil || 0, Date.now() + 3 * 864e5);
+      setTimeout(() => socket.emit('chat', { sys: true, text: '🎁 С возвращением! +100 💎, Великий эликсир опыта и 3 дня +50% опыта и золота' }), 3000); }
     if (prj.comeback && prj.comeback.gift) { prj.comeback.gift = false; prj.gems = (prj.gems || 0) + 50; setTimeout(() => socket.emit('chat', { sys: true, text: '💎 С возвращением! +50 самоцветов' }), 3000); }
     if (!C.HEROES[heroId] || !getProfile(uid).heroes.includes(heroId)) {
       socket.emit('error_msg', 'Сначала получите персонажа');

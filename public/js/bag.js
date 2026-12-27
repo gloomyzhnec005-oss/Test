@@ -341,8 +341,8 @@ window.Bag = (() => {
       ${(() => { // 24.12: полный бонус — снаряжение, подписка, орден, клан, разгон новичка
         const B = F.bp || {}, pc = (v) => Math.round((v || 0) * 100);
         const parts = (list) => list.filter(([, v]) => pc(v)).map(([n, v]) => `${n} ${pc(v)}%`).join(' · ');
-        const xpL = [['снаряжение', B.gearXp ?? F.xp / 100], ['подписка', B.sub], ['орден', B.ordXp], ['клан', B.clan], ['новичок', B.nb]];
-        const gL = [['снаряжение', B.gearGold ?? F.gold / 100], ['подписка', B.sub], ['орден', B.ordGold], ['клан', B.clan], ['память героев', B.coll]];
+        const xpL = [['снаряжение', B.gearXp ?? F.xp / 100], ['подписка', B.sub], ['орден', B.ordXp], ['клан', B.clan], ['новичок', B.nb], ['возвращение', B.back]];
+        const gL = [['снаряжение', B.gearGold ?? F.gold / 100], ['подписка', B.sub], ['орден', B.ordGold], ['клан', B.clan], ['память героев', B.coll], ['возвращение', B.back]];
         const tot = (l) => l.reduce((a, [, v]) => a + pc(v), 0), info = (l) => (parts(l) ? ` <small class="st-sum">(${parts(l)})</small>` : '');
         return row('💰 Золото', '+' + tot(gL) + '%' + info(gL), tot(gL) ? '' : 'zero') + row('📘 Опыт', '+' + tot(xpL) + '%' + info(xpL), tot(xpL) ? '' : 'zero');
       })()}
