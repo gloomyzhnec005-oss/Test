@@ -158,6 +158,7 @@ const perf = { lagP50: 0, lagP99: 0, lagMax: 0, cpu: 0 };
     h.reset(); cpu0 = process.cpuUsage(); t0 = Date.now();
   }, 10000).unref(); }
 admin.ctx.perf = () => perf;
+admin.ctx.poll = () => Poll;
 admin.ctx.econ = Econ;
 const S = admin.settings;
 if (!S.bal2Mig) { S.bal2 = true; S.bal2Mig = 1; admin.saveSettings(); } // ЗБТ: новый баланс включён сразу (выключить можно в админке)
@@ -1100,7 +1101,9 @@ const inPartyNear = (uid) => {
   if (type === 'level') try { refLevel(uid, n); } catch (e) { console.error('ref', e); } clanTrack(uid, type, n); clanWar(uid, type, info); try { npcTrack(uid, type, n, info); } catch (e) { console.error('npcq', e); } try { Tavern.track(uid, type, n, info || {}); } catch (e) { console.error('tavern track', e); } }; } // + клановые задания, война кланов, NPC
   if (Lottery) try { Lottery.track(uid, type, n, info || {}); } catch (e) { console.error('lottery track', e); }
 // Мета-игра: предметы, рынок, аукцион, батл-пасс, подписка, арена (server/meta.js)
+const Poll = require('./poll')({ store, getProfile: (u) => getProfile(u), lvlOf: (pr) => Math.max(1, ...Object.values(pr.chars || {}).map((c) => c.level || 1)) });
 const meta = createMeta({
+  Poll,
   get prof() { return typeof Craft === 'undefined' ? null : Craft; }, // профессии (server/craft.js)
   relAt: () => S.zbtReleased || S.releaseAt || 0, // сезон орденов — от релиза
   newbie: (pr) => isNewbie(pr), newbieItem: (p, pr, rar) => newbieItem(p, pr, rar), newbieView: (p, pr) => newbieView(p, pr), newbieClaim: (p, pr, l, id) => (id ? lvPendClaim(p, pr, id) : newbieClaim(p, pr, l)), // подарок новичку за первую неделю входов

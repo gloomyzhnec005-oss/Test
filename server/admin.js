@@ -1020,6 +1020,10 @@ module.exports = function createAdmin(ctx) {
     if (!botcastFn) return { error: 'Рассылка недоступна' };
     return botcastFn(text, !!d.test);
   }, (d) => `рассылка ботом${d.test ? ' (проба)' : ''} «${String(d.text || '').slice(0, 60)}»`));
+  // Опрос игроков (server/poll.js)
+  r.post('/poll', act(() => (ctx.poll ? ctx.poll().admin() : { error: 'Опросы недоступны' })));
+  r.post('/pollSet', act((d) => ctx.poll().set(d), (d) => `опрос «${String(d.q || '').slice(0, 60)}»`));
+  r.post('/pollStop', act(() => ctx.poll().stop(), () => 'опрос остановлен'));
   r.post('/spawn', act(spawn, (d) => `монстр ${d.type}`));
   r.post('/siegeNow', act(() => { ctx.Castle.startSiege(); return { text: 'Осада начата' }; }, () => 'осада замков'));
   r.post('/clearZone', act((d) => clearZone(d.zone), (d) => `очистка ${d.zone || 'всех зон'}`));

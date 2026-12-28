@@ -747,6 +747,9 @@ module.exports = function createMeta(deps) {
     },
     // Обмен осколков (15.12): 3 осколка ступенью ниже (любого мира) + золото → осколок, нужный рецепту
     // 27.12: какая вещь выйдет из чертежа — базовые свойства, классы, комплект; случайные свойства — числом
+    // Опрос игроков (server/poll.js): голос — +20 💎, с 5 уровня
+    poll(p) { return { poll: deps.Poll ? deps.Poll.view(p.uid) : null }; },
+    pollVote(p, d, pr) { if (!deps.Poll) return { error: 'Опроса нет' }; const r = deps.Poll.vote(p.uid, d); if (!r.error) { r.gems = pr.gems; refreshPlayer(p); } return r; },
     bpPreview(p, d) {
       const B = I.MATS[String(d.id || '')];
       if (!B || B.kind !== 'bp') return { error: 'Это не чертёж' };
