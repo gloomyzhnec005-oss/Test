@@ -316,8 +316,8 @@ const SKILLS = {
     const r = 150, amount = p.maxHp * 0.25;
     ctx.pushFx({ t: 'skill', s: 'shieldWall', from: p.id, x: p.x, y: p.y, r });
     const near = ctx.allies(p).filter((o) => o !== p && !o.dead && dist(o, p) <= r);
-    for (const o of near) ctx.giveShield(o, amount, now + 8000);
-    ctx.giveShield(p, near.length ? amount : amount * 2, now + 8000); // 27.12: один — барьер себе вдвое сильнее
+    for (const o of near) ctx.giveShield(o, amount, now + 8000, 0.4);
+    ctx.giveShield(p, near.length ? amount : amount * 1.5, now + 8000, 0.4); // один — барьер себе ×1,5 (28.12; было ×2); в PvP — не больше 40% здоровья
     return null;
   },
 

@@ -2702,10 +2702,10 @@ function takeCorpse(x, y, r, now) {
 }
 
 // Барьер, поглощающий урон (Брендан); суммируется, но не больше 60% здоровья цели
-function giveShield(o, amount, until) {
+function giveShield(o, amount, until, pvpCap = 0.6) {
   const now = Date.now();
   const cur = o.shieldUntil > now ? o.shieldHp : 0;
-  o.shieldHp = Math.min(o.maxHp * 0.6, cur + amount);
+  o.shieldHp = Math.min(o.maxHp * (inPvp(o) ? pvpCap : 0.6), cur + amount); // pvpCap — потолок барьера в PvP (Стена щитов — 40%, 28.12)
   o.shieldUntil = Math.max(o.shieldUntil || 0, until);
   fx.push({ t: 'shield', target: o.id, amount: Math.round(amount) });
   markDirty(o);
@@ -2905,7 +2905,7 @@ const skillCtx = {
   damageMonster: (p, m, dmg, o) => damageMonster(p, m, dmg * curSkillMul, o), // + уровень умения, которое сейчас применяется
   // Лечение умением: + половина Силы умений заклинателя, не больше +50% (щиты и снижение урона в % — без усиления)
   healPlayer: (p, amount, ...a) => { if (curCaster && hostile(curCaster, p)) return; healPlayer(p, amount * curSkillMul * (curCaster && curCaster.gear && curCaster.gear.skill > 0 ? 1 + Math.min(0.5, curCaster.gear.skill / 200) : 1) * (inPvp(p) ? PVP_HEAL_K : 1), ...a); }, // врагов не лечим; в PvP — вдвое слабее
-  allies, knockback, addTotem, addGround, takeCorpse: (x, y, r, now) => takeCorpse(x, y, r, now) || arenaCorpse(), giveShield: (o, amount, until) => giveShield(o, amount * curSkillMul, until), addPet, removePet,
+  allies, knockback, addTotem, addGround, takeCorpse: (x, y, r, now) => takeCorpse(x, y, r, now) || arenaCorpse(), giveShield: (o, amount, until, cap) => giveShield(o, amount * curSkillMul, until, cap), addPet, removePet,
   isSolidAt: (x, y) => world.isSolidAt(x, y),
   monsterDef: (m) => C.MONSTERS[m.type] || {},
   pushFx: (f) => fx.push(f),
