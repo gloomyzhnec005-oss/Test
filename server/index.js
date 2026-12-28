@@ -2189,8 +2189,8 @@ function playerEffects(p, now = Date.now()) {
 }
 const dmgMult = (p, now = Date.now()) => {
   const ps = passiveOf(p);
-  return (p.roarUntil > now ? 1.4 : 1) * (p.frenzyUntil > now ? 1.5 : 1) * (p.linkUntil > now ? 1.3 : 1)
-    * (p.pactUntil > now && p.pactType === 'fury' ? 1.5 : 1) * (p.blessUntil > now ? 1.2 : 1)
+  return (p.roarUntil > now ? 1.25 : 1) * (p.frenzyUntil > now ? 1.3 : 1) /* 28.12: рёв 1,4→1,25, неистовство 1,5→1,3 (редкие герои были сильнее легендарных) */ * (p.linkUntil > now ? 1.3 : 1)
+    * (p.pactUntil > now && p.pactType === 'fury' ? 1.35 : 1) /* 28.12: было 1,5 */ * (p.blessUntil > now ? 1.2 : 1)
     * (p.songUntil > now ? 1 + 0.15 * (p.songPw || 1) : 1) // песнь вдохновения Джакомо
     * (p.cryUntil > now ? 1.2 : 1) // клич валькирии
     * (p.weakUntil > now ? 0.7 : 1) // проклятие слабости монстров
