@@ -352,7 +352,9 @@ app.get('/api/news', (req, res) => res.json({ list: NEWS.filter(newsShown).slice
 setInterval(() => {
   const m = /^https:\/\/t\.me\/([A-Za-z0-9_]{4,64})$/.exec(S.channel || '');
   if (!bot || !m) return;
-  for (const n of NEWS) {
+  let CH = {}; try { CH = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, 'news_chan.json'), 'utf8')); } catch { /* нет файла */ }
+  for (const n0 of NEWS) {
+    const n = CH[n0.id] ? { ...n0, chanAt: CH[n0.id].at, chanText: CH[n0.id].text } : n0; // текст для канала — в news_chan.json (только русский, без перевода)
     if (!n.chanText || !n.chanAt || (S.newsChan || {})[n.id]) continue;
     const t = Date.parse(n.chanAt + ':00+03:00'), now = Date.now();
     if (!(t <= now)) continue;
