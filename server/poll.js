@@ -14,6 +14,7 @@ module.exports = function createPoll({ store, getProfile, lvlOf }) {
   function vote(uid, d) {
     const c = live(), pr = getProfile(uid);
     if (!c || d.id !== c.id) return { error: 'Опрос уже закончился' };
+    if (!/^tg\d+$/.test(uid)) return { error: 'Голосовать можно в игре через Telegram' };
     if (lvlOf(pr) < MIN_LV) return { error: `Голосовать можно с ${MIN_LV} уровня` };
     const V = (st.votes[c.id] ??= {});
     if (V[uid]) return { error: 'Вы уже проголосовали' };
