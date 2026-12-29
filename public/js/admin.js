@@ -1098,6 +1098,10 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
         <p class="muted">Особые задания «Подпишитесь на канал» / «Вступите в чат» — награда в самоцветах (0 — задания нет). Чтобы бот проверял подписку,
           добавьте бота администратором канала и участником чата; иначе награда выдаётся через 15 с после перехода — «на честность».</p>
         <div class="row"><label>💎 за канал</label><input id="sSpChannel" type="number" min="0" max="1000" value="${s.spChannel ?? 150}"><label>💎 за чат</label><input id="sSpChat" type="number" min="0" max="1000" value="${s.spChat ?? 50}"><label>💎 за чат замечаний</label><input id="sSpBug" type="number" min="0" max="1000" value="${s.spBug ?? 50}"></div></div>
+      <div class="card"><h3>🎁 Бонус новичка: GRAM за 20 уровень</h3><p class="muted">Новым аккаунтам Telegram (созданным с 29.12) — один раз, сразу на счёт.
+        Вывод — как у призов: через 3 дня и не раньше 7-го дня аккаунта (с 20 уровня, минимум 1 GRAM, комиссия вывода — как обычно).
+        Один на человека: при первом выводе бонус закрепляется за кошельком; второй аккаунт с тем же кошельком бонус теряет. 0 — выключен.</p>
+        <div class="row"><label>GRAM</label><input id="sNbGram" type="number" min="0" max="10" step="0.1" value="${s.nbGram ?? 1}"></div></div>
       <div class="card"><h3>⭐ Особые задания партнёров</h3><p class="muted">Блогеры, каналы, игры — задание в «Квестах» → «Особые», один раз на аккаунт. По одному на строку:
         <b>Название | описание | ссылка | самоцветы</b> (описание можно пропустить: «Название | ссылка | самоцветы»). До 10, награда 1–500 💎.
         Подписку бот проверит, только если он администратор того канала; иначе — через 15 с после перехода.<br>
@@ -1118,7 +1122,7 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
     drawPoll();
     $('bcBtn').onclick = async () => { const r2 = await api('broadcast', { text: $('bcText').value }); if (!r2.error) $('bcText').value = ''; };
     $('cSave').onclick = async () => {
-      await api('settings', { set: { motd: $('sMotd').value, channel: $('sChannel').value, chat: $('sChat').value, bugChat: $('sBug').value, spBug: $('sSpBug').value, partners: $('sPartners').value, partnerApi: $('sPartnerApi').value, spChannel: $('sSpChannel').value, spChat: $('sSpChat').value, special: $('sSpecial').value } });
+      await api('settings', { set: { motd: $('sMotd').value, channel: $('sChannel').value, chat: $('sChat').value, bugChat: $('sBug').value, spBug: $('sSpBug').value, nbGram: $('sNbGram').value, partners: $('sPartners').value, partnerApi: $('sPartnerApi').value, spChannel: $('sSpChannel').value, spChat: $('sSpChat').value, special: $('sSpecial').value } });
       drawComm();
     };
     $('botcastTest').onclick = async () => { const t = $('botcastText').value.trim(); if (!t) return toast('Напишите текст', true); await api('botcast', { text: t, test: true }); };

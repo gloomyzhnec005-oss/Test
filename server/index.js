@@ -231,6 +231,28 @@ function refReward(inv, r, why) {
   notifyUid(inv, `👥 ${why}: ${r.gems ? `+${r.gems} 💎` : ''}${r.itemSpins ? ` +${r.itemSpins} призыва снаряжения` : ''}`);
   refreshUid(inv);
 }
+// 29.12: бонус новичка — 1 GRAM за 20 уровень (сумма — админка → «Общение», 0 — выключен). Только аккаунты Telegram,
+// созданные с 29.12; один раз. Зачисляется сразу, к выводу — как приз (3 дня) и не раньше 7-го дня аккаунта (общее правило вывода).
+// Один на человека: бонус закрепляется за кошельком при первом выводе (server/trade.js → gramWithdraw)
+const NB_GRAM = { lvl: 20, from: Date.parse('2026-12-29T00:00:00+03:00') };
+// Строка «Пути новичка»: сумма, уровень, получен ли и с какого времени можно вывести
+function nbGramView(p, pr) {
+  const amt = S.nbGram ?? 1;
+  if (!pr.nbGramAt && (!(amt > 0) || !/^tg\d+$/.test(p.uid) || (pr.created || 0) < NB_GRAM.from)) return null;
+  const wdAt = pr.nbGramAt ? Math.max(pr.nbGramAt + 3 * 864e5, (pr.created || 0) + 7 * 864e5) : 0;
+  return { amt: pr.nbGramA ? pr.nbGramA / 1e9 : amt, lvl: NB_GRAM.lvl, got: !!pr.nbGramAt, wdIn: Math.max(0, wdAt - Date.now()), void: pr.nbGramW === 'void' };
+}
+function nbGram(uid, lvl) {
+  const amt = S.nbGram ?? 1;
+  if (!(amt > 0) || lvl < NB_GRAM.lvl || !/^tg\d+$/.test(uid)) return;
+  const pr = profiles[uid];
+  if (!pr || pr.nbGramAt || pr.banned || (pr.created || 0) < NB_GRAM.from) return;
+  pr.nbGramAt = Date.now(); pr.nbGramA = Math.round(amt * 1e9);
+  Trade.grant(uid, pr.nbGramA, 'prize', `Бонус новичка: ${NB_GRAM.lvl} уровень`);
+  const days = Math.max(3, Math.ceil(((pr.created || Date.now()) + 7 * 864e5 - Date.now()) / 864e5));
+  notifyUid(uid, `🎁 +${amt} GRAM за ${NB_GRAM.lvl} уровень! Он уже на счёте. Вывести можно через ${days} дн. Бонус — один на кошелёк: если этот кошелёк уже получал бонус с другого аккаунта, бонус спишется.`);
+  refreshUid(uid);
+}
 function refLevel(uid, lvl) {
   const pr = profiles[uid]; if (!pr || !pr.refBy) return;
   const who = pr.name || 'Друг';
@@ -1098,7 +1120,7 @@ const inPartyNear = (uid) => {
     track(uid, t2, n, info);
     try { NY.track(uid, t2, n, info || {}); } catch (e) { console.error('ny track', e); } // 17.12: Санта не получал убийства в группе («Праздник для всех», «Отряд»)
   }
-  if (type === 'level') try { refLevel(uid, n); } catch (e) { console.error('ref', e); } clanTrack(uid, type, n); clanWar(uid, type, info); try { npcTrack(uid, type, n, info); } catch (e) { console.error('npcq', e); } try { Tavern.track(uid, type, n, info || {}); } catch (e) { console.error('tavern track', e); } }; } // + клановые задания, война кланов, NPC
+  if (type === 'level') { try { refLevel(uid, n); } catch (e) { console.error('ref', e); } try { nbGram(uid, n); } catch (e) { console.error('nbGram', e); } } clanTrack(uid, type, n); clanWar(uid, type, info); try { npcTrack(uid, type, n, info); } catch (e) { console.error('npcq', e); } try { Tavern.track(uid, type, n, info || {}); } catch (e) { console.error('tavern track', e); } }; } // + клановые задания, война кланов, NPC
   if (Lottery) try { Lottery.track(uid, type, n, info || {}); } catch (e) { console.error('lottery track', e); }
 // Мета-игра: предметы, рынок, аукцион, батл-пасс, подписка, арена (server/meta.js)
 const Poll = require('./poll')({ store, getProfile: (u) => getProfile(u), lvlOf: (pr) => Math.max(1, ...Object.values(pr.chars || {}).map((c) => c.level || 1)) });
@@ -3091,7 +3113,7 @@ function newbieView(p, pr) {
   const nb = isNewbie(pr), pend = lvPendView(pr);
   const show = pend.length > 0 || (nb && (steps.some((x) => x.state !== 'got') || half > 0 || !pr.week1 || pr.xpNew > Date.now()));
   return { show, nb, pend, level: L, steps: nb ? steps : [], ready: (nb ? steps.filter((x) => x.state === 'ready').length : 0) + pend.length, xpLeft: pr.xpNew > Date.now() ? pr.xpNew - Date.now() : 0,
-    half, halfPrice: Wish.GEMS_PER_WISH / 2, week: pr.week1 ? 'got' : 'wait', streak: meta.loginStreak ? meta.loginStreak(pr) : 0 };
+    half, halfPrice: Wish.GEMS_PER_WISH / 2, week: pr.week1 ? 'got' : 'wait', streak: meta.loginStreak ? meta.loginStreak(pr) : 0, gram: nbGramView(p, pr) };
 }
 function newbieClaim(p, pr, lvl) {
   if (!isNewbie(pr)) return { error: 'Награды новичка — только для новых игроков' };
