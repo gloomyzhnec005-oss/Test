@@ -1768,6 +1768,47 @@
         Town.open('📰 Обновления', box);
       }
       window.openNews = openNews;
+      // ---------- Опрос игроков (server/poll.js): за голос +20 💎, с 5 уровня; сам открывается раз на опрос ----------
+      async function openPoll(auto) {
+        const r = await Bag.act('poll', {}).catch(() => null), P = r && r.poll;
+        window.POLL = P || null;
+        if (!P) { if (!auto) Town.toast('Сейчас опроса нет'); return; }
+        let seen = ''; try { seen = localStorage.getItem('pollSeen') || ''; } catch { /* приватный режим */ }
+        if (auto && (P.voted || seen === P.id)) return;
+        try { localStorage.setItem('pollSeen', P.id); } catch { /* приватный режим */ }
+        const box = document.createElement('div'); box.className = 'poll-box';
+        const left = Math.max(1, Math.ceil((P.until - Date.now()) / 36e5));
+        const pick = new Set();
+        const draw = () => {
+          box.innerHTML = `<p class="poll-q"></p><small class="muted">${P.multi ? 'Можно выбрать несколько вариантов' : 'Выберите один вариант'} · до конца ${left > 48 ? Math.ceil(left / 24) + ' дн.' : left + ' ч'}</small><div class="poll-opts"></div>`;
+          box.querySelector('.poll-q').textContent = P.q;
+          const L = box.querySelector('.poll-opts');
+          P.opts.forEach((t, i) => {
+            const b = document.createElement('button');
+            const mine = P.voted ? P.voted.includes(i) : pick.has(i);
+            b.className = 'l2-btn wide poll-opt' + (mine ? ' primary' : '');
+            b.textContent = (mine ? '✅ ' : '') + t;
+            b.disabled = !!P.voted;
+            b.onclick = () => { if (!P.multi) pick.clear(); if (pick.has(i)) pick.delete(i); else pick.add(i); draw(); };
+            L.append(b);
+          });
+          const go = document.createElement('button');
+          go.className = 'l2-btn primary wide';
+          go.textContent = P.voted ? '✅ Спасибо, ваш голос учтён' : `🗳 Голосовать (+${P.gems} 💎)`;
+          go.disabled = !!P.voted || !pick.size;
+          go.onclick = async () => {
+            const res = await Bag.act('pollVote', { id: P.id, pick: [...pick] });
+            Town.toast((res && (res.error || res.toast)) || 'Нет связи', !!(res && res.error)); if (res && !res.error) Bag.refresh();
+            if (res && !res.error) { P.voted = res.voted; window.POLL = P; draw(); }
+          };
+          box.append(go);
+          if (!P.voted) { const h = document.createElement('small'); h.className = 'muted'; h.textContent = `Голосовать можно с ${P.minLv} уровня, один раз на аккаунт.`; box.append(h); }
+        };
+        draw();
+        Town.open('🗳 Опрос', box);
+      }
+      window.openPoll = openPoll;
+      (function pollWhenFree(n) { setTimeout(() => { if ((document.querySelector('.sheet:not(.hidden)') || document.querySelector('.tut')) && n < 30) pollWhenFree(n + 1); else openPoll(true); }, n ? 6000 : 15000); })(0);
       // Не поверх других окон (награда за вход и т. п.): ждём, пока игрок их закроет
       (function newsWhenFree(n) { setTimeout(() => { if (document.querySelector('.sheet:not(.hidden)') && n < 20) newsWhenFree(n + 1); else openNews(true); }, n ? 6000 : 4000); })(0);
       const menuSheet = (title, rows) => { const box = document.createElement('div'); box.className = 'nav-menu'; rows.forEach((r) => box.append(menuRow(...r))); Town.open(title, box); };
@@ -1929,6 +1970,7 @@
               ['friends', 'Друзья', 'Заявки, кто в игре, телепорт к другу', () => openFriends()],
             ]],
             ['🎁 Награды', [
+              ...(window.POLL && !window.POLL.voted ? [['events', `🗳 Опрос +${window.POLL.gems} 💎`, String(window.POLL.q).replace(/[<>&]/g, ""), () => openPoll()]] : []),
               ...(window.NEWBIE && window.NEWBIE.show ? [['events', (window.NEWBIE.nb ? (window.NEWBIE.ready ? '🌱 Путь новичка 🎁' : '🌱 Путь новичка') : '🎁 Награды за уровень'), window.NEWBIE.nb ? 'Награды за 5, 10, 15 и 20 уровень' : 'Заберите награды за новые уровни', () => Town.openPlace('newbie')]] : []),
               ['events', 'Награда за вход', 'Каждый день, 7 дней подряд', () => Town.openPlace('login')],
               ['pass', 'Сезонные ордена', 'Награды сезона и бонусы', () => Town.openPlace('pass')],

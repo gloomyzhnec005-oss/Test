@@ -753,6 +753,7 @@ window.Town = (() => {
       const okLv = g.level >= g.wLevel, okAge = g.ageDays >= g.wAgeDays, okSum = g.free >= g.wMin;
       const req = (ok, t) => `<li class="${ok ? 'ok' : 'bad'}">${ok ? '✅' : '⛔'} ${t}</li>`;
       const box = el(`<ul class="gram-req">${req(okLv, `Герой ${g.wLevel}+ уровня (у вас ${g.level})`)}${req(okAge, `Аккаунту ${g.wAgeDays}+ дней (вам ${g.ageDays})`)}${req(okSum, `К выводу не меньше ${gfmt(g.wMin)} GRAM (у вас ${gfmt(g.free)})`)}</ul>
+        ${g.nb ? `<p class="sheet-hint">🎁 Бонус новичка (${gfmt(g.nb)} GRAM) — один на человека: при выводе он закрепится за этим кошельком. Если кошелёк уже получал бонус с другого аккаунта — бонус спишется, остальные GRAM останутся.</p>` : ''}
         <p class="sheet-hint">Комиссия вывода ${Math.round(g.wFee * 100)}%. Выплаты — вручную, ежедневно с 20:00 до 24:00 МСК. Одна заявка за раз.</p>
         <p class="sheet-hint">⚠️ Только личный кошелёк — Tonkeeper, MyTonWallet, Wallet в Telegram. Не указывайте адрес биржи: без комментария (memo) биржа не зачислит перевод и деньги потеряются.</p>
         <div class="tw-form"><input class="amt" type="number" min="${g.wMin / 1e9}" max="${g.free / 1e9}" step="0.01" inputmode="decimal" value="${(Math.floor(g.free / 1e7) / 100).toFixed(2)}" placeholder="Сумма, GRAM">
@@ -1419,6 +1420,9 @@ window.Town = (() => {
         <span class="nb-ic">${x.icon}</span><div class="nb-txt"><b>${x.lvl} уровень · ${x.name}</b><small>${x.lvl === 5 && N.xpLeft ? `Идёт: ещё ${hrs(N.xpLeft)}` : x.desc}</small></div>
         ${x.state === 'ready' ? `<button class="l2-btn nb-go" data-l="${x.lvl}">Забрать</button>` : x.state === 'got' ? '<i class="nb-ok">✔</i>' : `<em class="nb-lock">🔒 ${x.lvl} ур.</em>`}
       </div>`).join('')}
+      ${N.gram ? `<div class="nb-step ${N.gram.got ? 'got' : ''}"><span class="nb-ic">🎁</span><div class="nb-txt"><b>${N.gram.lvl} уровень · ${N.gram.amt} GRAM</b><small>${N.gram.void ? 'Бонус списан: кошелёк уже получал его с другого аккаунта'
+        : N.gram.got ? (N.gram.wdIn ? `На счёте. Вывод — через ${hrs(N.gram.wdIn)}` : 'На счёте — можно вывести') : 'Зачисляется сразу. Вывод — с 7-го дня аккаунта. Один на человека (по кошельку вывода)'}</small></div>
+        ${N.gram.got ? '<i class="nb-ok">✔</i>' : `<em class="nb-lock">🔒 ${N.gram.lvl} ур.</em>`}</div>` : ''}
       <div class="nb-step ${N.half ? 'ready' : 'got'}"><span class="nb-ic">🔥</span><div class="nb-txt"><b>Призывы героя за полцены</b><small>${N.half ? `Ещё ${N.half} шт. по ${N.halfPrice} 💎` : 'Использованы'}</small></div>
         ${N.half ? '<button class="l2-btn" data-a="gacha">Призыв</button>' : '<i class="nb-ok">✔</i>'}</div>
       <div class="nb-step ${N.week === 'got' ? 'got' : ''}"><span class="nb-ic">🖼️</span><div class="nb-txt"><b>7 дней входа подряд</b><small>${N.week === 'got' ? 'Рамка первопроходца и мифическая вещь получены' : `Рамка первопроходца и мифическая вещь · серия ${N.streak} из 7`}</small></div>

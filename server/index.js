@@ -158,6 +158,7 @@ const perf = { lagP50: 0, lagP99: 0, lagMax: 0, cpu: 0 };
     h.reset(); cpu0 = process.cpuUsage(); t0 = Date.now();
   }, 10000).unref(); }
 admin.ctx.perf = () => perf;
+admin.ctx.poll = () => Poll;
 admin.ctx.econ = Econ;
 const S = admin.settings;
 if (!S.bal2Mig) { S.bal2 = true; S.bal2Mig = 1; admin.saveSettings(); } // ЗБТ: новый баланс включён сразу (выключить можно в админке)
@@ -229,6 +230,28 @@ function refReward(inv, r, why) {
   ip.refEarned = (ip.refEarned || 0) + (r.gems || 0);
   notifyUid(inv, `👥 ${why}: ${r.gems ? `+${r.gems} 💎` : ''}${r.itemSpins ? ` +${r.itemSpins} призыва снаряжения` : ''}`);
   refreshUid(inv);
+}
+// 29.12: бонус новичка — 1 GRAM за 20 уровень (сумма — админка → «Общение», 0 — выключен). Только аккаунты Telegram,
+// созданные с 29.12; один раз. Зачисляется сразу, к выводу — как приз (3 дня) и не раньше 7-го дня аккаунта (общее правило вывода).
+// Один на человека: бонус закрепляется за кошельком при первом выводе (server/trade.js → gramWithdraw)
+const NB_GRAM = { lvl: 20, from: Date.parse('2026-12-29T00:00:00+03:00') };
+// Строка «Пути новичка»: сумма, уровень, получен ли и с какого времени можно вывести
+function nbGramView(p, pr) {
+  const amt = S.nbGram ?? 1;
+  if (!pr.nbGramAt && (!(amt > 0) || !/^tg\d+$/.test(p.uid) || (pr.created || 0) < NB_GRAM.from)) return null;
+  const wdAt = pr.nbGramAt ? Math.max(pr.nbGramAt + 3 * 864e5, (pr.created || 0) + 7 * 864e5) : 0;
+  return { amt: pr.nbGramA ? pr.nbGramA / 1e9 : amt, lvl: NB_GRAM.lvl, got: !!pr.nbGramAt, wdIn: Math.max(0, wdAt - Date.now()), void: pr.nbGramW === 'void' };
+}
+function nbGram(uid, lvl) {
+  const amt = S.nbGram ?? 1;
+  if (!(amt > 0) || lvl < NB_GRAM.lvl || !/^tg\d+$/.test(uid)) return;
+  const pr = profiles[uid];
+  if (!pr || pr.nbGramAt || pr.banned || (pr.created || 0) < NB_GRAM.from) return;
+  pr.nbGramAt = Date.now(); pr.nbGramA = Math.round(amt * 1e9);
+  Trade.grant(uid, pr.nbGramA, 'prize', `Бонус новичка: ${NB_GRAM.lvl} уровень`);
+  const days = Math.max(3, Math.ceil(((pr.created || Date.now()) + 7 * 864e5 - Date.now()) / 864e5));
+  notifyUid(uid, `🎁 +${amt} GRAM за ${NB_GRAM.lvl} уровень! Он уже на счёте. Вывести можно через ${days} дн. Бонус — один на кошелёк: если этот кошелёк уже получал бонус с другого аккаунта, бонус спишется.`);
+  refreshUid(uid);
 }
 function refLevel(uid, lvl) {
   const pr = profiles[uid]; if (!pr || !pr.refBy) return;
@@ -329,7 +352,9 @@ app.get('/api/news', (req, res) => res.json({ list: NEWS.filter(newsShown).slice
 setInterval(() => {
   const m = /^https:\/\/t\.me\/([A-Za-z0-9_]{4,64})$/.exec(S.channel || '');
   if (!bot || !m) return;
-  for (const n of NEWS) {
+  let CH = {}; try { CH = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, 'news_chan.json'), 'utf8')); } catch { /* нет файла */ }
+  for (const n0 of NEWS) {
+    const n = CH[n0.id] ? { ...n0, chanAt: CH[n0.id].at, chanText: CH[n0.id].text } : n0; // текст для канала — в news_chan.json (только русский, без перевода)
     if (!n.chanText || !n.chanAt || (S.newsChan || {})[n.id]) continue;
     const t = Date.parse(n.chanAt + ':00+03:00'), now = Date.now();
     if (!(t <= now)) continue;
@@ -1097,10 +1122,12 @@ const inPartyNear = (uid) => {
     track(uid, t2, n, info);
     try { NY.track(uid, t2, n, info || {}); } catch (e) { console.error('ny track', e); } // 17.12: Санта не получал убийства в группе («Праздник для всех», «Отряд»)
   }
-  if (type === 'level') try { refLevel(uid, n); } catch (e) { console.error('ref', e); } clanTrack(uid, type, n); clanWar(uid, type, info); try { npcTrack(uid, type, n, info); } catch (e) { console.error('npcq', e); } try { Tavern.track(uid, type, n, info || {}); } catch (e) { console.error('tavern track', e); } }; } // + клановые задания, война кланов, NPC
+  if (type === 'level') { try { refLevel(uid, n); } catch (e) { console.error('ref', e); } try { nbGram(uid, n); } catch (e) { console.error('nbGram', e); } } clanTrack(uid, type, n); clanWar(uid, type, info); try { npcTrack(uid, type, n, info); } catch (e) { console.error('npcq', e); } try { Tavern.track(uid, type, n, info || {}); } catch (e) { console.error('tavern track', e); } }; } // + клановые задания, война кланов, NPC
   if (Lottery) try { Lottery.track(uid, type, n, info || {}); } catch (e) { console.error('lottery track', e); }
 // Мета-игра: предметы, рынок, аукцион, батл-пасс, подписка, арена (server/meta.js)
+const Poll = require('./poll')({ store, getProfile: (u) => getProfile(u), lvlOf: (pr) => Math.max(1, ...Object.values(pr.chars || {}).map((c) => c.level || 1)) });
 const meta = createMeta({
+  Poll,
   get prof() { return typeof Craft === 'undefined' ? null : Craft; }, // профессии (server/craft.js)
   relAt: () => S.zbtReleased || S.releaseAt || 0, // сезон орденов — от релиза
   newbie: (pr) => isNewbie(pr), newbieItem: (p, pr, rar) => newbieItem(p, pr, rar), newbieView: (p, pr) => newbieView(p, pr), newbieClaim: (p, pr, l, id) => (id ? lvPendClaim(p, pr, id) : newbieClaim(p, pr, l)), // подарок новичку за первую неделю входов
@@ -2189,8 +2216,8 @@ function playerEffects(p, now = Date.now()) {
 }
 const dmgMult = (p, now = Date.now()) => {
   const ps = passiveOf(p);
-  return (p.roarUntil > now ? 1.4 : 1) * (p.frenzyUntil > now ? 1.5 : 1) * (p.linkUntil > now ? 1.3 : 1)
-    * (p.pactUntil > now && p.pactType === 'fury' ? 1.5 : 1) * (p.blessUntil > now ? 1.2 : 1)
+  return (p.roarUntil > now ? 1.25 : 1) * (p.frenzyUntil > now ? 1.3 : 1) /* 28.12: рёв 1,4→1,25, неистовство 1,5→1,3 (редкие герои были сильнее легендарных) */ * (p.linkUntil > now ? 1.3 : 1)
+    * (p.pactUntil > now && p.pactType === 'fury' ? 1.35 : 1) /* 28.12: было 1,5 */ * (p.blessUntil > now ? 1.2 : 1)
     * (p.songUntil > now ? 1 + 0.15 * (p.songPw || 1) : 1) // песнь вдохновения Джакомо
     * (p.cryUntil > now ? 1.2 : 1) // клич валькирии
     * (p.weakUntil > now ? 0.7 : 1) // проклятие слабости монстров
@@ -2702,10 +2729,10 @@ function takeCorpse(x, y, r, now) {
 }
 
 // Барьер, поглощающий урон (Брендан); суммируется, но не больше 60% здоровья цели
-function giveShield(o, amount, until) {
+function giveShield(o, amount, until, pvpCap = 0.6) {
   const now = Date.now();
   const cur = o.shieldUntil > now ? o.shieldHp : 0;
-  o.shieldHp = Math.min(o.maxHp * 0.6, cur + amount);
+  o.shieldHp = Math.min(o.maxHp * (inPvp(o) ? pvpCap : 0.6), cur + amount); // pvpCap — потолок барьера в PvP (Стена щитов — 40%, 28.12)
   o.shieldUntil = Math.max(o.shieldUntil || 0, until);
   fx.push({ t: 'shield', target: o.id, amount: Math.round(amount) });
   markDirty(o);
@@ -2905,7 +2932,7 @@ const skillCtx = {
   damageMonster: (p, m, dmg, o) => damageMonster(p, m, dmg * curSkillMul, o), // + уровень умения, которое сейчас применяется
   // Лечение умением: + половина Силы умений заклинателя, не больше +50% (щиты и снижение урона в % — без усиления)
   healPlayer: (p, amount, ...a) => { if (curCaster && hostile(curCaster, p)) return; healPlayer(p, amount * curSkillMul * (curCaster && curCaster.gear && curCaster.gear.skill > 0 ? 1 + Math.min(0.5, curCaster.gear.skill / 200) : 1) * (inPvp(p) ? PVP_HEAL_K : 1), ...a); }, // врагов не лечим; в PvP — вдвое слабее
-  allies, knockback, addTotem, addGround, takeCorpse: (x, y, r, now) => takeCorpse(x, y, r, now) || arenaCorpse(), giveShield: (o, amount, until) => giveShield(o, amount * curSkillMul, until), addPet, removePet,
+  allies, knockback, addTotem, addGround, takeCorpse: (x, y, r, now) => takeCorpse(x, y, r, now) || arenaCorpse(), giveShield: (o, amount, until, cap) => giveShield(o, amount * curSkillMul, until, cap), addPet, removePet,
   isSolidAt: (x, y) => world.isSolidAt(x, y),
   monsterDef: (m) => C.MONSTERS[m.type] || {},
   pushFx: (f) => fx.push(f),
@@ -3088,7 +3115,7 @@ function newbieView(p, pr) {
   const nb = isNewbie(pr), pend = lvPendView(pr);
   const show = pend.length > 0 || (nb && (steps.some((x) => x.state !== 'got') || half > 0 || !pr.week1 || pr.xpNew > Date.now()));
   return { show, nb, pend, level: L, steps: nb ? steps : [], ready: (nb ? steps.filter((x) => x.state === 'ready').length : 0) + pend.length, xpLeft: pr.xpNew > Date.now() ? pr.xpNew - Date.now() : 0,
-    half, halfPrice: Wish.GEMS_PER_WISH / 2, week: pr.week1 ? 'got' : 'wait', streak: meta.loginStreak ? meta.loginStreak(pr) : 0 };
+    half, halfPrice: Wish.GEMS_PER_WISH / 2, week: pr.week1 ? 'got' : 'wait', streak: meta.loginStreak ? meta.loginStreak(pr) : 0, gram: nbGramView(p, pr) };
 }
 function newbieClaim(p, pr, lvl) {
   if (!isNewbie(pr)) return { error: 'Награды новичка — только для новых игроков' };

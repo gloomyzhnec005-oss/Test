@@ -1020,6 +1020,10 @@ module.exports = function createAdmin(ctx) {
     if (!botcastFn) return { error: 'Рассылка недоступна' };
     return botcastFn(text, !!d.test);
   }, (d) => `рассылка ботом${d.test ? ' (проба)' : ''} «${String(d.text || '').slice(0, 60)}»`));
+  // Опрос игроков (server/poll.js)
+  r.post('/poll', act(() => (ctx.poll ? ctx.poll().admin() : { error: 'Опросы недоступны' })));
+  r.post('/pollSet', act((d) => ctx.poll().set(d), (d) => `опрос «${String(d.q || '').slice(0, 60)}»`));
+  r.post('/pollStop', act(() => ctx.poll().stop(), () => 'опрос остановлен'));
   r.post('/spawn', act(spawn, (d) => `монстр ${d.type}`));
   r.post('/siegeNow', act(() => { ctx.Castle.startSiege(); return { text: 'Осада начата' }; }, () => 'осада замков'));
   r.post('/clearZone', act((d) => clearZone(d.zone), (d) => `очистка ${d.zone || 'всех зон'}`));
@@ -1062,6 +1066,7 @@ module.exports = function createAdmin(ctx) {
       const tme = (v) => { const m = String(v || '').trim().match(/^(?:https?:\/\/)?(?:t\.me\/|@)?([A-Za-z0-9_+\/-]{4,64})$/); return m ? `https://t.me/${m[1]}` : ''; };
       for (const k of ['channel', 'chat', 'bugChat']) if (d.set[k] !== undefined) settings[k] = tme(d.set[k]);
       for (const k of ['spChannel', 'spChat', 'spBug']) if (d.set[k] !== undefined) settings[k] = num(d.set[k], 0, 1000, 0);
+      if (d.set.nbGram !== undefined) settings.nbGram = num(d.set.nbGram, 0, 10, 1); // бонус новичка за 20 уровень, GRAM (0 — выключен)
       // Особые задания партнёров/блогеров: «Название | описание | ссылка | самоцветы» (до 10, награда 1–500)
       if (d.set.special !== undefined) {
         const url = (v) => { v = String(v || '').trim(); if (/^https:\/\/[^\s<>"']{4,300}$/.test(v)) return v; return tme(v); };

@@ -1048,6 +1048,31 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
   }
 
   // ---------- 📣 Игрокам: рассылка, посты «Обновлений», перерыв, сообщение при входе, канал, партнёры ----------
+  // Опрос игроков (server/poll.js): вопрос, варианты, срок; итоги — всего, платившие / нет, до 30 ур. / 30+
+  async function drawPoll() {
+    const host = $('tab-comm'); if (!host) return;
+    const r = await api('poll'); if (r.error) return;
+    const c = document.createElement('div'); c.className = 'card';
+    const res = (x) => {
+      if (!x) return '';
+      const tot = Math.max(1, x.n.reduce((a, o) => a + o.all, 0)), pct = (v, t) => (t ? Math.round((v / t) * 100) : 0) + '%';
+      const pv = Math.max(1, x.n.reduce((a, o) => a + o.pay, 0)), fv = Math.max(1, x.n.reduce((a, o) => a + o.free, 0));
+      return `<p><b>${esc(x.q)}</b> <span class="tag">${x.stopped ? 'закончен' : 'идёт до ' + new Date(x.until).toLocaleString('ru-RU', { timeZone: 'Europe/Moscow' }) + ' МСК'}</span><br>
+        <span class="muted">Проголосовали: ${x.voters} (платившие: ${x.pay}) · выдано ${x.voters * 20} 💎</span></p>
+        <table class="tbl"><tr><th>Вариант</th><th>Всего</th><th>Платившие</th><th>Не платившие</th><th>До 30 ур.</th><th>30+ ур.</th></tr>
+        ${x.opts.map((o, i) => { const n = x.n[i]; return `<tr><td>${esc(o)}</td><td><b>${pct(n.all, tot)}</b> (${n.all})</td><td>${pct(n.pay, pv)}</td><td>${pct(n.free, fv)}</td><td>${n.lo}</td><td>${n.hi}</td></tr>`; }).join('')}</table>`;
+    };
+    c.innerHTML = `<h3>🗳 Опрос игроков</h3><p class="muted">Окно опроса само откроется у игроков 5+ уровня (один раз), строка — в меню «Игра» → «Награды». За голос — 20 💎, один голос на аккаунт.
+      Новый опрос заменяет идущий (итоги идущего сохранятся ниже).</p>
+      ${r.live ? res(r.cur) + '<div class="row"><button id="pollStop" class="btn">Остановить опрос</button></div>' : ''}
+      <div class="row"><label>Вопрос</label><input id="pollQ" class="wide" maxlength="200" placeholder="Как вам идея: возвышение героев (звёзды)?"></div>
+      <div class="row"><label>Варианты</label><textarea id="pollO" class="wide" rows="4" placeholder="По одному на строку, от 2 до 8"></textarea></div>
+      <div class="row"><label><input id="pollM" type="checkbox"> несколько вариантов</label><label>Дней</label><input id="pollD" type="number" min="1" max="30" value="3"><button id="pollGo" class="btn primary">Запустить опрос</button></div>
+      ${(r.past || []).length ? '<h4>Прошлые опросы</h4>' + r.past.map(res).join('') : ''}`;
+    host.prepend(c);
+    $('pollGo').onclick = async () => { const x = await api('pollSet', { q: $('pollQ').value, opts: $('pollO').value, multi: $('pollM').checked, days: $('pollD').value }); if (!x.error) drawComm(); };
+    if ($('pollStop')) $('pollStop').onclick = async () => { if (!confirm('Остановить опрос?')) return; const x = await api('pollStop'); if (!x.error) drawComm(); };
+  }
   async function drawComm() {
     const r = await api('settings');
     if (r.error) return;
@@ -1073,6 +1098,10 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
         <p class="muted">Особые задания «Подпишитесь на канал» / «Вступите в чат» — награда в самоцветах (0 — задания нет). Чтобы бот проверял подписку,
           добавьте бота администратором канала и участником чата; иначе награда выдаётся через 15 с после перехода — «на честность».</p>
         <div class="row"><label>💎 за канал</label><input id="sSpChannel" type="number" min="0" max="1000" value="${s.spChannel ?? 150}"><label>💎 за чат</label><input id="sSpChat" type="number" min="0" max="1000" value="${s.spChat ?? 50}"><label>💎 за чат замечаний</label><input id="sSpBug" type="number" min="0" max="1000" value="${s.spBug ?? 50}"></div></div>
+      <div class="card"><h3>🎁 Бонус новичка: GRAM за 20 уровень</h3><p class="muted">Новым аккаунтам Telegram (созданным с 29.12) — один раз, сразу на счёт.
+        Вывод — как у призов: через 3 дня и не раньше 7-го дня аккаунта (с 20 уровня, минимум 1 GRAM, комиссия вывода — как обычно).
+        Один на человека: при первом выводе бонус закрепляется за кошельком; второй аккаунт с тем же кошельком бонус теряет. 0 — выключен.</p>
+        <div class="row"><label>GRAM</label><input id="sNbGram" type="number" min="0" max="10" step="0.1" value="${s.nbGram ?? 1}"></div></div>
       <div class="card"><h3>⭐ Особые задания партнёров</h3><p class="muted">Блогеры, каналы, игры — задание в «Квестах» → «Особые», один раз на аккаунт. По одному на строку:
         <b>Название | описание | ссылка | самоцветы</b> (описание можно пропустить: «Название | ссылка | самоцветы»). До 10, награда 1–500 💎.
         Подписку бот проверит, только если он администратор того канала; иначе — через 15 с после перехода.<br>
@@ -1090,9 +1119,10 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
         <textarea id="sPartnerApi" class="wide" rows="3" placeholder="Название игры">${esc((s.partnerApi || []).map((x) => [x.name, x.key, x.code, (x.utms || []).join(', '), (x.tg || []).join(', ')].join(' | ').replace(/( \| )+$/, '')).join('\n'))}</textarea>
         ${(s.partnerApi || []).map((x) => `<p class="muted">${esc(x.name)}: ссылка <b>?startapp=${esc(x.code)}</b>${(x.utms || []).length ? ` и <b>${(x.utms || []).map((u) => '?startapp=utm_' + esc(u)).join(', ')}</b>` : ''} · /stats в боте: ${(x.tg || []).length ? esc(x.tg.join(', ')) : 'никому'} · запросов ${x.n || 0}</p>`).join('')}</div>
       <div class="row"><button id="cSave" class="btn primary">Сохранить</button></div>`;
+    drawPoll();
     $('bcBtn').onclick = async () => { const r2 = await api('broadcast', { text: $('bcText').value }); if (!r2.error) $('bcText').value = ''; };
     $('cSave').onclick = async () => {
-      await api('settings', { set: { motd: $('sMotd').value, channel: $('sChannel').value, chat: $('sChat').value, bugChat: $('sBug').value, spBug: $('sSpBug').value, partners: $('sPartners').value, partnerApi: $('sPartnerApi').value, spChannel: $('sSpChannel').value, spChat: $('sSpChat').value, special: $('sSpecial').value } });
+      await api('settings', { set: { motd: $('sMotd').value, channel: $('sChannel').value, chat: $('sChat').value, bugChat: $('sBug').value, spBug: $('sSpBug').value, nbGram: $('sNbGram').value, partners: $('sPartners').value, partnerApi: $('sPartnerApi').value, spChannel: $('sSpChannel').value, spChat: $('sSpChat').value, special: $('sSpecial').value } });
       drawComm();
     };
     $('botcastTest').onclick = async () => { const t = $('botcastText').value.trim(); if (!t) return toast('Напишите текст', true); await api('botcast', { text: t, test: true }); };

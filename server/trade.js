@@ -309,6 +309,7 @@ module.exports = function createTrade(deps) {
       return { gram: {
         dep: b.dep, free: tw ? b.total : b.free, wdTest: tw, hold: b.hold, next: b.next, total: b.total, wallet: g.wallet || '', log: g.log.slice(0, 30),
         fee: feeNow() - ((o && o.fee) || 0), wFee: wFeeOf(pr), holdDays: CFG.holdDays, wMin: toNano(CFG.wMin), depMin: CFG.depMin,
+        nb: pr.nbGramA && !pr.nbGramW ? pr.nbGramA : 0, // бонус новичка ещё не закреплён за кошельком
         wLevel: CFG.wLevel, wAgeDays: CFG.wAgeDays, level: tw ? Math.max(CFG.wLevel, maxLevel(pr)) : maxLevel(pr), ageDays: tw ? Math.max(CFG.wAgeDays, Math.floor((now() - (pr.created || now())) / 864e5)) : Math.floor((now() - (pr.created || now())) / 864e5),
         order: o ? { ...o, until: deps.passEnds ? (deps.passTier(pr) >= 5 ? deps.passEnds() : pr.tOrder.until) : 0 } : null, wd: mine,
         orders: deps.passOrders ? deps.passOrders(pr).map((x) => ({ ...x, gram: gramOf(x.cost / (deps.starK || 1)) })) : [], // GRAM — от базовой цены (без наценки на ⭐)
@@ -578,6 +579,19 @@ module.exports = function createTrade(deps) {
       if (st.wd.some((w) => w.uid === p.uid && w.status === 'wait')) return { error: 'Уже есть заявка на вывод — дождитесь выплаты' };
       let addr;
       try { addr = Address.parse(String(d.address || '').trim()).toString({ bounceable: false }); } catch { return { error: 'Неверный адрес кошелька' }; }
+      // 29.12: бонус новичка (1 GRAM за 20 уровень, server/index.js → nbGram) — один на кошелёк. Кошелёк уже получал его
+      // с другого аккаунта — бонус списывается (остальные GRAM игрока не трогаем)
+      if (pr.nbGramA && !pr.nbGramW && !tw) {
+        const owner = (st.nbW ??= {})[addr];
+        if (owner && owner !== p.uid) {
+          const g0 = G(pr); let left = pr.nbGramA;
+          for (const c of g0.earn) { if (!left) break; const k = Math.min(c.a, left); c.a -= k; left -= k; }
+          g0.earn = g0.earn.filter((c) => c.a > 0); pr.nbGramW = 'void';
+          note(p.uid, 'nbVoid', -(pr.nbGramA - left), 'Бонус новичка списан: этот кошелёк уже получал его с другого аккаунта');
+          save();
+          return { error: 'Бонус новичка (1 GRAM) этот кошелёк уже получал с другого аккаунта — бонус списан. Остальные GRAM можно вывести: повторите заявку', refresh: true };
+        }
+      }
       const gross = toNano(d.amount), b = bal(pr);
       if (!(gross >= toNano(CFG.wMin))) return { error: `Минимум к выводу — ${CFG.wMin} GRAM` };
       if (gross > (tw ? b.total : b.free)) return { error: `Доступно к выводу ${fmt(b.free)} GRAM (продажи — через ${CFG.holdDays} дня; пополненные GRAM выводить нельзя)` };
@@ -592,6 +606,7 @@ module.exports = function createTrade(deps) {
       const w = { id: st.seq++, uid: p.uid, name: p.name, gross, fee, net: gross - fee, address: addr, at: now(), status: 'wait', prio: o ? (o.top ? 2 : 1) : 0 };
       st.wd.unshift(w); st.wd.length = Math.min(st.wd.length, 3000);
       g.wallet = addr;
+      if (pr.nbGramA && !pr.nbGramW && !tw) { (st.nbW ??= {})[addr] = p.uid; pr.nbGramW = addr; } // кошелёк закреплён за бонусом этого аккаунта
       note(p.uid, 'withdraw', -gross, `Заявка на вывод №${w.id}: ${fmt(w.net)} GRAM на ${addr.slice(0, 6)}…${addr.slice(-4)} (комиссия ${fmt(fee)})`);
       save();
       if (alertAdmins) alertAdmins(`💸 Заявка на вывод №${w.id}: ${p.name} · ${fmt(w.net)} GRAM → ${addr}\nАдминка → GRAM`, true);
