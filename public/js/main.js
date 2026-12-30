@@ -1472,6 +1472,8 @@
       $('qLot').classList.toggle('hidden', !(window.GameLinks || {}).lottery);
       $('qLot').onclick = () => Town.openPlace('lottery');
       $('qMap').onclick = () => openWorldMap();
+      $('qSpark').onclick = () => openSparks();
+      $('qSpark').classList.toggle('hidden', !(window.GameLinks || {}).sparks);
       $('qTower').onclick = () => openTower();
       $('qPass').onclick = () => Town.openPlace('pass');
       // Розыгрыш лотереи вживую: мигающая кнопка на 3 минуты — нажал, смотришь барабан (бой не прерываем)
@@ -1642,7 +1644,7 @@
       };
       socket.on('brk', (b) => { brk = b; showBrk(); });
       setInterval(showBrk, 20000);
-      fetch('/api/status').then((r) => r.json()).then((st) => { lastOnline = st.online; brk = st.brk; window.GameLinks = st.links || {}; $('qLot').classList.toggle('hidden', !window.GameLinks.lottery); showOnline(); showBrk(); }).catch(() => {});
+      fetch('/api/status').then((r) => r.json()).then((st) => { lastOnline = st.online; brk = st.brk; window.GameLinks = st.links || {}; $('qSpark').classList.toggle('hidden', !window.GameLinks.sparks); $('qLot').classList.toggle('hidden', !window.GameLinks.lottery); showOnline(); showBrk(); }).catch(() => {});
       socket.on('dungeon', (d) => {
         window.hallInfo = d; // для подсказки у запечатанных ворот босса
         if (d.seal && window.gameScene && window.gameScene.sealState) window.gameScene.sealState(!!d.open, !!d.done);
@@ -2056,6 +2058,7 @@
           const TOWN_TRACK = { town1: 'eldmir', town2: 'morgrath', town3: 'aelion', town4: 'nordhalm' };
           if (window.Sfx) { if (zone && zone.id !== z.id) Sfx.play('portal'); Sfx.music(z.kind === 'worldboss' || z.kind === 'pvp' ? 'worldboss' : z.kind === 'town' ? TOWN_TRACK[z.id] || z.theme : 'dungeon'); }
           zone = z;
+          $('hudCol').classList.toggle('hidden', z.kind !== 'town'); // быстрые кнопки (ивенты, искры, карта…) — только в городе
           if (z.kind !== 'worldboss') $('wbRank').classList.add('hidden');
           if (typeof storyLater === 'function') storyLater();
           buildMinimap(z);

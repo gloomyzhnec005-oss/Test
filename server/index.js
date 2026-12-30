@@ -509,7 +509,7 @@ function onlineInfo() {
   }
   return { total, dg, wb, town, showTotal: total >= (S.onlineMin ?? 20) };
 }
-const launchInfo = () => ({ links: { channel: S.channel || '', chat: S.chat || '', bug: S.bugChat || '', partners: S.partners || [], zbt: !!S.zbt, lottery: S.lotOn === true }, openAt: S.openAt > Date.now() ? S.openAt : 0, release: S.releaseAt > Date.now() && !S.zbtReleased ? S.releaseAt : 0, brk: S.brk && S.brk.at + S.brk.min * 60e3 > Date.now() ? { at: S.brk.at, min: S.brk.min } : null, maint: !!S.maintenance, now: Date.now() });
+const launchInfo = () => ({ links: { channel: S.channel || '', chat: S.chat || '', bug: S.bugChat || '', partners: S.partners || [], zbt: !!S.zbt, lottery: S.lotOn === true, sparks: Sparks.on() }, openAt: S.openAt > Date.now() ? S.openAt : 0, release: S.releaseAt > Date.now() && !S.zbtReleased ? S.releaseAt : 0, brk: S.brk && S.brk.at + S.brk.min * 60e3 > Date.now() ? { at: S.brk.at, min: S.brk.min } : null, maint: !!S.maintenance, now: Date.now() });
 // ---------- API для партнёров: другая игра проверяет задание «достигни уровня N» по Telegram ID игрока ----------
 // GET /api/partner/check?tg_id=123&min_level=10, заголовок X-Api-Key (ключ — админка → Сообщество → «API для партнёров»).
 // Отдаём только уровень, дату регистрации и пришёл ли игрок по ссылке партнёра — без имён и других данных. Описание: docs/PARTNER_API.md
@@ -4141,7 +4141,7 @@ io.on('connection', (socket) => {
     }
     if (/^mail(List|Send|Quote|Read|Take|Del)$/.test(op)) { try { const r = Mail.act(p, d, (pr) => meta.bagSize(pr)); cb(r); if (r && (r.refresh || r.toast)) refreshPlayer(p); } catch (e) { console.error('mail', e); cb({ error: 'Ошибка сервера' }); } return; }
     if (/^castle(Info|Reg|Join|Test)$/.test(op)) { try { cb(Castle.act(p, d)); } catch (e) { console.error('castle', e); cb({ error: 'Ошибка сервера' }); } return; }
-    if (op === 'evList') { const sp = Sparks.listItem(); cb({ list: sp ? [sp, ...Events.list()] : Events.list() }); return; }
+    if (op === 'evList') { cb({ list: Events.list() }); return; } // Искры недели — не ивент, своя кнопка на главном экране (30.12)
     if (op === 'afSeen') { delete getProfile(p.uid).afLast; store.touch(p.uid); cb({}); return; }
     // Новый год (server/newyear.js): окно Санты, его действия, снежок в героя
     if (op === 'nyInfo') { try { cb(NY.info(p)); } catch (e) { console.error('ny info', e); cb({ error: 'Ошибка сервера' }); } return; }

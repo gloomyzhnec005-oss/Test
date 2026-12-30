@@ -190,5 +190,5 @@ module.exports = function createSparks({ store, getProfile, notifyUid, grantGram
   }
   function wipe() { st.w = {}; st.d = {}; save(); }
   setInterval(() => { try { cur(); } catch (e) { console.error('sparks tick', e); } }, 60e3).unref();
-  return { onMonsterKill, onPvpKill, info, listItem, adminView, set, wipe, _test: { split, closeWeek, st, CFG, add, cur } };
+  return { on, onMonsterKill, onPvpKill, info, listItem, adminView, set, wipe, _test: { split, closeWeek, st, CFG, add, cur } };
 };

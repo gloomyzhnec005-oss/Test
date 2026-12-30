@@ -1714,7 +1714,12 @@ canvas.skin { object-fit: contain; }
 @media (min-width: 700px) { .hud-col { top: calc(162px + env(safe-area-inset-top)); } }
 .lot-live { background: linear-gradient(180deg, #7a5a10, #3a2606); animation: lotPulse 1s ease-in-out infinite alternate; }
 @keyframes lotPulse { from { box-shadow: 0 0 4px #ffd36a; } to { box-shadow: 0 0 14px #ffd36a; } }
-.q-chip { background: linear-gradient(180deg, #2c2a40, #15131f); border-color: #8a7350; font-size: 11px; opacity: .92; }
+.q-chip { background: linear-gradient(180deg, #2c2a40, #15131f); border-color: #8a7350; opacity: .92; }
+/* Все кнопки колонки — одной ширины, значок и надпись по левому краю (30.12) */
+.hud-col > .ev-chip { width: 116px; box-sizing: border-box; display: flex; align-items: center; gap: 6px; text-align: left; white-space: nowrap; font-size: 12px; }
+.hud-col > .ev-chip span { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.hud-col > .ev-chip b:empty { display: none; }
+.q-spark { background: linear-gradient(180deg, #3a2f12, #1a1408); border-color: #e8c25a; color: #fff1c0; opacity: 1; }
 /* Объявлен технический перерыв — плашка ивентов ниже его строки, не перекрывает */
 .brk-on .hud-col { top: calc(172px + env(safe-area-inset-top)); }
 /* Кнопка автобоя — слева от кнопки чата */
