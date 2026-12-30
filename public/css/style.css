@@ -1610,6 +1610,15 @@ canvas.skin { object-fit: contain; }
 .news-h { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 6px; }
 .news-h b { color: #ffe7a8; font-size: 15px; }
 .news-h small { color: #a8977a; white-space: nowrap; }
+.news-heroes { display: flex; justify-content: center; align-items: flex-end; gap: 6px; margin: 4px 0 10px; }
+.news-heroes .nh { position: relative; flex: 1; max-width: 33%; height: 170px; display: flex; align-items: flex-end; justify-content: center;
+  border-radius: 10px; background: radial-gradient(ellipse at 50% 70%, var(--nh) 0%, transparent 70%); }
+.news-heroes .nh img { max-height: 100%; max-width: 100%; filter: brightness(0) drop-shadow(0 0 6px var(--nh)) drop-shadow(0 0 2px var(--nh)); animation: nhPulse 2.4s ease-in-out infinite; }
+.news-heroes .nh b { position: absolute; top: 42%; left: 50%; transform: translate(-50%, -50%); font-size: 34px; color: #fff; text-shadow: 0 0 10px var(--nh), 0 0 3px #000; }
+.news-heroes .nh-mythic { --nh: rgba(255, 90, 90, .55); }
+.news-heroes .nh-legendary { --nh: rgba(255, 170, 40, .55); }
+.news-heroes .nh-rare { --nh: rgba(70, 150, 255, .55); }
+@keyframes nhPulse { 50% { filter: brightness(0) drop-shadow(0 0 12px var(--nh)) drop-shadow(0 0 3px var(--nh)); } }
 .news-post ul { margin: 0; padding-left: 4px; list-style: none; display: grid; gap: 5px; font-size: 14px; color: #e8d7b0; }
 
 /* «Память героев» */

@@ -1769,6 +1769,7 @@
         try { localStorage.setItem('newsSeen', list[0].id); } catch { /* приватный режим */ }
         const box = document.createElement('div'); box.className = 'news-box';
         box.innerHTML = list.map((n, i) => `<div class="news-post ${i === 0 && n.id !== seen ? 'fresh' : ''}"><div class="news-h"><b>${n.title}</b><small>${n.date}</small></div>
+          ${n.heroes ? `<div class="news-heroes">${n.heroes.map(([id, r]) => { const sk = window.Skins && Skins.get(id); return sk && sk.portrait ? `<div class="nh nh-${r}"><img src="${sk.portrait}" alt="?"><b>?</b></div>` : ''; }).join('')}</div>` : ''}
           <ul>${n.items.map((t) => `<li>${t}</li>`).join('')}</ul></div>`).join('');
         Town.open('📰 Обновления', box);
       }

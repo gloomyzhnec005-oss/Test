@@ -238,21 +238,21 @@ window.HeroFx = (() => {
   }
   const SKILL = {
     // ---- 31.12: Астрид, Торнвуд, Элиана (пока без нарисованных листов) ----
-    starTrap(sc, f) { const c = casterOf(sc, f); if (c) { face(c, f.x, f.y); heroAnim(sc, c, f.x, f.y, true); } shock(sc, f.x, f.y, 40, 0x7fd8ff, { w: 3, dur: 420 }); sparks(sc, f.x, f.y - 4, [0x7fd8ff, 0xffffff], 10, { max: 90 }); return true; },
-    starTrapBoom(sc, f) { flash(sc, f.x, f.y - 6, f.r * 0.6, 0x9fe8ff, 300); rays(sc, f.x, f.y - 6, 10, f.r, 0xbff0ff, { w: 3 }); shock(sc, f.x, f.y, f.r, 0x7fd8ff, { w: 4, dur: 480 }); return true; },
+    starTrap(sc, f) { const c = casterOf(sc, f); if (c) { face(c, f.x, f.y); heroAnim(sc, c, f.x, f.y, true); } shock(sc, f.x, f.y, 40, 0x7fd8ff, { w: 3, dur: 420 }); fxPlay(sc, 'astrid', 'trap', f.x, f.y - 4, { scale: 0.9 }); sparks(sc, f.x, f.y - 4, [0x7fd8ff, 0xffffff], 10, { max: 90 }); return true; },
+    starTrapBoom(sc, f) { fxPlay(sc, 'astrid', 'trap', f.x, f.y - 6, { scale: f.r / 45 }); fxPlay(sc, 'astrid', 'hit', f.x, f.y - 10, { scale: f.r / 50 }); flash(sc, f.x, f.y - 6, f.r * 0.6, 0x9fe8ff, 300); rays(sc, f.x, f.y - 6, 10, f.r, 0xbff0ff, { w: 3 }); shock(sc, f.x, f.y, f.r, 0x7fd8ff, { w: 4, dur: 480 }); return true; },
     starVolley(sc, f) {
       const c = casterOf(sc, f); if (c && !f.quiet) { face(c, f.x, f.y); heroAnim(sc, c, f.x, f.y, true); }
       for (let i = 0; i < 9; i++) sc.time.delayedCall(i * 35, () => { const a = Math.random() * TAU, d = Math.random() * f.r, x = f.x + Math.cos(a) * d, y = f.y + Math.sin(a) * d * 0.6;
         beam(sc, x + 30, y - 120, x, y, 0x9fe8ff, 3, 260); sc.time.delayedCall(200, () => flash(sc, x, y, 12, 0xbff0ff, 220)); });
-      shock(sc, f.x, f.y, f.r, 0x7fd8ff, { w: 3, dur: 500, delay: 200 }); return true;
+      fxPlay(sc, 'astrid', 'volley', f.x, f.y - 20, { scale: f.r / 40 }); shock(sc, f.x, f.y, f.r, 0x7fd8ff, { w: 3, dur: 500, delay: 200 }); return true;
     },
-    heavenShot(sc, f) { const c = casterOf(sc, f); if (c) { face(c, f.x, f.y); heroAnim(sc, c, f.x, f.y); } beam(sc, f.fx, f.fy - 14, f.x, f.y - 14, 0x7fd8ff, 10, 460); flash(sc, f.fx, f.fy - 14, 22, 0xffffff, 240); shake(sc, f, 120, 0.006); return true; },
-    thornGrip(sc, f) { const c = casterOf(sc, f); if (c) heroAnim(sc, c, f.x, f.y, true); shock(sc, f.x, f.y, f.r, 0x5fbf4a, { w: 5, dur: 520, fill: 0x2a5a1a, fillA: 0.3 }); sparks(sc, f.x, f.y, [0x7fd36b, 0x3a5a24], 16, { max: 160 }); shake(sc, f, 120, 0.005); return true; },
-    thornBark(sc, f) { const c = casterOf(sc, f); if (c) { heroAnim(sc, c, f.x, f.y, true); afterimage(sc, c, 0x8a6a3a, 0.6, 400); } shock(sc, f.x, f.y, 50, 0x8a6a3a, { w: 5, dur: 420 }); sparks(sc, f.x, f.y - 14, [0x8a6a3a, 0x7fd36b], 12); return true; },
-    wildThorns(sc, f) { const c = casterOf(sc, f); if (c) heroAnim(sc, c, f.x, f.y, true); shock(sc, f.x, f.y, f.r, 0x7fd36b, { w: 4, dur: 520 }); sparks(sc, f.x, f.y - 8, [0x7fd36b, 0xcfff9a], 18, { max: 180 }); return true; },
-    dawnRay(sc, f) { beam(sc, f.x, f.y - 160, f.x, f.y - 10, 0xffe0a0, 9, 520); flash(sc, f.x, f.y - 12, 26, 0xfff2c8, 360); sparks(sc, f.x, f.y - 12, [0xffe0a0, 0xffffff], 12, { gravity: -80 }); return true; },
-    dawnWard(sc, f) { const c = casterOf(sc, f); if (c) heroAnim(sc, c, f.x, f.y, true); shock(sc, f.x, f.y, f.r, 0xffd890, { w: 4, dur: 560, fill: 0xffe8b0, fillA: 0.18 }); return true; },
-    dawnFlash(sc, f) { const c = casterOf(sc, f); if (c) heroAnim(sc, c, f.x, f.y, true); flash(sc, f.x, f.y - 10, f.r * 0.8, 0xfff6dc, 360, 0.9); rays(sc, f.x, f.y - 10, 12, f.r, 0xffe0a0, { w: 3 }); return true; },
+    heavenShot(sc, f) { const c = casterOf(sc, f); if (c) { face(c, f.x, f.y); heroAnim(sc, c, f.x, f.y); } beam(sc, f.fx, f.fy - 14, f.x, f.y - 14, 0x7fd8ff, 10, 460); { const sp = fxPlay(sc, 'astrid', 'beam', f.fx, f.fy - 14, { rot: Math.atan2(f.y - f.fy, f.x - f.fx), scale: 1.4, to: { x: f.x, y: f.y - 14 }, dur: 380, flipY: f.x < f.fx }); if (sp) sp.anims.msPerFrame = 55; } flash(sc, f.fx, f.fy - 14, 22, 0xffffff, 240); shake(sc, f, 120, 0.006); return true; },
+    thornGrip(sc, f) { const c = casterOf(sc, f); if (c) heroAnim(sc, c, f.x, f.y, true); shock(sc, f.x, f.y, f.r, 0x5fbf4a, { w: 5, dur: 520, fill: 0x2a5a1a, fillA: 0.3 }); fxPlay(sc, 'thornwood', 'vines', f.x, f.y - 16, { scale: f.r / 45, solid: true }); sparks(sc, f.x, f.y, [0x7fd36b, 0x3a5a24], 16, { max: 160 }); shake(sc, f, 120, 0.005); return true; },
+    thornBark(sc, f) { const c = casterOf(sc, f); if (c) { heroAnim(sc, c, f.x, f.y, true); afterimage(sc, c, 0x8a6a3a, 0.6, 400); fxPlay(sc, 'thornwood', 'bark', c.c.x, c.c.y - 14, { scale: 1.2, follow: c, dy: -14 }); } shock(sc, f.x, f.y, 50, 0x8a6a3a, { w: 5, dur: 420 }); sparks(sc, f.x, f.y - 14, [0x8a6a3a, 0x7fd36b], 12); return true; },
+    wildThorns(sc, f) { const c = casterOf(sc, f); if (c) heroAnim(sc, c, f.x, f.y, true); shock(sc, f.x, f.y, f.r, 0x7fd36b, { w: 4, dur: 520 }); fxPlay(sc, 'thornwood', 'ring', f.x, f.y, { scale: f.r / 40 }); for (const a of [0, 2.1, 4.2]) fxPlay(sc, 'thornwood', 'sprout', f.x + Math.cos(a) * f.r * 0.55, f.y + Math.sin(a) * f.r * 0.35 - 14, { scale: 1, solid: true }); sparks(sc, f.x, f.y - 8, [0x7fd36b, 0xcfff9a], 18, { max: 180 }); return true; },
+    dawnRay(sc, f) { beam(sc, f.x, f.y - 160, f.x, f.y - 10, 0xffe0a0, 9, 520); fxPlay(sc, 'eliana', 'heal', f.x, f.y - 22, { scale: 1.2 }); flash(sc, f.x, f.y - 12, 26, 0xfff2c8, 360); sparks(sc, f.x, f.y - 12, [0xffe0a0, 0xffffff], 12, { gravity: -80 }); return true; },
+    dawnWard(sc, f) { const c = casterOf(sc, f); if (c) heroAnim(sc, c, f.x, f.y, true); shock(sc, f.x, f.y, f.r, 0xffd890, { w: 4, dur: 560, fill: 0xffe8b0, fillA: 0.18 }); fxPlay(sc, 'eliana', 'bubble', f.x, f.y - 14, { scale: 1.3, follow: c, dy: -14 }); return true; },
+    dawnFlash(sc, f) { const c = casterOf(sc, f); if (c) heroAnim(sc, c, f.x, f.y, true); flash(sc, f.x, f.y - 10, f.r * 0.8, 0xfff6dc, 360, 0.9); fxPlay(sc, 'eliana', 'flash', f.x, f.y - 6, { scale: f.r / 40 }); rays(sc, f.x, f.y - 10, 12, f.r, 0xffe0a0, { w: 3 }); return true; },
     // ---- Бохай ----
     qiWave(sc, f) {
       const c = casterOf(sc, f);
