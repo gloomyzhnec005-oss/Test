@@ -263,6 +263,9 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
           <code class="sel">${esc(w.address)}</code> <button class="btn small" data-copy="${esc(w.address)}">Копировать адрес</button></span>
           <button class="btn small primary" data-pay="${w.id}">Выплачено</button><button class="btn small danger" data-rej="${w.id}">Отклонить</button></div>`).join('') || '<p class="muted">Заявок нет</p>'}
       </div>
+      <div class="card"><h3>🔐 Кошельки: один кошелёк — один аккаунт</h3><small class="muted">Кошелёк закрепляется за аккаунтом, который первым вывел на него GRAM. Другие аккаунты на него вывести не смогут. Закреплено кошельков: ${o.wallets ? o.wallets.n : 0}.</small>
+        ${o.wallets && o.wallets.multi.length ? `<p><b>Раньше выводили с нескольких аккаунтов (${o.wallets.multi.length}):</b></p>` + o.wallets.multi.map((w) => `<div class="row"><span class="grow"><small>${esc(w.address.slice(0, 8))}…${esc(w.address.slice(-6))}</small><br>владелец: <b>${esc(w.ownerName)}</b> · все: ${w.uids.map((u) => esc(u.name) + ' <small>' + esc(u.uid) + '</small>').join(', ')}</span></div>`).join('') : '<p class="muted">Кошельков с несколькими аккаунтами нет</p>'}
+        <div class="row"><input id="gUnbAddr" placeholder="адрес кошелька" class="grow"><button class="btn" id="gUnbGo">Отвязать</button></div></div>
       <div class="card"><h3>Обработанные</h3><table><tr><th>№</th><th>Игрок</th><th>GRAM</th><th>Статус</th></tr>
         ${o.done.map((w) => `<tr><td>${w.id}</td><td>${esc(w.name)}</td><td>${G(w.net)}</td><td>${w.status === 'paid' ? '✅ выплачено' + (w.tx ? ' · ' + esc(w.tx.slice(0, 12)) + '…' : '') : '↩ отклонено' + (w.reason ? ': ' + esc(w.reason) : '')}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">—</td></tr>'}</table></div>
       <div class="card"><h3>Корректировка баланса</h3><small class="muted">Плюс — начислить (как пополнение, вывести нельзя), минус — списать. Например, компенсация или возврат по обращению.</small>
@@ -280,6 +283,7 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
       if (b.dataset.pay) { const tx = prompt('Хеш перевода (необязательно):', '') ?? null; if (tx === null) return; const r = await api('gramPay', { id: +b.dataset.pay, tx }); toast(r.error || r.text, !!r.error); drawGram(); }
       if (b.dataset.rej) { const reason = prompt('Причина отказа (игрок увидит):', ''); if (reason === null) return; const r = await api('gramReject', { id: +b.dataset.rej, reason }); toast(r.error || r.text, !!r.error); drawGram(); }
       if (b.id === 'gRefGo') { if (!confirm('Вернуть игроку нетронутые пополнения GRAM?')) return; const r = await api('gramRefundDep', { uid: $('gRefUid').value.trim(), address: $('gRefAddr').value.trim() }); toast(r.error || r.text, !!r.error); if (!r.error) drawGram(); }
+      if (b.id === 'gUnbGo') { if (!confirm('Отвязать кошелёк? Следующий вывод на него привяжет его к тому, кто выводит')) return; const r = await api('gramUnbind', { address: $('gUnbAddr').value.trim() }); toast(r.error || r.text, !!r.error); if (!r.error) draw(); return; }
       if (b.id === 'gAdjGo') { const r = await api('gramAdjust', { uid: $('gAdjUid').value.trim(), gram: Number($('gAdjSum').value), text: $('gAdjText').value }); toast(r.error || r.text, !!r.error); if (!r.error) drawGram(); }
     };
     $('zbtTest').onclick = async () => {
@@ -965,7 +969,8 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
       const holder = $('sparksCard'); if (!holder || !sp || sp.error) return;
       { const ph = $('payHist'); if (ph && sp.res[0]) ph.insertAdjacentHTML('beforeend', `<div><small>✨ Искры недели · неделя с ${esc(sp.res[0].wk)} · ✅ выплачено ${sp.res[0].paid} GRAM, игроков ${sp.res[0].n} (сами)</small></div>`); }
       const c = document.createElement('div'); c.className = 'card';
-      const row = (x) => `<tr data-uid="${esc(x.uid)}" style="cursor:pointer"><td>${esc(x.name)}<br><small class="muted">${esc(x.uid)}</small></td><td>${x.n}</td><td>${x.b} / ${x.x}</td><td><b>${x.gram}</b></td></tr>`;
+      const row = (x) => `<tr data-uid="${esc(x.uid)}" style="cursor:pointer"><td>${esc(x.name)}<br><small class="muted">${esc(x.uid)}</small></td><td>${x.n}</td><td>${x.b} / ${x.x} / ${x.a || 0}</td><td><b>${x.gram}</b></td></tr>`;
+      const ec = sp.econ || {};
       c.innerHTML = `<h3>✨ Искры недели ${sp.budget > 0 ? '<span class="tag">включено</span>' : '<span class="tag">выключено</span>'}</h3>
         <small class="muted">Сумма на неделю делится между всеми, кто играл руками (не автобой): минута боя в данже — 1 искра, до ${sp.cfg.dayBase} в день (≈2,5 ч) и ${sp.cfg.weekBase} в неделю.
         Опасный данж — бонусные искры сверху (до ${sp.cfg.dayBonus} в день): +${sp.cfg.pkMin} за минуту боя, +${sp.cfg.pvp} за убийство игрока, +${sp.cfg.boss} за босса, +${sp.cfg.mini} за полубосса.
@@ -976,18 +981,22 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
           <label>аккаунт старше, дн. <input id="spAge" type="number" min="0" max="60" value="${sp.ageDays}" style="width:60px"></label>
           <label>одному до, GRAM <input id="spMax" type="number" min="0" step="0.1" value="${sp.maxOne || 0}" style="width:70px"></label>
           <label>выплата от, GRAM <input id="spMin" type="number" min="0" step="0.01" value="${sp.minPay || 0}" style="width:70px"></label>
+          <label>+ % дохода игры <input id="spPct" type="number" min="0" max="50" step="1" value="${sp.pct || 0}" style="width:60px"></label>
           <button class="btn primary" id="spSave">Сохранить</button></div>
         <small class="muted">0 — выключено. Сумма действует на текущую неделю. «Одному до» — потолок на игрока (0 — только 5% фонда), сверх него делится между остальными. «Выплата от» — меньшие суммы не платятся и остаются в фонде.</small>
-        <h4>Неделя с ${esc(sp.wk || '')} · фонд ${sp.pool} GRAM${sp.carry ? ` (из них перенос ${sp.carry})` : ''}</h4>
+        <small class="muted">🤖 Автобой тоже даёт искры: ${sp.cfg.autoMin} за минуту, до ${sp.cfg.dayAuto} в день; доля за них — не больше ${sp.cfg.autoGramDay} GRAM в день, срезанное остаётся в фонде.<br>
+        💰 «% дохода игры» (0–50): в понедельник к фонду добавляется этот процент чистого дохода прошлой недели. Чистый доход = Stars × курс × 0,65 (что дойдёт после Telegram) + покупки за GRAM + комиссии Торгового дома и вывода − все призы GRAM (лига, лотерея, бонусы, рефералы, замки; кроме самих Искр). Если доход ≤ 0 — ничего не добавляется. Свою сумму «GRAM в неделю» можно оставить или поставить 0.</small>
+        <p><b>Доход этой недели (пока):</b> Stars ${ec.stars || 0} ⭐ ≈ ${ec.starGram || 0} GRAM · покупки ${ec.shop || 0} · комиссии ${(ec.fee || 0) + (ec.wfee || 0)} · призы −${ec.out || 0} → <b>чистый ${ec.net || 0} GRAM</b>${sp.pct ? `, в фонд пойдёт ≈ ${Math.max(0, Math.floor((ec.net || 0) * sp.pct) / 100)} GRAM` : ''}</p>
+        <h4>Неделя с ${esc(sp.wk || '')} · фонд ${sp.pool} GRAM${sp.carry ? ` (из них перенос ${sp.carry})` : ''}${sp.add ? ` (из них доход игры ${sp.add})` : ''}</h4>
         <small>Набирали искры: ${sp.earners} · проходят условия: ${sp.qualified} · всего искр: ${sp.sum.toLocaleString('ru-RU')} · если закончить сейчас, будет выплачено ${sp.willPay} GRAM</small>
-        <table><tr><th>Игрок</th><th>Искры</th><th>Обычные / бонус</th><th>GRAM сейчас</th></tr>${sp.live.map(row).join('') || '<tr><td colspan="4">Пока никого</td></tr>'}</table>
+        <table><tr><th>Игрок</th><th>Искры</th><th>Обычные / бонус / авто</th><th>GRAM сейчас</th></tr>${sp.live.map(row).join('') || '<tr><td colspan="4">Пока никого</td></tr>'}</table>
         ${sp.res.map((r) => `<details><summary class="muted">Неделя с ${esc(r.wk)}: фонд ${r.pool}, выплачено ${r.paid} GRAM, игроков ${r.n}</summary>
-          <table><tr><th>Игрок</th><th>Искры</th><th>Обычные / бонус</th><th>GRAM</th></tr>${r.list.map(row).join('') || '<tr><td colspan="4">Никого</td></tr>'}</table></details>`).join('')}`;
+          <table><tr><th>Игрок</th><th>Искры</th><th>Обычные / бонус / авто</th><th>GRAM</th></tr>${r.list.map(row).join('') || '<tr><td colspan="4">Никого</td></tr>'}</table></details>`).join('')}`;
       c.querySelector('#spSave').onclick = async (e) => {
         e.stopPropagation();
         const b = Number($('spBudget').value);
         if (b > 0 && !confirm(`Каждую неделю будет раздаваться до ${b} GRAM. Сохранить?`)) return;
-        const r = await api('sparksSet', { budget: b, minLv: Number($('spLv').value), ageDays: Number($('spAge').value), maxOne: Number($('spMax').value), minPay: Number($('spMin').value) });
+        const r = await api('sparksSet', { budget: b, minLv: Number($('spLv').value), ageDays: Number($('spAge').value), maxOne: Number($('spMax').value), minPay: Number($('spMin').value), pct: Number($('spPct').value) });
         toast(r.error || r.text, !!r.error); if (!r.error) drawEvents();
       };
       c.onclick = (e) => { const it = e.target.closest('tr[data-uid]'); if (it) { e.stopPropagation(); openPlayer(it.dataset.uid); } };

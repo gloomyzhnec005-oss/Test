@@ -1446,9 +1446,27 @@ const Blood = require('./blood')({ store, I, getProfile: (uid) => getProfile(uid
   log: (t) => admin.log('blood', t), alert: (t) => adminAlert(t) });
 admin.ctx.blood = Blood;
 // «Искры недели» — фонд GRAM на неделю, делится между всеми, кто играл (server/sparks.js)
+// Чистый доход игры за неделю (МСК, с понедельника wk) в GRAM — для доли в фонде Искр. Считаем осторожно, чтобы не уйти в минус:
+// доход = покупки у игры за GRAM + комиссии Торгового дома и вывода + Stars × курс × STAR_NET (что реально дойдёт после Telegram);
+// расход = все призы GRAM (кроме самих Искр), реферальные, замки и правление. Ручные начисления админки — не трогаем
+const STAR_NET = Number(process.env.SPARKS_STAR_NET) || 0.65;
+function econWeek(wk) {
+  const from = String(wk || ''), to = new Date(Date.parse(from + 'T00:00:00Z') + 7 * 864e5).toISOString().slice(0, 10);
+  const g = (d, k) => ((d.gram && d.gram[k]) || 0) / 1e9, r = { stars: 0, shop: 0, fee: 0, wfee: 0, out: 0 };
+  for (const d of Econ.view(21)) if (d.day >= from && d.day < to) {
+    r.stars += (d.stars && d.stars.sum) || 0; r.shop += g(d, 'shop'); r.fee += g(d, 'fee'); r.wfee += g(d, 'wfee');
+    r.out += g(d, 'prize') + g(d, 'ref') + g(d, 'castle') + g(d, 'reign');
+  }
+  r.starGram = r.stars * ton.rate() * STAR_NET;
+  r.inc = r.starGram + r.shop + r.fee + r.wfee;
+  r.net = r.inc - r.out;
+  for (const k of Object.keys(r)) r[k] = Math.round(r[k] * 100) / 100;
+  r.wk = from;
+  return r;
+}
 const Sparks = require('./sparks')({ store, getProfile: (uid) => getProfile(uid), notifyUid: (uid, t) => notifyUid(uid, t),
-  grantGram: (uid, gram, text) => Trade.grant(uid, Math.round(gram * 1e9), 'prize', text), friends: (a, b) => pkFriends(a, b),
-  log: (t) => admin.log('event', t), alert: (t) => adminAlert(t) });
+  grantGram: (uid, gram, text) => Trade.grant(uid, Math.round(gram * 1e9), 'sparks', text), friends: (a, b) => pkFriends(a, b),
+  log: (t) => admin.log('event', t), alert: (t) => adminAlert(t), econWeek: (wk) => econWeek(wk) });
 admin.ctx.sparks = Sparks;
 // Ивенты (server/events.js): каталог, запуск из админки, рейтинги и награды; события игры приходят через Q.track
 const Events = require('./events')({ store, I, X: MOBX, getProfile: (uid) => getProfile(uid), notifyUid: (uid, t) => notifyUid(uid, t),

@@ -1347,19 +1347,22 @@
           <div class="tw-banner pass"><b>Фонд недели: ${r.pool} GRAM</b><small>Делится между всеми, кто играл, по числу искр. Выплата — в понедельник 00:00 МСК, через ${dd} д ${hh} ч</small></div>
           ${r.why ? `<p class="sheet-hint"><b>${r.why}</b></p>` : ''}
           <div class="ic-sec">Сегодня</div>
-          <small>✨ Обычные искры</small>${bar(r.day.b, c.dayBase)}
+          <small>⚔️ Ручной бой — больше всего GRAM</small>${bar(r.day.b, c.dayBase)}
           <small>☠️ Бонус опасного данжа</small>${bar(r.day.x, c.dayBonus)}
+          <small>🤖 Автобой — до ${String(c.autoGramDay).replace('.', ',')} GRAM в день</small>${bar(r.day.a || 0, c.dayAuto)}
           <div class="ic-sec">Неделя</div>
-          <div class="pd-power"><span class="pw">Искр: <b>${r.week.b + r.week.x}</b></span><span>Обычные ${r.week.b} / ${c.weekBase}</span><span>Бонус ${r.week.x} / ${c.weekBonus}</span></div>
-          <p class="sheet-hint">${r.est ? `Если неделя закончится сейчас, вы получите около <b>${r.est} GRAM</b> (получают: ${r.players})` : `Нужно не меньше ${c.minWeek} искр за неделю`}</p>
+          <div class="pd-power"><span class="pw">Искр: <b>${r.week.b + r.week.x + (r.week.a || 0)}</b></span><span>⚔️ ${r.week.b} / ${c.weekBase}</span><span>☠️ ${r.week.x} / ${c.weekBonus}</span><span>🤖 ${r.week.a || 0} / ${c.weekAuto}</span></div>
+          <p class="sheet-hint">${r.est ? `💰 Ваша доля сейчас ≈ <b>${String(r.est).replace('.', ',')} GRAM</b>${c.maxOne ? ` (до ${String(c.maxOne).replace('.', ',')} GRAM в неделю)` : ''} · получают: ${r.players}` : `Нужно не меньше ${c.minWeek} искр за неделю`}${r.hour > 0 && !r.why ? `<br>⚔️ Ещё час ручного боя ≈ <b>+${String(r.hour).replace('.', ',')} GRAM</b>` : ''}</p>
           <div class="ic-sec">Как получить искры</div>
-          <small>• Сражайтесь в любом данже сами, без автобоя: каждая минута боя — 1 искра, до ${c.dayBase} в день (около 2,5 ч) и ${c.weekBase} в неделю.<br>
+          <small>• ⚔️ Сражайтесь в любом данже сами: каждая минута боя — 1 искра, до ${c.dayBase} в день и ${c.weekBase} в неделю.<br>
+          • 🤖 Автобой в данже тоже даёт искры, но меньше: ${String(c.autoMin).replace('.', ',')} за минуту, до ${c.dayAuto} в день. Доля за них — не больше ${String(c.autoGramDay).replace('.', ',')} GRAM в день.<br>
           • Монстры слабее вас больше чем на ${c.lowGap} уровней искр не дают. В группе искры получает тот, кто сам бьёт монстров.<br>
           • ☠️ В опасном данже — бонус сверху (до ${c.dayBonus} в день и ${c.weekBonus} в неделю): +${c.pkMin} за минуту боя, +${c.pvp} за победу над игроком, +${c.boss} за босса, +${c.mini} за полубосса.<br>
           • Победа над игроком не засчитывается, если он ниже ${c.minLv} уровня, слабее вас больше чем на ${c.victimGap} уровней, из вашей группы или клана, а также больше ${c.perVictimDay} раз в день за одного и того же.</small>
           <div class="ic-sec">Выплата</div>
           <small>• Фонд делится пропорционально искрам: больше искр — больше доля. Одному — не больше ${Math.round(c.shareCap * 100)}% фонда${c.maxOne ? ` и не больше ${c.maxOne} GRAM` : ''}.${c.minPay ? ` Доля меньше ${c.minPay} GRAM не выплачивается.` : ''}<br>
           • Участвуют герои с ${c.minLv} уровня и аккаунты старше ${c.ageDays} дней, минимум ${c.minWeek} искр за неделю.<br>
+          • Один кошелёк — один аккаунт: вывести GRAM на кошелёк, привязанный к другому аккаунту, нельзя.${r.add ? `<br>• Фонд растёт вместе с игрой: в нём ${r.add} GRAM из доходов игры прошлой недели.` : ''}<br>
           • GRAM приходят на GRAM-кошелёк (меню → 💎 GRAM): тратить в игре — сразу, вывести — через 3 дня.</small>`;
         Town.open('✨ Искры недели', box);
       };

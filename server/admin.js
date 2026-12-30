@@ -598,6 +598,7 @@ module.exports = function createAdmin(ctx) {
       kinds: Object.values(kinds).map((k) => ({ name: k.name, n: k.n, stars: Math.round(k.stars), users: k.users.size })).sort((a, b) => b.stars - a.stars),
       gram: ctx.trade ? ctx.trade.analytics(days) : null };
   }));
+  r.post('/gramUnbind', act((d) => ctx.trade.walletUnbind(d.address), (d) => `отвязка кошелька ${String(d.address || '').slice(0, 10)}…`));
   r.post('/gramPay', act((d) => ctx.trade.adminPay(d.id, d.tx), (d) => `выплата GRAM по заявке №${d.id}`));
   r.post('/gramReject', act((d) => ctx.trade.adminReject(d.id, d.reason), (d) => `отказ в выводе №${d.id}`));
   r.post('/gramAdjust', act((d) => (ctx.profiles[d.uid] ? ctx.trade.adminAdjust(d.uid, d.gram, d.text) : { error: 'Игрок не найден' }), (d) => `баланс GRAM ${d.uid} ${d.gram}`));
