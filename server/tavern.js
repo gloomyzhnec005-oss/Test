@@ -216,7 +216,7 @@ module.exports = function createTavern(d) {
     if (!/^tg/.test(p.uid)) return { error: 'Ставки GRAM — для игроков из Telegram' };
     if (p.char.level < BR.gramLvl) return { error: `Драка на GRAM — с ${BR.gramLvl} уровня героя` };
     const parts = d.gram.take(p.uid, Math.round(s.amt * NANO), `Ставка в драке таверны: ${s.amt} GRAM`);
-    if (!parts) return { error: `Нужно ${s.amt} GRAM — пополните баланс`, needGram: true };
+    if (!parts) return { error: (d.gram.noWhy && d.gram.noWhy(p.uid)) || `Нужно ${s.amt} GRAM — пополните баланс`, needGram: true };
     return { ok: true, parts };
   }
   function giveBack(uid, s, parts, why) {

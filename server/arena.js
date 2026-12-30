@@ -49,7 +49,7 @@ module.exports = function createArena(d) {
     if (L.entrants[p.uid]) return { error: 'Вы уже в GRAM-лиге этой недели' };
     const nano = Math.round(GL.fee * 1e9);
     const parts = d.gram.take(p.uid, nano, `Взнос в GRAM-лигу турнира ${wk}`);
-    if (!parts) return { error: `Нужно ${GL.fee} GRAM — пополните баланс`, needGram: true };
+    if (!parts) return { error: (d.gram.noWhy && d.gram.noWhy(p.uid)) || `Нужно ${GL.fee} GRAM — пополните баланс`, needGram: true };
     L.entrants[p.uid] = { parts, at: Date.now() };
     pr.gl = { week: wk, pts: 0 };
     saveTour(); d.save();

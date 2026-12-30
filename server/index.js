@@ -930,7 +930,7 @@ app.post('/api/gram/pay', (req, res) => {
   const pr = getProfile(who.uid);
   const ord = String(req.body.item) === 'ord'; // заказ мастеру: не покупка у игры — GRAM замораживаются (вернуть в те же части), без кредита ЗБТ и реферальной доли
   const parts = ord ? Trade.take(who.uid, nano, `Заказ мастеру: ${inv.invoice.title}`) : Trade.spendGram(who.uid, nano, `Покупка: ${inv.invoice.title}`);
-  if (!parts) return res.status(400).json({ error: `Не хватает GRAM на балансе: нужно ${Trade.fmt(nano)}, есть ${Trade.fmt(Trade.bal(pr).total)}` });
+  if (!parts) return res.status(400).json({ error: Trade.noWhy(who.uid) || `Не хватает GRAM на балансе: нужно ${Trade.fmt(nano)}, есть ${Trade.fmt(Trade.bal(pr).total)}` });
   const ok = onPaid(payload, { amount: gram, currency: 'GBAL', charge: 'gbal' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), parts: ord ? parts : undefined });
   if (!ok) { Trade.giveBack(who.uid, parts, `Возврат: ${inv.invoice.title}`); admin.log('pay', `${who.uid}: ${req.body.item} с баланса GRAM не выдан — GRAM возвращены`); return res.status(400).json({ error: 'Покупка не прошла — GRAM возвращены на баланс' }); }
   admin.log('pay', `${pr.name || who.uid}: ${req.body.item} с баланса GRAM (${Trade.fmt(nano)} GRAM)`);
