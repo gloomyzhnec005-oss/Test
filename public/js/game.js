@@ -1609,6 +1609,37 @@ window.GameScene = class GameScene extends Phaser.Scene {
   // Всплывающие цифры и надписи. Текст в Phaser — это отдельная текстура: создавать и удалять её на каждый удар дорого,
   // а в большом бою ударов сотни в секунду (FPS падал до 15). Поэтому тексты берём из запаса и переиспользуем,
   // а одновременно на экране держим не больше 40 (самые старые уходят первыми)
+  // 30.12: надпись эффекта «💫 Оглушение» — с нарисованным значком (assets/ui/fx_*.webp) вместо эмодзи.
+  // Значок грузится при первой встрече; пока не загружен — остаётся эмодзи
+  fxIconFor(text) {
+    if (typeof text !== 'string') return null;
+    const m = /^(\p{Extended_Pictographic}\uFE0F?)\s*(.+)$/u.exec(text);
+    if (!m) return null;
+    const L = (window.FX_ICON_LIST ??= Object.entries({
+      'Оглушение': 'stun', 'Заморозка': 'freeze', 'Обездвижен': 'root', 'Подчинение': 'charm', 'Слабость': 'weak', 'Страх': 'fear', 'Отравление': 'poison',
+      'Яд': 'venom', 'Окаменел': 'petrify', 'Приговор': 'chains', 'Насмешка': 'mock', 'Трещины': 'cracks', 'Душа поглощена': 'soulEat', 'Казнь': 'execute',
+      'Контракт': 'contract', 'Печать тьмы': 'sealDark', 'Огонь': 'fire', 'Лёд': 'ice', 'Молния': 'lightning', 'Земля': 'earth', 'Костёр': 'bonfire',
+      'Лавина': 'avalanche', 'Самовозгорание': 'selfBurn', 'Пурга': 'blizzard', 'Гром': 'thunder', 'Дыхание пустыни': 'desert', 'Дух ветра': 'windSpirit',
+      'Дух камня': 'stoneSpirit', 'Пепельная броня': 'ashArmor', 'Каменная броня': 'stoneArmor', 'Кристальный барьер': 'crystal', 'Разбит': 'shatter',
+      'Растущая луна': 'moonWax', 'Полная луна': 'moonFull', 'Убывающая луна': 'moonWane', 'Новолуние': 'moonNew', 'Укоренение': 'rootGrow',
+      'Гнев леса': 'forestWrath', 'Ускорение': 'haste', 'Облик зверя': 'beastForm', 'Облик друида': 'druidForm', 'Звериная мощь': 'beastPower',
+      'Жажда зверя': 'beastThirst', 'Ритуал крови': 'bloodRitual', 'Кровавое безумие': 'bloodFrenzy', 'Жертва принята': 'sacrifice', 'Утопленники': 'drowned',
+      'Духи благосклонны': 'spirits', 'Обет защиты': 'vowGuard', 'Обет кары': 'vowWrath', 'Обет милосердия': 'vowMercy', 'Сила веры': 'faith', 'Изыди': 'banish',
+      'Просветление': 'enlight', 'Барьер': 'barrier', 'Квен': 'signShield', 'Игни': 'signFire', 'Аард': 'signPush', 'Ласточка': 'swallow', 'Иволга': 'oriole',
+      'Вдохновение': 'inspire', 'Колыбельная': 'lullaby', 'Аккорд': 'chord', 'Овация': 'ovation', 'Восстал': 'raise', 'Восстань': 'raise', 'Встань': 'undead',
+      'Демон ярости': 'demon', 'Пакт': 'pact', 'Дар духов': 'spiritGift', 'Печать': 'seal', 'Двойник': 'clone', 'Морок': 'illusion', 'Подмена': 'swap',
+      'Метка': 'mark', 'Резонанс': 'resonance', 'Искра': 'spark', 'Турель': 'turret', 'Починено': 'repaired', 'Разгон': 'overdrive', 'Взлёт': 'takeoff',
+      'Месть за павших': 'vowWrath',
+    }).sort((a, b) => b[0].length - a[0].length));
+    const hit = L.find(([k]) => m[2].startsWith(k));
+    if (!hit) return null;
+    const key = 'fxic_' + hit[1];
+    if (!this.textures.exists(key)) {
+      if (!(this.fxIcLoading ??= new Set()).has(key)) { this.fxIcLoading.add(key); this.load.image(key, `assets/ui/fx_${hit[1]}.webp`); this.load.start(); }
+      return null;
+    }
+    return { key, text: m[2] };
+  }
   floatText(x, y, text, color, size = 14, hold = 0) {
     const pool = (this.ftPool ??= []), live = (this.ftLive ??= []);
     if (!hold && live.length >= 40) { const old = live.shift(); this.tweens.killTweensOf(old); old.setVisible(false); pool.push(old); }
@@ -1625,6 +1656,12 @@ window.GameScene = class GameScene extends Phaser.Scene {
       t.ftColor = color; t.ftSize = size;
     }
     if (!hold) live.push(t);
+    const fxi = this.fxIconFor(text);
+    if (fxi) {
+      t.setText(fxi.text);
+      const ic = this.add.image(x - t.width / 2 - size * 0.8, y, fxi.key).setDisplaySize(size * 1.5, size * 1.5).setDepth(1000);
+      this.tweens.add({ targets: ic, y: y - 30, alpha: 0, delay: hold, duration: 900, ease: 'Cubic.easeOut', onComplete: () => ic.destroy() });
+    }
     // hold — сколько мс надпись стоит на месте, прежде чем уплыть (подсказки, которые нужно успеть прочитать)
     this.tweens.add({ targets: t, y: y - 30, alpha: 0, delay: hold, duration: 900, ease: 'Cubic.easeOut', onComplete: () => {
       if (hold || pool.length > 60) { const i = live.indexOf(t); if (i >= 0) live.splice(i, 1); t.destroy(); return; }
