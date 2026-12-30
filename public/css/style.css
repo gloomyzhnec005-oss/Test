@@ -1737,6 +1737,7 @@ canvas.skin { object-fit: contain; }
 .af-btn { position: absolute; right: 50px; top: calc(102px + env(safe-area-inset-top)); z-index: 6; width: 40px; height: 40px; border-radius: 50%; padding: 0;
   border: 1px solid #a8864a; background: rgba(10,14,22,.72); color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; touch-action: none; }
 .af-btn b { font-size: 15px; font-weight: normal; }
+.af-btn .af-ic { width: 22px; height: 22px; pointer-events: none; }
 /* Что будет, если выйти из игры с автобоем (10.12) */
 .af-hint { position: absolute; right: 96px; top: calc(104px + env(safe-area-inset-top)); z-index: 6; max-width: 190px; padding: 3px 7px; border-radius: 8px; background: rgba(10, 8, 20, .72); color: #d8f0c0; font-size: 10px; line-height: 1.25; text-align: right; pointer-events: none; }
 .af-hint.warn { color: #ffb27a; }

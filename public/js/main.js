@@ -784,7 +784,7 @@
       resName = hero.resource.name; resRegen = hero.resource.regen > 0;
       $('resFill').style.background = hero.resource.color;
       buildSkills({ ...hero, id: selected });
-      const atkArt = SkillArt.attack(selected);
+      const atkArt = SkillArt.attack(selected) || 'assets/ui/ui_attack.webp';
       $('attackBtn').classList.toggle('art', !!atkArt);
       $('attackBtn').innerHTML = atkArt ? `<img src="${atkArt}" alt="⚔️" draggable="false">` : '⚔️';
       passiveDef = hero.passive || null;
