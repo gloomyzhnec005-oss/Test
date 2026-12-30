@@ -28,7 +28,7 @@ module.exports = {
   // Подобрано по замерам «урон за минуту» на тестовом стенде (02.12). 1 — без изменений
   // 31.12: поправка урона только по героям (арена, PvP, осада, опасный данж) — по дуэлям 1×1 на стенде (tools/pvp_duel.js).
   // HERO_TUNE подбирался по монстрам и действует и в PvP: Талмира и Орион там выходили сильнее всех. 1 — без изменений
-  HERO_PVP: {nairi: 0.75, malakor: 0.71, astrid: 1.63, thornwood: 1.25, kira: 1.05, kassian: 1.25, bohai: 0.75, vebrand: 1.25, vayald: 0.75, alamariel: 1.25, zukra: 1.25, nimue: 0.75, leblanc: 1.25, eliana: 1.2, ursus: 0.75, kelto: 0.75, brendan: 0.75, taliesin: 0.75, aurelius: 0.75, valerian: 1.06, justina: 0.75, giacomo: 1.25, faelin: 1.25, ilyria: 1.25, tibor: 0.75, ingrid: 0.75, talmira: 0.6, sanguine: 1.25, zefira: 0.75, morvenKnight: 1.25, emet: 0.77, selena: 0.75, sirocco: 1.25, blaze: 0.75, gardin: 0.75, elnaeris: 1.25, gideon: 1.25, voldan: 0.75, galatea: 0.67, itilior: 0.83, flare: 0.75, caldero: 0.75, torden: 0.75, medea: 1.25, wugazh: 0.75, brilda: 1.1},
+  HERO_PVP: {astrid: 1.22, thornwood: 1.15, bohai: 0.88, vebrand: 0.94, nairi: 0.66, malakor: 0.6, kira: 0.79, kassian: 1.46, zukra: 1.56, nimue: 0.56, leblanc: 1.44, vayald: 0.94, alamariel: 1.31, eliana: 1.04, ursus: 0.63, taliesin: 0.56, aurelius: 0.94, kelto: 0.56, brendan: 0.56, valerian: 0.83, justina: 0.56, orion: 1.25, faelin: 1.56, ilyria: 1.56, tibor: 0.75, ingrid: 0.73, talmira: 0.45, sanguine: 1.56, zefira: 0.94, morvenKnight: 0.94, emet: 0.96, selena: 0.92, sirocco: 1.13, blaze: 0.94, gardin: 0.56, elnaeris: 1.56, gideon: 1.56, voldan: 0.56, galatea: 0.75, itilior: 0.7, flare: 0.94, caldero: 0.87, torden: 0.56, medea: 0.94, wugazh: 0.56, brilda: 0.83},
   HERO_TUNE: {
     kira: 0.76,
     wugazh: 0.88,
