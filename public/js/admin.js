@@ -803,7 +803,7 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
         <div class="row"><label class="grow">Шанс добычи с обычных монстров</label><input id="sDrop" type="number" step="0.1" value="${s.dropMult}"></div>
         <p class="muted">1 — обычно, 2 — вдвое больше. Удобно для событий «двойной опыт» и для тестов.</p></div>
       <div class="card"><h3>⏳ Длина уровней 50–59</h3>
-        <div class="row"><label class="grow">Опыт с 50 до 60 уровня, млн</label><input id="sXpHi" type="number" step="10" min="1" max="100000" value="${s.xpHiM ?? 3000}"></div>
+        <div class="row"><label class="grow">Опыт с 50 до 60 уровня, млн</label><input id="sXpHi" type="number" step="10" min="1" max="100000" value="${s.xpHiM ?? 400}"></div>
         ${(() => { const x = r.xpInfo || {}, mln = (v) => (v / 1e6).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' млн', days = (v) => (v > 0 ? Math.round(x.need / v) + ' дн.' : '—');
           return `<p class="muted">Сейчас 50→60 = <b>${mln(x.need || 0)}</b> опыта. Опыт за вчера у игроков 45+ уровня (их ${x.n || 0}): медиана ${mln(x.med || 0)} — до 60 за ${days(x.med)}; активные (верхние 10%) ${mln(x.top || 0)} — за ${days(x.top)}; самый активный ${mln(x.max || 0)} — за ${days(x.max)}</p>
           <p class="muted">Цель — самый активный доходит с 50 до 60 за 90–120 дней. Если «самый активный … за N дн.» меньше 90 — увеличьте запас: новый = запас × 105 ÷ N. Каждый следующий уровень на 7% длиннее предыдущего. Меняется сразу, без выкладки; уровни и накопленный опыт героев не пропадают.</p>`; })()}</div>
@@ -1111,6 +1111,8 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
         Вывод — как у призов: через 3 дня и не раньше 7-го дня аккаунта (с 20 уровня, минимум 1 GRAM, комиссия вывода — как обычно).
         Один на человека: при первом выводе бонус закрепляется за кошельком; второй аккаунт с тем же кошельком бонус теряет. 0 — выключен.</p>
         <div class="row"><label>GRAM</label><input id="sNbGram" type="number" min="0" max="10" step="0.1" value="${s.nbGram ?? 1}"></div></div>
+      <div class="card"><h3>💎 Снова ×2 на первую покупку самоцветов</h3><small class="muted">Каждый игрок снова получит ×2 на первую покупку каждой пачки самоцветов. Советую раз в 3–4 недели, лучше вместе с ивентом.${s.gemX2At ? ` Последний раз: ${new Date(s.gemX2At).toLocaleString('ru-RU')}` : ''}</small>
+        <div class="row"><button class="btn" id="sGemX2">Включить ×2 снова</button></div></div>
       <div class="card"><h3>⭐ Особые задания партнёров</h3><p class="muted">Блогеры, каналы, игры — задание в «Квестах» → «Особые», один раз на аккаунт. По одному на строку:
         <b>Название | описание | ссылка | самоцветы</b> (описание можно пропустить: «Название | ссылка | самоцветы»). До 10, награда 1–500 💎.
         Подписку бот проверит, только если он администратор того канала; иначе — через 15 с после перехода.<br>
@@ -1130,6 +1132,10 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
       <div class="row"><button id="cSave" class="btn primary">Сохранить</button></div>`;
     drawPoll();
     $('bcBtn').onclick = async () => { const r2 = await api('broadcast', { text: $('bcText').value }); if (!r2.error) $('bcText').value = ''; };
+    $('sGemX2').onclick = async () => {
+      if (!confirm('Включить ×2 на первую покупку каждой пачки самоцветов для всех игроков?')) return;
+      const r = await api('settings', { set: { gemX2: true } }); toast(r.error || '×2 включено снова', !!r.error);
+    };
     $('cSave').onclick = async () => {
       await api('settings', { set: { motd: $('sMotd').value, channel: $('sChannel').value, chat: $('sChat').value, bugChat: $('sBug').value, spBug: $('sSpBug').value, nbGram: $('sNbGram').value, partners: $('sPartners').value, partnerApi: $('sPartnerApi').value, spChannel: $('sSpChannel').value, spChat: $('sSpChat').value, special: $('sSpecial').value } });
       drawComm();

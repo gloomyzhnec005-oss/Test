@@ -1067,6 +1067,7 @@ module.exports = function createAdmin(ctx) {
       const tme = (v) => { const m = String(v || '').trim().match(/^(?:https?:\/\/)?(?:t\.me\/|@)?([A-Za-z0-9_+\/-]{4,64})$/); return m ? `https://t.me/${m[1]}` : ''; };
       for (const k of ['channel', 'chat', 'bugChat']) if (d.set[k] !== undefined) settings[k] = tme(d.set[k]);
       for (const k of ['spChannel', 'spChat', 'spBug']) if (d.set[k] !== undefined) settings[k] = num(d.set[k], 0, 1000, 0);
+      if (d.set.gemX2 === true) settings.gemX2At = Date.now(); // 31.12: снова ×2 на первую покупку каждой пачки самоцветов
       if (d.set.nbGram !== undefined) settings.nbGram = num(d.set.nbGram, 0, 10, 1); // бонус новичка за 20 уровень, GRAM (0 — выключен)
       // Особые задания партнёров/блогеров: «Название | описание | ссылка | самоцветы» (до 10, награда 1–500)
       if (d.set.special !== undefined) {

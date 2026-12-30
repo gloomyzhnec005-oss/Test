@@ -755,7 +755,7 @@ const COMPANIONS = {
 };
 const companionOf = (pr) => { const id = pr && pr.comp && pr.comp.active; return id && Object.hasOwn(COMPANIONS, id) ? COMPANIONS[id] : null; };
 // ---------- Зал мастеров: ветка характеристик и мастерство пассивки (у каждого героя своё) ----------
-// Уровень узла не выше половины уровня героя (25 при 50 ур.), каждый уровень стоит золота — растёт быстро
+// Уровень узла не выше половины уровня героя (30 при 60 ур.; 31.12: было до 25), каждый уровень стоит золота — растёт быстро
 const TREE = {
   str:  { name: 'Сила',         stats: { atkP: 1 },             desc: 'урон' },
   sta:  { name: 'Выносливость', stats: { hpP: 1.5 },            desc: 'здоровье' },
@@ -764,15 +764,15 @@ const TREE = {
   luck: { name: 'Удача',        stats: { crit: 0.4, critDmg: 2 }, desc: 'шанс и урон крита' },
   def:  { name: 'Защита',       stats: { def: 0.6 },            desc: 'защита' },
 };
-const TREE_MAX = 25;
+const TREE_MAX = 30;
 const treeReq = (L) => 2 * (L + 1);                                   // уровень героя для следующего уровня узла
 const treeCostOld = (L) => Math.round(80 * Math.pow(L + 1, 1.5) / 10) * 10; // прежняя цена (до 30.11) — для возврата при сбросе за уровни, купленные по ней
-const treeCost = (L) => Math.round(280 * Math.pow(L + 1, 1.5) / 10) * 10; // золото за следующий уровень (×3,5 к прежней)
+const treeCost = (L) => Math.round(280 * Math.pow(L + 1, 1.5) / 10) * 10 * (L >= 25 ? 10 : 1); // золото за следующий уровень (×3,5 к прежней); 26–30 — ×10 (31.12: расход золота у сильных)
 const TREE_RESET = { gems: 300, dust: 3, refund: 0.5 }; // сброс ветки героя: 300 💎 + 3 пыли, возвращается 50% вложенного золота (22.12: было 70%)
 // Пассивка: 1 уровень — как есть; каждый следующий усиливает её множители на 4% и даёт +1% урона и здоровья
-const PAS_MAX = 25, PAS_STEP = 0.04;
+const PAS_MAX = 30, PAS_STEP = 0.04; // 31.12: до 30 (герои растут до 60)
 const pasReq = (L) => 2 * L;                                          // L — текущий уровень пассивки
-const pasCost = (L) => ({ gold: 1500 * L, dust: 1 + Math.floor(L / 2) }); // золото ×3 к прежнему
+const pasCost = (L) => ({ gold: 1500 * L * (L >= 25 ? 10 : 1), dust: 1 + Math.floor(L / 2) }); // золото ×3 к прежнему; 26–30 — ×10
 function treeStats(pr, heroId) {
   const ch = (pr.chars || {})[heroId] || {}, out = {};
   for (const [k, n] of Object.entries(TREE)) { const L = (ch.tree || {})[k] || 0; if (L) for (const [s, v] of Object.entries(n.stats)) out[s] = (out[s] || 0) + v * L; }

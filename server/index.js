@@ -163,7 +163,8 @@ admin.ctx.econ = Econ;
 const S = admin.settings;
 if (!S.bal2Mig) { S.bal2 = true; S.bal2Mig = 1; admin.saveSettings(); } // ЗБТ: новый баланс включён сразу (выключить можно в админке)
 if (!S.xpHiMig) { if (S.xpHiM == null || +S.xpHiM === 3000) S.xpHiM = 1200; S.xpHiMig = 1; admin.saveSettings(); } // 20.12: уровни 50–60 короче (3000 → 1200 млн)
-MOBX.setXpHi(S.xpHiM ?? 1200); // запас опыта 50→60, млн (админка → Настройки)
+if (!S.xpHiMig2) { if (+S.xpHiM === 1200) S.xpHiM = 400; S.xpHiMig2 = 1; admin.saveSettings(); } // 31.12: 50–60 втрое короче (1200 → 400 млн): к новому миру через ~1,5 мес.
+MOBX.setXpHi(S.xpHiM ?? 400); // запас опыта 50→60, млн (админка → Настройки)
 MOBX.setBal2(S.bal2); // «Новый баланс» — прокачка по ступеням, монстры крепче, добыча реже (админка → Настройки)
 app.get('/admin/dl/:t/:name', (req, res) => admin.download(req, res)); // одноразовая ссылка на бэкап (для телефона)
 app.use('/admin/api', admin.router);
@@ -1130,6 +1131,7 @@ const meta = createMeta({
   Poll,
   get prof() { return typeof Craft === 'undefined' ? null : Craft; }, // профессии (server/craft.js)
   relAt: () => S.zbtReleased || S.releaseAt || 0, // сезон орденов — от релиза
+  gemX2At: () => S.gemX2At || 0, // 31.12: админка «Снова ×2» — первая покупка каждой пачки снова удваивается
   newbie: (pr) => isNewbie(pr), newbieItem: (p, pr, rar) => newbieItem(p, pr, rar), newbieView: (p, pr) => newbieView(p, pr), newbieClaim: (p, pr, l, id) => (id ? lvPendClaim(p, pr, id) : newbieClaim(p, pr, l)), // подарок новичку за первую неделю входов
   quest: (...a) => Q.track(...a),
   C, getProfile, saveProfiles, players, profiles,
@@ -1542,6 +1544,9 @@ Lottery = require('./lottery')({
 admin.ctx.lottery = Lottery;
 // ---------- Кланы (data/clans.json): название, тег, глава, участники, история кланового чата ----------
 const CLAN = { price: 10000, max: 30, vault: 50, takesPerDay: 3, takeWaitDays: 7, deps: 2 };
+// 31.12: вещей из хранилища клана в сутки — по ордену сезона (0 — без ордена … 10 — Орден Вечности)
+const CLAN_TAKES = [3, 5, 5, 6, 6, 7, 7, 8, 8, 10, 10];
+const clanTakesOf = (pr) => CLAN_TAKES[Math.min(CLAN_TAKES.length - 1, meta.passTier(pr) || 0)];
 // Хранилище: брать могут глава и те, кому он разрешил, — не раньше 7 дней после вступления (не обход Торгового дома: вступил, взял, вышел).
 // c.joined[uid] — когда вступил (у вступивших до 13.12 записи нет — срок уже прошёл), c.takers — кому глава разрешил брать
 const clanJoin = (c, uid) => { (c.joined ??= {})[uid] = Date.now(); };
@@ -1842,7 +1847,8 @@ function clanAct(p, d) {
     if ((pr.items || []).filter((i) => i.loc !== 'wh').length >= meta.bagSize(pr)) return { error: 'Сумка полна — освободите место' };
     const day = new Date().toISOString().slice(0, 10);
     if (pr.clanTakeDay !== day) { pr.clanTakeDay = day; pr.clanTakes = 0; }
-    if (mine.leader !== p.uid && pr.clanTakes >= CLAN.takesPerDay) return { error: `Сегодня уже взято ${CLAN.takesPerDay} вещи — завтра снова` };
+    const lim = clanTakesOf(pr);
+    if (mine.leader !== p.uid && pr.clanTakes >= lim) return { error: `Сегодня уже взято ${lim} вещей — завтра снова. С орденом сезона можно брать больше` };
     mine.vault = mine.vault.filter((x) => x !== it);
     delete it.clanBy; it.loc = 'bag';
     (pr.items ??= []).push(it);
@@ -2935,7 +2941,8 @@ function skillDurApply(snap, mul, now) {
     if (typeof x === 'number' && x !== (v.potions || {})[k] && x > now) { o.potions[k] = now + (x - now) * mul; if (o.socket) markDirty(o); }
   }
 }
-let curSkillMul = 1, curCaster = null, arenaBones = 0; // curCaster — кто сейчас применяет умение (лечение от его Силы умений)
+const SKILL_CD_LV = 0.005;
+let curSkillMul = 1, curCaster = null, arenaBones = 0, curPowered = false; // curPowered — умение нанесло урон / вылечило / дало щит (растёт силой) // curCaster — кто сейчас применяет умение (лечение от его Силы умений)
 const skillCtx = {
   zoneMonsters: (z) => zoneMons.get(z) || [],
   // Звери и призванные сами бьют вражеских героев (их двойников) — на арене и при осаде замка; в опасном данже — только по приказу,
@@ -2945,10 +2952,10 @@ const skillCtx = {
   isUndead: (m) => !!C.MONSTERS[m.type].undead,
   raiseMinion,
   monsters, players, teleport,
-  damageMonster: (p, m, dmg, o) => damageMonster(p, m, dmg * curSkillMul, o), // + уровень умения, которое сейчас применяется
+  damageMonster: (p, m, dmg, o) => { curPowered = true; return damageMonster(p, m, dmg * curSkillMul, o); }, // + уровень умения, которое сейчас применяется
   // Лечение умением: + половина Силы умений заклинателя, не больше +50% (щиты и снижение урона в % — без усиления)
-  healPlayer: (p, amount, ...a) => { if (curCaster && hostile(curCaster, p)) return; healPlayer(p, amount * curSkillMul * (curCaster && curCaster.gear && curCaster.gear.skill > 0 ? 1 + Math.min(0.5, curCaster.gear.skill / 200) : 1) * (inPvp(p) ? PVP_HEAL_K : 1), ...a); }, // врагов не лечим; в PvP — вдвое слабее
-  allies, knockback, addTotem, addGround, takeCorpse: (x, y, r, now) => takeCorpse(x, y, r, now) || arenaCorpse(), giveShield: (o, amount, until, cap) => giveShield(o, amount * curSkillMul, until, cap), addPet, removePet,
+  healPlayer: (p, amount, ...a) => { if (curCaster && hostile(curCaster, p)) return; curPowered = true; healPlayer(p, amount * curSkillMul * (curCaster && curCaster.gear && curCaster.gear.skill > 0 ? 1 + Math.min(0.5, curCaster.gear.skill / 200) : 1) * (inPvp(p) ? PVP_HEAL_K : 1), ...a); }, // врагов не лечим; в PvP — вдвое слабее
+  allies, knockback, addTotem, addGround, takeCorpse: (x, y, r, now) => takeCorpse(x, y, r, now) || arenaCorpse(), giveShield: (o, amount, until, cap) => { curPowered = true; return giveShield(o, amount * curSkillMul, until, cap); }, addPet, removePet,
   isSolidAt: (x, y) => world.isSolidAt(x, y),
   monsterDef: (m) => C.MONSTERS[m.type] || {},
   pushFx: (f) => fx.push(f),
@@ -4041,7 +4048,9 @@ io.on('connection', (socket) => {
     if (target) p.dir = target.x < p.x ? -1 : 1;
     p.castPower = cast.power;
     p.castFree = cast.free;
-    curSkillMul = I.skillMul(((getProfile(p.uid).skillLv || {})[p.heroId] || [])[si] || 1); // уровень умения (server/meta.js → skillUp)
+    const skLv = ((getProfile(p.uid).skillLv || {})[p.heroId] || [])[si] || 1;
+    curSkillMul = I.skillMul(skLv); // уровень умения (server/meta.js → skillUp)
+    curPowered = false;
     let err;
     curCaster = p; arenaBones = 2; // арена: без трупов — до 2 «костей из земли» за одно умение
     const dur = curSkillMul > 1 ? skillDurSnap(p, target) : null; // улучшение умения: эффекты длятся дольше
@@ -4056,7 +4065,10 @@ io.on('connection', (socket) => {
     if (hpCost) { p.hp -= hpCost; p.lastHurt = now; fx.push({ t: 'hit', kind: 'p', target: p.id, dmg: Math.round(hpCost), from: null }); }
     if (ps && ps.afterCast) ps.afterCast(skillCtx, p, cast.free, sk);
     // Успешная казнь (Кассиан) не уходит на перезарядку
-    const cd = p.skillNoCd ? 0 : Math.round(sk.cooldown * (1 - ((p.gear && p.gear.cdr) || 0) / 100)); // перезарядка с экипировки
+    // 31.12: умение без урона, лечения и щита (невидимость, баффы, контроль) с 22-го уровня перезаряжается быстрее:
+    // −0,5% за уровень, до −14,5% на 50-м (сила таким не растёт, а длительность упирается в 21-й уровень)
+    const lvCd = !curPowered && skLv > 21 ? 1 - SKILL_CD_LV * (Math.min(50, skLv) - 21) : 1;
+    const cd = p.skillNoCd ? 0 : Math.round(sk.cooldown * lvCd * (1 - ((p.gear && p.gear.cdr) || 0) / 100)); // перезарядка с экипировки
     p.skillNoCd = false;
     p.skillReadyAt[ck] = now + cd;
     socket.emit('skillUsed', { id: sk.id, cooldown: cd });

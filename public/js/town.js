@@ -341,7 +341,7 @@ window.Town = (() => {
         <div class="lot-mine"><div><img class="lot-ic" src="assets/ui/ic_lotTicket.webp" alt=""><b>${fmtN(L.mine.m)}</b><small>обычных</small></div><div><img class="lot-ic" src="assets/ui/ic_lotGem.webp" alt=""><b>${fmtN(L.mine.g)}</b><small>самоцветных</small></div><div><img class="lot-ic" src="assets/ui/ic_lotDust.webp" alt=""><b>${fmtN(L.dust)}</b><small>пыли удачи</small></div></div>
         <div class="lot-day"></div>
         <div class="ic-sec">Купить билеты</div>
-        <p class="sheet-hint">Половина цены — в фонд недели, половина сгорает. Самоцветные билеты играют только на игровые призы и фонд самоцветов.</p>
+        <p class="sheet-hint">Половина цены — в фонд недели, половина сгорает. Самоцветные билеты играют только на игровые призы и фонд самоцветов.<br>🐾 Только на самоцветные билеты: каждую неделю — шанс выиграть редкого питомца. Шанс небольшой: чем больше билетов, тем выше.<br>✨ За каждые 2 самоцветных билета — 1 пыль удачи, даже если выиграли приз.</p>
         <div class="dice-row lot-gold"></div><div class="dice-row lot-gem"></div>
         <div class="ic-sec">Призы недели</div><div class="lot-prizes"></div>
         ${L.lucky ? `<div class="tw-banner items has-art"><img class="tw-art" src="assets/ui/ic_lotClan.webp" alt=""><b>🍀 Клан удачи прошлой недели</b><small class="notr lot-lucky"></small></div>` : ''}
