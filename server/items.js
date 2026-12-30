@@ -32,7 +32,11 @@ const STAR_CAP = { common: 2, rare: 3, epic: 4, legendary: 5, ancient: 7, mythic
 const starCap = (it) => STAR_CAP[it.rar] ?? DUPE_MAX;
 // Заточка в кузнице: +1…+10, каждый уровень +4% ко всем статам вещи. До +3 — всегда успешно, дальше шанс падает;
 // неудача с +7 и выше опускает заточку на 1 (вещь не ломается). Камень удачи: +10% к шансу.
-const ENCH = { max: 10, step: 0.04, chance: [1, 1, 1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3], dropFrom: 7, luck: 0.1 };
+// 31.12: +11…+15 — только легендарные и выше: +3% за уровень, шанс 25/20/15/10/6%, золото ×2, те же правила (откат на 1, свиток защиты)
+const ENCH = { max: 15, maxLow: 10, step: 0.04, stepHi: 0.03, chance: [1, 1, 1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.25, 0.2, 0.15, 0.1, 0.06], dropFrom: 7, luck: 0.1 };
+const ENCH_HI = new Set(['legendary', 'ancient', 'mythic', 'eternal']);
+const enchMax = (it) => (ENCH_HI.has(it && it.rar) ? ENCH.max : ENCH.maxLow);
+const enchK = (e) => 1 + ENCH.step * Math.min(ENCH.maxLow, e || 0) + ENCH.stepHi * Math.max(0, (e || 0) - ENCH.maxLow);
 const ENCH_RAR = { common: 1, rare: 1.5, epic: 2, legendary: 3, ancient: 3.5, mythic: 4, eternal: 5 };
 
 // Атрибуты: [название, единица, мин, макс] для обычного предмета первого мира
@@ -700,7 +704,7 @@ function rollItem(tier, weights, cat = null, heroId = null) {
 // Итоговые статы одного предмета (база × редкость × мир + атрибуты, всё × бонус дубликатов)
 function itemStats(it) {
   const t = TEMPLATES[it.cat][it.tpl];
-  const ek = 1 + ENCH.step * (it.ench || 0); // заточка
+  const ek = enchK(it.ench); // заточка
   const k = (1 + DUPE_STEP * (it.dupes || 0)) * (t.setCls ? 1.2 : 1) * ek * (it.ltd ? 1.1 : 1) * (1 + (it.mw || 0) / 100); // лимитированная — +10%; «работа мастера» (Оружейник/Бронник) — +mw%
   const out = {};
   const add = (key, v) => { out[key] = round1((out[key] || 0) + v); };
@@ -935,7 +939,7 @@ function salvage(it, sure = false) { // sure — без случайного я�
   const coreP = { legendary: 0.3, ancient: 0.6, mythic: 1, eternal: 1 }[it.rar] || 0;
   if (coreP >= 1 || (!sure && coreP && Math.random() < coreP)) out[`core${t}`] = 1;
   if (it.cat === 'rune') { out[`ess${t}`] = (out[`ess${t}`] || 0) + 1 + Math.floor(r); delete out[`ore${t}`]; }
-  else if (it.cat !== 'bag' && shardOf(it.rar, t)) out[shardOf(it.rar, t)] = 1; // осколок для ковки новой вещи
+  else if (it.cat !== 'bag' && shardOf(it.rar, t)) { out[shardOf(it.rar, t)] = 1; if (it.rar === 'ancient' && shardOf('legendary', t)) out[shardOf('legendary', t)] = 1; } // осколок для ковки новой вещи; 31.12: древняя — ещё +1 легендарный
   else if (it.cat !== 'bag' && it.rar === 'mythic') out[shardOf('legendary', t)] = 2; // мифик I мира — 2 легендарных осколка
   return out;
 }
@@ -996,7 +1000,7 @@ function itemView(it) {
   return {
     id: it.id, cat: it.cat, tpl: it.tpl, rar: it.rar, tier: it.tier, dupes: it.dupes || 0, loc: it.loc || 'bag',
     name: (it.ench ? `⚒+${it.ench} ` : '') + ((t.rarNames && t.rarNames[it.rar]) || t.name) + (set ? ` ${SETS[sid].short}` : TIER_NAME[it.tier]) + (it.ltd ? ` «${it.ltd.name}» #${it.ltd.n}/${it.ltd.of}` : '') + (it.dupes ? ` +${it.dupes}` : ''), ltd: it.ltd || null, icon: t.icon, color: R.color, rarName: R.name, ench: it.ench || 0,
-    enchCost: it.cat !== 'rune' && it.cat !== 'bag' && (it.ench || 0) < ENCH.max ? enchCost(it) : null,
+    enchCost: it.cat !== 'rune' && it.cat !== 'bag' && (it.ench || 0) < enchMax(it) ? enchCost(it) : null, enchMax: enchMax(it), enchPct: Math.round((enchK(it.ench) - 1) * 100),
     art: it.cat === 'bag' ? `bag_${it.rar}` : t.art || null, artFallback: it.cat === 'bag' ? 'slot_bag' : null, // своя иконка сумки по редкости, пока нет — общая
     bagSlots: it.cat === 'bag' ? BAG_SLOTS[it.rar] : 0,
     attrs: it.attrs.filter((a) => !NO_ITEM_ATTR.has(a.k)), stats: itemStats(it), sockets: it.cat === 'weapon' ? R.sockets : 0, set,
@@ -1039,10 +1043,10 @@ function enchCost(it) {
   const mats = {};
   if (L >= 3) mats[`ess${t}`] = L - 1;
   if (L >= 7) mats[`core${t}`] = L - 6;
-  return { gold: Math.round(150 * (L + 1) ** 2 * rk * TIER_MULT[t] / 10) * 10, mats, chance: ENCH.chance[L] || 0 };
+  return { gold: Math.round(150 * (L + 1) ** 2 * rk * TIER_MULT[t] * (L >= ENCH.maxLow ? 2 : 1) / 10) * 10, mats, chance: ENCH.chance[L] || 0 };
 }
 module.exports = {
-  ENCH, enchCost, repairCost, ALCH_TIER, ALCH_ELX, alchTier,
+  ENCH, enchCost, enchMax, enchK, repairCost, ALCH_TIER, ALCH_ELX, alchTier,
   LUCK_STONE, WORLD_CRAFT, worldRecipes, findRecipe, CRAFT_SLOTS, refineItem,
   RARITY_ORDER, RAR_RANK, NEXT_RAR, ITEM_RARITIES, TEMPLATES, ATTRS, CATEGORIES, SLOTS, SLOT_ORDER, SLOT_NAMES, SET_SLOTS, WEAR_CATS, slotCat, TIER_MULT, DUPE_MAX, DUPE_STEP,
   SKILL_UP, skillUpCost, absorbCost, STAR_CAP, starCap, mergeRune, skillMul, buffLuck, ELIXIR_OF, FOOD_STATS, FOOD_MIN, COMPANIONS, TREE, TREE_MAX, treeReq, treeCost, treeCostOld, TREE_RESET, PAS_MAX, PAS_STEP, pasReq, pasCost, CAPS, BUFF_LUCK,

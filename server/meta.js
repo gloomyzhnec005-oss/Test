@@ -866,7 +866,7 @@ module.exports = function createMeta(deps) {
       const it = I.findItem(pr, d.id);
       if (!it || it.cat === 'rune' || it.cat === 'bag' || !I.WEAR_CATS.includes(it.cat)) return { error: 'Заточить можно только снаряжение' };
       const L = it.ench || 0;
-      if (L >= I.ENCH.max) return { error: `Максимальная заточка +${I.ENCH.max}` };
+      if (L >= I.enchMax(it)) return { error: I.enchMax(it) < I.ENCH.max ? `Максимальная заточка +${I.ENCH.maxLow}. До +${I.ENCH.max} — только легендарные и лучше вещи` : `Максимальная заточка +${I.ENCH.max}` };
       const c = I.enchCost(it), luck = !!d.luck && L >= 3, bless = !luck && !!d.bless && L >= 3, ward = !!d.ward && L >= I.ENCH.dropFrom; // свитки Зачарователя
       if (pr.gold < c.gold) return { error: `Нужно ${c.gold} 💰` };
       for (const [k, n] of Object.entries(c.mats)) if (((pr.mats || {})[k] || 0) < n) return { error: `Не хватает: ${I.MATS[k].name} ×${n}` };

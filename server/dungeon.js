@@ -1227,6 +1227,9 @@ module.exports = function createDungeons(d) {
       if (mod) mod.apply(bm);
     }
   }
+  // 31.12: выживание IV мира в одиночку и вручную — легендарные осколки IV мира на 200, 250 и 300 волне, каждая отметка — раз в неделю
+  const SURV4 = { 200: 2, 250: 3, 300: 4 };
+  const weekKey = () => { const t = new Date(Date.now() + 3 * 36e5); t.setUTCDate(t.getUTCDate() - ((t.getUTCDay() + 6) % 7)); return t.toISOString().slice(0, 10); };
   function rewardWave(s, inside) {
     const z = s.z;
     for (const o of inside) {
@@ -1239,6 +1242,10 @@ module.exports = function createDungeons(d) {
       pr.survMan ??= pr.survivalBest || 0; // прежний рекорд (до автобоя в выживании) — ручной; фиксируем до обновления рекорда
       pr.survivalBest = Math.max(pr.survivalBest || 0, s.wave);
       if (!o.autofarm && o.survAfW !== s.wave) pr.survMan = Math.max(pr.survMan, s.wave); // 19.12: волна без автобоя — ручной рекорд (до него работает автобой)
+      if (z.tier === 4 && SURV4[s.wave] && inside.length === 1 && s.members.length === 1 && !o.autofarm && o.survAfW !== s.wave && !tooStrong(s, o.uid)) {
+        const wk = weekKey(), m = (pr.surv4 && pr.surv4.wk === wk) ? pr.surv4 : (pr.surv4 = { wk, got: [] });
+        if (!m.got.includes(s.wave)) { m.got.push(s.wave); d.giveMats(o, pr, { shardL4: SURV4[s.wave] }, o); o.socket.emit('chat', { sys: true, text: `🔶 Волна ${s.wave} в одиночку: +${SURV4[s.wave]} легендарных осколка IV мира (раз в неделю)` }); }
+      }
       d.quest(o.uid, 'survival', s.wave, { town: s.z.town, strong: tooStrong(s, o.uid) }); // сильнее мира — ивент «Волна за волной» не засчитывает
       o.socket.emit('chat', { sys: true, text: `Волна ${s.wave} пройдена! +${gold} 💰 · рекорд: ${pr.survivalBest}` });
       // Каждая 10-я волна — шанс на чертёж мира (20.12: I–II мир 15%, III–IV 8%; 16.12 было 10% / 5%), иначе 10% — ресурс данжа этого мира
