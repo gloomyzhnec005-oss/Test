@@ -1016,6 +1016,7 @@ canvas.skin { object-fit: contain; }
 .tgt-btn { position: absolute; z-index: 5; width: 46px; height: 46px; border-radius: 50%; border: 1px solid #a8864a; background: rgba(10,14,22,.72);
   color: #fff; font-size: 20px; line-height: 1; padding: 0; opacity: var(--co); transform: scale(var(--cs)); transform-origin: right bottom; touch-action: none; }
 .tgt-btn i { position: absolute; right: -3px; bottom: -3px; font-style: normal; font-size: 14px; }
+.tgt-btn .tgt-ic { width: 36px; height: 36px; pointer-events: none; }
 .tgt-btn:active { filter: brightness(1.4); }
 #tgtMob { right: 110px; bottom: calc(var(--nav) + 186px + env(safe-area-inset-bottom)); }
 #tgtPl { right: 44px; bottom: calc(var(--nav) + 206px + env(safe-area-inset-bottom)); }
