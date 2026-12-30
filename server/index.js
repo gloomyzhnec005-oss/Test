@@ -1447,9 +1447,8 @@ const Blood = require('./blood')({ store, I, getProfile: (uid) => getProfile(uid
 admin.ctx.blood = Blood;
 // «Искры недели» — фонд GRAM на неделю, делится между всеми, кто играл (server/sparks.js)
 // Чистый доход игры за неделю (МСК, с понедельника wk) в GRAM — для доли в фонде Искр. Считаем осторожно, чтобы не уйти в минус:
-// доход = покупки у игры за GRAM + комиссии Торгового дома и вывода + Stars × курс × STAR_NET (что реально дойдёт после Telegram);
+// доход = покупки у игры за GRAM + комиссии Торгового дома и вывода (Stars не считаем: их нельзя вывести, а платим GRAM);
 // расход = все призы GRAM (кроме самих Искр), реферальные, замки и правление. Ручные начисления админки — не трогаем
-const STAR_NET = Number(process.env.SPARKS_STAR_NET) || 0.65;
 function econWeek(wk) {
   const from = String(wk || ''), to = new Date(Date.parse(from + 'T00:00:00Z') + 7 * 864e5).toISOString().slice(0, 10);
   const g = (d, k) => ((d.gram && d.gram[k]) || 0) / 1e9, r = { stars: 0, shop: 0, fee: 0, wfee: 0, out: 0 };
@@ -1457,8 +1456,7 @@ function econWeek(wk) {
     r.stars += (d.stars && d.stars.sum) || 0; r.shop += g(d, 'shop'); r.fee += g(d, 'fee'); r.wfee += g(d, 'wfee');
     r.out += g(d, 'prize') + g(d, 'ref') + g(d, 'castle') + g(d, 'reign');
   }
-  r.starGram = r.stars * ton.rate() * STAR_NET;
-  r.inc = r.starGram + r.shop + r.fee + r.wfee;
+  r.inc = r.shop + r.fee + r.wfee;
   r.net = r.inc - r.out;
   for (const k of Object.keys(r)) r[k] = Math.round(r[k] * 100) / 100;
   r.wk = from;
