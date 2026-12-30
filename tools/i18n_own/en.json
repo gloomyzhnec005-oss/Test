@@ -5560,6 +5560,7 @@
 "каждый день с 00:00 МСК, 7 дней подряд — награда растёт":"every day from 00:00 MSK, 7 days in a row — the reward grows",
 "каждый час после гибели":"every hour after death",
 "клан":"clan",
+"кланы: убрано «висящих» участников — {0}":"clans: stale members removed — {0}",
 "ковка":"forging",
 "ковка не удалась":"forging failed",
 "кольцо":"ring",

@@ -1655,6 +1655,26 @@ function wsView(c, uid) {
     mine: Object.keys(M).filter((k) => M[k] > 0 && wsPts(k)).map((k) => ({ id: k, n: M[k], pts: wsPts(k), name: I.MATS[k].name, icon: I.MATS[k].icon })).sort((a, b) => b.pts - a.pts) };
 }
 const clanOf = (uid) => { const id = getProfile(uid).clan; const c = id && clans[id]; return c && c.members.includes(uid) ? c : null; };
+// 31.12: «висящий» участник — в списке клана, а по профилю он в другом клане или без клана (рассинхрон сохранений).
+// Убираем его из чужого списка: глава уходит — главенство заму или первому участнику; пустой клан удаляется, хранилище — бывшему главе на склад
+function dropStale(c, uid) {
+  if (!c || c.system || !c.members.includes(uid)) return false;
+  c.members = c.members.filter((u) => u !== uid); c.deps = (c.deps || []).filter((u) => u !== uid); clanOut(c, uid);
+  if (!c.members.length) {
+    const pr = getProfile(uid);
+    for (const it of c.vault || []) { delete it.clanBy; it.loc = 'wh'; (pr.items ??= []).push(it); }
+    delete clans[c.id]; return true;
+  }
+  if (c.leader === uid) { c.leader = c.deps[0] || c.members[0]; c.deps = c.deps.filter((u) => u !== c.leader); clanNotify(c, `👑 Новый глава клана — ${getProfile(c.leader).name || 'Герой'}`); }
+  return true;
+}
+function clanSweep() {
+  let n = 0;
+  for (const c of Object.values(clans)) if (!c.system) for (const uid of [...c.members]) if (getProfile(uid).clan !== c.id && dropStale(c, uid)) n++;
+  if (n) { saveClans(); saveProfiles(); console.log(`кланы: убрано «висящих» участников — ${n}`); }
+}
+setTimeout(() => { try { clanSweep(); } catch (e) { console.error('clanSweep', e); } }, 5000);
+setInterval(() => { try { clanSweep(); } catch (e) { console.error('clanSweep', e); } }, 3600e3).unref();
 // Замы главы (16.12): принимают заявки и разрешают брать из хранилища. Назначает и снимает только глава
 const isDep = (c, uid) => !!c && (c.deps || []).includes(uid);
 const canManage = (c, uid) => !!c && (c.leader === uid || isDep(c, uid));
