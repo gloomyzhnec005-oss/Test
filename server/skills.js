@@ -2176,7 +2176,7 @@ const PASSIVES = {
 
   // Талмира: избранница павших — благословения за убийства, ярость при гибели союзника
   chosenOfFallen: {
-    dmgMult: (p) => (1 + 0.03 * (p.blessings || 0)) * (p.flyUntil > Date.now() ? 1.25 : 1) /* 28.12: было 1,4 */ * (p.avengeUntil > Date.now() ? 1.4 : 1),
+    dmgMult: (p) => (1 + 0.03 * (p.blessings || 0)) * (p.flyUntil > Date.now() ? 1.3 : 1) /* 28.12: было 1,4 → 1,25; 31.12: 1,3 (в пассивке — усиливается мастерством) */ * (p.avengeUntil > Date.now() ? 1.4 : 1),
     onKill(ctx, p, now) { p.blessings = Math.min(10, (p.blessings || 0) + 1); p.lastBless = now; p.dirty = true; },
     onAllyDeath(ctx, p, now) { p.avengeUntil = now + 8000; ctx.pushFx({ t: 'skill', s: 'avenge', from: p.id, x: p.x, y: p.y, quiet: true }); p.dirty = true; },
     onTick(p, now) { if (p.blessings && now - p.lastBless > 12000) { p.blessings = 0; p.dirty = true; } },
