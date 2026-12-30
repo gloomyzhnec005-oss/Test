@@ -28,6 +28,22 @@ window.Skins = (() => {
       // bolt — летящий череп-дух (обычная атака издалека)
       fx: { sheet: 'assets/heroes/alamariel_fx.png', size: 72, frames: 7, rows: ['bolt', 'hit', 'spiritWrath', 'chainLightning', 'healTotem', 'aura'] },
     },
+    // 31.12: новые герои — Астрид, Элиана, Торнвуд
+    astrid: {
+      sheet: 'assets/heroes/astrid_sheet.png', portrait: 'assets/heroes/astrid_portrait.png', w: 56, h: 48, frames: 5,
+      attack: { sheet: 'assets/heroes/astrid_attack.png', w: 72, h: 60, frames: 5, rows: 8, cast: 7 },
+      fx: { sheet: 'assets/heroes/astrid_fx.png', size: 72, frames: 7, rows: ['bolt', 'hit', 'trap', 'volley', 'beam'] },
+    },
+    eliana: {
+      sheet: 'assets/heroes/eliana_sheet.png', portrait: 'assets/heroes/eliana_portrait.png', w: 56, h: 48, frames: 5,
+      attack: { sheet: 'assets/heroes/eliana_attack.png', w: 72, h: 60, frames: 5, rows: 7, cast: 6 },
+      fx: { sheet: 'assets/heroes/eliana_fx.png', size: 72, frames: 6, rows: ['heal', 'bolt', 'hit', 'bubble', 'flash'] },
+    },
+    thornwood: {
+      sheet: 'assets/heroes/thornwood_sheet.png', portrait: 'assets/heroes/thornwood_portrait.png', w: 56, h: 48, frames: 5,
+      attack: { sheet: 'assets/heroes/thornwood_attack.png', w: 72, h: 60, frames: 5, rows: 7, cast: 6 },
+      fx: { sheet: 'assets/heroes/thornwood_fx.png', size: 72, frames: 6, rows: ['vines', 'hit', 'bark', 'sprout', 'ring'] },
+    },
     ursus: {
       sheet: 'assets/heroes/ursus_sheet.png', portrait: 'assets/heroes/ursus_portrait.png', w: 56, h: 48, frames: 5,
       // Атака: 8 рядов — 5 направлений, два доп. ряда и поза умения (последний)

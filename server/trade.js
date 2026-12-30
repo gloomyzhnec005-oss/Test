@@ -112,7 +112,7 @@ module.exports = function createTrade(deps) {
     else if (kind === 'sale') { T.sale += a; T.saleN++; }
     else if (kind === 'fee') T.fee -= a;
     else if (kind === 'refund') { if (!wdBack) T.spent = Math.max(0, T.spent - a); }
-    else if (['prize', 'ref', 'reign'].includes(kind)) T.prize += a;
+    else if (['prize', 'ref', 'reign', 'sparks', 'castle'].includes(kind)) T.prize += a;
     else if (kind === 'admin') T.adm += a;
     else if (kind !== 'withdraw' && kind !== 'payout' && a < 0) T.spent -= a;
   }
@@ -132,8 +132,20 @@ module.exports = function createTrade(deps) {
   // Списать: сначала пополненные, затем ещё удерживаемые продажи, затем доступные к выводу
   // Кредит ЗБТ (pr.zbtCredit, в ⭐): вложения тестеров ×1,5 после релиза. Покупки у игры (kind 'shop': Рынок, тираж,
   // внешний вид, почта, взнос осады) сначала оплачиваются им; Торговый дом, заявки, турнир и вывод — только GRAM
+  // 30.12: защита от твинков. GRAM с продаж и призов (Искры, бонус новичка, лотерея…) переводить другим игрокам
+  // (Торговый дом, заявки, перевод, ставки и взносы) можно, только когда аккаунт сам мог бы их вывести: 20 уровень и 7 дней.
+  // До этого другим игрокам — только пополненные GRAM; покупки у игры — без ограничений
+  const P2P = ['buy', 'escrow', 'gift', 'tour'];
+  const lastNo = new Map(); // uid → почему не хватило (для текста ошибки)
+  function p2pOk(pr) { return wdTest(pr) || (maxLevel(pr) >= CFG.wLevel && now() - (pr.created || now()) >= CFG.wAgeDays * 864e5); }
+  const noWhy = (uid) => { const t = lastNo.get(uid) || null; lastNo.delete(uid); return t; };
   function spend(uid, a, kind, text) {
     const pr = getProfile(uid), g = G(pr), b = bal(pr);
+    lastNo.delete(uid);
+    if (P2P.includes(kind) && a > 0 && !p2pOk(pr) && g.dep < a && b.total >= a) {
+      lastNo.set(uid, `GRAM с продаж и наград можно тратить на сделки с игроками с ${CFG.wLevel} уровня и через ${CFG.wAgeDays} дней после регистрации — как и вывод. Сейчас для этого доступно ${fmt(g.dep)} GRAM (пополненные)`);
+      return false;
+    }
     const per = rate() * NANO / (deps.starK || 1); // кредит — в реальных ⭐ (с наценкой), цены в GRAM — от базовой ⭐
     const credit = kind === 'shop' && (pr.zbtCredit || 0) > 0 && per > 0 ? Math.min(a, Math.floor(pr.zbtCredit * per)) : 0;
     if (b.total < a - credit) return false;
@@ -343,7 +355,7 @@ module.exports = function createTrade(deps) {
       if (pr.gsend.a + a > toNano(1000)) return { error: 'Лимит переводов — 1000 GRAM в день' };
       const fee = Math.round(a * 0.1), net = a - fee, name = tp.name || 'игрок';
       if (d.quote) return { quote: { amount: a, fee, net, name } };
-      if (!spend(p.uid, a, 'gift', `Перевод ${name}: ${fmt(a)} GRAM (комиссия ${fmt(fee)})`)) return { error: `Нужно ${fmt(a)} GRAM — пополните баланс`, needGram: true };
+      if (!spend(p.uid, a, 'gift', `Перевод ${name}: ${fmt(a)} GRAM (комиссия ${fmt(fee)})`)) return { error: noWhy(p.uid) || `Нужно ${fmt(a)} GRAM — пополните баланс`, needGram: true };
       credit(to, 'gift', net, `Перевод от ${p.name}: ${fmt(net)} GRAM (тратить в игре, вывод недоступен)`);
       pr.gsend.a += a;
       st.house = (st.house || 0) + fee;
@@ -473,7 +485,7 @@ module.exports = function createTrade(deps) {
       if (lotCity(l) !== cityOf(p)) return { error: 'Этот лот — в Торговом доме другого города' };
       if (!l.mat && pr.items.filter((i) => i.loc !== 'wh').length >= bagSize(pr)) return { error: 'Сумка полна — освободите место' };
       const name = l.mat ? `${I.MATS[l.mat].name} ×${l.n}` : I.itemView(l.item).name;
-      if (!spend(p.uid, l.price, 'buy', `Торговый дом: ${name} у ${l.sellerName}`)) return { error: `Нужно ${fmt(l.price)} GRAM — пополните баланс`, needGram: true };
+      if (!spend(p.uid, l.price, 'buy', `Торговый дом: ${name} у ${l.sellerName}`)) return { error: noWhy(p.uid) || `Нужно ${fmt(l.price)} GRAM — пополните баланс`, needGram: true };
       st.lots = st.lots.filter((x) => x !== l);
       dealAdd(l.mat ? `${I.MATS[l.mat].name} ×${l.n}` : I.itemView(l.item).name, l.price, l.seller, p.uid, l.mat ? matKey(l.mat) : itemKey(l.item), l.mat ? Math.round(l.price / l.n) : l.price);
       histAdd(l.mat ? matKey(l.mat) : itemKey(l.item), l.mat ? Math.round(l.price / l.n) : l.price);
@@ -505,7 +517,7 @@ module.exports = function createTrade(deps) {
       if (price > bd.max) return { error: `Цена за штуку не выше ${fmt(bd.max)} GRAM` };
       const total = price * n;
       const parts = spend(p.uid, total, 'escrow', `Заявка на покупку: ${bidName(b)}${b.mat ? ' ×' + n : ''} — GRAM заморожены`);
-      if (!parts) return { error: `Нужно ${fmt(total)} GRAM — пополните баланс`, needGram: true };
+      if (!parts) return { error: noWhy(p.uid) || `Нужно ${fmt(total)} GRAM — пополните баланс`, needGram: true };
       const o = order(pr);
       st.bids.push({ id: st.seq++, city: cityOf(p), buyer: p.uid, buyerName: p.name, ...b, n, price, parts, at: now(), until: now() + ((o && o.lotDays) || CFG.lotDays) * 864e5 });
       save();
@@ -579,6 +591,10 @@ module.exports = function createTrade(deps) {
       if (st.wd.some((w) => w.uid === p.uid && w.status === 'wait')) return { error: 'Уже есть заявка на вывод — дождитесь выплаты' };
       let addr;
       try { addr = Address.parse(String(d.address || '').trim()).toString({ bounceable: false }); } catch { return { error: 'Неверный адрес кошелька' }; }
+      // 30.12: один кошелёк — один аккаунт (защита от твинков для всех выводов). Владелец — первый, кто выводил на него;
+      // отвязать может только админка (Торговля → GRAM → «Кошельки»)
+      const wo = wOwn();
+      if (!tw && wo[addr] && wo[addr] !== p.uid) return { error: 'Этот кошелёк привязан к другому аккаунту. Один кошелёк — один аккаунт. Укажите свой кошелёк' };
       // 29.12: бонус новичка (1 GRAM за 20 уровень, server/index.js → nbGram) — один на кошелёк. Кошелёк уже получал его
       // с другого аккаунта — бонус списывается (остальные GRAM игрока не трогаем)
       if (pr.nbGramA && !pr.nbGramW && !tw) {
@@ -606,6 +622,7 @@ module.exports = function createTrade(deps) {
       const w = { id: st.seq++, uid: p.uid, name: p.name, gross, fee, net: gross - fee, address: addr, at: now(), status: 'wait', prio: o ? (o.top ? 2 : 1) : 0 };
       st.wd.unshift(w); st.wd.length = Math.min(st.wd.length, 3000);
       g.wallet = addr;
+      if (!tw) wo[addr] ??= p.uid;
       if (pr.nbGramA && !pr.nbGramW && !tw) { (st.nbW ??= {})[addr] = p.uid; pr.nbGramW = addr; } // кошелёк закреплён за бонусом этого аккаунта
       note(p.uid, 'withdraw', -gross, `Заявка на вывод №${w.id}: ${fmt(w.net)} GRAM на ${addr.slice(0, 6)}…${addr.slice(-4)} (комиссия ${fmt(fee)})`);
       save();
@@ -647,6 +664,24 @@ module.exports = function createTrade(deps) {
   }
   const invoices = () => Object.fromEntries(Object.entries(CFG.orders).filter(([, o]) => !o.pass).map(([k, o]) => [k, { title: `${o.name} · 30 дней`, description: o.perks.join(', ').slice(0, 250), amount: o.stars }]));
 
+  // Кошелёк → аккаунт (кто первым выводил). Для старых заявок строится по истории выводов
+  function wOwn() {
+    if (!st.wOwn) { st.wOwn = {}; for (const w of [...st.wd].reverse()) if (w.status !== 'rejected' && w.address) st.wOwn[w.address] ??= w.uid; }
+    return st.wOwn;
+  }
+  // Кошельки, на которые выводили с нескольких аккаунтов (по истории), и их владелец
+  function walletsView() {
+    const own = wOwn(), by = {};
+    for (const w of st.wd) if (w.address && w.status !== 'rejected') (by[w.address] ??= new Set()).add(w.uid);
+    const nm = (uid) => { const pr = getProfile(uid); return (pr && (pr.nick || pr.name)) || uid; };
+    return { n: Object.keys(own).length, multi: Object.entries(by).filter(([, s]) => s.size > 1).map(([a, s]) => ({ address: a, owner: own[a], ownerName: nm(own[a]), uids: [...s].map((u) => ({ uid: u, name: nm(u) })) })) };
+  }
+  function walletUnbind(addr) {
+    let a; try { a = Address.parse(String(addr || '').trim()).toString({ bounceable: false }); } catch { return { error: 'Неверный адрес кошелька' }; }
+    const own = wOwn(); if (!own[a]) return { error: 'Кошелёк ни к кому не привязан' };
+    const was = own[a]; delete own[a]; save();
+    return { text: `Кошелёк отвязан от ${was}: следующий вывод на него привяжет его заново` };
+  }
   // ---------- Админка ----------
   function adminView() {
     let dep = 0, free = 0, hold = 0;
@@ -659,7 +694,7 @@ module.exports = function createTrade(deps) {
     const should = st.cash.in - st.cash.out, owe = dep + free + hold + waitNet + bidsFrozen + extra;
     return { totals: { dep, free, hold, all: dep + free + hold, waitNet, lots: st.lots.length,
       cash: { in: st.cash.in, out: st.cash.out, should, owe, bids: bidsFrozen, extra, profit: should - owe, house: st.house || 0 } },
-      wait, done: st.wd.filter((w) => w.status !== 'wait').slice(0, 50), log: st.log.slice(0, 200) };
+      wait, done: st.wd.filter((w) => w.status !== 'wait').slice(0, 50), log: st.log.slice(0, 200), wallets: walletsView() };
   }
   // Аналитика для админки (вкладка «Аналитика»): кто пополнял GRAM и покупал у игры, как живёт Торговый дом
   function analytics(days = 30) {
@@ -698,6 +733,7 @@ module.exports = function createTrade(deps) {
     w.status = 'paid'; w.paidAt = now(); w.tx = String(tx || '').slice(0, 120);
     st.cash.out += w.net;
     note(w.uid, 'payout', 0, `Выплачено по заявке №${w.id}: ${fmt(w.net)} GRAM`);
+    if (Econ && Econ.gram && w.fee) Econ.gram('wfee', w.fee); // комиссия вывода — доход игры (для доли в Искрах недели)
     notifyUid(w.uid, `💸 Выплата по заявке №${w.id}: ${fmt(w.net)} GRAM отправлены на ваш кошелёк`);
     save();
     return { text: `Заявка №${w.id} отмечена выплаченной` };
@@ -798,6 +834,6 @@ module.exports = function createTrade(deps) {
   }
   const buyLog = (uid) => { const seen = new Set(), out = []; for (const e of [...st.log.filter((x) => x.uid === uid), ...(G(getProfile(uid)).log || [])]) { const k = e.t + '|' + e.text; if (!seen.has(k)) { seen.add(k); out.push(e); } } return out; };
   const matLots = (uid) => st.lots.filter((l) => l.seller === uid && l.mat).map((l) => ({ mat: l.mat, n: l.n }));
-  return { matLots, takeOverpriced, takeMatLots, gmStarsOffer, gmMake, GM_STARS_MAX, takeItemLots, buyLog, twinData, analytics, publicStats, wipe, spendGram, grant, take, giveBack: refundTo, houseAdd, depCredit, freeCredit, nanoOf: (stars) => toNano(gramOf(stars)), act, isOp: (op) => Object.hasOwn(OPS, op), onDeposit, grantOrder, invoices, isOrder: (k) => Object.hasOwn(CFG.orders, k) && !CFG.orders[k].pass, adminView, adminPay, adminReject, adminAdjust, adminRefundDep, bal, migrateGoldMarket, CFG, fmt, gramOf, shopPrice, itemBounds, save };
+  return { noWhy, walletsView, walletUnbind, matLots, takeOverpriced, takeMatLots, gmStarsOffer, gmMake, GM_STARS_MAX, takeItemLots, buyLog, twinData, analytics, publicStats, wipe, spendGram, grant, take, giveBack: refundTo, houseAdd, depCredit, freeCredit, nanoOf: (stars) => toNano(gramOf(stars)), act, isOp: (op) => Object.hasOwn(OPS, op), onDeposit, grantOrder, invoices, isOrder: (k) => Object.hasOwn(CFG.orders, k) && !CFG.orders[k].pass, adminView, adminPay, adminReject, adminAdjust, adminRefundDep, bal, migrateGoldMarket, CFG, fmt, gramOf, shopPrice, itemBounds, save };
 };
 module.exports.CFG = CFG;

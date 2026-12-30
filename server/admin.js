@@ -109,7 +109,7 @@ module.exports = function createAdmin(ctx) {
   function sessionView(p) {
     return {
       id: p.id, hero: p.heroId, heroName: p.hero.name, level: p.char.level, zone: p.zone, zoneName: zoneName(p.zone),
-      hp: Math.ceil(p.hp), maxHp: p.maxHp, dmg: p.dmg, x: Math.round(p.x), y: Math.round(p.y), dead: !!p.dead, god: !!p.god, oneShot: !!p.oneShot, afBot: !!p.afBot, offline: !!p.offline, dbg: p.dbg || undefined, res: Math.round(p.res || 0), resMax: p.resMax,
+      hp: Math.ceil(p.hp), maxHp: p.maxHp, dmg: p.dmg, x: Math.round(p.x), y: Math.round(p.y), dead: !!p.dead, god: !!p.god, oneShot: !!p.oneShot, afBot: !!p.afBot, offline: !!p.offline, pvp: p.pvpProxy || undefined, dbg: p.dbg || undefined, res: Math.round(p.res || 0), resMax: p.resMax,
     };
   }
   function kick(uid, text) {
@@ -504,6 +504,36 @@ module.exports = function createAdmin(ctx) {
 
   r.post('/me', (req, res) => res.json({ ok: true, via: req.admin, version: ctx.version() }));
   r.post('/overview', act(overview));
+  // 30.12: «Замер нагрузки» — профиль процессора за 30 с (встроенный инспектор Node, без перезапуска).
+  // Ответ — самые затратные функции (файл:строка, % времени), чтобы видеть, что грузит именно прод
+  let profBusy = false;
+  r.post('/cpuProfile', async (req, res) => {
+    if (profBusy) return res.status(400).json({ error: 'Замер уже идёт' });
+    profBusy = true;
+    const ins = require('inspector'), ses = new ins.Session();
+    const post = (m, a) => new Promise((ok, no) => ses.post(m, a || {}, (e, r2) => (e ? no(e) : ok(r2))));
+    try {
+      ses.connect();
+      await post('Profiler.enable'); await post('Profiler.setSamplingInterval', { interval: 1000 }); await post('Profiler.start');
+      await new Promise((ok) => setTimeout(ok, Math.min(60, Math.max(5, +(req.body || {}).sec || 30)) * 1000));
+      const { profile: P } = await post('Profiler.stop');
+      const nodes = new Map(P.nodes.map((n) => [n.id, n])), self = new Map(), par = new Map();
+      for (const n of P.nodes) for (const c of n.children || []) par.set(c, n.id);
+      for (let i = 0; i < P.samples.length; i++) self.set(P.samples[i], (self.get(P.samples[i]) || 0) + (P.timeDeltas[i] || 0));
+      const name = (n) => { const f = n.callFrame; return `${f.functionName || '(анонимная)'} ${(f.url || '').split('/').pop()}:${f.lineNumber + 1}`; };
+      const S = new Map(), I = new Map(); let busy = 0, all = 0;
+      for (const [id, t] of self) {
+        const n = nodes.get(id), k = name(n); all += t;
+        if (n.callFrame.functionName === '(idle)') continue;
+        busy += t; S.set(k, (S.get(k) || 0) + t);
+        const seen = new Set();
+        for (let x = id; x != null; x = par.get(x)) { const kk = name(nodes.get(x)); if (!seen.has(kk)) { seen.add(kk); I.set(kk, (I.get(kk) || 0) + t); } }
+      }
+      const top = (M) => [...M].filter(([k]) => !k.startsWith('(root)') && !k.startsWith('(program)')).sort((a2, b) => b[1] - a2[1]).slice(0, 25).map(([k, t]) => ({ fn: k, pct: Math.round((t / (all || 1)) * 1000) / 10 }));
+      res.json({ sec: Math.round(all / 1e6), busyPct: Math.round((busy / (all || 1)) * 100), self: top(S), total: top(I) });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+    finally { try { await post('Profiler.disable'); } catch { /* */ } try { ses.disconnect(); } catch { /* */ } profBusy = false; }
+  });
   // Все сохранения одним файлом — ручной бэкап (скачивается кнопкой в «Обзоре»)
   r.post('/backup', act((d, req) => {
     ctx.saveProfiles();
@@ -598,6 +628,7 @@ module.exports = function createAdmin(ctx) {
       kinds: Object.values(kinds).map((k) => ({ name: k.name, n: k.n, stars: Math.round(k.stars), users: k.users.size })).sort((a, b) => b.stars - a.stars),
       gram: ctx.trade ? ctx.trade.analytics(days) : null };
   }));
+  r.post('/gramUnbind', act((d) => ctx.trade.walletUnbind(d.address), (d) => `отвязка кошелька ${String(d.address || '').slice(0, 10)}…`));
   r.post('/gramPay', act((d) => ctx.trade.adminPay(d.id, d.tx), (d) => `выплата GRAM по заявке №${d.id}`));
   r.post('/gramReject', act((d) => ctx.trade.adminReject(d.id, d.reason), (d) => `отказ в выводе №${d.id}`));
   r.post('/gramAdjust', act((d) => (ctx.profiles[d.uid] ? ctx.trade.adminAdjust(d.uid, d.gram, d.text) : { error: 'Игрок не найден' }), (d) => `баланс GRAM ${d.uid} ${d.gram}`));
@@ -1066,6 +1097,7 @@ module.exports = function createAdmin(ctx) {
       const tme = (v) => { const m = String(v || '').trim().match(/^(?:https?:\/\/)?(?:t\.me\/|@)?([A-Za-z0-9_+\/-]{4,64})$/); return m ? `https://t.me/${m[1]}` : ''; };
       for (const k of ['channel', 'chat', 'bugChat']) if (d.set[k] !== undefined) settings[k] = tme(d.set[k]);
       for (const k of ['spChannel', 'spChat', 'spBug']) if (d.set[k] !== undefined) settings[k] = num(d.set[k], 0, 1000, 0);
+      if (d.set.gemX2 === true) settings.gemX2At = Date.now(); // 31.12: снова ×2 на первую покупку каждой пачки самоцветов
       if (d.set.nbGram !== undefined) settings.nbGram = num(d.set.nbGram, 0, 10, 1); // бонус новичка за 20 уровень, GRAM (0 — выключен)
       // Особые задания партнёров/блогеров: «Название | описание | ссылка | самоцветы» (до 10, награда 1–500)
       if (d.set.special !== undefined) {

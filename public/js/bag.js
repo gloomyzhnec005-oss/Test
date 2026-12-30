@@ -130,7 +130,7 @@ window.Bag = (() => {
       ${`<div class="ic-rune empty">${SOCKET} пустое гнездо</div>`.repeat(Math.max(0, it.sockets - it.runes.length))}` : '';
     c.style.setProperty('--rc', it.color);
     c.innerHTML = `<div class="ic-head"><span class="ic-icon">${art(it)}</span><div><b>${it.name}</b>
-        <small>${it.rarName} · ${inv.cats[it.cat]} · мир ${ROMAN[it.tier]}${it.dupes ? ` · дубликаты +${it.dupes * 5}%` : ''}${it.ench ? ` · заточка +${it.ench * 4}%` : ''}</small></div></div>
+        <small>${it.rarName} · ${inv.cats[it.cat]} · мир ${ROMAN[it.tier]}${it.dupes ? ` · дубликаты +${it.dupes * 5}%` : ''}${it.ench ? ` · заточка +${it.enchPct ?? it.ench * 4}%` : ''}</small></div></div>
       ${it.classes ? `<div class="ic-cls ${fitsClass(it) ? 'ok' : 'bad'}">${fitsClass(it) ? '✓' : '✕'} Для классов: ${clsNames(it)}${it.armor ? ` · ${it.armor}` : ''}</div>` : ''}
       ${it.reqLevel > 1 ? `<div class="ic-cls ${fitsLevel(it) ? 'ok' : 'bad'}">${fitsLevel(it) ? '✓' : '✕'} Требуемый уровень: ${it.reqLevel}${fitsLevel(it) ? '' : ` (у героя ${inv.hero.level})`}</div>` : ''}
       ${it.loot && it.cat === 'rune' ? '<div class="ic-cls bad">🔒 Личная руна — вставить в своё оружие можно, продать или передать нельзя. Оружие с личной руной тоже не продать, пока руну не извлечь</div>' : it.loot ? '<div class="ic-cls bad">🔒 Личная добыча — продать или передать нельзя. Не подходит? Разберите в кузнице: получите осколок и выкуйте из осколков вещь для себя или на продажу</div>' : it.bound ? '<div class="ic-cls bad">🔒 Привязана к вам — продать или передать нельзя</div>' : ''}
@@ -206,13 +206,16 @@ window.Bag = (() => {
       if (L >= 3 && luckN) acts.push([`⚒ С камнем удачи · ${Math.round(Math.min(1, c.chance + 0.1) * 100)}%`, () => ask(true)]);
       // Свитки Зачарователя: заточки (+15%) и защиты (с +7 неудача не снижает уровень)
       const mN = (k) => ((inv.mats || []).find((m) => m.mat === k) || {}).n || 0, blessN = mN('enchBless'), wardN = mN('enchWard');
-      const ask2 = (bless, ward) => {
-        const ch = Math.round(Math.min(1, c.chance + (bless ? 0.15 : 0)) * 100);
-        if (!confirm(`Заточить «${it.name}» до +${L + 1}?\nЦена: ${c.gold} 💰${matsTxt ? ', ' + matsTxt : ''}${bless ? ', свиток заточки' : ''}${ward ? ', свиток защиты' : ''}\nШанс: ${ch}%${ward ? '\nНеудача: заточка не упадёт.' : L >= 6 ? '\nНеудача: заточка упадёт на 1.' : ''}`)) return;
-        run('enchant', { id: it.id, bless, ward }, ctx.after);
+      const ask2 = (bless, ward, luck = false) => {
+        const ch = Math.round(Math.min(1, c.chance + (bless ? 0.15 : 0) + (luck ? 0.1 : 0)) * 100);
+        if (!confirm(`Заточить «${it.name}» до +${L + 1}?\nЦена: ${c.gold} 💰${matsTxt ? ', ' + matsTxt : ''}${bless ? ', свиток заточки' : ''}${luck ? ', камень удачи' : ''}${ward ? ', свиток защиты' : ''}\nШанс: ${ch}%${ward ? '\nНеудача: заточка не упадёт.' : L >= 6 ? '\nНеудача: заточка упадёт на 1.' : ''}`)) return;
+        run('enchant', { id: it.id, bless, ward, luck }, ctx.after);
       };
       if (L >= 3 && blessN) acts.push([`📃 Со свитком заточки · ${Math.round(Math.min(1, c.chance + 0.15) * 100)}%`, () => ask2(true, false)]);
       if (L >= 7 && wardN) acts.push([`🛡️ Со свитком защиты · ${Math.round(c.chance * 100)}%`, () => ask2(false, true)]);
+      // 31.12: защита вместе с камнем удачи или свитком заточки (для +11…+15)
+      if (L >= 7 && wardN && luckN) acts.push([`🛡️ Защита + камень удачи · ${Math.round(Math.min(1, c.chance + 0.1) * 100)}%`, () => ask2(false, true, true)]);
+      if (L >= 7 && wardN && blessN) acts.push([`🛡️ Защита + свиток заточки · ${Math.round(Math.min(1, c.chance + 0.15) * 100)}%`, () => ask2(true, true)]);
       if (L >= 7 && wardN && blessN) acts.push([`📃🛡️ С обоими свитками · ${Math.round(Math.min(1, c.chance + 0.15) * 100)}%`, () => ask2(true, true)]);
     }
     if (ctx.town && !isEquipped(it)) {
@@ -407,7 +410,7 @@ window.Bag = (() => {
         }
         return card(SkillArt.icon(h.id, i, sk.icon), sk.name, tag, meta, sk.desc, !open).replace(/<\/div><\/div>$/, `${up}</div></div>`);
       }).join('')
-      + `<p class="sheet-hint">⬆️ Улучшение умения: урон, лечение и щиты — +3% за уровень, растут до 50-го уровня (+147%). Усиления, ослабления и контроль (оглушение, замедление и т. п.) длятся на 1,5% дольше за уровень — предел +30% уже на 21-м уровне. Сила самих усилений (например, «урон +20%») не меняется. Щиты — не больше 60% здоровья.</p>`
+      + `<p class="sheet-hint">⬆️ Улучшение умения: урон, лечение и щиты — +3% за уровень, растут до 50-го уровня (+147%). Усиления, ослабления и контроль (оглушение, замедление и т. п.) длятся на 1,5% дольше за уровень — предел +30% уже на 21-м уровне. Сила самих усилений (например, «урон +20%») не меняется. Умения без урона, лечения и щита с 22-го уровня перезаряжаются быстрее: −0,5% за уровень, до −14,5% на 50-м. Щиты — не больше 60% здоровья.</p>`
       + `<p class="sheet-hint">✨ Волшебная пыль: <b>${h.dust || 0}</b> · 💠 Кристаллы мастерства: <b>${h.crystals || 0}</b>. Пыль падает с полубоссов (редко), боссов данжей и мировых боссов, кристаллы — редко с боссов; топ-10 по урону мирового босса получают больше. Умение улучшается до уровня героя.</p>`;
     const SR = h.skillReset;
     if (SR && SR.any) {

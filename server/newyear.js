@@ -12,6 +12,7 @@
 // Кровавые снежинки 🩸 — вторая валюта праздника, только за PvP: убийства героев в опасном данже, победы на арене,
 // полубоссы и боссы опасного данжа, кровавые задания дня. Тратятся в «Лавке Крампуса» (окно Санты → вкладка 🩸).
 module.exports = function createNewYear({ store, I, X, Events, getProfile, notifyUid, broadcast, log, world, monsters, D, inZone, players, clanOf, pushFx, friends, onComp }) {
+  const NY27 = require('./ny27');
   const DAY_CAP = 150, FL_HAND = 0.36, FL_AF = 0.07, GIFT_CAP = 10, SHOP_GRACE = 3 * 864e5, B_CAP = 80;
   const MSK = 3 * 36e5;
   const dayKey = (t = Date.now()) => new Date(t + MSK).toISOString().slice(0, 10);
@@ -27,7 +28,7 @@ module.exports = function createNewYear({ store, I, X, Events, getProfile, notif
   const on = () => !!run();
   const shopOpen = () => on() || (st.end && Date.now() < st.end + SHOP_GRACE);
   // Состояние праздника — клиенту (декор, Санта, кнопка в меню)
-  const pub = () => ({ on: on(), end: st.end || 0, shop: !!shopOpen(), snow: !!Events.active('snowball') });
+  const pub = () => ({ on: on(), end: st.end || 0, shop: !!shopOpen(), snow: !!Events.active('snowball'), at27: NY27.AT });
 
   // ---------- Профиль ----------
   function my(pr) {
@@ -164,6 +165,7 @@ module.exports = function createNewYear({ store, I, X, Events, getProfile, notif
   // Появляется в первые 10 минут слота (после перезапуска сервера — тоже), держится час и уходит не позже прихода мировых боссов
   const KR_DAY_HOUR = 13;
   function krampusDue(town, now, wbNext) {
+    if (NY27.midnight(now)) { if (st.kr[town] === 'ny27') return false; st.kr[town] = 'ny27'; touch(); return true; } // 31.12: «Старый год» ровно в полночь
     if (!on()) return false;
     const h = mskHour(now), min = new Date(now + MSK).getUTCMinutes(), before = wbNext - now;
     const evening = before <= 2 * 3600e3 && before > 2 * 3600e3 - 600e3;
@@ -177,17 +179,18 @@ module.exports = function createNewYear({ store, I, X, Events, getProfile, notif
   function krampusDown(m) {
     const total = Object.values(m.contrib || {}).reduce((s, v) => s + v, 0) || 1;
     const top = Object.entries(m.contrib || {}).sort((a, b) => b[1] - a[1]);
+    const mid = NY27.mdone(); // в новогоднюю полночь — сундук каждому, кто ударил
     top.forEach(([uid, dmg], i) => {
       const part = dmg / m.maxHp;
-      if (part < 0.01) return;
+      if (part < (mid ? 1e-9 : 0.01)) return;
       const pr = getProfile(uid), n = my(pr); if (!n) return;
       const fl = Math.round(10 + 40 * Math.min(1, part * 4)) + (i < 3 ? [30, 20, 10][i] : 0);
       addFlakes(n, fl); n.gifts += i < 10 ? 2 : 1;
-      if (i < 10) give(pr, { chest: 1 });
+      if (i < 10 || mid) give(pr, { chest: 1 });
       pr.gold = (pr.gold || 0) + Math.round(300 * (m.tier || 1) * (0.5 + Math.min(1, part * 4)));
       bump(uid, 'krampus');
       try { Events.track(uid, 'krampus', Math.round(dmg)); } catch (e) { console.error('ny krampus ev', e); }
-      notifyUid(uid, `😈 Крампус повержен! Ваш вклад ${Math.round(dmg / total * 100)}%: +${fl} ❄️, подарки${i < 10 ? ' и праздничный сундук' : ''} — у Санты`);
+      notifyUid(uid, `😈 Крампус повержен! Ваш вклад ${Math.round(dmg / total * 100)}%: +${fl} ❄️, подарки${i < 10 || mid ? ' и праздничный сундук' : ''} — у Санты`);
     });
     broadcast({ ev: 'boss', title: '😈 Крампус повержен!', text: `${top.slice(0, 3).map(([u], i) => `${['🥇', '🥈', '🥉'][i]} ${getProfile(u).name || 'Герой'}`).join(' · ')} · награды — у Санты` });
     touch();

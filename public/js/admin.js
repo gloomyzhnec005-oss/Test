@@ -121,6 +121,25 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
   }
+  // 30.12: замер нагрузки — профиль процессора сервера за 30 с: что тратит время (для разбора с разработчиком)
+  async function openProf() {
+    let ov = document.getElementById('profOv');
+    if (!ov) {
+      ov = document.createElement('div'); ov.id = 'profOv';
+      ov.style.cssText = 'position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.75);overflow:auto;padding:16px';
+      ov.onclick = (e) => { if (e.target === ov || e.target.closest('[data-close]')) ov.remove(); };
+      document.body.append(ov);
+    }
+    const head = '<div class="row"><h3 class="grow" style="margin:0">📈 Замер нагрузки</h3><button class="btn small" data-close="1">Закрыть</button></div>';
+    ov.innerHTML = `<div class="card" style="max-width:720px;margin:0 auto">${head}<p>⏳ Идёт замер 30 секунд… Игра работает как обычно.</p></div>`;
+    let r;
+    try { r = await api('cpuProfile', { sec: 30 }); } catch (e) { r = { error: e.message }; }
+    const rows = (L) => (L || []).map((x) => `<div style="display:flex;gap:8px;font-family:monospace;font-size:12px"><b style="min-width:48px;text-align:right">${x.pct}%</b><span style="word-break:break-all">${esc(x.fn)}</span></div>`).join('');
+    ov.innerHTML = `<div class="card" style="max-width:720px;margin:0 auto">${head}
+      ${r.error ? `<p style="color:var(--red)">${esc(r.error)}</p>` : `<p>За ${r.sec} с процессор был занят <b>${r.busyPct}%</b> времени (основной поток игры).
+      Сделайте снимок экрана и пришлите разработчику.</p>
+      <h3>Сами по себе</h3>${rows(r.self)}<h3>Вместе с вызовами</h3>${rows(r.total)}`}</div>`;
+  }
   const KIND = { hour: 'час', day: 'сутки', manual: 'вручную', prerestore: 'перед восстановлением' };
   async function openSnaps() {
     let ov = document.getElementById('snapOv');
@@ -263,6 +282,9 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
           <code class="sel">${esc(w.address)}</code> <button class="btn small" data-copy="${esc(w.address)}">Копировать адрес</button></span>
           <button class="btn small primary" data-pay="${w.id}">Выплачено</button><button class="btn small danger" data-rej="${w.id}">Отклонить</button></div>`).join('') || '<p class="muted">Заявок нет</p>'}
       </div>
+      <div class="card"><h3>🔐 Кошельки: один кошелёк — один аккаунт</h3><small class="muted">Кошелёк закрепляется за аккаунтом, который первым вывел на него GRAM. Другие аккаунты на него вывести не смогут. Закреплено кошельков: ${o.wallets ? o.wallets.n : 0}.</small>
+        ${o.wallets && o.wallets.multi.length ? `<p><b>Раньше выводили с нескольких аккаунтов (${o.wallets.multi.length}):</b></p>` + o.wallets.multi.map((w) => `<div class="row"><span class="grow"><small>${esc(w.address.slice(0, 8))}…${esc(w.address.slice(-6))}</small><br>владелец: <b>${esc(w.ownerName)}</b> · все: ${w.uids.map((u) => esc(u.name) + ' <small>' + esc(u.uid) + '</small>').join(', ')}</span></div>`).join('') : '<p class="muted">Кошельков с несколькими аккаунтами нет</p>'}
+        <div class="row"><input id="gUnbAddr" placeholder="адрес кошелька" class="grow"><button class="btn" id="gUnbGo">Отвязать</button></div></div>
       <div class="card"><h3>Обработанные</h3><table><tr><th>№</th><th>Игрок</th><th>GRAM</th><th>Статус</th></tr>
         ${o.done.map((w) => `<tr><td>${w.id}</td><td>${esc(w.name)}</td><td>${G(w.net)}</td><td>${w.status === 'paid' ? '✅ выплачено' + (w.tx ? ' · ' + esc(w.tx.slice(0, 12)) + '…' : '') : '↩ отклонено' + (w.reason ? ': ' + esc(w.reason) : '')}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">—</td></tr>'}</table></div>
       <div class="card"><h3>Корректировка баланса</h3><small class="muted">Плюс — начислить (как пополнение, вывести нельзя), минус — списать. Например, компенсация или возврат по обращению.</small>
@@ -280,6 +302,7 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
       if (b.dataset.pay) { const tx = prompt('Хеш перевода (необязательно):', '') ?? null; if (tx === null) return; const r = await api('gramPay', { id: +b.dataset.pay, tx }); toast(r.error || r.text, !!r.error); drawGram(); }
       if (b.dataset.rej) { const reason = prompt('Причина отказа (игрок увидит):', ''); if (reason === null) return; const r = await api('gramReject', { id: +b.dataset.rej, reason }); toast(r.error || r.text, !!r.error); drawGram(); }
       if (b.id === 'gRefGo') { if (!confirm('Вернуть игроку нетронутые пополнения GRAM?')) return; const r = await api('gramRefundDep', { uid: $('gRefUid').value.trim(), address: $('gRefAddr').value.trim() }); toast(r.error || r.text, !!r.error); if (!r.error) drawGram(); }
+      if (b.id === 'gUnbGo') { if (!confirm('Отвязать кошелёк? Следующий вывод на него привяжет его к тому, кто выводит')) return; const r = await api('gramUnbind', { address: $('gUnbAddr').value.trim() }); toast(r.error || r.text, !!r.error); if (!r.error) draw(); return; }
       if (b.id === 'gAdjGo') { const r = await api('gramAdjust', { uid: $('gAdjUid').value.trim(), gram: Number($('gAdjSum').value), text: $('gAdjText').value }); toast(r.error || r.text, !!r.error); if (!r.error) drawGram(); }
     };
     $('zbtTest').onclick = async () => {
@@ -435,7 +458,7 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
         <div class="tile"><b>${o.dungeons} / ${o.survivals}</b><span>данжей / выживаний</span></div>
         <div class="tile"><b style="color:${o.memLimitMb && o.memMb > o.memLimitMb * 0.8 ? 'var(--red)' : 'inherit'}">${o.memMb}${o.memLimitMb ? ' / ' + fmtNum(o.memLimitMb) : ''} МБ</b><span>память${o.memLimitMb ? ' · лимит тарифа' : ''}${o.memLimitMb && o.memMb > o.memLimitMb * 0.8 ? ' — почти кончилась, пора поднять тариф' : ''}</span></div>
         <div class="tile"><b>${dur(o.uptime)}</b><span>работает</span></div>
-        ${o.perf ? `<div class="tile"><b style="color:${o.perf.cpu > 85 || o.perf.lagP99 > 60 ? 'var(--red)' : 'inherit'}">${o.perf.cpu}% · ${o.perf.lagP99} мс</b><span>процессор · задержка цикла</span></div>` : ''}
+        ${o.perf ? `<div class="tile"><b style="color:${o.perf.cpu > 85 || o.perf.lagP99 > 60 ? 'var(--red)' : 'inherit'}">${o.perf.cpu}% · ${o.perf.lagP99} мс</b><span>процессор · задержка цикла</span><button class="btn small" data-prof="1" style="margin-top:6px">📈 Замер 30 с</button></div>` : ''}
       </div>
       ${storageCard(o.storage)}
       ${o.settings.maintenance ? '<div class="card"><b style="color:var(--red)">🔧 Включены технические работы — игроки не могут войти</b></div>' : ''}
@@ -458,6 +481,7 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
       if (wb) { await api('worldBoss', { town: wb.dataset.wb, kill: !!wb.dataset.kill }); setTimeout(drawOverview, 800); }
       if (e.target.closest('[data-backup]')) return downloadBackup();
       if (e.target.closest('[data-snaps]')) return openSnaps();
+      if (e.target.closest('[data-prof]')) return openProf();
       if (e.target.closest('[data-dgboss]')) { await api('dungeonBosses', {}); setTimeout(drawOverview, 800); }
       const cl = e.target.closest('[data-clear]');
       if (cl) { await api('clearZone', { zone: cl.dataset.clear }); drawOverview(); }
@@ -799,7 +823,7 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
         <div class="row"><label class="grow">Шанс добычи с обычных монстров</label><input id="sDrop" type="number" step="0.1" value="${s.dropMult}"></div>
         <p class="muted">1 — обычно, 2 — вдвое больше. Удобно для событий «двойной опыт» и для тестов.</p></div>
       <div class="card"><h3>⏳ Длина уровней 50–59</h3>
-        <div class="row"><label class="grow">Опыт с 50 до 60 уровня, млн</label><input id="sXpHi" type="number" step="10" min="1" max="100000" value="${s.xpHiM ?? 3000}"></div>
+        <div class="row"><label class="grow">Опыт с 50 до 60 уровня, млн</label><input id="sXpHi" type="number" step="10" min="1" max="100000" value="${s.xpHiM ?? 400}"></div>
         ${(() => { const x = r.xpInfo || {}, mln = (v) => (v / 1e6).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' млн', days = (v) => (v > 0 ? Math.round(x.need / v) + ' дн.' : '—');
           return `<p class="muted">Сейчас 50→60 = <b>${mln(x.need || 0)}</b> опыта. Опыт за вчера у игроков 45+ уровня (их ${x.n || 0}): медиана ${mln(x.med || 0)} — до 60 за ${days(x.med)}; активные (верхние 10%) ${mln(x.top || 0)} — за ${days(x.top)}; самый активный ${mln(x.max || 0)} — за ${days(x.max)}</p>
           <p class="muted">Цель — самый активный доходит с 50 до 60 за 90–120 дней. Если «самый активный … за N дн.» меньше 90 — увеличьте запас: новый = запас × 105 ÷ N. Каждый следующий уровень на 7% длиннее предыдущего. Меняется сразу, без выкладки; уровни и накопленный опыт героев не пропадают.</p>`; })()}</div>
@@ -965,7 +989,8 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
       const holder = $('sparksCard'); if (!holder || !sp || sp.error) return;
       { const ph = $('payHist'); if (ph && sp.res[0]) ph.insertAdjacentHTML('beforeend', `<div><small>✨ Искры недели · неделя с ${esc(sp.res[0].wk)} · ✅ выплачено ${sp.res[0].paid} GRAM, игроков ${sp.res[0].n} (сами)</small></div>`); }
       const c = document.createElement('div'); c.className = 'card';
-      const row = (x) => `<tr data-uid="${esc(x.uid)}" style="cursor:pointer"><td>${esc(x.name)}<br><small class="muted">${esc(x.uid)}</small></td><td>${x.n}</td><td>${x.b} / ${x.x}</td><td><b>${x.gram}</b></td></tr>`;
+      const row = (x) => `<tr data-uid="${esc(x.uid)}" style="cursor:pointer"><td>${esc(x.name)}<br><small class="muted">${esc(x.uid)}</small></td><td>${x.n}</td><td>${x.b} / ${x.x} / ${x.a || 0}</td><td><b>${x.gram}</b></td></tr>`;
+      const ec = sp.econ || {};
       c.innerHTML = `<h3>✨ Искры недели ${sp.budget > 0 ? '<span class="tag">включено</span>' : '<span class="tag">выключено</span>'}</h3>
         <small class="muted">Сумма на неделю делится между всеми, кто играл руками (не автобой): минута боя в данже — 1 искра, до ${sp.cfg.dayBase} в день (≈2,5 ч) и ${sp.cfg.weekBase} в неделю.
         Опасный данж — бонусные искры сверху (до ${sp.cfg.dayBonus} в день): +${sp.cfg.pkMin} за минуту боя, +${sp.cfg.pvp} за убийство игрока, +${sp.cfg.boss} за босса, +${sp.cfg.mini} за полубосса.
@@ -976,18 +1001,22 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
           <label>аккаунт старше, дн. <input id="spAge" type="number" min="0" max="60" value="${sp.ageDays}" style="width:60px"></label>
           <label>одному до, GRAM <input id="spMax" type="number" min="0" step="0.1" value="${sp.maxOne || 0}" style="width:70px"></label>
           <label>выплата от, GRAM <input id="spMin" type="number" min="0" step="0.01" value="${sp.minPay || 0}" style="width:70px"></label>
+          <label>+ % дохода игры <input id="spPct" type="number" min="0" max="50" step="1" value="${sp.pct || 0}" style="width:60px"></label>
           <button class="btn primary" id="spSave">Сохранить</button></div>
         <small class="muted">0 — выключено. Сумма действует на текущую неделю. «Одному до» — потолок на игрока (0 — только 5% фонда), сверх него делится между остальными. «Выплата от» — меньшие суммы не платятся и остаются в фонде.</small>
-        <h4>Неделя с ${esc(sp.wk || '')} · фонд ${sp.pool} GRAM${sp.carry ? ` (из них перенос ${sp.carry})` : ''}</h4>
+        <small class="muted">🤖 Автобой тоже даёт искры: ${sp.cfg.autoMin} за минуту, до ${sp.cfg.dayAuto} в день; доля за них — не больше ${sp.cfg.autoGramDay} GRAM в день, срезанное остаётся в фонде.<br>
+        💰 «% дохода игры» (0–50): в понедельник к фонду добавляется этот процент чистого дохода прошлой недели. Чистый доход (только GRAM, Stars не считаются) = покупки за GRAM + комиссии Торгового дома и вывода − все призы GRAM (лига, лотерея, бонусы, рефералы, замки; кроме самих Искр). Если доход ≤ 0 — ничего не добавляется. Свою сумму «GRAM в неделю» можно оставить или поставить 0.</small>
+        <p><b>Доход этой недели (пока):</b> покупки ${ec.shop || 0} · комиссии ${(ec.fee || 0) + (ec.wfee || 0)} · призы −${ec.out || 0} → <b>чистый ${ec.net || 0} GRAM</b>${sp.pct ? `, в фонд пойдёт ≈ ${Math.max(0, Math.floor((ec.net || 0) * sp.pct) / 100)} GRAM` : ''}</p>
+        <h4>Неделя с ${esc(sp.wk || '')} · фонд ${sp.pool} GRAM${sp.carry ? ` (из них перенос ${sp.carry})` : ''}${sp.add ? ` (из них доход игры ${sp.add})` : ''}</h4>
         <small>Набирали искры: ${sp.earners} · проходят условия: ${sp.qualified} · всего искр: ${sp.sum.toLocaleString('ru-RU')} · если закончить сейчас, будет выплачено ${sp.willPay} GRAM</small>
-        <table><tr><th>Игрок</th><th>Искры</th><th>Обычные / бонус</th><th>GRAM сейчас</th></tr>${sp.live.map(row).join('') || '<tr><td colspan="4">Пока никого</td></tr>'}</table>
+        <table><tr><th>Игрок</th><th>Искры</th><th>Обычные / бонус / авто</th><th>GRAM сейчас</th></tr>${sp.live.map(row).join('') || '<tr><td colspan="4">Пока никого</td></tr>'}</table>
         ${sp.res.map((r) => `<details><summary class="muted">Неделя с ${esc(r.wk)}: фонд ${r.pool}, выплачено ${r.paid} GRAM, игроков ${r.n}</summary>
-          <table><tr><th>Игрок</th><th>Искры</th><th>Обычные / бонус</th><th>GRAM</th></tr>${r.list.map(row).join('') || '<tr><td colspan="4">Никого</td></tr>'}</table></details>`).join('')}`;
+          <table><tr><th>Игрок</th><th>Искры</th><th>Обычные / бонус / авто</th><th>GRAM</th></tr>${r.list.map(row).join('') || '<tr><td colspan="4">Никого</td></tr>'}</table></details>`).join('')}`;
       c.querySelector('#spSave').onclick = async (e) => {
         e.stopPropagation();
         const b = Number($('spBudget').value);
         if (b > 0 && !confirm(`Каждую неделю будет раздаваться до ${b} GRAM. Сохранить?`)) return;
-        const r = await api('sparksSet', { budget: b, minLv: Number($('spLv').value), ageDays: Number($('spAge').value), maxOne: Number($('spMax').value), minPay: Number($('spMin').value) });
+        const r = await api('sparksSet', { budget: b, minLv: Number($('spLv').value), ageDays: Number($('spAge').value), maxOne: Number($('spMax').value), minPay: Number($('spMin').value), pct: Number($('spPct').value) });
         toast(r.error || r.text, !!r.error); if (!r.error) drawEvents();
       };
       c.onclick = (e) => { const it = e.target.closest('tr[data-uid]'); if (it) { e.stopPropagation(); openPlayer(it.dataset.uid); } };
@@ -1102,6 +1131,8 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
         Вывод — как у призов: через 3 дня и не раньше 7-го дня аккаунта (с 20 уровня, минимум 1 GRAM, комиссия вывода — как обычно).
         Один на человека: при первом выводе бонус закрепляется за кошельком; второй аккаунт с тем же кошельком бонус теряет. 0 — выключен.</p>
         <div class="row"><label>GRAM</label><input id="sNbGram" type="number" min="0" max="10" step="0.1" value="${s.nbGram ?? 1}"></div></div>
+      <div class="card"><h3>💎 Снова ×2 на первую покупку самоцветов</h3><small class="muted">Каждый игрок снова получит ×2 на первую покупку каждой пачки самоцветов. Советую раз в 3–4 недели, лучше вместе с ивентом.${s.gemX2At ? ` Последний раз: ${new Date(s.gemX2At).toLocaleString('ru-RU')}` : ''}</small>
+        <div class="row"><button class="btn" id="sGemX2">Включить ×2 снова</button></div></div>
       <div class="card"><h3>⭐ Особые задания партнёров</h3><p class="muted">Блогеры, каналы, игры — задание в «Квестах» → «Особые», один раз на аккаунт. По одному на строку:
         <b>Название | описание | ссылка | самоцветы</b> (описание можно пропустить: «Название | ссылка | самоцветы»). До 10, награда 1–500 💎.
         Подписку бот проверит, только если он администратор того канала; иначе — через 15 с после перехода.<br>
@@ -1121,6 +1152,10 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
       <div class="row"><button id="cSave" class="btn primary">Сохранить</button></div>`;
     drawPoll();
     $('bcBtn').onclick = async () => { const r2 = await api('broadcast', { text: $('bcText').value }); if (!r2.error) $('bcText').value = ''; };
+    $('sGemX2').onclick = async () => {
+      if (!confirm('Включить ×2 на первую покупку каждой пачки самоцветов для всех игроков?')) return;
+      const r = await api('settings', { set: { gemX2: true } }); toast(r.error || '×2 включено снова', !!r.error);
+    };
     $('cSave').onclick = async () => {
       await api('settings', { set: { motd: $('sMotd').value, channel: $('sChannel').value, chat: $('sChat').value, bugChat: $('sBug').value, spBug: $('sSpBug').value, nbGram: $('sNbGram').value, partners: $('sPartners').value, partnerApi: $('sPartnerApi').value, spChannel: $('sSpChannel').value, spChat: $('sSpChat').value, special: $('sSpecial').value } });
       drawComm();

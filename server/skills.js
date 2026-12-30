@@ -1712,6 +1712,99 @@ const SKILLS = {
     ctx.pushFx({ t: 'skill', s: 'crystalBarrier', from: p.id, x: p.x, y: p.y, cr });
     return null;
   },
+
+  // ---------- Астрид (31.12) ----------
+  starTrap(ctx, p, t, now) {
+    if (!t) return 'Нет цели';
+    const pw = p.castPower || 1, x = t.x, y = t.y;
+    p.traps = (p.traps || []).filter((z) => z.until > now);
+    if (p.traps.length >= 3) { p.traps[0].until = now; p.traps.shift(); }
+    ctx.pushFx({ t: 'skill', s: 'starTrap', from: p.id, fx: p.x, fy: p.y, x, y });
+    const z = ctx.addGround({ kind: 'starTrap', owner: p.id, x, y, r: 40, until: now + 15000, period: 250,
+      tick() {
+        if (!ctx.players.has(p.id) || z.until <= Date.now()) return;
+        const near = inRadius(ctx, x, y, 40);
+        if (!near.length) return;
+        const T = Date.now(); z.until = T; // сработала
+        ctx.pushFx({ t: 'skill', s: 'starTrapBoom', from: p.id, x, y, r: 90 });
+        for (const m of inRadius(ctx, x, y, 90)) { ctx.damageMonster(p, m, p.dmg * 2 * pw); if (ctx.monsters.has(m.id)) m.rootUntil = Math.max(m.rootUntil || 0, T + 2000); }
+      } });
+    p.traps.push(z);
+    return null;
+  },
+  starVolley(ctx, p, t, now) {
+    if (!t) return 'Нет цели';
+    const pw = p.castPower || 1, x = t.x, y = t.y, r = 110;
+    let n = 0;
+    const z = ctx.addGround({ kind: 'volley', owner: p.id, x, y, r, until: now + 1300, period: 500,
+      tick() { if (!ctx.players.has(p.id) || n >= 3) return; n++; ctx.pushFx({ t: 'skill', s: 'starVolley', from: p.id, x, y, r, quiet: n > 1 });
+        for (const m of inRadius(ctx, x, y, r)) ctx.damageMonster(p, m, p.dmg * 1.2 * pw); } });
+    z.next = now; // первая волна сразу
+    return null;
+  },
+  heavenShot(ctx, p, t) {
+    if (!t) return 'Нет цели';
+    const pw = p.castPower || 1, L = 420;
+    const dx = t.x - p.x, dy = t.y - p.y, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d;
+    const ex = p.x + ux * L, ey = p.y + uy * L;
+    ctx.pushFx({ t: 'skill', s: 'heavenShot', from: p.id, fx: p.x, fy: p.y, x: Math.round(ex), y: Math.round(ey) });
+    for (const m of inRadius(ctx, p.x + ux * L / 2, p.y + uy * L / 2, L / 2 + 30)) {
+      const k = (m.x - p.x) * ux + (m.y - p.y) * uy, off = Math.abs((m.x - p.x) * uy - (m.y - p.y) * ux);
+      if (k < -10 || k > L || off > 34 + (m.size || 0) / 2) continue;
+      const boss = m.rank === 'boss' || m.rank === 'world' || m.rank === 'mini';
+      ctx.damageMonster(p, m, p.dmg * 4 * pw * (boss ? 1.3 : 1));
+    }
+    return null;
+  },
+
+  // ---------- Торнвуд (31.12) ----------
+  thornGrip(ctx, p, _t, now) {
+    const pw = p.castPower || 1, x = p.x, y = p.y, r = 130;
+    ctx.pushFx({ t: 'skill', s: 'thornGrip', from: p.id, x, y, r });
+    for (const m of inRadius(ctx, x, y, r)) { ctx.damageMonster(p, m, p.dmg * 0.8 * pw); if (ctx.monsters.has(m.id)) m.rootUntil = Math.max(m.rootUntil || 0, now + 2000); }
+    ctx.addGround({ kind: 'thorns', owner: p.id, x, y, r, until: now + 5000, period: 1000,
+      tick() { if (!ctx.players.has(p.id)) return; for (const m of inRadius(ctx, x, y, r)) ctx.damageMonster(p, m, p.dmg * 0.4 * pw); } });
+    return null;
+  },
+  thornBark(ctx, p, _t, now) {
+    p.thornBarkUntil = now + 6000; p.dirty = true;
+    ctx.pushFx({ t: 'skill', s: 'thornBark', from: p.id, x: p.x, y: p.y });
+    return null;
+  },
+  wildThorns(ctx, p, _t, now) {
+    const pw = p.castPower || 1, r = 90;
+    ctx.pushFx({ t: 'skill', s: 'wildThorns', from: p.id, x: p.x, y: p.y, r: 140 });
+    for (let i = 0; i < 3; i++) {
+      const a = -Math.PI / 2 + i * Math.PI * 2 / 3, x = p.x + Math.cos(a) * 55, y = p.y + Math.sin(a) * 55;
+      ctx.addGround({ kind: 'sprout', owner: p.id, x, y, r, until: now + 8000, period: 1000,
+        tick() { if (!ctx.players.has(p.id)) return; for (const m of inRadius(ctx, x, y, r)) ctx.damageMonster(p, m, p.dmg * 0.45 * pw); } });
+    }
+    return null;
+  },
+
+  // ---------- Элиана (31.12) ----------
+  dawnRay(ctx, p) {
+    const pw = (p.castPower || 1) * 1.15;
+    let best = null;
+    for (const o of ctx.allies(p)) if (!o.dead && dist(o, p) <= 260 && (!best || o.hp / o.maxHp < best.hp / best.maxHp)) best = o;
+    best = best || p;
+    ctx.pushFx({ t: 'skill', s: 'dawnRay', from: p.id, x: best.x, y: best.y });
+    ctx.healPlayer(best, best.maxHp * 0.2 * pw);
+    ctx.healPlayer(p, p.maxHp * 0.1 * pw);
+    return null;
+  },
+  dawnWard(ctx, p, _t, now) {
+    const pw = p.castPower || 1, r = 180;
+    ctx.pushFx({ t: 'skill', s: 'dawnWard', from: p.id, x: p.x, y: p.y, r });
+    for (const o of ctx.allies(p)) if (!o.dead && dist(o, p) <= r) ctx.giveShield(o, o.maxHp * 0.15 * pw, now + 6000);
+    return null;
+  },
+  dawnFlash(ctx, p, _t, now) {
+    const pw = p.castPower || 1, r = 140;
+    ctx.pushFx({ t: 'skill', s: 'dawnFlash', from: p.id, x: p.x, y: p.y, r });
+    for (const m of inRadius(ctx, p.x, p.y, r)) { ctx.damageMonster(p, m, p.dmg * 1.5 * pw); if (ctx.monsters.has(m.id)) m.blindUntil = Math.max(m.blindUntil || 0, now + 2000); }
+    return null;
+  },
 };
 
 // Лужа лавы Кальдеро: жжёт монстров каждые полсекунды
@@ -1748,6 +1841,10 @@ function addFrost(ctx, p, m, amount) {
   m.frost = Math.min(100, (m.frost || 0) + amount);
   m.frostAt = Date.now(); m.frostBy = p.id;
   if (m.frost < 100) return;
+  // 30.12: не чаще раза в секунду на одну цель. Кто не умирает от раскола (двойники героев на арене, кристаллы, боссы),
+  // передавал холод соседям и обратно без конца — цепочка раскалывала их бесконечно, и сервер зависал
+  if (m.frostAt - (m.shatterAt || 0) < 1000) { m.frost = 99; return; }
+  m.shatterAt = m.frostAt;
   m.frost = 0;
   const boss = isBig(ctx, m);
   ctx.pushFx({ t: 'skill', s: 'shatter', from: p.id, x: m.x, y: m.y, r: 90, quiet: true });
@@ -1777,6 +1874,36 @@ function explodeRune(ctx, p, rune, power) {
 
 // Пассивные навыки: модификаторы урона/скорости атаки и реакция на получение урона
 const PASSIVES = {
+  // 31.12: Астрид — каждый 5-й выстрел по одной цели критический, дальние цели — до +25%
+  constellation: {
+    forceCrit: (p, m) => p.cstT === m.id && (p.cstN || 0) >= 4,
+    onBasicHit(ctx, p, m) { if (p.cstT === m.id) p.cstN = ((p.cstN || 0) + 1) % 5; else { p.cstT = m.id; p.cstN = 1; } },
+    targetMult: (p, m) => 1 + 0.25 * Math.max(0, Math.min(1, (Math.hypot(m.x - p.x, m.y - p.y) - 100) / 200)),
+    note: (p) => `созвездие ${p.cstN || 0}/5`,
+  },
+  // 31.12: Торнвуд — 15% урона назад (с корой — ещё 30% по ближним), ниже половины здоровья — 1,5% в секунду
+  thornSkin: {
+    dmgTakenMult: (p) => (p.thornBarkUntil > Date.now() ? 0.7 : 1),
+    onHurt(ctx, p, dmg, attacker) {
+      attacker = attacker || p.pvpBy;
+      if (!attacker || !ctx.monsters.has(attacker.id)) return;
+      const bark = p.thornBarkUntil > Date.now() && Math.hypot(attacker.x - p.x, attacker.y - p.y) <= 110;
+      ctx.damageMonster(p, attacker, dmg * (0.15 + (bark ? 0.3 : 0)), { fixed: true, reflect: true });
+    },
+    onTick(p, now, ctx) {
+      if (p.dead || p.hp >= p.maxHp * 0.5) { p.tsAt = now; return; }
+      const dt = Math.min(1, (now - (p.tsAt || now)) / 1000); p.tsAt = now;
+      if (dt > 0) { p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.015 * dt); p.dirty = true; }
+    },
+  },
+  // 31.12: Элиана — союзники рядом и она сама: 1% здоровья в секунду (раз в 2 с по 2%)
+  warmLight: {
+    onTick(p, now, ctx) {
+      if (p.dead || now - (p.wlAt || 0) < 2000) return;
+      p.wlAt = now;
+      for (const o of ctx.allies(p)) if (!o.dead && o.hp < o.maxHp && Math.hypot(o.x - p.x, o.y - p.y) <= 160) ctx.healPlayer(o, o.maxHp * 0.02);
+    },
+  },
   // Бохай: внутреннее равновесие — ци от полученного урона усиливает удары; шанс контратаки
   innerBalance: {
     dmgMult: (p) => 1 + 0.3 * (p.res / p.resMax),
@@ -2176,7 +2303,7 @@ const PASSIVES = {
 
   // Талмира: избранница павших — благословения за убийства, ярость при гибели союзника
   chosenOfFallen: {
-    dmgMult: (p) => (1 + 0.03 * (p.blessings || 0)) * (p.flyUntil > Date.now() ? 1.25 : 1) /* 28.12: было 1,4 */ * (p.avengeUntil > Date.now() ? 1.4 : 1),
+    dmgMult: (p) => (1 + 0.03 * (p.blessings || 0)) * (p.flyUntil > Date.now() ? 1.3 : 1) /* 28.12: было 1,4 → 1,25; 31.12: 1,3 (в пассивке — усиливается мастерством) */ * (p.avengeUntil > Date.now() ? 1.4 : 1),
     onKill(ctx, p, now) { p.blessings = Math.min(10, (p.blessings || 0) + 1); p.lastBless = now; p.dirty = true; },
     onAllyDeath(ctx, p, now) { p.avengeUntil = now + 8000; ctx.pushFx({ t: 'skill', s: 'avenge', from: p.id, x: p.x, y: p.y, quiet: true }); p.dirty = true; },
     onTick(p, now) { if (p.blessings && now - p.lastBless > 12000) { p.blessings = 0; p.dirty = true; } },
@@ -2425,9 +2552,9 @@ const PASSIVES = {
 };
 
 // Умения, которым нужна цель в пределах дальности (для остальных цель не обязательна)
-const NEEDS_TARGET = new Set(['flameBurst', 'lavaStrike', 'stoneSpike', 'snakeSwarm', 'rootLash', 'crystalVolley', 'darkPrayer', 'sacrifice', 'iceArrow', 'moonBeam', 'sandVortex', 'blazeBall', 'dragonBreath', 'dragonWings', 'gloomStrike', 'darkSeal', 'stoneFist', 'bomb', 'heavenSpear', 'bloodSpike', 'starShot', 'lightHail', 'arcaneVolley', 'iceGrip', 'darkArrow', 'heavenStrike', 'banishDarkness', 'elementBolt', 'elementStorm', 'feralCharge', 'darkFlame', 'naturesThorns', 'exposeStrike', 'poisonBlade', 'shadowStrike', 'execution', 'lifeSteal', 'punishSeal', 'darkBlade', 'markPrey', 'shadowDash', 'sic', 'enlighten', 'stoneThrow', 'twinSlash', 'spiritWrath', 'chainLightning']);
+const NEEDS_TARGET = new Set(['starTrap', 'starVolley', 'heavenShot', 'flameBurst', 'lavaStrike', 'stoneSpike', 'snakeSwarm', 'rootLash', 'crystalVolley', 'darkPrayer', 'sacrifice', 'iceArrow', 'moonBeam', 'sandVortex', 'blazeBall', 'dragonBreath', 'dragonWings', 'gloomStrike', 'darkSeal', 'stoneFist', 'bomb', 'heavenSpear', 'bloodSpike', 'starShot', 'lightHail', 'arcaneVolley', 'iceGrip', 'darkArrow', 'heavenStrike', 'banishDarkness', 'elementBolt', 'elementStorm', 'feralCharge', 'darkFlame', 'naturesThorns', 'exposeStrike', 'poisonBlade', 'shadowStrike', 'execution', 'lifeSteal', 'punishSeal', 'darkBlade', 'markPrey', 'shadowDash', 'sic', 'enlighten', 'stoneThrow', 'twinSlash', 'spiritWrath', 'chainLightning']);
 // Дальность умения (по умолчанию — дальность атаки героя, но не меньше 120)
-const SKILL_RANGE = { flameBurst: 260, lavaStrike: 80, stoneSpike: 280, rift: 240, earthGrip: 260, gorgonGaze: 200, snakeSwarm: 250, rootLash: 210, crystalVolley: 280, darkPrayer: 280, sacrifice: 220, abyssWrath: 280, deepWave: 200, createDeep: 260, iceArrow: 330, iceWall: 260, moonBeam: 280, sandVortex: 280, blazeBall: 260, flameWave: 170, duneWave: 200, soulWave: 210, dragonBreath: 170, dragonWings: 280, gloomStrike: 80, darkSeal: 260, stoneFist: 80, bomb: 280, heavenSpear: 300, bloodSpike: 260, witcherSign: 150, starShot: 360, lightHail: 360, arcaneVolley: 300, iceGrip: 300, darkArrow: 300, heavenStrike: 80, banishDarkness: 300, elementBolt: 300, elementStorm: 300, feralCharge: 230, exposeStrike: 75, poisonBlade: 75, shadowStrike: 85, execution: 80, lifeSteal: 200, punishSeal: 300, darkBlade: 260, markPrey: 320, shadowDash: 260, sic: 320, enlighten: 80, qiWave: 170, stoneThrow: 320, twinSlash: 80, blindRage: 200 };
+const SKILL_RANGE = { starTrap: 320, starVolley: 320, heavenShot: 340, flameBurst: 260, lavaStrike: 80, stoneSpike: 280, rift: 240, earthGrip: 260, gorgonGaze: 200, snakeSwarm: 250, rootLash: 210, crystalVolley: 280, darkPrayer: 280, sacrifice: 220, abyssWrath: 280, deepWave: 200, createDeep: 260, iceArrow: 330, iceWall: 260, moonBeam: 280, sandVortex: 280, blazeBall: 260, flameWave: 170, duneWave: 200, soulWave: 210, dragonBreath: 170, dragonWings: 280, gloomStrike: 80, darkSeal: 260, stoneFist: 80, bomb: 280, heavenSpear: 300, bloodSpike: 260, witcherSign: 150, starShot: 360, lightHail: 360, arcaneVolley: 300, iceGrip: 300, darkArrow: 300, heavenStrike: 80, banishDarkness: 300, elementBolt: 300, elementStorm: 300, feralCharge: 230, exposeStrike: 75, poisonBlade: 75, shadowStrike: 85, execution: 80, lifeSteal: 200, punishSeal: 300, darkBlade: 260, markPrey: 320, shadowDash: 260, sic: 320, enlighten: 80, qiWave: 170, stoneThrow: 320, twinSlash: 80, blindRage: 200 };
 const skillRange = (id, hero) => SKILL_RANGE[id] ?? Math.max(hero.range, 120) + 20;
 
 module.exports = { SKILLS, PASSIVES, NEEDS_TARGET, skillRange };

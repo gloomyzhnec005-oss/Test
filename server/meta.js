@@ -31,6 +31,7 @@ const COSMETICS = {
     veteran: { name: 'Рамка ветерана ЗБТ', grant: true }, // подарок участникам ЗБТ при релизе
     newyear: { name: 'Рамка «Новогодняя»', grant: true }, // Новый год: лавка Санты и финал «Письма Санте» (server/newyear.js)
     bloodny: { name: 'Рамка «Кровавая метель»', grant: true }, // Новый год: лавка Крампуса за кровавые снежинки
+    ny2027: { name: 'Рамка «2027»', grant: true }, // 31.12: подарок «С Новым 2027!» при входе 31.12–2.01 (server/index.js)
     fortune: { name: 'Рамка Фортуны', grant: true }, // лотерея Фортуны: приз розыгрыша и лавка за пыль удачи (server/lottery.js)
     reborn: { name: 'Рамка Феникса', grant: true }, // «Перерождение» (админка); картинка — public/assets/ui/ava/reborn.webp
   },
@@ -61,18 +62,18 @@ const SHOP = {
   // Бесплатный орден — у всех игроков автоматически
   passFree: { tier: 0, id: 'free', icon: '🎖️', name: 'Орден Странника', price: 0, perks: ['Бесплатные награды всех 30 уровней сезона', 'Автобой 2 ч в день', 'Автобой без вас 1 ч в день'] },
   passTiers: [
-    { tier: 1, id: 'bronze', icon: '🥉', name: 'Бронзовый орден', price: 104, perks: ['Премиум-награды всех 30 уровней сезона', '+5% опыта и золота', 'Автобой 4 ч в день', 'Автобой без вас 2 ч в день'] },
-    { tier: 2, id: 'silver', icon: '🥈', name: 'Серебряный орден', price: 209, perks: ['Опыт ордена +15%', '+1 бесплатный призыв снаряжения в день', '+8% опыта и золота', 'Автобой 6 ч в день', 'Автобой без вас 3 ч в день'] },
-    { tier: 3, id: 'gold', icon: '🥇', name: 'Золотой орден', price: 419, perks: ['Автобой 10 ч в день', 'Автобой без вас 5 ч в день: выйдите из игры, герой фармит в данже сам', '+12% опыта и золота'] },
-    { tier: 4, id: 'champion', icon: '👑', name: 'Орден Чемпиона', price: 839, perks: ['Ресурсы и чертежи премиум-наград ×2', '+20% опыта и золота', 'Автобой без ограничений', 'Автобой без вас 8 ч в день'] },
+    { tier: 1, id: 'bronze', icon: '🥉', name: 'Бронзовый орден', price: 104, perks: ['Хранилище клана: 5 вещей в сутки', 'Премиум-награды всех 30 уровней сезона', '+5% опыта и золота', 'Автобой 4 ч в день', 'Автобой без вас 2 ч в день'] },
+    { tier: 2, id: 'silver', icon: '🥈', name: 'Серебряный орден', price: 209, perks: ['Хранилище клана: 5 вещей в сутки', 'Опыт ордена +15%', '+1 бесплатный призыв снаряжения в день', '+8% опыта и золота', 'Автобой 6 ч в день', 'Автобой без вас 3 ч в день'] },
+    { tier: 3, id: 'gold', icon: '🥇', name: 'Золотой орден', price: 419, perks: ['Хранилище клана: 6 вещей в сутки', 'Автобой 10 ч в день', 'Автобой без вас 5 ч в день: выйдите из игры, герой фармит в данже сам', '+12% опыта и золота'] },
+    { tier: 4, id: 'champion', icon: '👑', name: 'Орден Чемпиона', price: 839, perks: ['Хранилище клана: 6 вещей в сутки', 'Ресурсы и чертежи премиум-наград ×2', '+20% опыта и золота', 'Автобой без ограничений', 'Автобой без вас 8 ч в день'] },
     // Торговые ордена — только поверх Ордена Чемпиона: в цену входят все предыдущие ордена (server/trade.js — скидки комиссий)
-    { tier: 5, id: 'merchant', icon: '🟢', name: 'Орден Купца', price: 1049, trade: true, perks: ['Включает Орден Чемпиона и все предыдущие ордена', 'Автобой без ограничений', 'Автобой без вас 10 ч в день', 'Комиссия Торгового дома 17.5% вместо 20%', 'Комиссия вывода 9% вместо 10%', '+5 лотов в Торговом доме', 'Лоты висят 14 дней', 'Знак купца у ваших лотов', 'Выплаты — в первую очередь', '+1 печать снаряжения сразу'] },
-    { tier: 6, id: 'magnate', icon: '🏦', name: 'Орден Магната', price: 1329, trade: true, perks: ['Включает Орден Купца, Орден Чемпиона и все предыдущие ордена', 'Ресурсы и чертежи премиум-наград ×3', 'Автобой без вас 13 ч в день', 'Комиссия Торгового дома 15% вместо 20%', 'Комиссия вывода 7.5% вместо 10%', '+15 лотов в Торговом доме', 'Лоты висят 30 дней', 'Ваши лоты — вверху списка', 'Золотой знак магната у лотов', 'Выплаты — в первую очередь', '+3 печати снаряжения сразу'] },
+    { tier: 5, id: 'merchant', icon: '🟢', name: 'Орден Купца', price: 1049, trade: true, perks: ['Хранилище клана: 7 вещей в сутки', 'Включает Орден Чемпиона и все предыдущие ордена', 'Автобой без ограничений', 'Автобой без вас 10 ч в день', 'Комиссия Торгового дома 17.5% вместо 20%', 'Комиссия вывода 9% вместо 10%', '+5 лотов в Торговом доме', 'Лоты висят 14 дней', 'Знак купца у ваших лотов', 'Выплаты — в первую очередь', '+1 печать снаряжения сразу'] },
+    { tier: 6, id: 'magnate', icon: '🏦', name: 'Орден Магната', price: 1329, trade: true, perks: ['Хранилище клана: 7 вещей в сутки', 'Включает Орден Купца, Орден Чемпиона и все предыдущие ордена', 'Ресурсы и чертежи премиум-наград ×3', 'Автобой без вас 13 ч в день', 'Комиссия Торгового дома 15% вместо 20%', 'Комиссия вывода 7.5% вместо 10%', '+15 лотов в Торговом доме', 'Лоты висят 30 дней', 'Ваши лоты — вверху списка', 'Золотой знак магната у лотов', 'Выплаты — в первую очередь', '+3 печати снаряжения сразу'] },
     // Старшие ордена: больше автобоя и бонуса, комиссия снижается ступенями; полная скидка — в Ордене Вечности
-    { tier: 7, id: 'warden', icon: '🛡️', name: 'Орден Хранителя', price: 1749, trade: true, perks: ['Включает Орден Магната и все предыдущие ордена', 'Ресурсы и чертежи премиум-наград ×3', 'Автобой без вас 16 ч в день', '+20% опыта, +22% золота', 'Комиссия Торгового дома 14% вместо 20%', 'Комиссия вывода 7% вместо 10%', '+20 лотов в Торговом доме', '+5 печатей снаряжения сразу', '+1 бесплатный призыв снаряжения в день'] },
-    { tier: 8, id: 'archon', icon: '⚜️', name: 'Орден Архонта', price: 2309, trade: true, perks: ['Включает Орден Хранителя и все предыдущие ордена', 'Ресурсы и чертежи премиум-наград ×4', 'Автобой без вас 18 ч в день', '+20% опыта, +24% золота', 'Комиссия Торгового дома 13% вместо 20%', 'Комиссия вывода 6.5% вместо 10%', '+25 лотов в Торговом доме', '+7 печатей снаряжения сразу', '+500 💎 сразу'] },
-    { tier: 9, id: 'dragon', icon: '🐉', name: 'Орден Дракона', price: 3009, trade: true, perks: ['Включает Орден Архонта и все предыдущие ордена', 'Ресурсы и чертежи премиум-наград ×5', 'Мифический чертёж на 30 уровне', 'Автобой без вас 20 ч в день', '+20% опыта, +27% золота', 'Комиссия Торгового дома 12% вместо 20%', 'Комиссия вывода 6% вместо 10%', '+30 лотов в Торговом доме', '+10 печатей снаряжения сразу', '+1000 💎 сразу', 'Ещё +1 бесплатный призыв снаряжения в день'] },
-    { tier: 10, id: 'eternal', icon: '💠', name: 'Орден Вечности', price: 3849, trade: true, perks: ['Включает все ордена сезона', 'Ресурсы и чертежи премиум-наград ×6', 'Автобой без вас без ограничений', '+20% опыта, +30% золота', 'Комиссия Торгового дома 10% вместо 20%', 'Комиссия вывода 5% вместо 10%', '+40 лотов в Торговом доме', '+15 печатей снаряжения сразу', '+2000 💎 сразу', 'Два мифических чертежа на 30 уровне'] },
+    { tier: 7, id: 'warden', icon: '🛡️', name: 'Орден Хранителя', price: 1749, trade: true, perks: ['Хранилище клана: 8 вещей в сутки', 'Включает Орден Магната и все предыдущие ордена', 'Ресурсы и чертежи премиум-наград ×3', 'Автобой без вас 16 ч в день', '+20% опыта, +22% золота', 'Комиссия Торгового дома 14% вместо 20%', 'Комиссия вывода 7% вместо 10%', '+20 лотов в Торговом доме', '+5 печатей снаряжения сразу', '+1 бесплатный призыв снаряжения в день'] },
+    { tier: 8, id: 'archon', icon: '⚜️', name: 'Орден Архонта', price: 2309, trade: true, perks: ['Хранилище клана: 8 вещей в сутки', 'Включает Орден Хранителя и все предыдущие ордена', 'Ресурсы и чертежи премиум-наград ×4', 'Автобой без вас 18 ч в день', '+20% опыта, +24% золота', 'Комиссия Торгового дома 13% вместо 20%', 'Комиссия вывода 6.5% вместо 10%', '+25 лотов в Торговом доме', '+7 печатей снаряжения сразу', '+500 💎 сразу'] },
+    { tier: 9, id: 'dragon', icon: '🐉', name: 'Орден Дракона', price: 3009, trade: true, perks: ['Хранилище клана: 10 вещей в сутки', 'Включает Орден Архонта и все предыдущие ордена', 'Ресурсы и чертежи премиум-наград ×5', 'Мифический чертёж на 30 уровне', 'Автобой без вас 20 ч в день', '+20% опыта, +27% золота', 'Комиссия Торгового дома 12% вместо 20%', 'Комиссия вывода 6% вместо 10%', '+30 лотов в Торговом доме', '+10 печатей снаряжения сразу', '+1000 💎 сразу', 'Ещё +1 бесплатный призыв снаряжения в день'] },
+    { tier: 10, id: 'eternal', icon: '💠', name: 'Орден Вечности', price: 3849, trade: true, perks: ['Хранилище клана: 10 вещей в сутки', 'Включает все ордена сезона', 'Ресурсы и чертежи премиум-наград ×6', 'Автобой без вас без ограничений', '+20% опыта, +30% золота', 'Комиссия Торгового дома 10% вместо 20%', 'Комиссия вывода 5% вместо 10%', '+40 лотов в Торговом доме', '+15 печатей снаряжения сразу', '+2000 💎 сразу', 'Два мифических чертежа на 30 уровне'] },
   ],
   autofarmTier: 3, // (старое) с какого ордена автобой был без лимита
   autofarmMin: { 0: 120, 1: 240, 2: 360, 3: 600, 4: -1, 5: -1, 6: -1, 7: -1, 8: -1, 9: -1, 10: -1 }, // минут автобоя в игре в день по ордену (−1 — без ограничений)
@@ -135,6 +136,9 @@ function passOf(pr) {
   if (pr.pass.tier === undefined) pr.pass.tier = pr.pass.premium ? 2 : 0; // старый «премиум» за 300 ⭐ = Серебряный орден
   return pr.pass;
 }
+// ×2 на первую покупку пачки самоцветов: не покупал её — или покупал до «Снова ×2» в админке (старая отметка 1 < даты)
+let gemX2At = () => 0;
+const gemX2 = (pr, id) => { const t = (pr.gemFirst || {})[id]; return !t || t < gemX2At(); };
 const passTier = (pr) => passOf(pr).tier;
 // Сколько наград сезона уже можно забрать (светящаяся точка в меню)
 const passReady = (pr) => {
@@ -227,6 +231,7 @@ function treeSpentInit(ch) {
   ch.treeGold = g;
 }
 module.exports = function createMeta(deps) {
+  if (deps.gemX2At) gemX2At = deps.gemX2At;
   if (deps.relAt) relAtFn = deps.relAt;
   const { C, getProfile, saveProfiles, players, refreshPlayer, notifyUid, profiles } = deps;
   let market = { lots: [], auctions: [], seq: 1 };
@@ -361,7 +366,7 @@ module.exports = function createMeta(deps) {
         tree: Object.fromEntries(Object.entries(I.TREE).map(([k, n]) => { const L = ((p.char.tree || {})[k]) || 0; return [k, { name: n.name, desc: n.desc, per: n.stats, lvl: L, max: I.TREE_MAX, req: I.treeReq(L), cost: I.treeCost(L) }]; })),
         skillReset: skillBack(pr, p.heroId),
         treeReset: { ...I.TREE_RESET, back: (() => { treeSpentInit(p.char); return Math.floor(p.char.treeGold * I.TREE_RESET.refund); })() },
-        pas: (() => { const L = p.char.pasLv || 1; return { lvl: L, max: I.PAS_MAX, req: I.pasReq(L), cost: I.pasCost(L), pct: Math.round(I.PAS_STEP * (L - 1) * 100), next: Math.round(I.PAS_STEP * L * 100) }; })() },
+        pas: (() => { const L = p.char.pasLv || 1; return { lvl: L, max: I.PAS_MAX, req: I.pasReq(L), cost: I.pasCost(L), pct: Math.round(I.pasPct(L) * 100), next: Math.round(I.pasPct(L + 1) * 100) }; })() },
       // Все характеристики героя с учётом снаряжения, комплектов, эликсиров, спутника и Зала мастеров
       full: (() => {
         const raw = {}, g = I.gearStats(pr, p.heroId, raw), H = C.HEROES[p.heroId], st = deps.statsFor(p.heroId, p.char.level, pr);
@@ -649,7 +654,7 @@ module.exports = function createMeta(deps) {
       if (pr.gold < c.gold) return { error: `Нужно ${c.gold.toLocaleString('ru-RU')} 💰` };
       I.takeMats(pr, { dust: c.dust }); pr.gold -= c.gold; p.char.pasLv = L + 1;
       refreshPlayer(p);
-      return { toast: `${H.passive.icon} ${H.passive.name}: уровень ${L + 1} · сила пассивки +${Math.round(I.PAS_STEP * L * 100)}%`, inv: invView(p) };
+      return { toast: `${H.passive.icon} ${H.passive.name}: уровень ${L + 1} · сила пассивки +${Math.round(I.pasPct(L + 1) * 100)}%`, inv: invView(p) };
     },
 
     equip(p, d, pr) {
@@ -862,7 +867,7 @@ module.exports = function createMeta(deps) {
       const it = I.findItem(pr, d.id);
       if (!it || it.cat === 'rune' || it.cat === 'bag' || !I.WEAR_CATS.includes(it.cat)) return { error: 'Заточить можно только снаряжение' };
       const L = it.ench || 0;
-      if (L >= I.ENCH.max) return { error: `Максимальная заточка +${I.ENCH.max}` };
+      if (L >= I.enchMax(it)) return { error: I.enchMax(it) < I.ENCH.max ? `Максимальная заточка +${I.ENCH.maxLow}. До +${I.ENCH.max} — только легендарные и лучше вещи` : `Максимальная заточка +${I.ENCH.max}` };
       const c = I.enchCost(it), luck = !!d.luck && L >= 3, bless = !luck && !!d.bless && L >= 3, ward = !!d.ward && L >= I.ENCH.dropFrom; // свитки Зачарователя
       if (pr.gold < c.gold) return { error: `Нужно ${c.gold} 💰` };
       for (const [k, n] of Object.entries(c.mats)) if (((pr.mats || {})[k] || 0) < n) return { error: `Не хватает: ${I.MATS[k].name} ×${n}` };
@@ -1212,7 +1217,7 @@ module.exports = function createMeta(deps) {
 
     shopInfo(p, d, pr) {
       return { firstBuy: !pr.paidOnce, sub: isSub(pr) ? pr.subUntil : 0, subPrice: SHOP.sub.price, passTier: passTier(pr), passTiers: SHOP.passTiers,
-        itemSpin: SHOP.itemSpin, gemPacks: Object.entries(SHOP.gems).map(([id, g]) => ({ id, ...g, x2: !(pr.gemFirst || {})[id] })), gems: pr.gems || 0, gold: pr.gold,
+        itemSpin: SHOP.itemSpin, gemPacks: Object.entries(SHOP.gems).map(([id, g]) => ({ id, ...g, x2: gemX2(pr, id) })), gems: pr.gems || 0, gold: pr.gold,
         chests: Object.entries(CHESTS).filter(([, c]) => !c.special && !c.prof).map(([k, c]) => ({ id: k, title: c.title, desc: c.description, amount: c.amount, bag: !!c.bag, elixir: !!c.elixir, ticket: !!c.ticket })),
         starter: canBuy('starter', pr) ? null : { left: starterFrom(pr) + STARTER_MS - Date.now(), amount: CHESTS.starter.amount, desc: CHESTS.starter.description },
         card: { amount: CHESTS.card30.amount, desc: CHESTS.card30.description, until: pr.card && pr.card.until > Date.now() ? pr.card.until : 0, ready: cardReady(pr) } };
@@ -1338,8 +1343,8 @@ module.exports = function createMeta(deps) {
     if (kind === 'ispin') pr.itemSpins = (pr.itemSpins || 0) + 1;
     else if (kind === 'ispin10') pr.itemSpins = (pr.itemSpins || 0) + 10;
     else if (SHOP.gems[kind]) { // первая покупка каждой пачки — самоцветы ×2 (один раз на пачку; отметка — в том же сохранении, что и самоцветы)
-      const gf = (pr.gemFirst ??= {}), x2 = !gf[kind];
-      pr.gems = (pr.gems || 0) + SHOP.gems[kind].gems * (x2 ? 2 : 1); gf[kind] = 1;
+      const gf = (pr.gemFirst ??= {}), x2 = gemX2(pr, kind);
+      pr.gems = (pr.gems || 0) + SHOP.gems[kind].gems * (x2 ? 2 : 1); gf[kind] = Date.now();
     }
     else if (kind === 'pass') passOf(pr).tier = Math.max(passOf(pr).tier, 2); // старые счета премиум-пропуска
     else if (/^pass([1-9]|10)$/.test(kind)) {

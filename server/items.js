@@ -32,7 +32,11 @@ const STAR_CAP = { common: 2, rare: 3, epic: 4, legendary: 5, ancient: 7, mythic
 const starCap = (it) => STAR_CAP[it.rar] ?? DUPE_MAX;
 // Заточка в кузнице: +1…+10, каждый уровень +4% ко всем статам вещи. До +3 — всегда успешно, дальше шанс падает;
 // неудача с +7 и выше опускает заточку на 1 (вещь не ломается). Камень удачи: +10% к шансу.
-const ENCH = { max: 10, step: 0.04, chance: [1, 1, 1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3], dropFrom: 7, luck: 0.1 };
+// 31.12: +11…+15 — только легендарные и выше: +3% за уровень, шанс 25/20/15/10/6%, золото ×2, те же правила (откат на 1, свиток защиты)
+const ENCH = { max: 15, maxLow: 10, step: 0.04, stepHi: 0.03, chance: [1, 1, 1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.25, 0.2, 0.15, 0.1, 0.06], dropFrom: 7, luck: 0.1 };
+const ENCH_HI = new Set(['legendary', 'ancient', 'mythic', 'eternal']);
+const enchMax = (it) => (ENCH_HI.has(it && it.rar) ? ENCH.max : ENCH.maxLow);
+const enchK = (e) => 1 + ENCH.step * Math.min(ENCH.maxLow, e || 0) + ENCH.stepHi * Math.max(0, (e || 0) - ENCH.maxLow);
 const ENCH_RAR = { common: 1, rare: 1.5, epic: 2, legendary: 3, ancient: 3.5, mythic: 4, eternal: 5 };
 
 // Атрибуты: [название, единица, мин, макс] для обычного предмета первого мира
@@ -63,11 +67,11 @@ const CLASSES = {
   warrior:   { name: 'Воитель',   icon: '🪓', heroes: ['vebrand', 'vayald', 'caldero', 'emet', 'zefira', 'wugazh'] },
   knight:    { name: 'Рыцарь',    icon: '🛡️', heroes: ['brendan', 'valerian', 'kelto', 'morvenKnight', 'talmira', 'gardin'] },
   rogue:     { name: 'Тень',      icon: '🗡️', heroes: ['kira', 'kassian', 'nairi', 'malakor', 'tibor', 'bohai'] },
-  hunter:    { name: 'Охотник',   icon: '🏹', heroes: ['faelin', 'ursus', 'medea', 'ingrid'] },
+  hunter:    { name: 'Охотник',   icon: '🏹', heroes: ['faelin', 'ursus', 'medea', 'ingrid', 'astrid'] },
   elemental: { name: 'Стихийник', icon: '🔥', heroes: ['aurelius', 'ilyria', 'itilior', 'blaze', 'flare', 'sirocco', 'brilda', 'torden'] },
   dark:      { name: 'Чернокнижник', icon: '💀', heroes: ['orion', 'zukra', 'sanguine', 'gideon', 'elnaeris', 'leblanc'] },
-  nature:    { name: 'Друид',     icon: '🌿', heroes: ['nimue', 'taliesin', 'alamariel', 'voldan'] },
-  holy:      { name: 'Светоносец', icon: '✨', heroes: ['justina', 'selena', 'giacomo', 'galatea'] },
+  nature:    { name: 'Друид',     icon: '🌿', heroes: ['nimue', 'taliesin', 'alamariel', 'voldan', 'thornwood'] },
+  holy:      { name: 'Светоносец', icon: '✨', heroes: ['justina', 'selena', 'giacomo', 'galatea', 'eliana'] },
 };
 const CLASS_ORDER = Object.keys(CLASSES);
 const classOf = (heroId) => CLASS_ORDER.find((c) => CLASSES[c].heroes.includes(heroId)) || null;
@@ -700,7 +704,7 @@ function rollItem(tier, weights, cat = null, heroId = null) {
 // Итоговые статы одного предмета (база × редкость × мир + атрибуты, всё × бонус дубликатов)
 function itemStats(it) {
   const t = TEMPLATES[it.cat][it.tpl];
-  const ek = 1 + ENCH.step * (it.ench || 0); // заточка
+  const ek = enchK(it.ench); // заточка
   const k = (1 + DUPE_STEP * (it.dupes || 0)) * (t.setCls ? 1.2 : 1) * ek * (it.ltd ? 1.1 : 1) * (1 + (it.mw || 0) / 100); // лимитированная — +10%; «работа мастера» (Оружейник/Бронник) — +mw%
   const out = {};
   const add = (key, v) => { out[key] = round1((out[key] || 0) + v); };
@@ -755,7 +759,7 @@ const COMPANIONS = {
 };
 const companionOf = (pr) => { const id = pr && pr.comp && pr.comp.active; return id && Object.hasOwn(COMPANIONS, id) ? COMPANIONS[id] : null; };
 // ---------- Зал мастеров: ветка характеристик и мастерство пассивки (у каждого героя своё) ----------
-// Уровень узла не выше половины уровня героя (25 при 50 ур.), каждый уровень стоит золота — растёт быстро
+// Уровень узла не выше половины уровня героя (30 при 60 ур.; 31.12: было до 25), каждый уровень стоит золота — растёт быстро
 const TREE = {
   str:  { name: 'Сила',         stats: { atkP: 1 },             desc: 'урон' },
   sta:  { name: 'Выносливость', stats: { hpP: 1.5 },            desc: 'здоровье' },
@@ -764,15 +768,16 @@ const TREE = {
   luck: { name: 'Удача',        stats: { crit: 0.4, critDmg: 2 }, desc: 'шанс и урон крита' },
   def:  { name: 'Защита',       stats: { def: 0.6 },            desc: 'защита' },
 };
-const TREE_MAX = 25;
+const TREE_MAX = 30;
 const treeReq = (L) => 2 * (L + 1);                                   // уровень героя для следующего уровня узла
 const treeCostOld = (L) => Math.round(80 * Math.pow(L + 1, 1.5) / 10) * 10; // прежняя цена (до 30.11) — для возврата при сбросе за уровни, купленные по ней
-const treeCost = (L) => Math.round(280 * Math.pow(L + 1, 1.5) / 10) * 10; // золото за следующий уровень (×3,5 к прежней)
+const treeCost = (L) => Math.round(280 * Math.pow(L + 1, 1.5) / 10) * 10 * (L >= 25 ? 10 : 1); // золото за следующий уровень (×3,5 к прежней); 26–30 — ×10 (31.12: расход золота у сильных)
 const TREE_RESET = { gems: 300, dust: 3, refund: 0.5 }; // сброс ветки героя: 300 💎 + 3 пыли, возвращается 50% вложенного золота (22.12: было 70%)
 // Пассивка: 1 уровень — как есть; каждый следующий усиливает её множители на 4% и даёт +1% урона и здоровья
-const PAS_MAX = 25, PAS_STEP = 0.04;
+const PAS_MAX = 30, PAS_STEP = 0.04, PAS_STEP_HI = 0.02; // 31.12: до 30 (герои растут до 60); с 26-го — +2% за уровень
+const pasPct = (L) => PAS_STEP * (Math.min(25, L || 1) - 1) + PAS_STEP_HI * Math.max(0, (L || 1) - 25);
 const pasReq = (L) => 2 * L;                                          // L — текущий уровень пассивки
-const pasCost = (L) => ({ gold: 1500 * L, dust: 1 + Math.floor(L / 2) }); // золото ×3 к прежнему
+const pasCost = (L) => ({ gold: 1500 * L * (L >= 25 ? 10 : 1), dust: 1 + Math.floor(L / 2) }); // золото ×3 к прежнему; 26–30 — ×10
 function treeStats(pr, heroId) {
   const ch = (pr.chars || {})[heroId] || {}, out = {};
   for (const [k, n] of Object.entries(TREE)) { const L = (ch.tree || {})[k] || 0; if (L) for (const [s, v] of Object.entries(n.stats)) out[s] = (out[s] || 0) + v * L; }
@@ -935,7 +940,7 @@ function salvage(it, sure = false) { // sure — без случайного я�
   const coreP = { legendary: 0.3, ancient: 0.6, mythic: 1, eternal: 1 }[it.rar] || 0;
   if (coreP >= 1 || (!sure && coreP && Math.random() < coreP)) out[`core${t}`] = 1;
   if (it.cat === 'rune') { out[`ess${t}`] = (out[`ess${t}`] || 0) + 1 + Math.floor(r); delete out[`ore${t}`]; }
-  else if (it.cat !== 'bag' && shardOf(it.rar, t)) out[shardOf(it.rar, t)] = 1; // осколок для ковки новой вещи
+  else if (it.cat !== 'bag' && shardOf(it.rar, t)) { out[shardOf(it.rar, t)] = 1; if (it.rar === 'ancient' && shardOf('legendary', t)) out[shardOf('legendary', t)] = 1; } // осколок для ковки новой вещи; 31.12: древняя — ещё +1 легендарный
   else if (it.cat !== 'bag' && it.rar === 'mythic') out[shardOf('legendary', t)] = 2; // мифик I мира — 2 легендарных осколка
   return out;
 }
@@ -996,7 +1001,7 @@ function itemView(it) {
   return {
     id: it.id, cat: it.cat, tpl: it.tpl, rar: it.rar, tier: it.tier, dupes: it.dupes || 0, loc: it.loc || 'bag',
     name: (it.ench ? `⚒+${it.ench} ` : '') + ((t.rarNames && t.rarNames[it.rar]) || t.name) + (set ? ` ${SETS[sid].short}` : TIER_NAME[it.tier]) + (it.ltd ? ` «${it.ltd.name}» #${it.ltd.n}/${it.ltd.of}` : '') + (it.dupes ? ` +${it.dupes}` : ''), ltd: it.ltd || null, icon: t.icon, color: R.color, rarName: R.name, ench: it.ench || 0,
-    enchCost: it.cat !== 'rune' && it.cat !== 'bag' && (it.ench || 0) < ENCH.max ? enchCost(it) : null,
+    enchCost: it.cat !== 'rune' && it.cat !== 'bag' && (it.ench || 0) < enchMax(it) ? enchCost(it) : null, enchMax: enchMax(it), enchPct: Math.round((enchK(it.ench) - 1) * 100),
     art: it.cat === 'bag' ? `bag_${it.rar}` : t.art || null, artFallback: it.cat === 'bag' ? 'slot_bag' : null, // своя иконка сумки по редкости, пока нет — общая
     bagSlots: it.cat === 'bag' ? BAG_SLOTS[it.rar] : 0,
     attrs: it.attrs.filter((a) => !NO_ITEM_ATTR.has(a.k)), stats: itemStats(it), sockets: it.cat === 'weapon' ? R.sockets : 0, set,
@@ -1039,13 +1044,13 @@ function enchCost(it) {
   const mats = {};
   if (L >= 3) mats[`ess${t}`] = L - 1;
   if (L >= 7) mats[`core${t}`] = L - 6;
-  return { gold: Math.round(150 * (L + 1) ** 2 * rk * TIER_MULT[t] / 10) * 10, mats, chance: ENCH.chance[L] || 0 };
+  return { gold: Math.round(150 * (L + 1) ** 2 * rk * TIER_MULT[t] * (L >= ENCH.maxLow ? 2 : 1) / 10) * 10, mats, chance: ENCH.chance[L] || 0 };
 }
 module.exports = {
-  ENCH, enchCost, repairCost, ALCH_TIER, ALCH_ELX, alchTier,
+  ENCH, enchCost, enchMax, enchK, repairCost, ALCH_TIER, ALCH_ELX, alchTier,
   LUCK_STONE, WORLD_CRAFT, worldRecipes, findRecipe, CRAFT_SLOTS, refineItem,
   RARITY_ORDER, RAR_RANK, NEXT_RAR, ITEM_RARITIES, TEMPLATES, ATTRS, CATEGORIES, SLOTS, SLOT_ORDER, SLOT_NAMES, SET_SLOTS, WEAR_CATS, slotCat, TIER_MULT, DUPE_MAX, DUPE_STEP,
-  SKILL_UP, skillUpCost, absorbCost, STAR_CAP, starCap, mergeRune, skillMul, buffLuck, ELIXIR_OF, FOOD_STATS, FOOD_MIN, COMPANIONS, TREE, TREE_MAX, treeReq, treeCost, treeCostOld, TREE_RESET, PAS_MAX, PAS_STEP, pasReq, pasCost, CAPS, BUFF_LUCK,
+  SKILL_UP, skillUpCost, absorbCost, STAR_CAP, starCap, mergeRune, skillMul, buffLuck, ELIXIR_OF, FOOD_STATS, FOOD_MIN, COMPANIONS, TREE, TREE_MAX, treeReq, treeCost, treeCostOld, TREE_RESET, pasPct, PAS_STEP_HI, PAS_MAX, PAS_STEP, pasReq, pasCost, CAPS, BUFF_LUCK,
   DG_RES, DG_NAMES, resId, BP_RAR, BP_TIER, BP_RECIPE, BP_LIST, bpId, bpItems, rollBlueprint, bpRecipe,
   CLASSES, CLASS_ORDER, classOf, SETS, setIdOf, downgradeItem, baseName, SET_GROUPS, GROUP_ORDER, groupOf, grpSlots, setView, NEW_TPLS, MATS, BUFF_STATS, UPGRADE, SET_CRAFT,
   createItem, createSetItem, rollItem, rollRarity, rollAttrs, rollAttr, itemStats, gearStats, setState, findItem, addItem, detach, mergeItems,

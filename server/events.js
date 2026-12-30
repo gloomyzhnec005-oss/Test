@@ -188,7 +188,7 @@ module.exports = function createEvents({ store, getProfile, I, X, notifyUid, pus
   const clanEv = (cid) => { const r = active('clan'); return r && r.clans ? r.clans[cid] || null : null; };
   const clanMult = () => (active('clan') ? CAT.clan.clanMult : 1);
   const feeCut = () => (active('trade') ? CAT.trade.feeCut : 0);
-  const boostK = () => (active('nynight') ? CAT.nynight.boost : 1); // «Новогодняя ночь»: опыт и добыча ×2
+  const boostK = () => (active('nynight') || require('./ny27').night() ? CAT.nynight.boost : 1); // «Новогодняя ночь»: опыт и добыча ×2 (31.12 21:00–03:00 МСК — сама)
 
   // ---------- Игроку ----------
   function list() {

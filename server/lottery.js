@@ -20,6 +20,9 @@ const CFG = {
   dayTicket: 5, streakDays: 7, killDay: 300, // билетов в день за монстров (не больше)
   setPer: 10000, maxSets: 10, perUser: 3, claimDays: 7, dustPer: 10, nearBy: 30,
   clanMin: 50, clanMembers: 3, clanDust: 30,
+  // 31.12: питомец — только на самоцветные билеты. Номер тянется из max(самоцветных билетов, petPool): если выпал «пустой»
+  // номер — питомца в эту неделю нет. Шанс одного билета — 1 из petPool (100 билетов = 2000 💎 → ~3%)
+  petPool: 3000, gemDust: 2, // + 1 пыль удачи за каждые 2 самоцветных билета (всем, выиграл или нет)
 };
 // Набор вещей: один на каждые 10 000 билетов недели (минимум один)
 const SET = [
@@ -89,6 +92,8 @@ module.exports = function createLottery(d) {
     if (!['daily', 'buy'].includes(src) && d.qtrack) try { d.qtrack(uid, n); } catch (e) { console.error('lottery quest', e); }
     return n;
   }
+  // 31.12: подарочные самоцветные билеты (без оплаты, в фонд не идут)
+  function giftGem(uid, n) { if (!on() || !(n > 0)) return 0; row(uid).g += n; save(); return n; }
   const tell = (uid, text) => { for (const o of d.players.values()) if (o.uid === uid && !o.offline) o.socket.emit('chat', { sys: true, text }); };
   // Монстры: обычный 1%, синий 10%, жёлтый 30%, полубосс — 2. Не больше 300 в день
   function onKill(p, m) {
@@ -189,6 +194,25 @@ module.exports = function createLottery(d) {
       if (P.kind === 'gold') st.carry.gold += P.amt; else if (P.kind === 'gems') st.carry.gems += P.amt;
       else if (P.kind === 'gram' || P.kind === 'gift') st.extra.push(clean(P));
     }
+    // Питомец недели — среди самоцветных билетов (честно: номер — HMAC(число, «неделя:pet:0»), см. verify)
+    let pet = null;
+    try {
+      const G = T - M;
+      if (G > 0) {
+        const pool = Math.max(G, CFG.petPool), n = numOf(c.seed, c.id, 'pet', 0, pool);
+        const uid = n <= G ? ownerOf(c, R, M + n) : null, pr = uid && prof[uid];
+        const rare = Object.entries(I.COMPANIONS).filter(([, x]) => x.rare && !x.grant).map(([k]) => k);
+        if (pr) {
+          const own = (pr.comp && pr.comp.owned) || [], left = rare.filter((k) => !own.includes(k));
+          const comp = (left.length ? left : rare)[n % (left.length || rare.length)], X = I.COMPANIONS[comp];
+          const pz = { id: `${c.id}:pet`, draw: c.id, kind: 'pet', comp, name: `Питомец: ${X.name}`, icon: '🐾', num: M + n, at: Date.now(), until: Date.now() + CFG.claimDays * 864e5 };
+          const Lp = me(pr); Lp.prizes.unshift(pz); Lp.prizes.length = Math.min(Lp.prizes.length, 40);
+          wins[uid] = (wins[uid] || 0) + 1;
+          pet = { name: pz.name, icon: '🐾', kind: 'pet', num: M + n, uid, who: pr.name || 'Игрок' };
+          res.push(pet);
+        } else res.push({ name: 'Питомец (только самоцветные билеты)', icon: '🐾', kind: 'pet', num: null, petNum: n, petPool: pool });
+      }
+    } catch (e) { console.error('lottery pet', e); }
     // Пыль удачи — всем без приза; «в шаге» — у кого без приза билет ближе всех к выигрышному (не дальше nearBy номеров)
     const near = {};
     for (const r of res) if (r.num) {
@@ -207,7 +231,7 @@ module.exports = function createLottery(d) {
       const x = c.t[uid], pr = prof[uid]; if (!pr) continue;
       const L = me(pr), rg = R[uid] || {};
       L.last = { draw: c.id, m: x.m, g: x.g, rm: rg.m || null, rg: rg.g || null, won: wins[uid] || 0 };
-      if (!wins[uid]) { const dd = Math.floor((x.m + x.g) / CFG.dustPer); if (dd) { L.dust += dd; dustOf[uid] = dd; L.last.dust = dd; } }
+      { const dd = (wins[uid] ? 0 : Math.floor((x.m + x.g) / CFG.dustPer)) + Math.floor((x.g || 0) / CFG.gemDust); if (dd) { L.dust += dd; dustOf[uid] = dd; L.last.dust = dd; } }
       if (near[uid]) L.last.near = near[uid];
     }
     // Клан удачи
@@ -304,6 +328,10 @@ module.exports = function createLottery(d) {
     else if (z.kind === 'give') txt = grantGive(pr, z.give).join(', ');
     else if (z.kind === 'frame') {
       if (ownFrame(pr)) { L.dust += 200; txt = 'Рамка Фортуны уже есть — вместо неё 200 пыли удачи'; } else { giveFrame(pr); txt = '🖼️ Рамка Фортуны (Магазин → Внешний вид)'; }
+    } else if (z.kind === 'pet') {
+      const C2 = (pr.comp ??= { owned: [], active: null }); C2.owned ??= [];
+      if (C2.owned.includes(z.comp)) { L.dust += 300; txt = 'Этот питомец уже есть — вместо него 300 пыли удачи'; }
+      else { C2.owned.push(z.comp); txt = `🐾 ${(I.COMPANIONS[z.comp] || {}).name || 'Питомец'} (Магазин → Питомцы)`; }
     } else if (z.kind === 'gram') {
       d.grantGram(p.uid, z.amt, `Лотерея Фортуны (${z.draw})`); txt = `${z.amt} GRAM — к выводу через 3 дня`;
     } else if (z.kind === 'gift') {
@@ -406,5 +434,5 @@ module.exports = function createLottery(d) {
       prizes: prizeList(c).length, extra: c.extra.length, hist: st.hist.slice(0, 4).map((h) => ({ id: h.id, players: h.players, T: h.T, won: h.prizes.filter((z) => z.who).length, all: h.prizes.length })), pend };
   }
   function adminGiftDone(uid, id) { const pr = d.profiles()[uid]; const z = pr && pr.lot && pr.lot.prizes.find((q) => q.id === id); if (!z) return { error: 'Нет такого приза' }; z.manual = false; z.claimed = z.claimed || Date.now(); d.save(); return { text: 'Отмечено: подарок отправлен' }; }
-  return { act, add, onKill, track, onDaily, draw, expire, verify, view, adminView, adminGiftDone, st, CFG, SHOP, nextDraw, saveNow };
+  return { act, add, giftGem, onKill, track, onDaily, draw, expire, verify, view, adminView, adminGiftDone, st, CFG, SHOP, nextDraw, saveNow };
 };
