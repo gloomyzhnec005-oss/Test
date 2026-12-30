@@ -28,7 +28,7 @@ module.exports = {
   // Подобрано по замерам «урон за минуту» на тестовом стенде (02.12). 1 — без изменений
   // 31.12: поправка урона только по героям (арена, PvP, осада, опасный данж) — по дуэлям 1×1 на стенде (tools/pvp_duel.js).
   // HERO_TUNE подбирался по монстрам и действует и в PvP: Талмира и Орион там выходили сильнее всех. 1 — без изменений
-  HERO_PVP: { talmira: 0.8, orion: 0.8, malakor: 0.8, galatea: 0.85, astrid: 1.3, eliana: 1.6 },
+  HERO_PVP: {nairi: 0.75, malakor: 0.71, astrid: 1.63, thornwood: 1.25, kira: 1.05, kassian: 1.25, bohai: 0.75, vebrand: 1.25, vayald: 0.75, alamariel: 1.25, zukra: 1.25, nimue: 0.75, leblanc: 1.25, eliana: 1.2, ursus: 0.75, kelto: 0.75, brendan: 0.75, taliesin: 0.75, aurelius: 0.75, valerian: 1.06, justina: 0.75, giacomo: 1.25, faelin: 1.25, ilyria: 1.25, tibor: 0.75, ingrid: 0.75, talmira: 0.6, sanguine: 1.25, zefira: 0.75, morvenKnight: 1.25, emet: 0.77, selena: 0.75, sirocco: 1.25, blaze: 0.75, gardin: 0.75, elnaeris: 1.25, gideon: 1.25, voldan: 0.75, galatea: 0.67, itilior: 0.83, flare: 0.75, caldero: 0.75, torden: 0.75, medea: 1.25, wugazh: 0.75, brilda: 1.1},
   HERO_TUNE: {
     kira: 0.76,
     wugazh: 0.88,
