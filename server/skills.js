@@ -1841,6 +1841,10 @@ function addFrost(ctx, p, m, amount) {
   m.frost = Math.min(100, (m.frost || 0) + amount);
   m.frostAt = Date.now(); m.frostBy = p.id;
   if (m.frost < 100) return;
+  // 30.12: не чаще раза в секунду на одну цель. Кто не умирает от раскола (двойники героев на арене, кристаллы, боссы),
+  // передавал холод соседям и обратно без конца — цепочка раскалывала их бесконечно, и сервер зависал
+  if (m.frostAt - (m.shatterAt || 0) < 1000) { m.frost = 99; return; }
+  m.shatterAt = m.frostAt;
   m.frost = 0;
   const boss = isBig(ctx, m);
   ctx.pushFx({ t: 'skill', s: 'shatter', from: p.id, x: m.x, y: m.y, r: 90, quiet: true });
