@@ -1505,6 +1505,7 @@
 "Двуручная секира":"Machado de Duas Mãos",
 "Двуручный меч":"Montante",
 "Дева битвы":"Donzela da Batalha",
+"Действует всегда. Его мастерство повышают в Зале мастеров (до {0} уровня, за золото и пыль): каждый уровень усиливает эффект пассивки на {1} (с 26-го — на 2%) и даёт +1% урона и здоровья.":"Sempre ativa. Sua maestria sobe no Salão dos mestres (até o nível {0}, por ouro e pó): cada nível deixa a passiva {1} (a partir do nível 26, 2%) mais forte e dá +1% de dano e vida.",
 "Действует всегда. Его мастерство повышают в Зале мастеров (до {0} уровня, за золото и пыль): каждый уровень усиливает эффект пассивки на {1} и даёт +1% урона и здоровья.":"Sempre ativa. Sua maestria sobe no Salão dos mestres (até o nível {0}, por ouro e pó): cada nível deixa a passiva {1} mais forte e dá +1% de dano e vida.",
 "Делает копии своих чертежей: обычных и редких с 30 уровня, эпических с 45, легендарных с 60, древних с 75.":"Copia seus projetos: comuns e raros a partir do nível 30, épicos do 45, lendários do 60, antigos do 75.",
 "Делает свитки заточки (+15% к шансу) и свитки защиты заточки (неудача с +7 не снижает уровень). Их можно продавать.":"Faz pergaminhos de aprimoramento (+15% de chance) e de proteção (falha a partir de +7 não reduz o nível). Podem ser vendidos.",

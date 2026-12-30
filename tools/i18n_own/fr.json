@@ -1505,6 +1505,7 @@
 "Двуручная секира":"Hache à deux mains",
 "Двуручный меч":"Épée à deux mains",
 "Дева битвы":"Vierge guerrière",
+"Действует всегда. Его мастерство повышают в Зале мастеров (до {0} уровня, за золото и пыль): каждый уровень усиливает эффект пассивки на {1} (с 26-го — на 2%) и даёт +1% урона и здоровья.":"Toujours active. Sa maîtrise s'améliore dans la Salle des maîtres (jusqu'au niveau {0}, contre or et poussière) : chaque niveau rend la passive {1} (dès le niveau 26 : 2%) plus forte et donne +1 % de dégâts et de santé.",
 "Действует всегда. Его мастерство повышают в Зале мастеров (до {0} уровня, за золото и пыль): каждый уровень усиливает эффект пассивки на {1} и даёт +1% урона и здоровья.":"Toujours active. Sa maîtrise s'améliore dans la Salle des maîtres (jusqu'au niveau {0}, contre or et poussière) : chaque niveau rend la passive {1} plus forte et donne +1 % de dégâts et de santé.",
 "Делает копии своих чертежей: обычных и редких с 30 уровня, эпических с 45, легендарных с 60, древних с 75.":"Copie ses plans : communs et rares dès le niveau 30, épiques dès 45, légendaires dès 60, anciens dès 75.",
 "Делает свитки заточки (+15% к шансу) и свитки защиты заточки (неудача с +7 не снижает уровень). Их можно продавать.":"Fabrique des parchemins d'amélioration (+15% de chance) et de protection (un échec dès +7 ne baisse pas le niveau). Ils se vendent.",

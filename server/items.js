@@ -774,7 +774,8 @@ const treeCostOld = (L) => Math.round(80 * Math.pow(L + 1, 1.5) / 10) * 10; // �
 const treeCost = (L) => Math.round(280 * Math.pow(L + 1, 1.5) / 10) * 10 * (L >= 25 ? 10 : 1); // золото за следующий уровень (×3,5 к прежней); 26–30 — ×10 (31.12: расход золота у сильных)
 const TREE_RESET = { gems: 300, dust: 3, refund: 0.5 }; // сброс ветки героя: 300 💎 + 3 пыли, возвращается 50% вложенного золота (22.12: было 70%)
 // Пассивка: 1 уровень — как есть; каждый следующий усиливает её множители на 4% и даёт +1% урона и здоровья
-const PAS_MAX = 30, PAS_STEP = 0.04; // 31.12: до 30 (герои растут до 60)
+const PAS_MAX = 30, PAS_STEP = 0.04, PAS_STEP_HI = 0.02; // 31.12: до 30 (герои растут до 60); с 26-го — +2% за уровень
+const pasPct = (L) => PAS_STEP * (Math.min(25, L || 1) - 1) + PAS_STEP_HI * Math.max(0, (L || 1) - 25);
 const pasReq = (L) => 2 * L;                                          // L — текущий уровень пассивки
 const pasCost = (L) => ({ gold: 1500 * L * (L >= 25 ? 10 : 1), dust: 1 + Math.floor(L / 2) }); // золото ×3 к прежнему; 26–30 — ×10
 function treeStats(pr, heroId) {
@@ -1049,7 +1050,7 @@ module.exports = {
   ENCH, enchCost, enchMax, enchK, repairCost, ALCH_TIER, ALCH_ELX, alchTier,
   LUCK_STONE, WORLD_CRAFT, worldRecipes, findRecipe, CRAFT_SLOTS, refineItem,
   RARITY_ORDER, RAR_RANK, NEXT_RAR, ITEM_RARITIES, TEMPLATES, ATTRS, CATEGORIES, SLOTS, SLOT_ORDER, SLOT_NAMES, SET_SLOTS, WEAR_CATS, slotCat, TIER_MULT, DUPE_MAX, DUPE_STEP,
-  SKILL_UP, skillUpCost, absorbCost, STAR_CAP, starCap, mergeRune, skillMul, buffLuck, ELIXIR_OF, FOOD_STATS, FOOD_MIN, COMPANIONS, TREE, TREE_MAX, treeReq, treeCost, treeCostOld, TREE_RESET, PAS_MAX, PAS_STEP, pasReq, pasCost, CAPS, BUFF_LUCK,
+  SKILL_UP, skillUpCost, absorbCost, STAR_CAP, starCap, mergeRune, skillMul, buffLuck, ELIXIR_OF, FOOD_STATS, FOOD_MIN, COMPANIONS, TREE, TREE_MAX, treeReq, treeCost, treeCostOld, TREE_RESET, pasPct, PAS_STEP_HI, PAS_MAX, PAS_STEP, pasReq, pasCost, CAPS, BUFF_LUCK,
   DG_RES, DG_NAMES, resId, BP_RAR, BP_TIER, BP_RECIPE, BP_LIST, bpId, bpItems, rollBlueprint, bpRecipe,
   CLASSES, CLASS_ORDER, classOf, SETS, setIdOf, downgradeItem, baseName, SET_GROUPS, GROUP_ORDER, groupOf, grpSlots, setView, NEW_TPLS, MATS, BUFF_STATS, UPGRADE, SET_CRAFT,
   createItem, createSetItem, rollItem, rollRarity, rollAttrs, rollAttr, itemStats, gearStats, setState, findItem, addItem, detach, mergeItems,

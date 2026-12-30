@@ -1571,6 +1571,7 @@
 "Двуручная секира":"Two-Handed Axe",
 "Двуручный меч":"Greatsword",
 "Дева битвы":"Battle Maiden",
+"Действует всегда. Его мастерство повышают в Зале мастеров (до {0} уровня, за золото и пыль): каждый уровень усиливает эффект пассивки на {1} (с 26-го — на 2%) и даёт +1% урона и здоровья.":"Always active. Its mastery is raised in the Hall of Masters (up to level {0}, for gold and dust): each level makes the passive {1} (from level 26 — by 2%) stronger and gives +1% damage and health.",
 "Действует всегда. Его мастерство повышают в Зале мастеров (до {0} уровня, за золото и пыль): каждый уровень усиливает эффект пассивки на {1} и даёт +1% урона и здоровья.":"Always active. Its mastery is raised in the Hall of Masters (up to level {0}, for gold and dust): each level makes the passive {1} stronger and gives +1% damage and health.",
 "Делает копии своих чертежей: обычных и редких с 30 уровня, эпических с 45, легендарных с 60, древних с 75.":"Copies own blueprints: common and rare from level 30, epic from 45, legendary from 60, ancient from 75.",
 "Делает свитки заточки (+15% к шансу) и свитки защиты заточки (неудача с +7 не снижает уровень). Их можно продавать.":"Makes enchant scrolls (+15% chance) and ward scrolls (a failure from +7 doesn't lower the level). They can be sold.",

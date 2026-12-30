@@ -2162,7 +2162,7 @@ const formOf = (p) => (p.hero.forms ? p.hero.forms[p.form || 'human']
   : p.hero.aspects ? { ...p.hero, projectile: p.hero.aspects[p.form || 'fire'].projectile } : p.hero);
 const passiveOf = (p) => (p.hero.passive ? PASSIVES[p.hero.passive.id] : null);
 // Мастерство пассивки (Зал мастеров): прибавка множителя пассивки растёт на 4% за уровень (×1,96 к прибавке на 25 уровне)
-const pasK = (p) => 1 + I.PAS_STEP * (((p.char && p.char.pasLv) || 1) - 1);
+const pasK = (p) => 1 + I.pasPct((p.char && p.char.pasLv) || 1);
 const pasScale = (p, m) => (m === 1 ? 1 : 1 + (m - 1) * pasK(p));
 const pasScaleTaken = (p, m) => (m >= 1 ? m : Math.max(0.3, 1 - (1 - m) * pasK(p))); // снижение получаемого урона — сильнее, но не меньше ×0,3
 // Штраф за гибель (кроме PvP-арены, матчей и данжа выживания): −10% опыта уровня и «Слабость» на 2 минуты

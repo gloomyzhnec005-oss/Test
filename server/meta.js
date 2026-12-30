@@ -365,7 +365,7 @@ module.exports = function createMeta(deps) {
         tree: Object.fromEntries(Object.entries(I.TREE).map(([k, n]) => { const L = ((p.char.tree || {})[k]) || 0; return [k, { name: n.name, desc: n.desc, per: n.stats, lvl: L, max: I.TREE_MAX, req: I.treeReq(L), cost: I.treeCost(L) }]; })),
         skillReset: skillBack(pr, p.heroId),
         treeReset: { ...I.TREE_RESET, back: (() => { treeSpentInit(p.char); return Math.floor(p.char.treeGold * I.TREE_RESET.refund); })() },
-        pas: (() => { const L = p.char.pasLv || 1; return { lvl: L, max: I.PAS_MAX, req: I.pasReq(L), cost: I.pasCost(L), pct: Math.round(I.PAS_STEP * (L - 1) * 100), next: Math.round(I.PAS_STEP * L * 100) }; })() },
+        pas: (() => { const L = p.char.pasLv || 1; return { lvl: L, max: I.PAS_MAX, req: I.pasReq(L), cost: I.pasCost(L), pct: Math.round(I.pasPct(L) * 100), next: Math.round(I.pasPct(L + 1) * 100) }; })() },
       // Все характеристики героя с учётом снаряжения, комплектов, эликсиров, спутника и Зала мастеров
       full: (() => {
         const raw = {}, g = I.gearStats(pr, p.heroId, raw), H = C.HEROES[p.heroId], st = deps.statsFor(p.heroId, p.char.level, pr);
@@ -653,7 +653,7 @@ module.exports = function createMeta(deps) {
       if (pr.gold < c.gold) return { error: `Нужно ${c.gold.toLocaleString('ru-RU')} 💰` };
       I.takeMats(pr, { dust: c.dust }); pr.gold -= c.gold; p.char.pasLv = L + 1;
       refreshPlayer(p);
-      return { toast: `${H.passive.icon} ${H.passive.name}: уровень ${L + 1} · сила пассивки +${Math.round(I.PAS_STEP * L * 100)}%`, inv: invView(p) };
+      return { toast: `${H.passive.icon} ${H.passive.name}: уровень ${L + 1} · сила пассивки +${Math.round(I.pasPct(L + 1) * 100)}%`, inv: invView(p) };
     },
 
     equip(p, d, pr) {
