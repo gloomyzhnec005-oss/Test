@@ -121,6 +121,25 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
   }
+  // 30.12: замер нагрузки — профиль процессора сервера за 30 с: что тратит время (для разбора с разработчиком)
+  async function openProf() {
+    let ov = document.getElementById('profOv');
+    if (!ov) {
+      ov = document.createElement('div'); ov.id = 'profOv';
+      ov.style.cssText = 'position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.75);overflow:auto;padding:16px';
+      ov.onclick = (e) => { if (e.target === ov || e.target.closest('[data-close]')) ov.remove(); };
+      document.body.append(ov);
+    }
+    const head = '<div class="row"><h3 class="grow" style="margin:0">📈 Замер нагрузки</h3><button class="btn small" data-close="1">Закрыть</button></div>';
+    ov.innerHTML = `<div class="card" style="max-width:720px;margin:0 auto">${head}<p>⏳ Идёт замер 30 секунд… Игра работает как обычно.</p></div>`;
+    let r;
+    try { r = await api('cpuProfile', { sec: 30 }); } catch (e) { r = { error: e.message }; }
+    const rows = (L) => (L || []).map((x) => `<div style="display:flex;gap:8px;font-family:monospace;font-size:12px"><b style="min-width:48px;text-align:right">${x.pct}%</b><span style="word-break:break-all">${esc(x.fn)}</span></div>`).join('');
+    ov.innerHTML = `<div class="card" style="max-width:720px;margin:0 auto">${head}
+      ${r.error ? `<p style="color:var(--red)">${esc(r.error)}</p>` : `<p>За ${r.sec} с процессор был занят <b>${r.busyPct}%</b> времени (основной поток игры).
+      Сделайте снимок экрана и пришлите разработчику.</p>
+      <h3>Сами по себе</h3>${rows(r.self)}<h3>Вместе с вызовами</h3>${rows(r.total)}`}</div>`;
+  }
   const KIND = { hour: 'час', day: 'сутки', manual: 'вручную', prerestore: 'перед восстановлением' };
   async function openSnaps() {
     let ov = document.getElementById('snapOv');
@@ -439,7 +458,7 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
         <div class="tile"><b>${o.dungeons} / ${o.survivals}</b><span>данжей / выживаний</span></div>
         <div class="tile"><b style="color:${o.memLimitMb && o.memMb > o.memLimitMb * 0.8 ? 'var(--red)' : 'inherit'}">${o.memMb}${o.memLimitMb ? ' / ' + fmtNum(o.memLimitMb) : ''} МБ</b><span>память${o.memLimitMb ? ' · лимит тарифа' : ''}${o.memLimitMb && o.memMb > o.memLimitMb * 0.8 ? ' — почти кончилась, пора поднять тариф' : ''}</span></div>
         <div class="tile"><b>${dur(o.uptime)}</b><span>работает</span></div>
-        ${o.perf ? `<div class="tile"><b style="color:${o.perf.cpu > 85 || o.perf.lagP99 > 60 ? 'var(--red)' : 'inherit'}">${o.perf.cpu}% · ${o.perf.lagP99} мс</b><span>процессор · задержка цикла</span></div>` : ''}
+        ${o.perf ? `<div class="tile"><b style="color:${o.perf.cpu > 85 || o.perf.lagP99 > 60 ? 'var(--red)' : 'inherit'}">${o.perf.cpu}% · ${o.perf.lagP99} мс</b><span>процессор · задержка цикла</span><button class="btn small" data-prof="1" style="margin-top:6px">📈 Замер 30 с</button></div>` : ''}
       </div>
       ${storageCard(o.storage)}
       ${o.settings.maintenance ? '<div class="card"><b style="color:var(--red)">🔧 Включены технические работы — игроки не могут войти</b></div>' : ''}
@@ -462,6 +481,7 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
       if (wb) { await api('worldBoss', { town: wb.dataset.wb, kill: !!wb.dataset.kill }); setTimeout(drawOverview, 800); }
       if (e.target.closest('[data-backup]')) return downloadBackup();
       if (e.target.closest('[data-snaps]')) return openSnaps();
+      if (e.target.closest('[data-prof]')) return openProf();
       if (e.target.closest('[data-dgboss]')) { await api('dungeonBosses', {}); setTimeout(drawOverview, 800); }
       const cl = e.target.closest('[data-clear]');
       if (cl) { await api('clearZone', { zone: cl.dataset.clear }); drawOverview(); }

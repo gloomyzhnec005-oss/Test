@@ -4462,6 +4462,10 @@ setInterval(() => {
   const byZoneP = new Map();
   for (const p of players.values()) { let a = byZoneP.get(p.zone); if (!a) byZoneP.set(p.zone, (a = [])); a.push(p); }
   const NOBODY = [];
+  // 30.12: звери по зонам — раньше каждый монстр без цели перебирал всех зверей сервера (самая горячая строка цикла)
+  const petsZ = new Map();
+  for (const pet of pets.values()) { const zi = Math.floor(pet.x / ZONE_STRIDE); let a = petsZ.get(zi); if (!a) petsZ.set(zi, (a = [])); a.push(pet); }
+  const nearAny = (list, m, R) => { if (list) for (const e of list) if (e.x - m.x < R && m.x - e.x < R && e.y - m.y < R && m.y - e.y < R) return true; return false; };
   // ИИ монстров
   for (const m of monsters.values()) {
     const zp = byZoneP.get(m.zone) || NOBODY;
@@ -4482,6 +4486,9 @@ setInterval(() => {
       if (!monsters.has(m.id)) continue;
     }
     if (m.pvpOf || m.still) continue; // цель-двойник героя на арене и кристаллы босса не ходят и не атакуют
+    // 30.12: «сон» — рядом (1000 px, или дальше радиуса агрессии) нет ни героя, ни зверя, и монстр ни за кем не гонится: он только восстанавливается
+    // (D.act без цели — пассивки), не ищет цель и не бродит. Раньше все монстры данжа и зоны считались 20 раз в секунду
+    if (!m.target && !m.goingHome && !(m.confusedUntil > now) && !(m.fearUntil > now) && !(m.charmUntil > now) && !nearAny(zp, m, Math.max(1000, (m.aggro || def.aggro || 0) + 200)) && !nearAny(petsZ.get(Math.floor(m.x / ZONE_STRIDE)), m, Math.max(1000, (m.aggro || def.aggro || 0) + 200))) { D.act(m, null, now, dt); continue; }
     if (m.stunUntil > now) continue; // оглушён
     // Страх (рёв Талиесина): монстр убегает от источника
     if (m.starUntil > now) { m.fearUntil = 0; m.confusedUntil = 0; } // звёздная метка Фаэлина не даёт скрыться
@@ -4552,7 +4559,7 @@ setInterval(() => {
         if (d >= bestD || !D.canAggro(m, p)) continue; // в данже — только герои в комнате монстра
         if (world.lineOfSight(m.x, m.y, p.x, p.y)) { best = p; bestD = d; } // замечает только тех, кого видит
       }
-      for (const pet of pets.values()) {
+      for (const pet of petsZ.get(Math.floor(m.x / ZONE_STRIDE)) || NOBODY) {
         if (pet.down) continue;
         const d = Math.hypot(pet.x - m.x, pet.y - m.y);
         if (d < bestD && D.canAggro(m, pet)) { best = pet; bestD = d; }
