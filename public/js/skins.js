@@ -31,7 +31,7 @@ window.Skins = (() => {
     // 31.12: новые герои — Астрид, Элиана, Торнвуд
     astrid: {
       sheet: 'assets/heroes/astrid_sheet.png', portrait: 'assets/heroes/astrid_portrait.png', w: 56, h: 48, frames: 5,
-      attack: { sheet: 'assets/heroes/astrid_attack.png', w: 72, h: 60, frames: 5, rows: 7, cast: 6 },
+      attack: { sheet: 'assets/heroes/astrid_attack.png', w: 72, h: 60, frames: 5, rows: 8, cast: 7 },
       fx: { sheet: 'assets/heroes/astrid_fx.png', size: 72, frames: 7, rows: ['bolt', 'hit', 'trap', 'volley', 'beam'] },
     },
     eliana: {
