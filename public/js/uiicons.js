@@ -21,7 +21,7 @@
     ['🔒', 'lock'], ['📍', 'ui_wmHere'], ['🧭', 'ui_wmRoute'], ['🌀', 'ui_wmPortal'], ['📖', 'ui_wmStory'], [`🏰${VS}`, 'ui_wmCastle'], [`🏟${VS}`, 'ui_wmArena'],
     ['👹', 'ui_wmBoss'], [`☠${VS}`, 'ui_wmPk'], [`❗${VS}`, 'ui_wmQuest'], [`❓${VS}`, 'ui_wmDone'], [`❤${VS}`, 'ui_stHp'], ['💗', 'ui_stHpB'],
     ['💨', 'ui_stAspd'], ['💥', 'ui_stCritDmg'], ['🩸', 'ui_stLs'], ['👟', 'ui_stMove'], ['📏', 'ui_stRange'], ['🍀', 'ui_stLuck'], ['📘', 'ui_stXp'],
-    [`⏳${VS}`, 'ui_stCd'], ['👑', 'crown'], ['🔁', 'ui_reset'], ['💀', 'skull'], [`❄${VS}`, 'snowflake'], ['📊', 'economy'], ['🎯', 'ui_stCrit'],
+    [`⏳${VS}`, 'ui_stCd'], ['👑', 'crown'], ['🔁', 'ui_reset'], ['💀', 'skull'], ['🍺', 'ui_tavern'], ['👊', 'ui_brawl'], [`⚡${VS}`, 'ui_skillsTab'], [`🗳${VS}`, 'ui_poll'], ['📦', 'ui_chest'], ['📤', 'ui_share'], ['📥', 'ui_putIn'], [`🗑${VS}`, 'ui_trash'], ['📝', 'ui_newOrder'], ['🔔', 'ui_remind'], [`⚠${VS}`, 'ui_warn'], ['👂', 'ui_rumors'], ['🤖', 'ui_afkBot'], ['🐉', 'ui_skyBoss'], ['🎄', 'ui_nyTree'], [`👁${VS}`, 'ui_preview'], [`❄${VS}`, 'snowflake'], ['📊', 'economy'], ['🎯', 'ui_stCrit'],
     [`🔮${VS}${SEAL}`, 'sealHero'],
     [`🎁${VS}${SEAL}`, 'sealItem'],
     ['💰', 'coin'], ['⭐', 'star'], ['💎', 'gem'],
