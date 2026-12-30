@@ -67,6 +67,7 @@ module.exports = {
     // Маги
     ilyria: 1.39, flare: 1.48, sirocco: 1.3, leblanc: 1.93, elnaeris: 1.08, aurelius: 1.15, orion: 1.39, zukra: 1.32, sanguine: 1.23, blaze: 1.3, gideon: 1.06, itilior: 1.74, torden: 1.45, brilda: 1.51,
     // Ловкачи
+    astrid: 1, thornwood: 0.8, eliana: 1.3, // 31.12: новые герои — по замеру (Торнвуд 557 → ~445 за мин, Элиана 168 → ~220)
     tibor: 0.96, bohai: 0.94, ursus: 0.85, nairi: 0.65, malakor: 1.27, kira: 0.89, kassian: 0.96, faelin: 0.78, ingrid: 0.68,
     // Бойцы
     caldero: 0.8, emet: 1.27, taliesin: 0.95, vayald: 0.6, alamariel: 1.1, voldan: 0.89, wugazh: 0.9, vebrand: 0.88,
@@ -79,6 +80,7 @@ module.exports = {
     // Маги
     zukra: 0.95, aurelius: 0.75, orion: 0.96, ilyria: 0.92, sanguine: 0.73, sirocco: 0.87, blaze: 0.81, elnaeris: 0.82, gideon: 0.68, itilior: 0.86, flare: 0.77, torden: 0.73, brilda: 0.79,
     // Ловкачи
+    astrid: 0.6, thornwood: 0.5, eliana: 0.65, // 31.12: новые герои — как соседи по группе и редкости
     bohai: 0.4, nairi: 0.54, malakor: 0.47, kira: 0.49, kassian: 0.4, faelin: 0.73, tibor: 0.47, ingrid: 0.63, medea: 0.71,
     // Бойцы
     vebrand: 0.53, vayald: 0.4, alamariel: 0.4, nimue: 0.83, taliesin: 0.47, zefira: 0.66, emet: 0.73, voldan: 0.45, caldero: 0.83, wugazh: 0.7,
@@ -194,6 +196,64 @@ module.exports = {
       passive: { id: 'spiritBond', name: 'Связь с духами', icon: '🌀',
         desc: 'Каждый навык даёт благосклонность духов (максимум 4). На максимуме следующий навык усилен в 1.5 раза и не тратит энергию.' },
       look: { body: '#2f5560', trim: '#c9a64d', legs: '#1c343c', skin: '#e8cfb4', head: 'antlers', hair: '#dfe8ec', weapon: 'totemStaff', gem: '#9ff0ff' },
+    },
+    // 31.12: три новых героя — мифическая охотница, легендарный друид, редкая светоносица-лекарь
+    astrid: {
+      name: 'Астрид', title: 'Звёздная охотница', rarity: 'mythic',
+      desc: 'Охотница, что читает путь звёзд. Её стрелы светятся холодным светом, а ловушки вспыхивают созвездиями под ногами добычи. Ни один зверь и ни один босс не уходит от неё.',
+      style: 'Дальний бой, лук. Чем дальше цель — тем сильнее выстрел. Каждый 5-й выстрел по одной цели — критический. Ловушки держат врагов, а Небесный выстрел пробивает всех на линии.',
+      hp: 115, dmg: 24, range: 320, cooldown: 950, speed: 155, projectile: 'arrow',
+      color: 0x7fd8ff,
+      resource: { name: 'Энергия', max: 120, regen: 6, color: '#f0b429' },
+      skills: [
+        { id: 'starTrap', name: 'Звёздная ловушка', icon: '⭐', cost: 25, cooldown: 8000,
+          desc: 'Ставит руну-ловушку у цели (до 3 сразу, 15 с). Враг, наступивший на неё, вызывает вспышку: урон ×2 всем вокруг и корни на 2 с.' },
+        { id: 'starVolley', name: 'Залп созвездия', icon: '🌠', cost: 40, cooldown: 12000,
+          desc: 'Три волны звёздных стрел падают на область вокруг цели: каждая — урон ×1.2 всем.' },
+        { id: 'heavenShot', name: 'Небесный выстрел', icon: '💫', cost: 45, cooldown: 15000,
+          desc: 'Заряженный выстрел насквозь по линии: урон ×4 всем на пути. По боссам и полубоссам — ещё +30%.' },
+      ],
+      passive: { id: 'constellation', name: 'Созвездие', icon: '🌌',
+        desc: 'Каждый 5-й обычный выстрел по одной цели — критический. Чем дальше цель, тем выше урон — до +25%.' },
+      look: { body: '#26345a', trim: '#c8d8f0', legs: '#1a2240', skin: '#f2dcc6', head: 'hood', headColor: '#1a2240', hair: '#e8eef8', eyes: '#7fd8ff', weapon: 'bow', cape: '#1a2240' },
+    },
+    thornwood: {
+      name: 'Торнвуд', title: 'Хранитель шипов', rarity: 'legendary',
+      desc: 'Древний друид, наполовину ставший деревом. Кора заменила ему кожу, а шипы — доспехи. Кто бьёт его — ранит себя.',
+      style: 'Ближний бой, тяжёлая палица-корень. Держит толпу: корни и живые тернии бьют всех вокруг, часть полученного урона возвращается врагу.',
+      hp: 165, dmg: 18, range: 75, cooldown: 850, speed: 150, projectile: null,
+      color: 0x5a8a3a,
+      resource: { name: 'Энергия', max: 120, regen: 5, color: '#f0b429' },
+      skills: [
+        { id: 'thornGrip', name: 'Терновая хватка', icon: '🌿', cost: 30, cooldown: 9000,
+          desc: 'Лозы вырываются из земли вокруг: урон ×0.8, корни на 2 с, ещё 5 с тернии ранят всех в круге.' },
+        { id: 'thornBark', name: 'Шипастая кора', icon: '🪵', cost: 30, cooldown: 14000,
+          desc: '6 с: получаемый урон −30%, удары врагов рядом возвращаются им ещё на 30%.' },
+        { id: 'wildThorns', name: 'Гнев леса', icon: '🌱', cost: 45, cooldown: 18000,
+          desc: 'Выращивает 3 живых терновых куста на 8 с: каждую секунду они хлещут всех врагов рядом.' },
+      ],
+      passive: { id: 'thornSkin', name: 'Колючая кожа', icon: '💚',
+        desc: '15% полученного урона возвращается врагу. Здоровье ниже половины — восстанавливает 1,5% здоровья в секунду.' },
+      look: { body: '#4a3a24', trim: '#5a8a3a', legs: '#2a2014', skin: '#8a6a48', head: 'leafCrown', headColor: '#5a8a3a', hair: '#3a5a24', beard: '#3a5a24', weapon: 'mace', cape: '#3a5a24' },
+    },
+    eliana: {
+      name: 'Элиана', title: 'Сестра рассвета', rarity: 'rare',
+      desc: 'Юная жрица рассвета с фонарём, в котором горит первый луч утра. Её свет лечит друзей и слепит врагов.',
+      style: 'Средняя дистанция, лекарь. Лечит самого раненого союзника, ставит щиты на группу и слепит врагов вокруг. Рядом с ней союзники понемногу восстанавливаются.',
+      hp: 110, dmg: 17, range: 240, cooldown: 900, speed: 150, projectile: 'holy',
+      color: 0xffd8a0,
+      resource: { name: 'Мана', max: 150, regen: 10, color: '#4d8dff' },
+      skills: [
+        { id: 'dawnRay', name: 'Луч исцеления', icon: '✨', cost: 30, cooldown: 7000,
+          desc: 'Лечит самого раненого союзника рядом на 20% здоровья, а себя — на 10%.' },
+        { id: 'dawnWard', name: 'Оберег рассвета', icon: '🛡️', cost: 40, cooldown: 15000,
+          desc: 'Щит на 15% здоровья себе и союзникам рядом на 6 с.' },
+        { id: 'dawnFlash', name: 'Вспышка зари', icon: '🌅', cost: 35, cooldown: 10000,
+          desc: 'Урон ×1.5 всем врагам вокруг и ослепление на 2 с: они чаще промахиваются.' },
+      ],
+      passive: { id: 'warmLight', name: 'Тёплый свет', icon: '🏮',
+        desc: 'Союзники рядом (и она сама) восстанавливают 1% здоровья в секунду. Её лечение на 15% сильнее.' },
+      look: { body: '#f2ecdc', trim: '#f0a870', legs: '#d8d0b8', skin: '#f6e0cc', head: 'halo', headColor: '#ffd890', hair: '#d88a48', longHair: true, weapon: 'staff', gem: '#fff2c8' },
     },
     ursus: {
       name: 'Урсус', title: 'Повелитель зверей', rarity: 'legendary',

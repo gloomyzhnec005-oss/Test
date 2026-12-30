@@ -1569,6 +1569,16 @@ window.GameScene = class GameScene extends Phaser.Scene {
           this.totems.set(t.id, { area, img });
           continue;
         }
+        // 31.12: ловушка Астрид, тернии и кусты Торнвуда; залп — без следа на земле
+        if (t.kind === 'volley') { const area = this.add.circle(t.x, t.y, 1, 0, 0), img = this.add.circle(t.x, t.y, 1, 0, 0); this.totems.set(t.id, { area, img }); continue; }
+        if (t.kind === 'starTrap' || t.kind === 'thorns' || t.kind === 'sprout') {
+          const S = { starTrap: [0x7fd8ff, 0.15, '✦', '#bff0ff', '18px'], thorns: [0x3a7a24, 0.3, '', '', ''], sprout: [0x5fbf4a, 0.12, '🌿', '', '20px'] }[t.kind];
+          const area = this.add.circle(t.x, t.y, t.r, S[0], S[1]).setStrokeStyle(2, S[0], 0.8).setDepth(1).setScale(1, 0.5);
+          const img = S[2] ? this.add.text(t.x, t.y - 4, S[2], { fontSize: S[4], color: S[3] || '#ffffff' }).setOrigin(0.5).setDepth(2) : this.add.circle(t.x, t.y, 1, 0, 0);
+          this.tweens.add({ targets: area, alpha: 0.5, duration: 600, yoyo: true, repeat: -1 });
+          this.totems.set(t.id, { area, img });
+          continue;
+        }
         // Руна Гардина: огонь / защита / лечение
         if (t.kind === 'rune') {
           const col = { fire: 0xff6a1a, ward: 0x5fb0ff, heal: 0x7dff8a }[t.sub] || 0x5fb0ff;

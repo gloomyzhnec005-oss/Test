@@ -67,11 +67,11 @@ const CLASSES = {
   warrior:   { name: 'Воитель',   icon: '🪓', heroes: ['vebrand', 'vayald', 'caldero', 'emet', 'zefira', 'wugazh'] },
   knight:    { name: 'Рыцарь',    icon: '🛡️', heroes: ['brendan', 'valerian', 'kelto', 'morvenKnight', 'talmira', 'gardin'] },
   rogue:     { name: 'Тень',      icon: '🗡️', heroes: ['kira', 'kassian', 'nairi', 'malakor', 'tibor', 'bohai'] },
-  hunter:    { name: 'Охотник',   icon: '🏹', heroes: ['faelin', 'ursus', 'medea', 'ingrid'] },
+  hunter:    { name: 'Охотник',   icon: '🏹', heroes: ['faelin', 'ursus', 'medea', 'ingrid', 'astrid'] },
   elemental: { name: 'Стихийник', icon: '🔥', heroes: ['aurelius', 'ilyria', 'itilior', 'blaze', 'flare', 'sirocco', 'brilda', 'torden'] },
   dark:      { name: 'Чернокнижник', icon: '💀', heroes: ['orion', 'zukra', 'sanguine', 'gideon', 'elnaeris', 'leblanc'] },
-  nature:    { name: 'Друид',     icon: '🌿', heroes: ['nimue', 'taliesin', 'alamariel', 'voldan'] },
-  holy:      { name: 'Светоносец', icon: '✨', heroes: ['justina', 'selena', 'giacomo', 'galatea'] },
+  nature:    { name: 'Друид',     icon: '🌿', heroes: ['nimue', 'taliesin', 'alamariel', 'voldan', 'thornwood'] },
+  holy:      { name: 'Светоносец', icon: '✨', heroes: ['justina', 'selena', 'giacomo', 'galatea', 'eliana'] },
 };
 const CLASS_ORDER = Object.keys(CLASSES);
 const classOf = (heroId) => CLASS_ORDER.find((c) => CLASSES[c].heroes.includes(heroId)) || null;
