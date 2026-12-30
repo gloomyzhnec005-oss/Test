@@ -89,3 +89,18 @@ Fantasy MMORPG skill icons, hand-painted in the style of Diablo and Lineage 2 sk
 
 **Элиана (ГР-9):**
 `1) Ray of Healing — a soft golden beam falling on open hands; 2) Dawn Ward — a golden bubble shield with a small sun in the center; 3) Dawn Flash — a blinding white-gold burst of light; 4) passive Warm Light — a glowing lantern with warm rays and a small heart of light.`
+
+## ГР-1П, ГР-4П, ГР-7П — рисунок в полный рост (лобби и окно «Персонаж»)
+
+Нужен отдельно: в ГР-1 портрет выходит по пояс, а в лобби и окне героя у всех героев — в полный рост.
+Приложите образец стиля: `public/assets/heroes/talmira_portrait.png` или `ursus_portrait.png`, и картинку ГР-1 этого героя.
+
+```
+Full-body character art of ONE fantasy RPG hero, the SAME character as in the attached image (same face, hair, outfit, colors, weapon),
+painterly pixel-art style like the attached style reference (Diablo / Lineage 2 inspired), rich detail, soft dramatic lighting.
+Hero: <HERO>
+FULL BODY from the top of the head (or hood, horns, branches) down to the feet and boots — the feet MUST be visible, nothing cut off.
+Standing in a confident heroic pose, facing slightly toward the viewer, holding the weapon. Tall vertical composition (portrait orientation, about 2:3),
+the figure fills the height with a small margin around it.
+Flat solid pure green #00FF00 background, no shadows on the background, no ground, no frame, no text, no watermark.
+```
