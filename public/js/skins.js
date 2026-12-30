@@ -28,6 +28,10 @@ window.Skins = (() => {
       // bolt — летящий череп-дух (обычная атака издалека)
       fx: { sheet: 'assets/heroes/alamariel_fx.png', size: 72, frames: 7, rows: ['bolt', 'hit', 'spiritWrath', 'chainLightning', 'healTotem', 'aura'] },
     },
+    // 31.12: Астрид — ходьба и портрет (атака и эффекты — после ГР-2)
+    astrid: {
+      sheet: 'assets/heroes/astrid_sheet.png', portrait: 'assets/heroes/astrid_portrait.png', w: 56, h: 48, frames: 5,
+    },
     ursus: {
       sheet: 'assets/heroes/ursus_sheet.png', portrait: 'assets/heroes/ursus_portrait.png', w: 56, h: 48, frames: 5,
       // Атака: 8 рядов — 5 направлений, два доп. ряда и поза умения (последний)

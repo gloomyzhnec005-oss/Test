@@ -13,6 +13,7 @@
 | ГР-9 | Иконки умений | Элиана |
 
 ## Как отправлять
+0. Результат как у Астрид (ГР-1, 31.12) — **подходит**: 7 рядов по 5 фигур слева и портрет справа на зелёном. Его и присылайте.
 1. Один промт — одна картинка. PNG без сжатия, крупно (от 1500 px по ширине).
 2. Приложите в генератор **образец стиля**: любой портрет героя из игры (например, `public/assets/heroes/ursus_portrait.png`
    или скриншот героя из игры). Для ГР-2/5/8 приложите ещё и готовую картинку ГР-1/4/7 — чтобы герой был тем же.
@@ -41,7 +42,7 @@ Pixel art game sprite sheet of ONE hero character, Diablo / Lineage 2 inspired p
 Hero: <HERO>
 LEFT PART: a walking animation, exactly 7 rows × 5 columns, a perfectly even grid, every frame the same size and scale.
 Row order (direction the hero walks): row 1 — toward the viewer (down), row 2 — down-right (3/4 front, facing right), row 3 — right (side view),
-row 4 — up-right (3/4 back, facing right), row 5 — away from the viewer (up, back visible), row 6 — down-left, row 7 — left.
+row 4 — up-right: 3/4 BACK view, we see the back and the cloak, the face is hidden, walking away to the upper right (NOT the same as row 3), row 5 — away from the viewer (up, back visible), row 6 — down-left, row 7 — left.
 Each row: a 5-frame walking loop (legs alternate, small bob, cloak/hair sway slightly). The hero holds exactly ONE weapon in every frame.
 VERY IMPORTANT: large empty space around every figure — the whole figure including cloak, weapon, hair and branches fits inside its own cell with a wide margin, nothing touches the cell border or a neighbouring frame. Feet at the same height in every frame of a row.
 RIGHT PART: a large painterly portrait of the same hero (head to waist, facing slightly toward the viewer), richer detail than the sprites, same colors and outfit.
