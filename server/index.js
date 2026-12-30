@@ -1080,6 +1080,7 @@ let monsterSeq = 1;
 let fx = []; // события за тик (удары, снаряды, смерти)
 
 // Задания «Квесты» (server/quests.js)
+const NY27 = require('./ny27');
 let Lottery = null; // лотерея Фортуны — создаётся ниже (server/lottery.js); события игры до этого — без билетов
 const Q = createQuests({
   getProfile: (uid) => getProfile(uid), notifyUid: (uid, t) => notifyUid(uid, t), onDaily: (pr, uid) => (Lottery ? Lottery.onDaily(pr, uid) : ''), lotOn: (pr) => S.lotOn === true && maxHeroLevel(pr) >= 10,
@@ -3830,6 +3831,16 @@ io.on('connection', (socket) => {
       prj.gems = (prj.gems || 0) + 300; prj.paidSpins = (prj.paidSpins || 0) + 2; prj.itemSpins = (prj.itemSpins || 0) + 3; I.addMat(prj, 'elxHero', 1);
       const C2 = (prj.cosm ??= { owned: [] }); if (!C2.owned.includes('frame:founder')) { C2.owned.push('frame:founder'); C2.frame = 'founder'; } // знак основателя — навсегда, не продаётся
       setTimeout(() => socket.emit('chat', { sys: true, text: '🎁 Подарок основателя: 300 💎, 2 печати призыва героев, 3 печати снаряжения, Великий эликсир опыта и Рамка основателя (больше никогда не будет в продаже). Спасибо, что вы с нами с первых дней!' }), 2500);
+    }
+    // 31.12: подарок «С Новым 2027!» — каждому, кто зайдёт 31.12–2.01; не заходил 7+ дней — вдвое больше
+    if (NY27.gift() && !prj.ny27 && (prj.heroes || []).length) {
+      const back = Date.now() - (prj.lastSeen || Date.now()) >= 7 * 864e5, k = back ? 2 : 1;
+      prj.ny27 = Date.now();
+      const C2 = (prj.cosm ??= { owned: [] }); if (!C2.owned.includes('frame:ny2027')) C2.owned.push('frame:ny2027');
+      prj.titles ??= []; if (!prj.titles.includes('Встретил 2027')) prj.titles.push('Встретил 2027');
+      const tk = Lottery ? Lottery.giftGem(uid, 3 * k) : 0;
+      Mail.system(uid, { fromName: '🎆 Mystic Horizon', title: 'С Новым 2027 годом!', text: `Спасибо, что вы с нами! Рамка «2027» и титул «Встретил 2027» — уже у вас: рамка — Магазин → Внешний вид, титул — в профиле героя.${tk ? ` В лотерее — ${tk} самоцветных билета.` : ''}${back ? ' Вы давно не заходили — подарок вдвое больше.' : ''}`, mats: { chestWander: k, luckStone: k } });
+      setTimeout(() => socket.emit('chat', { sys: true, text: '🎆 С Новым 2027 годом! Подарок — в почте' }), 3500);
     }
     if (prj.zbtGiftMsg) { const m = prj.zbtGiftMsg; delete prj.zbtGiftMsg; setTimeout(() => socket.emit('chat', { sys: true, text: m }), 3500); }
     // 27.12: неделя возвращения — не заходил 7+ дней: 3 дня +50% опыта и золота

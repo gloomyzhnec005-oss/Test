@@ -92,6 +92,8 @@ module.exports = function createLottery(d) {
     if (!['daily', 'buy'].includes(src) && d.qtrack) try { d.qtrack(uid, n); } catch (e) { console.error('lottery quest', e); }
     return n;
   }
+  // 31.12: подарочные самоцветные билеты (без оплаты, в фонд не идут)
+  function giftGem(uid, n) { if (!on() || !(n > 0)) return 0; row(uid).g += n; save(); return n; }
   const tell = (uid, text) => { for (const o of d.players.values()) if (o.uid === uid && !o.offline) o.socket.emit('chat', { sys: true, text }); };
   // Монстры: обычный 1%, синий 10%, жёлтый 30%, полубосс — 2. Не больше 300 в день
   function onKill(p, m) {
@@ -432,5 +434,5 @@ module.exports = function createLottery(d) {
       prizes: prizeList(c).length, extra: c.extra.length, hist: st.hist.slice(0, 4).map((h) => ({ id: h.id, players: h.players, T: h.T, won: h.prizes.filter((z) => z.who).length, all: h.prizes.length })), pend };
   }
   function adminGiftDone(uid, id) { const pr = d.profiles()[uid]; const z = pr && pr.lot && pr.lot.prizes.find((q) => q.id === id); if (!z) return { error: 'Нет такого приза' }; z.manual = false; z.claimed = z.claimed || Date.now(); d.save(); return { text: 'Отмечено: подарок отправлен' }; }
-  return { act, add, onKill, track, onDaily, draw, expire, verify, view, adminView, adminGiftDone, st, CFG, SHOP, nextDraw, saveNow };
+  return { act, add, giftGem, onKill, track, onDaily, draw, expire, verify, view, adminView, adminGiftDone, st, CFG, SHOP, nextDraw, saveNow };
 };

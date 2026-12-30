@@ -55,7 +55,8 @@ module.exports = function createSparks({ store, getProfile, notifyUid, grantGram
   // Начислить: kind 'b' — обычные, 'x' — бонус опасного данжа; возвращает, сколько реально начислено (с учётом потолков)
   function add(uid, kind, n) {
     const { w, d } = me(uid);
-    const dayCap = kind === 'b' ? CFG.dayBase : kind === 'a' ? CFG.dayAuto : CFG.dayBonus, weekCap = kind === 'b' ? CFG.weekBase : kind === 'a' ? CFG.weekAuto : CFG.weekBonus;
+    let dayCap = kind === 'b' ? CFG.dayBase : kind === 'a' ? CFG.dayAuto : CFG.dayBonus, weekCap = kind === 'b' ? CFG.weekBase : kind === 'a' ? CFG.weekAuto : CFG.weekBonus;
+    if (require('./ny27').night()) { weekCap += dayCap; dayCap *= 2; n *= 2; } // 31.12: «Новогодняя ночь» — искры ×2 (и лимит дня ×2)
     const got = Math.max(0, Math.min(n, dayCap - d[kind], weekCap - w[kind]));
     if (got) { d[kind] += got; w[kind] += got; touch(); }
     return got;

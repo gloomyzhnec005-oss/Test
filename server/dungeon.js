@@ -1324,6 +1324,10 @@ module.exports = function createDungeons(d) {
     st.bossId = m.id;
     if (again) return;
     st.spawnAt = now;
+    if (require('./ny27').midnight(now)) { // 31.12: в полночь — «Старый год», сундук каждому, кто ударит
+      d.broadcast({ ev: 'boss', title: '🎆 С Новым годом! Крампус «Старый год» в логове мирового босса', text: `${world.byId.get(town).name} · ударьте хоть раз — праздничный сундук у Санты` });
+      return;
+    }
     d.broadcast({ ev: 'boss', title: '😈 Крампус пришёл за подарками!', text: `${world.byId.get(town).name} · портал мирового босса на юге города · час на победу, награда — снежинки и праздничные сундуки` });
     if (d.push) d.push('krampus', `😈 Крампус появился в мире ${world.byId.get(town).name}! Час, чтобы отбить подарки.`, wbBand(town)); // каждому — про Крампуса своего мира
   }
