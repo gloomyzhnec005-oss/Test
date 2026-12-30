@@ -120,3 +120,22 @@
 14. `giftFriend` Подарок другу — `gift box with a heart-shaped bow`
 15. `santa` Санта — `red Santa hat with white fur and a bell`
 16. `krampus` Крампус — `dark horned mask with chains`
+
+## Лист ui7 — что ещё осталось на эмодзи (31.12)
+Тот же общий промт в начале. Имя файла — `ui7.png`.
+1. `tavern` Таверна — `wooden beer mug with foam and a small tavern sign`
+2. `brawl` Драка — `clenched fist in a leather glove with an impact burst`
+3. `skillsTab` Умения — `glowing lightning bolt over an open spellbook page`
+4. `poll` Опрос — `wooden ballot box with a scroll being dropped in`
+5. `chest` Сундук / склад — `closed iron-bound wooden chest`
+6. `share` Поделиться — `paper scroll flying out of an open hand with a small arrow`
+7. `putIn` Положить — `downward golden arrow into an open chest`
+8. `trash` Выбросить — `broken clay pot with cracks`
+9. `newOrder` Новый заказ — `quill writing on a blank parchment`
+10. `remind` Напомнить — `small golden bell with motion lines`
+11. `warn` Внимание — `red triangular warning sign carved in stone`
+12. `rumors` Слухи — `cupped ear with small whisper swirls`
+13. `afkBot` Автобой без игрока — `small brass clockwork golem with a sword`
+14. `skyBoss` Босс в небе — `dragon silhouette flying over clouds`
+15. `nyTree` Ёлка — `decorated fir tree with a golden star`
+16. `preview` Какая вещь выйдет — `glowing eye inside a crystal ball`

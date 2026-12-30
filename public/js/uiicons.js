@@ -21,7 +21,7 @@
     ['🔒', 'lock'], ['📍', 'ui_wmHere'], ['🧭', 'ui_wmRoute'], ['🌀', 'ui_wmPortal'], ['📖', 'ui_wmStory'], [`🏰${VS}`, 'ui_wmCastle'], [`🏟${VS}`, 'ui_wmArena'],
     ['👹', 'ui_wmBoss'], [`☠${VS}`, 'ui_wmPk'], [`❗${VS}`, 'ui_wmQuest'], [`❓${VS}`, 'ui_wmDone'], [`❤${VS}`, 'ui_stHp'], ['💗', 'ui_stHpB'],
     ['💨', 'ui_stAspd'], ['💥', 'ui_stCritDmg'], ['🩸', 'ui_stLs'], ['👟', 'ui_stMove'], ['📏', 'ui_stRange'], ['🍀', 'ui_stLuck'], ['📘', 'ui_stXp'],
-    [`⏳${VS}`, 'ui_stCd'], ['👑', 'crown'], ['🔁', 'ui_reset'], ['🎯', 'ui_stCrit'],
+    [`⏳${VS}`, 'ui_stCd'], ['👑', 'crown'], ['🔁', 'ui_reset'], ['💀', 'skull'], [`❄${VS}`, 'snowflake'], ['📊', 'economy'], ['🎯', 'ui_stCrit'],
     [`🔮${VS}${SEAL}`, 'sealHero'],
     [`🎁${VS}${SEAL}`, 'sealItem'],
     ['💰', 'coin'], ['⭐', 'star'], ['💎', 'gem'],
