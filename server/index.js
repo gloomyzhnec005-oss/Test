@@ -1161,6 +1161,7 @@ const Trade = require('./trade')({
   rate: () => ton.rate(), Econ, log: (k, t) => admin.log(k, t), quest: (...a) => Q.track(...a), onHouse: (uid, amount, house, city) => refHouse(uid, amount, house, city),
   starK: require('./meta').STAR_K,
   feeCut: () => (typeof Events !== 'undefined' ? Events.feeCut() : 0),
+  broadcast: (t) => evCast(typeof t === 'string' ? { text: t } : t),
   cityOf: (p) => { const z = world.byId.get(p.zone); return z ? (z.kind === 'town' ? z.id : z.town || 'town1') : 'town1'; }, cityName: (id) => (world.byId.get(id) || {}).name || id,
   liab: () => Object.values(clans).reduce((x, c) => x + (c.reignPool || 0), 0) + (typeof Castle !== 'undefined' ? Castle.liab() : 0) + (Arena && Arena.glOwed ? Arena.glOwed() : 0), // казна владык и взносы лиги — ещё не выплачены broadcast: (t) => evCast({ text: t }), alertAdmins: (t, loud) => adminAlert(t, loud),
   // Торговые ордена — ступени сезонных орденов после Чемпиона: цена — доплата до них с учётом купленного

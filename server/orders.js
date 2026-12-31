@@ -180,7 +180,7 @@ module.exports = function createOrders(d) {
     if (!/^tg/.test(p.uid)) return { error: 'Заказы — для игроков из Telegram' };
     const cpr = d.profiles()[o.uid];
     if (!cpr) return { error: 'Заказчик не найден' };
-    const pay = nanoOf(o), mine = Math.round(pay * (1 - CFG.fee));
+    const pay = nanoOf(o), mine = Math.round(pay * (1 - (d.gram && d.gram.isFair && d.gram.isFair() ? 0 : CFG.fee))); // в день Ярмарки — без комиссии игры
     if (WORK.includes(o.type)) { // зелья, еда, свиток, слияние: материалы залога уходят в работу, результат — заказчику
       const r = d.craft.ordDo(p, pr, o);
       if (r.error) return r;

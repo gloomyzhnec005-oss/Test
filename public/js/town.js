@@ -529,21 +529,23 @@ window.Town = (() => {
 
   // Рынок: полный каталог вещей игры от эпических за GRAM — любой слот, все руны, комплекты любого класса
   // Лимитированный тираж: мифические вещи с номером, пока не распроданы
-  async function ltdPanel() {
-    const r = await Bag.act('gmLtd');
+  async function ltdPanel(id) {
+    const r = await Bag.act('gmLtd', { id });
     if (r.error) return toast(r.error);
     const L = r.ltd;
     const box = el(`<div class="tw-banner pass"><b><img class="ui-ic" src="assets/ui/ic_limited.webp" alt=""> Тираж «${L.name}» · осталось ${L.left} из ${L.of}</b>
-      <small>Мифические вещи с номером #N/${L.of}: +10% ко всем свойствам. Больше никогда не появятся — после распродажи только у игроков в Торговом доме. Не больше ${L.perUser} в одни руки (у вас ${L.mine}). Вещь — под класс вашего героя, мир ${ROMAN[L.tier] || L.tier}.</small></div>`);
+      ${(L.series || []).length > 1 ? `<div class="gram-cats">${L.series.map((x) => `<button class="l2-btn ${x.id === L.id ? 'on' : ''}" data-ltd="${x.id}">${x.name}<br><small>${x.left} из ${x.of}</small></button>`).join('')}</div>` : ''}
+      <small>${L.rar === 'legendary' ? 'Легендарные' : 'Мифические'} вещи с номером #N/${L.of}: +10% ко всем свойствам. Больше никогда не появятся — после распродажи только у игроков в Торговом доме. Не больше ${L.perUser} в одни руки (у вас ${L.mine}). Вещь — под класс вашего героя, мир ${ROMAN[L.tier] || L.tier}.</small></div>`);
     box.prepend(el('<button class="l2-btn wide ghost">‹ Весь Рынок</button>'));
     box.querySelector('button').onclick = () => gramMarketPanel();
-    for (const o of L.offers) box.append(row(o.item, o.item.name, `Мифическая · тираж ${L.of}`, L.left > 0 ? `${gfmt(o.price)} GRAM` : 'Распродано', async () => {
+    box.querySelectorAll('[data-ltd]').forEach((b) => { b.onclick = () => ltdPanel(b.dataset.ltd); });
+    for (const o of L.offers) box.append(row(o.item, o.item.name, `${L.rar === 'legendary' ? 'Легендарная' : 'Мифическая'} · тираж ${L.of}`, L.left > 0 ? `${gfmt(o.price)} GRAM` : 'Распродано', async () => {
       if (L.left <= 0) return toast('Тираж распродан — ищите в Торговом доме');
       if (!(await askGram(`Купить «${o.item.name}» за ${gfmt(o.price)} GRAM?`))) return;
-      const res = await Bag.act('gmLtdBuy', { cat: o.cat });
+      const res = await Bag.act('gmLtdBuy', { cat: o.cat, id: L.id });
       toast(res.error || res.toast);
       if (res.needGram) return walletPanel(0);
-      ltdPanel();
+      ltdPanel(L.id);
     }, L.left <= 0));
     open('⭐ Лимитированный тираж', box);
   }
@@ -584,7 +586,9 @@ window.Town = (() => {
     if (r.error) return toast(r.error);
     const badge = (l) => (({ eternal: '💠', dragon: '🐉', archon: '⚜️', warden: '🛡️', magnate: '👑', merchant: '🟢' })[l.badge] || '').replace(/.+/, '$& ');
     const buyTab = () => {
-      const box = el(`${balLine(r.bal)}<p class="sheet-hint">${r.city ? `🏛️ Торговый дом города ${r.city}: здесь — лоты этого города, в других городах свои. ` : ''}Товары игроков за GRAM. Покупка — сразу с баланса, предмет приходит в сумку.</p>`);
+      const fr = r.fair, fairTxt = fr ? (fr.today ? `<div class="tw-banner pass"><b>🎪 Сегодня Ярмарка!</b><small>Комиссия Торгового дома ${Math.round(fr.fee * 100)}%, Рынок −${fr.gmOff}%, заказы мастерам без комиссии — до полуночи по Москве</small></div>`
+        : fr.next ? `<p class="sheet-hint">🎪 Ярмарка ${fr.next.slice(8, 10)}.${fr.next.slice(5, 7)}: комиссия ${Math.round(fr.fee * 100)}%, Рынок −${fr.gmOff}%, заказы мастерам без комиссии</p>` : '') : '';
+      const box = el(`${fairTxt}${balLine(r.bal)}<p class="sheet-hint">${r.city ? `🏛️ Торговый дом города ${r.city}: здесь — лоты этого города, в других городах свои. ` : ''}Товары игроков за GRAM. Покупка — сразу с баланса, предмет приходит в сумку.</p>`);
       bindWallet(box);
       const lots = r.lots.filter((l) => !l.mine);
       if (!lots.length) box.insertAdjacentHTML('beforeend', soon('Лотов пока нет'));
