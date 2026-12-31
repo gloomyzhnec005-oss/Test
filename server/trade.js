@@ -485,10 +485,14 @@ module.exports = function createTrade(deps) {
         slotsList: I.WEAR_CATS.concat('rune').map((c) => ({ id: c, name: (I.SLOT_NAMES && I.SLOT_NAMES[c]) || c })) };
     },
     thQuote(p, d, pr) {
-      if (d.mat) { const n = Math.max(1, Math.floor(Number(d.n) || 1)); if (!matMinStars(d.mat)) return { error: 'Этот материал в Торговом доме не продаётся' }; return matBounds(d.mat, n); }
+      // 31.12: подсказка продавцу — почём такое покупали за 7 дней и сколько таких уже выставлено (цена за штуку у материалов)
+      const tip = (key, unitOf) => { const same = st.lots.filter((l) => (l.mat ? matKey(l.mat) : itemKey(l.item)) === key);
+        return { hist: histView(key), onSale: same.length, cheapest: same.length ? Math.min(...same.map(unitOf)) : null }; };
+      if (d.mat) { const n = Math.max(1, Math.floor(Number(d.n) || 1)); if (!matMinStars(d.mat)) return { error: 'Этот материал в Торговом доме не продаётся' };
+        return { ...matBounds(d.mat, n), n, tip: tip(matKey(d.mat), (l) => Math.round(l.price / l.n)) }; }
       const it = I.findItem(pr, d.id), no = tradable(it);
       if (no) return { error: no };
-      return itemBounds(it);
+      return { ...itemBounds(it), tip: tip(itemKey(it), (l) => l.price) };
     },
     thSell(p, d, pr) {
       if (st.lots.filter((l) => l.seller === p.uid).length >= slotsOf(pr)) return { error: 'Все места для лотов заняты' };

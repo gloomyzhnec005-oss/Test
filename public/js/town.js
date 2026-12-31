@@ -678,7 +678,7 @@ window.Town = (() => {
   }
   const histTxt = (h) => (h && h.avg7 ? ` · ср. 7 дн. ${gfmt(h.avg7)}` : h && h.last ? ` · посл. ${gfmt(h.last)}` : '');
   // Форма заявки: материал или вещь (слот, редкость, мир, комплект), количество, цена за штуку (в пределах)
-  function bidForm(r, done) {
+  function bidForm(r, done, preset) {
     const RAR = { epic: 'Эпическая', legendary: 'Легендарная', ancient: 'Древняя', mythic: 'Мифическая', eternal: 'Вечная' };
     const box = el(`<div class="tw-form"><select data-k="kind"><option value="mat">Материалы</option><option value="item">Вещь</option></select></div>
       <div class="tw-form" data-show="mat"><select data-k="mat">${r.mats.map((m) => `<option value="${m.id}">${m.icon} ${m.name}</option>`).join('')}</select><input data-k="n" type="number" min="1" max="999" value="1" placeholder="Сколько"></div>
@@ -705,12 +705,14 @@ window.Town = (() => {
       if (!res.error) done();
     };
     open('📜 Заявка на покупку', box);
+    if (preset && preset.mat) { q('mat').value = preset.mat; q('n').value = preset.n || 1; } // 31.12: из кузницы — сразу нужный материал
     upd();
   }
   function gramPriceForm(it, name, q, submit, done) {
     const min = q.min / 1e9, max = q.max / 1e9;
     const box = el(`<div class="tw-form"><input type="number" min="${min}" max="${max}" step="0.01" inputmode="decimal" value="${(Math.ceil(min * 1.5 * 100) / 100).toFixed(2)}"></div>
-      <p class="sheet-hint">Цена в GRAM: от ${gfmt(q.min)} до ${gfmt(q.max)}. После продажи вы получите цену минус комиссию.${q.market ? `<br>На Рынке такая вещь стоит ${gfmt(q.market)} GRAM — дешевле Рынка продаётся быстрее.` : ''}</p><button class="l2-btn wide">Выставить</button>`);
+      <p class="sheet-hint">Цена в GRAM: от ${gfmt(q.min)} до ${gfmt(q.max)}. После продажи вы получите цену минус комиссию.${q.market ? `<br>На Рынке такая вещь стоит ${gfmt(q.market)} GRAM — дешевле Рынка продаётся быстрее.` : ''}${q.tip ? (() => { const t = q.tip, h = t.hist, per = q.n > 1 ? ' за шт.' : '';
+        return `<br>📊 ${h && h.avg7 ? `За 7 дней покупали в среднем по ${gfmt(h.avg7)} GRAM${per} (${h.n7} сделок)` : h && h.last ? `Последняя сделка — ${gfmt(h.last)} GRAM${per}` : 'Таких сделок ещё не было'}${t.onSale ? ` · сейчас выставлено ${t.onSale}, дешевле всех — ${gfmt(t.cheapest)}${per}` : ' · сейчас никто не продаёт'}`; })() : ''}</p><button class="l2-btn wide">Выставить</button>`);
     box.prepend(row(it.cat ? it : it, name, it.rarName || '', null));
     box.querySelector('button.l2-btn.wide').onclick = async () => {
       const res = await submit(Number(box.querySelector('input').value));
@@ -1265,7 +1267,7 @@ window.Town = (() => {
     const rec = r.list.find((x) => x.id === bpPick) || r.list[0];
     bpPick = rec.id;
     const slot = (inner, ok, label, cls = '') => `<div class="cr-slot ${ok ? 'ok' : 'no'} ${cls}"><div class="cr-cell">${inner}</div><small>${label}</small></div>`;
-    const need = rec.mats.map((m) => slot(Bag.cell({ ...m, n: 1 }), m.have >= m.need, `${m.name} <b>${m.have}/${m.need}</b>${m.src ? `<i class="bp-src">${m.src}</i>` : ''}${m.rswap && m.have < m.need ? `<button type="button" class="bp-swap" data-rto="${m.rswap.to}" data-rfrom="${m.rswap.from}" ${m.rswap.have >= m.rswap.n && r.gold >= m.rswap.gold ? '' : 'disabled'}>🔄 Обмен: ${m.rswap.n} × «${m.rswap.fromName}» → ${m.rswap.get} (у вас ${m.rswap.have}) + 💰 ${m.rswap.gold.toLocaleString('ru-RU')}</button>` : ''}${m.swap && m.have < m.need ? `<button type="button" class="bp-swap" data-swap="${m.swap.to}" ${m.swap.have >= m.swap.n && r.gold >= m.swap.gold ? '' : 'disabled'}>🔄 Обмен: ${m.swap.n} × «${m.swap.from}» (у вас ${m.swap.have}) + 💰 ${m.swap.gold.toLocaleString('ru-RU')}</button>` : ''}`));
+    const need = rec.mats.map((m) => slot(Bag.cell({ ...m, n: 1 }), m.have >= m.need, `${m.name} <b>${m.have}/${m.need}</b>${m.have < m.need ? `<button type="button" class="bp-swap" data-bid="${m.mat}" data-bidn="${m.need - m.have}">📜 Заказать</button>` : ''}${m.src ? `<i class="bp-src">${m.src}</i>` : ''}${m.rswap && m.have < m.need ? `<button type="button" class="bp-swap" data-rto="${m.rswap.to}" data-rfrom="${m.rswap.from}" ${m.rswap.have >= m.rswap.n && r.gold >= m.rswap.gold ? '' : 'disabled'}>🔄 Обмен: ${m.rswap.n} × «${m.rswap.fromName}» → ${m.rswap.get} (у вас ${m.rswap.have}) + 💰 ${m.rswap.gold.toLocaleString('ru-RU')}</button>` : ''}${m.swap && m.have < m.need ? `<button type="button" class="bp-swap" data-swap="${m.swap.to}" ${m.swap.have >= m.swap.n && r.gold >= m.swap.gold ? '' : 'disabled'}>🔄 Обмен: ${m.swap.n} × «${m.swap.from}» (у вас ${m.swap.have}) + 💰 ${m.swap.gold.toLocaleString('ru-RU')}</button>` : ''}`));
     need.push(slot(`<button class="it" style="--rc:#d4a63c"><span><img class="it-art" src="assets/ui/ic_coin.webp" alt=""></span></button>`, r.gold >= rec.gold, `Золото <b>${rec.gold.toLocaleString('ru-RU')}</b>`));
     crStones = Math.max(0, Math.min(crStones, r.stones, r.stone.max));
     const chance = Math.min(rec.chance >= 1 ? 1 : r.stone.cap, rec.chance + crStones * r.stone.per);
@@ -1278,6 +1280,12 @@ window.Town = (() => {
         <div><b>Камень удачи</b><small>${r.stones ? `+${Math.round(r.stone.per * 100)}% за камень, до ${r.stone.max} · у вас ${r.stones}` : 'Нет камней — редко падают с полубоссов и боссов'}</small></div>
         <button type="button" data-st="-1" ${crStones ? '' : 'disabled'}>−</button><em>${crStones}</em><button type="button" data-st="1" ${crStones < Math.min(r.stones, r.stone.max) ? '' : 'disabled'}>+</button></div>` : ''}
       <button class="l2-btn cr-go" ${rec.ok && rec.here ? '' : 'disabled'}>⚒️ ${rec.here ? (rec.ok ? 'Выковать' : 'Не хватает того, что тусклое') : `Ковать можно только в ${WORLD_IN[rec.tier]}`}</button>`);
+    view.querySelectorAll('[data-bid]').forEach((b) => { b.onclick = async () => { // 31.12: не хватает материала — заявка на покупку у игроков
+      const th = await Bag.act('th');
+      if (th.error) return toast(th.error);
+      if (!(th.mats || []).some((m) => m.id === b.dataset.bid)) return toast('Этот материал игроки друг другу не продают');
+      bidForm(th, () => reload(), { mat: b.dataset.bid, n: +b.dataset.bidn });
+    }; });
     view.querySelectorAll('[data-rto]').forEach((b) => { b.onclick = async () => { const out = await Bag.act('resSwap', { to: b.dataset.rto, from: b.dataset.rfrom }); toast(out.error || out.toast); if (!out.error) reload(); }; });
     view.querySelectorAll('[data-swap]').forEach((b) => { b.onclick = async () => { const out = await Bag.act('shardSwap', { to: b.dataset.swap }); toast(out.error || out.toast); if (!out.error) reload(); }; });
     { const rc = view.querySelector('.cr-res .cr-cell'); if (rc) { rc.style.cursor = 'pointer'; rc.onclick = () => Bag.bpPreview(rec.id); } } // 27.12: нажатие — какая вещь выйдет
