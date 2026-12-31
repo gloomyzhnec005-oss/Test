@@ -405,6 +405,7 @@ module.exports = function createMeta(deps) {
   const mskDayKey = () => new Date(Date.now() + 3 * 36e5).toISOString().slice(0, 10);
   // Можно ли купить особый товар (null — можно, иначе причина)
   function canBuy(kind, pr) {
+    if (kind === 'step') return pr.stepBought ? 'Пакет «Первый шаг» уже куплен' : null;
     if (kind !== 'starter') return null;
     if (pr.starterBought) return 'Набор новичка уже куплен';
     if (Date.now() > starterFrom(pr) + STARTER_MS) return 'Предложение для новичков закончилось';
@@ -1220,6 +1221,7 @@ module.exports = function createMeta(deps) {
         itemSpin: SHOP.itemSpin, gemPacks: Object.entries(SHOP.gems).map(([id, g]) => ({ id, ...g, x2: gemX2(pr, id) })), gems: pr.gems || 0, gold: pr.gold,
         chests: Object.entries(CHESTS).filter(([, c]) => !c.special && !c.prof).map(([k, c]) => ({ id: k, title: c.title, desc: c.description, amount: c.amount, bag: !!c.bag, elixir: !!c.elixir, ticket: !!c.ticket })),
         starter: canBuy('starter', pr) ? null : { left: starterFrom(pr) + STARTER_MS - Date.now(), amount: CHESTS.starter.amount, desc: CHESTS.starter.description },
+        step: pr.stepBought ? null : { amount: CHESTS.step.amount, desc: CHESTS.step.description },
         card: { amount: CHESTS.card30.amount, desc: CHESTS.card30.description, until: pr.card && pr.card.until > Date.now() ? pr.card.until : 0, ready: cardReady(pr) } };
     },
     // Карта месяца: 100 самоцветов в день
@@ -1361,6 +1363,9 @@ module.exports = function createMeta(deps) {
       pr.gems = (pr.gems || 0) + 300; pr.paidSpins = (pr.paidSpins || 0) + 3; pr.itemSpins = (pr.itemSpins || 0) + 5;
       grant(pr, I.createBag('epic', 1));
       I.addMat(pr, 'elxXp2', 2); I.addMat(pr, 'elxHero', 1); I.addMat(pr, 'potHp2', 10);
+    } else if (kind === 'step') { // 31.12: «Первый шаг» — дешёвый пакет, один раз на аккаунт
+      pr.stepBought = true;
+      pr.gems = (pr.gems || 0) + 150; pr.paidSpins = (pr.paidSpins || 0) + 1; pr.itemSpins = (pr.itemSpins || 0) + 1;
     } else if (kind === 'card30') {
       pr.gems = (pr.gems || 0) + 300;
       pr.card = { until: Math.max(Date.now(), (pr.card && pr.card.until) || 0) + 30 * DAY, last: (pr.card && pr.card.last) || '' };
@@ -1385,6 +1390,7 @@ module.exports = function createMeta(deps) {
     chestLegend: { n: 1, amount: 149, title: 'Ларец грандмастера', description: 'Чертёж старшей редкости мира, 3 редких ресурса данжей и 2 редких материала' },
     // Особые предложения (своя витрина в магазине)
     starter: { special: true, amount: 99, title: 'Набор новичка', description: '300 💎, 3 печати призыва, 5 печатей снаряжения, эпическая сумка, 2 великих эликсира опыта, эликсир героя, 10 больших зелий' },
+    step: { special: true, amount: 17, title: 'Первый шаг', description: '150 💎, печать призыва героя и печать снаряжения' },
     card30: { special: true, amount: 199, title: 'Карта месяца', description: '300 💎 сразу и ещё 100 💎 каждый день 30 дней — всего 3300 💎' },
     // Великие эликсиры — в сумку, пьются оттуда (1 час)
     elxXp2: { n: 1, amount: 49, elixir: true, title: 'Великий эликсир опыта', description: '+20% опыта на 1 час' },
@@ -1395,6 +1401,7 @@ module.exports = function createMeta(deps) {
     elxTitan: { n: 1, amount: 59, elixir: true, title: 'Эликсир титана', description: '+15% защиты, +25% здоровья, 2% вампиризма на 1 час' },
   };
   const CHESTS = Object.fromEntries(Object.entries(CHESTS_BASE).map(([k, c]) => [k, { ...c, amount: starPrice(c.amount) }])); // цены за ⭐ — с наценкой
+  CHESTS.step.amount = 25; // ровно 25 ⭐
   CHESTS.chestSet5.mat = 'chestSet';
   CHESTS.sealTicket5.mat = 'sealTicket';
   CHESTS.elxXp2x5.mat = 'elxXp2';

@@ -946,7 +946,9 @@ window.Town = (() => {
   async function storePanel() {
     const [s] = await Promise.all([Bag.act('shopInfo'), Pay.tonInfo()]);
     const hrs = (ms) => { const h = Math.max(0, Math.floor(ms / 36e5)); return h >= 24 ? `${Math.floor(h / 24)} д ${h % 24} ч` : `${h} ч ${Math.floor((ms % 36e5) / 6e4)} мин`; };
-    const special = `${s.starter ? `<div class="tw-banner hero offer has-art"><img class="tw-art" src="assets/ui/shop/chestSet5.webp" alt=""><b>🎁 Набор новичка · только ${hrs(s.starter.left)}</b>
+    const special = `${s.step ? `<div class="tw-banner hero offer has-art"><img class="tw-art" src="assets/ui/shop/gems1.webp" alt=""><b>👣 Первый шаг</b>
+        <small>${s.step.desc}</small><small class="ok">Втрое выгоднее обычной цены — один раз на аккаунт</small><button class="l2-btn" data-buy="step">${Pay.price(s.step.amount)}</button></div>` : ''}
+      ${s.starter ? `<div class="tw-banner hero offer has-art"><img class="tw-art" src="assets/ui/shop/chestSet5.webp" alt=""><b>🎁 Набор новичка · только ${hrs(s.starter.left)}</b>
         <small>${s.starter.desc}</small><small class="ok">Выгода больше 70% — один раз на аккаунт</small><button class="l2-btn" data-buy="starter">${Pay.price(s.starter.amount)}</button></div>` : ''}
       ${s.card ? `<div class="tw-banner hero offer has-art"><img class="tw-art" src="assets/ui/shop/gems4.webp" alt=""><b>📅 Карта месяца</b><small>${s.card.desc}</small>
         ${s.card.until ? `<small class="ok">Активна ещё ${hrs(s.card.until - Date.now())}</small><div class="btn-row"><button class="l2-btn" id="cardClaim" ${s.card.ready ? '' : 'disabled'}>${s.card.ready ? '💎 Забрать 100 сегодня' : 'Сегодня получено'}</button><button class="l2-btn" data-buy="card30">Продлить · ${Pay.price(s.card.amount)}</button></div>`

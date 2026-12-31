@@ -948,6 +948,7 @@ function isValidPayload(payload, beforePay = false) {
   if (beforePay) {
     const pr = profiles[uid];
     if (pr && kind === 'starter' && pr.starterBought) return false;
+    if (pr && kind === 'step' && pr.stepBought) return false;
     if (pr && /^pass([1-9]|10)$/.test(kind) && meta.passTier(pr) >= +kind.slice(4)) return false;
     if (pr && /^whUp[2-5]$/.test(kind) && (pr.whLvl || 0) !== +kind[4] - 1) return false; // уровень склада — строго следующий
   }
