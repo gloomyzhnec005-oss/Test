@@ -704,7 +704,7 @@ module.exports = function createTrade(deps) {
     const cnt = (k) => ev.filter((e) => e.kind === k).length;
     // Продажи по видам: из текста записи «Продано: <название> за …»
     const sold = {};
-    for (const e of ev) if (e.kind === 'sale') { const m = /^Продано(?: по заявке)?: (.+?) за /.exec(e.text || ''); const k = m ? m[1].replace(/\s*[+#★].*$/, '') : '?'; sold[k] = (sold[k] || 0) + 1; }
+    for (const e of ev) if (e.kind === 'sale') { const m = /^Продано(?: по заявке)?: (.+?) за /.exec(e.text || ''); const k = m ? m[1].replace(/\s*[+#★].*$/, '') : /^Заказ №/.test(e.text || '') ? 'Заказы мастерам (ремесло)' : '?'; sold[k] = (sold[k] || 0) + 1; }
     const lots = { all: st.lots.length, items: 0, runes: 0, mats: 0, byRar: {}, sellers: new Set(st.lots.map((l) => l.seller)).size, avg: 0 };
     for (const l of st.lots) {
       if (l.mat) lots.mats++; else if (l.item && l.item.cat === 'rune') lots.runes++; else lots.items++;
