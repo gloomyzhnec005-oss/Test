@@ -359,9 +359,9 @@ window.Lobby = (() => {
     const dupes = (id) => (profile.chars[id] || {}).dupes || 0;
     const head = banner === 'event' && ev.mythic
       ? `<div class="wb-banner event">${portrait(ev.mythic, 'wb-main')}
-          <div class="wb-info"><small>Избранный недели · ещё ${left(ev.ends)}</small><b>${heroes[ev.mythic].name}</b><em>«${heroes[ev.mythic].title}» · мифический</em>
-          <div class="wb-sub">${ev.legendary.map((id) => `<span>${portrait(id, 'wb-mini')}${nameC(id)}</span>`).join('')}</div>
-          <small>Избранный и его спутники призываются чаще. Если пришёл другой мифический — следующим точно будет ${heroes[ev.mythic].name}.</small></div></div>`
+          <div class="wb-info"><small>${ev.isNew ? 'Новые герои' : 'Избранный недели'} · ещё ${left(ev.ends)}</small><b>${heroes[ev.mythic].name}</b><em>«${heroes[ev.mythic].title}» · мифический</em>
+          <div class="wb-sub">${ev.legendary.concat(ev.rare ? [ev.rare] : []).map((id) => `<span>${portrait(id, 'wb-mini')}${nameC(id)}</span>`).join('')}</div>
+          <small>${ev.isNew ? 'Каждый из трёх новых героев выпадает в половине случаев своей редкости. ' : ''}Избранный и его спутники призываются чаще. Если пришёл другой мифический — следующим точно будет ${heroes[ev.mythic].name}.</small></div></div>`
       : `<div class="wb-banner standard"><div class="wb-info"><small>Постоянный призыв</small><b>Зал героев</b><em>Все ${Object.keys(heroes).length} героев</em></div></div>`;
     box.innerHTML = `
       <div class="tw-tabs wb-tabs"><button class="tw-tab ${banner === 'event' ? 'on' : ''}" data-b="event">🌟 Избранный${ev.mythic ? ': ' + heroes[ev.mythic].name : ''}</button><button class="tw-tab ${banner === 'standard' ? 'on' : ''}" data-b="standard">⭐ Зал героев</button></div>

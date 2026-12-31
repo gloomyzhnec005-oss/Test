@@ -956,13 +956,18 @@ function cleanItem(it) {
   it.attrs = keep;
   return true;
 }
+// 31.12: migrate вызывается при каждом getProfile (десятки раз в секунду на игрока), а проверка рун — перебор «каждая с каждой»:
+// на проде это было ~40% процессора. Полная проверка — только если сумка изменилась (другой массив или другая длина)
+const migSeen = new WeakMap();
 function migrate(pr) {
   { // 25.12: снятые эликсиры из новогодних сундуков (в сумке их не видно): 2 эликсира опыта на 30 мин → 1 великий на час, эликсир богатства → 300 золота
     const M = pr.mats || {};
     if (M.elxXp > 0) { M.elxXp2 = (M.elxXp2 || 0) + Math.ceil(M.elxXp / 2); delete M.elxXp; }
     if (M.elxGold > 0) { pr.gold = (pr.gold || 0) + M.elxGold * 300; delete M.elxGold; }
   }
-  for (const it of pr.items || []) {
+  const its = pr.items || [], mk = migSeen.get(pr);
+  if (mk && mk.a === its && mk.n === its.length) return;
+  for (const it of its) {
     cleanItem(it);
     if (it.cat === 'jewel') { it.cat = OLD_JEWEL[it.tpl] || 'ring'; if (it.tpl === 'earring') it.tpl = 'ringWind'; }
     if (!TEMPLATES[it.cat] || !TEMPLATES[it.cat][it.tpl]) { it.tpl = plainTpls(TEMPLATES[it.cat] ? it.cat : (it.cat = 'ring'))[0]; }
@@ -977,7 +982,8 @@ function migrate(pr) {
   }
   pr.mats ??= {};
   // одинаковые руны, лежавшие отдельными ячейками (после извлечения из оружия), складываются
-  for (const it of [...(pr.items || [])]) if (it.cat === 'rune' && pr.items.includes(it) && mergeRune(pr, it)) pr.items = pr.items.filter((i) => i !== it);
+  if ((pr.items || []).some((it) => it.cat === 'rune')) for (const it of [...(pr.items || [])]) if (it.cat === 'rune' && pr.items.includes(it) && mergeRune(pr, it)) pr.items = pr.items.filter((i) => i !== it);
+  migSeen.set(pr, { a: pr.items || its, n: (pr.items || its).length });
 }
 
 // Описание предмета для клиента

@@ -154,6 +154,7 @@
     const b = document.createElement('b');
     const tagP = !full && msg.ch === 'party' ? '[Группа] ' : !full && msg.ch === 'clan' ? `[${msg.tag || 'Клан'}] ` : '';
     b.textContent = msg.ch === 'pm' ? (msg.fromId === (socket && socket.id) ? `→ ${msg.to}: ` : `✉️ ${msg.name}: `) : `${tagP}${msg.name}: `;
+    if (msg.vip > 0 && msg.ch !== 'pm') { const v = document.createElement('span'); v.className = 'chat-vip notr'; v.textContent = `VIP${Math.min(4, msg.vip | 0)}`; b.prepend(v); }
     // Тап по имени — ответить лично
     if (!msg.sys && msg.sid && !isMine(msg)) { b.classList.add('chat-who'); b.dataset.pm = msg.sid; b.dataset.name = msg.name; }
     div._msg = msg;
@@ -2044,6 +2045,7 @@
       const ui = {
         // Новый уровень: крупная надпись по центру — что стало доступно
         onLevelUp: (lvl) => {
+          if (lvl === 5 || lvl === 10) setTimeout(() => Town.offerStarter('lvl' + lvl), 2500); // 31.12: набор новичка в нужный момент
           const U = (Town.skillUnlock() || []).findIndex((u) => u.lvl === lvl);
           const towns = (w.towns || []).filter((t) => (t.minLevel || 1) === lvl).map((t) => t.name);
           const extra = U >= 0 ? `Открыто ${U + 1}-е умение героя!` : towns.length ? `Открыт путь в ${towns.join(', ')} — телепорт в центре города` : lvl % 5 === 0 ? 'Новые вещи в лавках и кузнице' : 'Сила и здоровье выросли';
@@ -2106,7 +2108,7 @@
           $('wlText').textContent = `Загрузка… ${pct}%`;
         },
         onDeath: () => { $('deathScreen').classList.remove('hidden'); vibrate('heavy'); },
-        onRespawn: () => $('deathScreen').classList.add('hidden'),
+        onRespawn: () => { $('deathScreen').classList.add('hidden'); setTimeout(() => Town.offerStarter('death'), 1200); },
         vibrate,
       };
       // Рисуем в физических пикселях экрана (до ×2), иначе на телефоне картинка и текст растягиваются и мылятся

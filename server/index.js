@@ -299,6 +299,7 @@ function refHouse(uid, amount, house, city) {
   if (house < amount) { try { net -= Castle.onDeal(amount, house, city) || 0; } catch (e) { console.error('castle', e); } }
   else { try { if (Object.values(clans).some((x) => x.reignUntil > Date.now())) net -= house * REIGN_SHARE; reignHouse(house); } catch (e) { console.error('reign', e); } }
   const pr = profiles[uid];
+  if (pr && !city && house > 0) vipAdd(pr, house / 1e9 / Math.max(1e-9, ton.rate()) * STAR_K, true); // 31.12: GRAM, потраченные у игры, — в VIP (×1.2)
   if (!pr || !pr.refBy || !profiles[pr.refBy]) return;
   const ip = profiles[pr.refBy], special = !!(ip.test && ip.test.refPct);
   // Обычно — не больше половины дохода игры. Особый партнёр (личная ставка в админке) — до всего дохода игры с покупки:
@@ -948,6 +949,7 @@ function isValidPayload(payload, beforePay = false) {
   if (beforePay) {
     const pr = profiles[uid];
     if (pr && kind === 'starter' && pr.starterBought) return false;
+    if (pr && kind === 'step' && pr.stepBought) return false;
     if (pr && /^pass([1-9]|10)$/.test(kind) && meta.passTier(pr) >= +kind.slice(4)) return false;
     if (pr && /^whUp[2-5]$/.test(kind) && (pr.whLvl || 0) !== +kind[4] - 1) return false; // уровень склада — строго следующий
   }
@@ -1160,6 +1162,7 @@ const Trade = require('./trade')({
   rate: () => ton.rate(), Econ, log: (k, t) => admin.log(k, t), quest: (...a) => Q.track(...a), onHouse: (uid, amount, house, city) => refHouse(uid, amount, house, city),
   starK: require('./meta').STAR_K,
   feeCut: () => (typeof Events !== 'undefined' ? Events.feeCut() : 0),
+  broadcast: (t) => evCast(typeof t === 'string' ? { text: t } : t),
   cityOf: (p) => { const z = world.byId.get(p.zone); return z ? (z.kind === 'town' ? z.id : z.town || 'town1') : 'town1'; }, cityName: (id) => (world.byId.get(id) || {}).name || id,
   liab: () => Object.values(clans).reduce((x, c) => x + (c.reignPool || 0), 0) + (typeof Castle !== 'undefined' ? Castle.liab() : 0) + (Arena && Arena.glOwed ? Arena.glOwed() : 0), // казна владык и взносы лиги — ещё не выплачены broadcast: (t) => evCast({ text: t }), alertAdmins: (t, loud) => adminAlert(t, loud),
   // Торговые ордена — ступени сезонных орденов после Чемпиона: цена — доплата до них с учётом купленного
@@ -2104,6 +2107,21 @@ setInterval(() => {
     if (Push.send(uid, 'comeback', '⚔️ Ваш герой ждёт вас в Mystic Horizon! Зайдите сегодня — +50 💎 за возвращение')) pr.comeback = { for: pr.lastSeen, gift: true };
   }
 }, 30 * 60e3).unref();
+// 31.12: подписка и карта месяца кончаются через сутки — напомнить один раз (в игре — тоже, если игрок онлайн)
+setInterval(() => {
+  const now = Date.now();
+  for (const [uid, pr] of Object.entries(profiles)) {
+    if (!uid.startsWith('tg')) continue;
+    for (const [until, key, txt] of [[pr.subUntil, 'sub', '👑 Подписка кончается завтра: +15% опыта и золота, бесплатные призывы предметов и меньшая комиссия. Продлите в Магазине'],
+      [pr.card && pr.card.until, 'card', '📅 Карта месяца кончается завтра — 100 💎 в день. Продлите в Магазине']]) {
+      if (!(until > now && until - now < 864e5)) continue;
+      const W = (pr.endWarn ??= {});
+      if (W[key] === until) continue;
+      W[key] = until;
+      if (!Push.send(uid, 'subEnd', txt)) notifyUid(uid, txt);
+    }
+  }
+}, 30 * 60e3).unref();
 // ---------- Рейтинги: уровень, сила, кланы, мировые боссы за неделю (кэш на 2 минуты) ----------
 const Ranks = (() => {
   const weekNo = () => Math.floor((Date.now() + 3 * 36e5 - Date.UTC(2024, 0, 1)) / (7 * 864e5)); // неделя по МСК, с понедельника
@@ -2114,7 +2132,7 @@ const Ranks = (() => {
   function build() {
     const since = Date.now() - 30 * 864e5, list = Object.entries(profiles).filter(([, pr]) => (pr.heroes || []).length && (pr.lastSeen || 0) > since && !pr.banned);
     const top = (arr, val) => arr.sort((a, b) => b.v - a.v).slice(0, 100).map((x, i) => ({ ...x, place: i + 1, val: val(x) }));
-    const lvl = top(list.map(([uid, pr]) => { const c = Object.values(pr.chars || {}).sort((a, b) => (b.level || 1) - (a.level || 1) || (b.xp || 0) - (a.xp || 0))[0] || {}; return { uid, name: nm(uid, pr), v: (c.level || 1) * 1e7 + (c.xp || 0), lvl: c.level || 1 }; }), (x) => `ур. ${x.lvl}`);
+    const lvl = top(list.map(([uid, pr]) => { const c = Object.values(pr.chars || {}).sort((a, b) => (b.level || 1) - (a.level || 1) || (b.xp || 0) - (a.xp || 0))[0] || {}; return { uid, name: nm(uid, pr), v: (c.level || 1) * 1e12 + (c.xp || 0), lvl: c.level || 1 }; }), (x) => `ур. ${x.lvl}`);
     const pow = top(list.map(([uid, pr]) => { const b = meta.powerMain(pr); return { uid, name: nm(uid, pr), v: b.v, hero: b.hero }; }), (x) => `⚔️ ${x.v}`);
     const w = weekNo();
     const wb = top(list.filter(([, pr]) => pr.wbWeek && pr.wbWeek.w === w).map(([uid, pr]) => ({ uid, name: nm(uid, pr), v: pr.wbWeek.dmg, n: pr.wbWeek.n })), (x) => `${x.v.toLocaleString('ru-RU')} урона · боссов ${x.n}`);
@@ -4265,6 +4283,7 @@ io.on('connection', (socket) => {
     p.chatAt = now;
     { const st = /^\[st:(\w+)\]$/.exec(clean); if (st && NY.NY_STICKERS.includes(st[1]) && !NY.stickersOf(getProfile(p.uid)).includes(st[1])) return; } // новогодние стикеры — только купившим
     const msg = { name: p.name, text: clean, t: now, sid: socket.id, ch: 'talk' };
+    { const vl = Vip.level(getProfile(p.uid)); if (vl) msg.vip = vl; } // 31.12: значок VIP в чате
     // Ссылки на вещи («🔗 В чат» в карточке вещи): в тексте [#0]…[#2], в d.items — id своих вещей.
     // Карточку собирает сервер из вещи отправителя (подделать статы нельзя) — снимок на момент отправки
     if (d && typeof d === 'object' && Array.isArray(d.items) && d.items.length && /\[#[0-2]\]/.test(clean)) {
@@ -4831,6 +4850,7 @@ server.listen(PORT, () => {
 admin.ctx.onRefund = (pr, pay) => {
   const st = starsOf(pay);
   if (pr.donStars !== undefined) pr.donStars = Math.max(0, pr.donStars - st);
+  if (pr.vip && pay.t >= (pr.vip.since || 0)) pr.vip.pts = Math.max(0, Math.round((pr.vip.pts - st * (pay.cur === 'GRAM' ? Vip.GRAM_K : 1)) * 100) / 100); // 31.12: возврат — очки VIP назад
   // тестовый кредит ×1 (до релиза) был выдан и за этот платёж — снимаем его остаток на ту же сумму
   if (pr.zbtTest && !(pr.zbt && pr.zbt.gifted)) pr.zbtCredit = Math.max(0, Math.round(((pr.zbtCredit || 0) - st) * 100) / 100);
   return Math.round(st);
@@ -4960,7 +4980,18 @@ const STAR_MARKUP_AT = Date.parse('2026-11-26T19:08:37Z');
 // (после наценки 26.11 цена в звёздах = базовая × STAR_K, цена в GRAM — от базовой). Кредит ЗБТ тратится по полной цене магазина (zbtPay)
 const starsOf = (x) => ((x.cur || 'XTR') === 'XTR' ? (Number(x.amount) || 0)
   : x.cur === 'TON' || x.cur === 'GRAM' ? (Number(x.amount) || 0) / Math.max(1e-9, ton.rate()) * ((x.t || Date.now()) >= STAR_MARKUP_AT ? STAR_K : 1) : 0);
-function donAdd(pr, info) { if (pr.donStars !== undefined) donRealFixOne(pr, true); else pr.donRealFix = 1; if (pr.donStars === undefined) pr.donStars = (pr.payments || []).slice(0, -1).filter((x) => !x.refunded).reduce((a, x) => a + starsOf(x), 0); pr.donStars += starsOf({ cur: info.currency || 'XTR', amount: info.amount, t: Date.now() }); pr.donGramFix = 1; }
+// 31.12: VIP — очки за покупку у игры; новые уровни сразу с подарком
+const Vip = require('./vip');
+function vipAdd(pr, stars, gram) {
+  try {
+    const msgs = Vip.add(pr, stars, gram), uid = Object.keys(profiles).find((u) => profiles[u] === pr);
+    if (!uid) return;
+    if (!msgs.length) { const v = Vip.info(pr); if (v.next) notifyUid(uid, `👑 До VIP ${v.lv + 1} осталось ${v.left} ⭐ — подарок: ${v.gift}`); return; }
+    for (const m of msgs) { notifyUid(uid, m); admin.log('pay', `${pr.name || uid}: ${m}`); }
+    refreshUid(uid); saveProfiles();
+  } catch (e) { console.error('vip', e); }
+}
+function donAdd(pr, info) { if (info.currency !== 'ZBT') vipAdd(pr, starsOf({ cur: info.currency || 'XTR', amount: info.amount, t: Date.now() }), info.currency === 'GRAM'); if (pr.donStars !== undefined) donRealFixOne(pr, true); else pr.donRealFix = 1; if (pr.donStars === undefined) pr.donStars = (pr.payments || []).slice(0, -1).filter((x) => !x.refunded).reduce((a, x) => a + starsOf(x), 0); pr.donStars += starsOf({ cur: info.currency || 'XTR', amount: info.amount, t: Date.now() }); pr.donGramFix = 1; }
 const zbtStars = (pr) => Math.round(pr.donStars !== undefined ? pr.donStars : (pr.payments || []).filter((x) => !x.refunded).reduce((a, x) => a + starsOf(x), 0));
 const zbtGramStars = (pr) => { const T = (pr.gram || {}).tot || {}; return Math.round(Math.min(T.spent || 0, T.dep || 0) / 1e9 / Math.max(1e-9, ton.rate()) * STAR_K); }; // пополненные GRAM, потраченные в игре, — в ⭐ (заработанные в игре не считаются)
 // Часть вложений звёздами Telegram — только её можно вернуть («Вернуть звёзды»); оплаты кошельком остаются в кредите

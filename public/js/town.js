@@ -529,21 +529,23 @@ window.Town = (() => {
 
   // Рынок: полный каталог вещей игры от эпических за GRAM — любой слот, все руны, комплекты любого класса
   // Лимитированный тираж: мифические вещи с номером, пока не распроданы
-  async function ltdPanel() {
-    const r = await Bag.act('gmLtd');
+  async function ltdPanel(id) {
+    const r = await Bag.act('gmLtd', { id });
     if (r.error) return toast(r.error);
     const L = r.ltd;
     const box = el(`<div class="tw-banner pass"><b><img class="ui-ic" src="assets/ui/ic_limited.webp" alt=""> Тираж «${L.name}» · осталось ${L.left} из ${L.of}</b>
-      <small>Мифические вещи с номером #N/${L.of}: +10% ко всем свойствам. Больше никогда не появятся — после распродажи только у игроков в Торговом доме. Не больше ${L.perUser} в одни руки (у вас ${L.mine}). Вещь — под класс вашего героя, мир ${ROMAN[L.tier] || L.tier}.</small></div>`);
+      ${(L.series || []).length > 1 ? `<div class="gram-cats">${L.series.map((x) => `<button class="l2-btn ${x.id === L.id ? 'on' : ''}" data-ltd="${x.id}">${x.name}<br><small>${x.left} из ${x.of}</small></button>`).join('')}</div>` : ''}
+      <small>${L.rar === 'legendary' ? 'Легендарные' : 'Мифические'} вещи с номером #N/${L.of}: +10% ко всем свойствам. Больше никогда не появятся — после распродажи только у игроков в Торговом доме. Не больше ${L.perUser} в одни руки (у вас ${L.mine}). Вещь — под класс вашего героя, мир ${ROMAN[L.tier] || L.tier}.</small></div>`);
     box.prepend(el('<button class="l2-btn wide ghost">‹ Весь Рынок</button>'));
     box.querySelector('button').onclick = () => gramMarketPanel();
-    for (const o of L.offers) box.append(row(o.item, o.item.name, `Мифическая · тираж ${L.of}`, L.left > 0 ? `${gfmt(o.price)} GRAM` : 'Распродано', async () => {
+    box.querySelectorAll('[data-ltd]').forEach((b) => { b.onclick = () => ltdPanel(b.dataset.ltd); });
+    for (const o of L.offers) box.append(row(o.item, o.item.name, `${L.rar === 'legendary' ? 'Легендарная' : 'Мифическая'} · тираж ${L.of}`, L.left > 0 ? `${gfmt(o.price)} GRAM` : 'Распродано', async () => {
       if (L.left <= 0) return toast('Тираж распродан — ищите в Торговом доме');
       if (!(await askGram(`Купить «${o.item.name}» за ${gfmt(o.price)} GRAM?`))) return;
-      const res = await Bag.act('gmLtdBuy', { cat: o.cat });
+      const res = await Bag.act('gmLtdBuy', { cat: o.cat, id: L.id });
       toast(res.error || res.toast);
       if (res.needGram) return walletPanel(0);
-      ltdPanel();
+      ltdPanel(L.id);
     }, L.left <= 0));
     open('⭐ Лимитированный тираж', box);
   }
@@ -584,7 +586,9 @@ window.Town = (() => {
     if (r.error) return toast(r.error);
     const badge = (l) => (({ eternal: '💠', dragon: '🐉', archon: '⚜️', warden: '🛡️', magnate: '👑', merchant: '🟢' })[l.badge] || '').replace(/.+/, '$& ');
     const buyTab = () => {
-      const box = el(`${balLine(r.bal)}<p class="sheet-hint">${r.city ? `🏛️ Торговый дом города ${r.city}: здесь — лоты этого города, в других городах свои. ` : ''}Товары игроков за GRAM. Покупка — сразу с баланса, предмет приходит в сумку.</p>`);
+      const fr = r.fair, fairTxt = fr ? (fr.today ? `<div class="tw-banner pass"><b>🎪 Сегодня Ярмарка!</b><small>Комиссия Торгового дома ${Math.round(fr.fee * 100)}%, Рынок −${fr.gmOff}%, заказы мастерам без комиссии — до полуночи по Москве</small></div>`
+        : fr.next ? `<p class="sheet-hint">🎪 Ярмарка ${fr.next.slice(8, 10)}.${fr.next.slice(5, 7)}: комиссия ${Math.round(fr.fee * 100)}%, Рынок −${fr.gmOff}%, заказы мастерам без комиссии</p>` : '') : '';
+      const box = el(`${fairTxt}${balLine(r.bal)}<p class="sheet-hint">${r.city ? `🏛️ Торговый дом города ${r.city}: здесь — лоты этого города, в других городах свои. ` : ''}Товары игроков за GRAM. Покупка — сразу с баланса, предмет приходит в сумку.</p>`);
       bindWallet(box);
       const lots = r.lots.filter((l) => !l.mine);
       if (!lots.length) box.insertAdjacentHTML('beforeend', soon('Лотов пока нет'));
@@ -674,7 +678,7 @@ window.Town = (() => {
   }
   const histTxt = (h) => (h && h.avg7 ? ` · ср. 7 дн. ${gfmt(h.avg7)}` : h && h.last ? ` · посл. ${gfmt(h.last)}` : '');
   // Форма заявки: материал или вещь (слот, редкость, мир, комплект), количество, цена за штуку (в пределах)
-  function bidForm(r, done) {
+  function bidForm(r, done, preset) {
     const RAR = { epic: 'Эпическая', legendary: 'Легендарная', ancient: 'Древняя', mythic: 'Мифическая', eternal: 'Вечная' };
     const box = el(`<div class="tw-form"><select data-k="kind"><option value="mat">Материалы</option><option value="item">Вещь</option></select></div>
       <div class="tw-form" data-show="mat"><select data-k="mat">${r.mats.map((m) => `<option value="${m.id}">${m.icon} ${m.name}</option>`).join('')}</select><input data-k="n" type="number" min="1" max="999" value="1" placeholder="Сколько"></div>
@@ -701,12 +705,14 @@ window.Town = (() => {
       if (!res.error) done();
     };
     open('📜 Заявка на покупку', box);
+    if (preset && preset.mat) { q('mat').value = preset.mat; q('n').value = preset.n || 1; } // 31.12: из кузницы — сразу нужный материал
     upd();
   }
   function gramPriceForm(it, name, q, submit, done) {
     const min = q.min / 1e9, max = q.max / 1e9;
     const box = el(`<div class="tw-form"><input type="number" min="${min}" max="${max}" step="0.01" inputmode="decimal" value="${(Math.ceil(min * 1.5 * 100) / 100).toFixed(2)}"></div>
-      <p class="sheet-hint">Цена в GRAM: от ${gfmt(q.min)} до ${gfmt(q.max)}. После продажи вы получите цену минус комиссию.${q.market ? `<br>На Рынке такая вещь стоит ${gfmt(q.market)} GRAM — дешевле Рынка продаётся быстрее.` : ''}</p><button class="l2-btn wide">Выставить</button>`);
+      <p class="sheet-hint">Цена в GRAM: от ${gfmt(q.min)} до ${gfmt(q.max)}. После продажи вы получите цену минус комиссию.${q.market ? `<br>На Рынке такая вещь стоит ${gfmt(q.market)} GRAM — дешевле Рынка продаётся быстрее.` : ''}${q.tip ? (() => { const t = q.tip, h = t.hist, per = q.n > 1 ? ' за шт.' : '';
+        return `<br>📊 ${h && h.avg7 ? `За 7 дней покупали в среднем по ${gfmt(h.avg7)} GRAM${per} (${h.n7} сделок)` : h && h.last ? `Последняя сделка — ${gfmt(h.last)} GRAM${per}` : 'Таких сделок ещё не было'}${t.onSale ? ` · сейчас выставлено ${t.onSale}, дешевле всех — ${gfmt(t.cheapest)}${per}` : ' · сейчас никто не продаёт'}`; })() : ''}</p><button class="l2-btn wide">Выставить</button>`);
     box.prepend(row(it.cat ? it : it, name, it.rarName || '', null));
     box.querySelector('button.l2-btn.wide').onclick = async () => {
       const res = await submit(Number(box.querySelector('input').value));
@@ -946,7 +952,13 @@ window.Town = (() => {
   async function storePanel() {
     const [s] = await Promise.all([Bag.act('shopInfo'), Pay.tonInfo()]);
     const hrs = (ms) => { const h = Math.max(0, Math.floor(ms / 36e5)); return h >= 24 ? `${Math.floor(h / 24)} д ${h % 24} ч` : `${h} ч ${Math.floor((ms % 36e5) / 6e4)} мин`; };
-    const special = `${s.starter ? `<div class="tw-banner hero offer has-art"><img class="tw-art" src="assets/ui/shop/chestSet5.webp" alt=""><b>🎁 Набор новичка · только ${hrs(s.starter.left)}</b>
+    const V = s.vip, vipHtml = V ? `<div class="tw-banner pass"><b>👑 ${V.lv ? `VIP ${V.lv}` : 'VIP'}${V.next ? ` · до VIP ${V.lv + 1} осталось ${V.left} ⭐` : ' · высший уровень'}</b>
+        ${V.next ? `<div class="vip-bar"><i style="width:${Math.min(100, Math.round(V.pts / V.next * 100))}%"></i></div><small>Подарок за VIP ${V.lv + 1}: ${V.gift}. И +${V.bag} мест в сумке</small>` : ''}
+        <small class="ok">Растёт от любых покупок у игры. Покупки за GRAM считаются ×${V.gramK}</small>
+        <details><summary>Все уровни</summary>${V.levels.map((x) => `<small>${x.lv <= V.lv ? '✅' : '▫️'} VIP ${x.lv} — ${x.need} ⭐: ${x.gift}</small>`).join('')}</details></div>` : '';
+    const special = `${vipHtml}${s.step ? `<div class="tw-banner hero offer has-art"><img class="tw-art" src="assets/ui/shop/gems1.webp" alt=""><b>👣 Первый шаг</b>
+        <small>${s.step.desc}</small><small class="ok">Втрое выгоднее обычной цены — один раз на аккаунт</small><button class="l2-btn" data-buy="step">${Pay.price(s.step.amount)}</button></div>` : ''}
+      ${s.starter ? `<div class="tw-banner hero offer has-art"><img class="tw-art" src="assets/ui/shop/chestSet5.webp" alt=""><b>🎁 Набор новичка · только ${hrs(s.starter.left)}</b>
         <small>${s.starter.desc}</small><small class="ok">Выгода больше 70% — один раз на аккаунт</small><button class="l2-btn" data-buy="starter">${Pay.price(s.starter.amount)}</button></div>` : ''}
       ${s.card ? `<div class="tw-banner hero offer has-art"><img class="tw-art" src="assets/ui/shop/gems4.webp" alt=""><b>📅 Карта месяца</b><small>${s.card.desc}</small>
         ${s.card.until ? `<small class="ok">Активна ещё ${hrs(s.card.until - Date.now())}</small><div class="btn-row"><button class="l2-btn" id="cardClaim" ${s.card.ready ? '' : 'disabled'}>${s.card.ready ? '💎 Забрать 100 сегодня' : 'Сегодня получено'}</button><button class="l2-btn" data-buy="card30">Продлить · ${Pay.price(s.card.amount)}</button></div>`
@@ -1259,7 +1271,7 @@ window.Town = (() => {
     const rec = r.list.find((x) => x.id === bpPick) || r.list[0];
     bpPick = rec.id;
     const slot = (inner, ok, label, cls = '') => `<div class="cr-slot ${ok ? 'ok' : 'no'} ${cls}"><div class="cr-cell">${inner}</div><small>${label}</small></div>`;
-    const need = rec.mats.map((m) => slot(Bag.cell({ ...m, n: 1 }), m.have >= m.need, `${m.name} <b>${m.have}/${m.need}</b>${m.src ? `<i class="bp-src">${m.src}</i>` : ''}${m.rswap && m.have < m.need ? `<button type="button" class="bp-swap" data-rto="${m.rswap.to}" data-rfrom="${m.rswap.from}" ${m.rswap.have >= m.rswap.n && r.gold >= m.rswap.gold ? '' : 'disabled'}>🔄 Обмен: ${m.rswap.n} × «${m.rswap.fromName}» → ${m.rswap.get} (у вас ${m.rswap.have}) + 💰 ${m.rswap.gold.toLocaleString('ru-RU')}</button>` : ''}${m.swap && m.have < m.need ? `<button type="button" class="bp-swap" data-swap="${m.swap.to}" ${m.swap.have >= m.swap.n && r.gold >= m.swap.gold ? '' : 'disabled'}>🔄 Обмен: ${m.swap.n} × «${m.swap.from}» (у вас ${m.swap.have}) + 💰 ${m.swap.gold.toLocaleString('ru-RU')}</button>` : ''}`));
+    const need = rec.mats.map((m) => slot(Bag.cell({ ...m, n: 1 }), m.have >= m.need, `${m.name} <b>${m.have}/${m.need}</b>${m.have < m.need ? `<button type="button" class="bp-swap" data-bid="${m.mat}" data-bidn="${m.need - m.have}">📜 Заказать</button>` : ''}${m.src ? `<i class="bp-src">${m.src}</i>` : ''}${m.rswap && m.have < m.need ? `<button type="button" class="bp-swap" data-rto="${m.rswap.to}" data-rfrom="${m.rswap.from}" ${m.rswap.have >= m.rswap.n && r.gold >= m.rswap.gold ? '' : 'disabled'}>🔄 Обмен: ${m.rswap.n} × «${m.rswap.fromName}» → ${m.rswap.get} (у вас ${m.rswap.have}) + 💰 ${m.rswap.gold.toLocaleString('ru-RU')}</button>` : ''}${m.swap && m.have < m.need ? `<button type="button" class="bp-swap" data-swap="${m.swap.to}" ${m.swap.have >= m.swap.n && r.gold >= m.swap.gold ? '' : 'disabled'}>🔄 Обмен: ${m.swap.n} × «${m.swap.from}» (у вас ${m.swap.have}) + 💰 ${m.swap.gold.toLocaleString('ru-RU')}</button>` : ''}`));
     need.push(slot(`<button class="it" style="--rc:#d4a63c"><span><img class="it-art" src="assets/ui/ic_coin.webp" alt=""></span></button>`, r.gold >= rec.gold, `Золото <b>${rec.gold.toLocaleString('ru-RU')}</b>`));
     crStones = Math.max(0, Math.min(crStones, r.stones, r.stone.max));
     const chance = Math.min(rec.chance >= 1 ? 1 : r.stone.cap, rec.chance + crStones * r.stone.per);
@@ -1272,6 +1284,12 @@ window.Town = (() => {
         <div><b>Камень удачи</b><small>${r.stones ? `+${Math.round(r.stone.per * 100)}% за камень, до ${r.stone.max} · у вас ${r.stones}` : 'Нет камней — редко падают с полубоссов и боссов'}</small></div>
         <button type="button" data-st="-1" ${crStones ? '' : 'disabled'}>−</button><em>${crStones}</em><button type="button" data-st="1" ${crStones < Math.min(r.stones, r.stone.max) ? '' : 'disabled'}>+</button></div>` : ''}
       <button class="l2-btn cr-go" ${rec.ok && rec.here ? '' : 'disabled'}>⚒️ ${rec.here ? (rec.ok ? 'Выковать' : 'Не хватает того, что тусклое') : `Ковать можно только в ${WORLD_IN[rec.tier]}`}</button>`);
+    view.querySelectorAll('[data-bid]').forEach((b) => { b.onclick = async () => { // 31.12: не хватает материала — заявка на покупку у игроков
+      const th = await Bag.act('th');
+      if (th.error) return toast(th.error);
+      if (!(th.mats || []).some((m) => m.id === b.dataset.bid)) return toast('Этот материал игроки друг другу не продают');
+      bidForm(th, () => reload(), { mat: b.dataset.bid, n: +b.dataset.bidn });
+    }; });
     view.querySelectorAll('[data-rto]').forEach((b) => { b.onclick = async () => { const out = await Bag.act('resSwap', { to: b.dataset.rto, from: b.dataset.rfrom }); toast(out.error || out.toast); if (!out.error) reload(); }; });
     view.querySelectorAll('[data-swap]').forEach((b) => { b.onclick = async () => { const out = await Bag.act('shardSwap', { to: b.dataset.swap }); toast(out.error || out.toast); if (!out.error) reload(); }; });
     { const rc = view.querySelector('.cr-res .cr-cell'); if (rc) { rc.style.cursor = 'pointer'; rc.onclick = () => Bag.bpPreview(rec.id); } } // 27.12: нажатие — какая вещь выйдет
@@ -1870,7 +1888,25 @@ window.Town = (() => {
     store: storePanel,
   };
 
+  // 31.12: набор новичка (или «Первый шаг», если набор уже недоступен) — в нужный момент: 5-й уровень, первая смерть.
+  // Каждый повод — один раз, и не чаще раза в 6 часов
+  async function offerStarter(reason) {
+    try {
+      const K = 'offerSeen', seen = JSON.parse(localStorage.getItem(K) || '{}');
+      if (seen[reason] || Date.now() - (seen.last || 0) < 6 * 36e5) return;
+      const s = await Bag.act('shopInfo');
+      const o = s.starter ? { kind: 'starter', title: `🎁 Набор новичка · ещё ${Math.max(1, Math.floor(s.starter.left / 36e5))} ч`, desc: s.starter.desc, amount: s.starter.amount, art: 'chestSet5', note: 'Выгода больше 70% — один раз на аккаунт' }
+        : s.step ? { kind: 'step', title: '👣 Первый шаг', desc: s.step.desc, amount: s.step.amount, art: 'gems1', note: 'Втрое выгоднее обычной цены — один раз на аккаунт' } : null;
+      if (!o) return;
+      seen[reason] = 1; seen.last = Date.now(); localStorage.setItem(K, JSON.stringify(seen));
+      const box = el(`<div class="tw-banner hero offer has-art"><img class="tw-art" src="assets/ui/shop/${o.art}.webp" alt=""><b>${o.title}</b><small>${o.desc}</small><small class="ok">${o.note}</small>
+        <button class="l2-btn" data-buy="${o.kind}">${Pay.price(o.amount)}</button></div>${s.firstBuy ? '<p class="sheet-hint">🎁 Первая покупка — за полцены</p>' : ''}`);
+      box.querySelector('[data-buy]').onclick = () => buyStars(o.kind, () => close());
+      open(reason === 'death' ? 'Станьте сильнее' : 'Особое предложение', box);
+    } catch { /* не главное */ }
+  }
   return {
+    offerStarter,
     setContext: (c) => { ctx = { ...ctx, ...c }; },
     placeImg,
     // Розыгрыш вживую (событие lotLive): показать барабан и запомнить, что итог уже видели
