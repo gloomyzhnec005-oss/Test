@@ -154,6 +154,7 @@
     const b = document.createElement('b');
     const tagP = !full && msg.ch === 'party' ? '[Группа] ' : !full && msg.ch === 'clan' ? `[${msg.tag || 'Клан'}] ` : '';
     b.textContent = msg.ch === 'pm' ? (msg.fromId === (socket && socket.id) ? `→ ${msg.to}: ` : `✉️ ${msg.name}: `) : `${tagP}${msg.name}: `;
+    if (msg.vip > 0 && msg.ch !== 'pm') { const v = document.createElement('span'); v.className = 'chat-vip notr'; v.textContent = `VIP${Math.min(4, msg.vip | 0)}`; b.prepend(v); }
     // Тап по имени — ответить лично
     if (!msg.sys && msg.sid && !isMine(msg)) { b.classList.add('chat-who'); b.dataset.pm = msg.sid; b.dataset.name = msg.name; }
     div._msg = msg;

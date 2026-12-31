@@ -81,6 +81,8 @@ module.exports = function createTrade(deps) {
   function fairDate(t = now()) {
     const mk = mskKey(t).slice(0, 7);
     st.fair ??= {};
+    const FIXED = { '2027-01': '2027-01-13' }; // первая ярмарка — среда после праздников и баннера новых героев; дальше — сама
+    if (FIXED[mk]) return FIXED[mk];
     if (st.fair[mk] === undefined) {
       const sums = [0, 0, 0, 0, 0, 0, 0], cnt = [0, 0, 0, 0, 0, 0, 0];
       try { for (const d of (deps.Econ && deps.Econ.view(56)) || []) { const w = new Date(d.day + 'T12:00:00Z').getUTCDay(); sums[w] += ((d.stars || {}).sum || 0) + ((d.ton || {}).n || 0) * 100; cnt[w]++; } } catch { /* нет данных */ }

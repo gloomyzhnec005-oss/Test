@@ -1896,3 +1896,10 @@ canvas.skin { object-fit: contain; }
 
 /* Аватар особого задания (канал/бот партнёра) */
 .sp-ava { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; display: block; }
+
+/* 31.12: VIP — полоска до следующего уровня */
+.vip-bar { height: 8px; border-radius: 4px; background: rgba(255,255,255,.12); margin: 6px 0 2px; overflow: hidden; }
+.vip-bar i { display: block; height: 100%; background: linear-gradient(90deg, #d4a63c, #ffe08a); }
+.tw-banner details small { display: block; margin-top: 3px; }
+.tw-banner summary { cursor: pointer; font-size: 12px; opacity: .8; margin-top: 4px; }
+.chat-vip { color: #ffd46a; font-weight: 700; margin-right: 3px; }

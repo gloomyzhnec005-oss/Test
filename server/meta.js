@@ -93,7 +93,7 @@ const ITEM_GACHA = { rare: 71.6, epic: 25, legendary: 3, mythic: 0.4 }; // эп�
 const isSub = (pr) => (pr.subUntil || 0) > Date.now();
 // Размер инвентаря: база (подписка — больше) + надетая сумка
 const bagBonus = (pr) => { const b = pr.equip && pr.equip.bag && I.findItem(pr, pr.equip.bag); return b ? I.BAG_SLOTS[b.rar] || 0 : 0; };
-const bagSize = (pr) => (isSub(pr) ? SHOP.bagSub : SHOP.bag) + bagBonus(pr);
+const bagSize = (pr) => (isSub(pr) ? SHOP.bagSub : SHOP.bag) + bagBonus(pr) + require('./vip').bag(pr); // 31.12: +5 мест за уровень VIP
 // Склад: улучшается за золото (и самоцветы на последних уровнях)
 const WH_UPGRADES = [
   { slots: 50, gold: 25000 }, // первый уровень — за золото, дальше — только за Stars
@@ -1217,7 +1217,7 @@ module.exports = function createMeta(deps) {
     },
 
     shopInfo(p, d, pr) {
-      return { firstBuy: !pr.paidOnce, sub: isSub(pr) ? pr.subUntil : 0, subPrice: SHOP.sub.price, passTier: passTier(pr), passTiers: SHOP.passTiers,
+      return { vip: require('./vip').info(pr), firstBuy: !pr.paidOnce, sub: isSub(pr) ? pr.subUntil : 0, subPrice: SHOP.sub.price, passTier: passTier(pr), passTiers: SHOP.passTiers,
         itemSpin: SHOP.itemSpin, gemPacks: Object.entries(SHOP.gems).map(([id, g]) => ({ id, ...g, x2: gemX2(pr, id) })), gems: pr.gems || 0, gold: pr.gold,
         chests: Object.entries(CHESTS).filter(([, c]) => !c.special && !c.prof).map(([k, c]) => ({ id: k, title: c.title, desc: c.description, amount: c.amount, bag: !!c.bag, elixir: !!c.elixir, ticket: !!c.ticket })),
         starter: canBuy('starter', pr) ? null : { left: starterFrom(pr) + STARTER_MS - Date.now(), amount: CHESTS.starter.amount, desc: CHESTS.starter.description },

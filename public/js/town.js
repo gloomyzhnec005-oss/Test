@@ -952,7 +952,11 @@ window.Town = (() => {
   async function storePanel() {
     const [s] = await Promise.all([Bag.act('shopInfo'), Pay.tonInfo()]);
     const hrs = (ms) => { const h = Math.max(0, Math.floor(ms / 36e5)); return h >= 24 ? `${Math.floor(h / 24)} д ${h % 24} ч` : `${h} ч ${Math.floor((ms % 36e5) / 6e4)} мин`; };
-    const special = `${s.step ? `<div class="tw-banner hero offer has-art"><img class="tw-art" src="assets/ui/shop/gems1.webp" alt=""><b>👣 Первый шаг</b>
+    const V = s.vip, vipHtml = V ? `<div class="tw-banner pass"><b>👑 ${V.lv ? `VIP ${V.lv}` : 'VIP'}${V.next ? ` · до VIP ${V.lv + 1} осталось ${V.left} ⭐` : ' · высший уровень'}</b>
+        ${V.next ? `<div class="vip-bar"><i style="width:${Math.min(100, Math.round(V.pts / V.next * 100))}%"></i></div><small>Подарок за VIP ${V.lv + 1}: ${V.gift}. И +${V.bag} мест в сумке</small>` : ''}
+        <small class="ok">Растёт от любых покупок у игры. Покупки за GRAM считаются ×${V.gramK}</small>
+        <details><summary>Все уровни</summary>${V.levels.map((x) => `<small>${x.lv <= V.lv ? '✅' : '▫️'} VIP ${x.lv} — ${x.need} ⭐: ${x.gift}</small>`).join('')}</details></div>` : '';
+    const special = `${vipHtml}${s.step ? `<div class="tw-banner hero offer has-art"><img class="tw-art" src="assets/ui/shop/gems1.webp" alt=""><b>👣 Первый шаг</b>
         <small>${s.step.desc}</small><small class="ok">Втрое выгоднее обычной цены — один раз на аккаунт</small><button class="l2-btn" data-buy="step">${Pay.price(s.step.amount)}</button></div>` : ''}
       ${s.starter ? `<div class="tw-banner hero offer has-art"><img class="tw-art" src="assets/ui/shop/chestSet5.webp" alt=""><b>🎁 Набор новичка · только ${hrs(s.starter.left)}</b>
         <small>${s.starter.desc}</small><small class="ok">Выгода больше 70% — один раз на аккаунт</small><button class="l2-btn" data-buy="starter">${Pay.price(s.starter.amount)}</button></div>` : ''}

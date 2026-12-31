@@ -299,6 +299,7 @@ function refHouse(uid, amount, house, city) {
   if (house < amount) { try { net -= Castle.onDeal(amount, house, city) || 0; } catch (e) { console.error('castle', e); } }
   else { try { if (Object.values(clans).some((x) => x.reignUntil > Date.now())) net -= house * REIGN_SHARE; reignHouse(house); } catch (e) { console.error('reign', e); } }
   const pr = profiles[uid];
+  if (pr && !city && house > 0) vipAdd(pr, house / 1e9 / Math.max(1e-9, ton.rate()) * STAR_K, true); // 31.12: GRAM, потраченные у игры, — в VIP (×1.2)
   if (!pr || !pr.refBy || !profiles[pr.refBy]) return;
   const ip = profiles[pr.refBy], special = !!(ip.test && ip.test.refPct);
   // Обычно — не больше половины дохода игры. Особый партнёр (личная ставка в админке) — до всего дохода игры с покупки:
@@ -4282,6 +4283,7 @@ io.on('connection', (socket) => {
     p.chatAt = now;
     { const st = /^\[st:(\w+)\]$/.exec(clean); if (st && NY.NY_STICKERS.includes(st[1]) && !NY.stickersOf(getProfile(p.uid)).includes(st[1])) return; } // новогодние стикеры — только купившим
     const msg = { name: p.name, text: clean, t: now, sid: socket.id, ch: 'talk' };
+    { const vl = Vip.level(getProfile(p.uid)); if (vl) msg.vip = vl; } // 31.12: значок VIP в чате
     // Ссылки на вещи («🔗 В чат» в карточке вещи): в тексте [#0]…[#2], в d.items — id своих вещей.
     // Карточку собирает сервер из вещи отправителя (подделать статы нельзя) — снимок на момент отправки
     if (d && typeof d === 'object' && Array.isArray(d.items) && d.items.length && /\[#[0-2]\]/.test(clean)) {
@@ -4848,6 +4850,7 @@ server.listen(PORT, () => {
 admin.ctx.onRefund = (pr, pay) => {
   const st = starsOf(pay);
   if (pr.donStars !== undefined) pr.donStars = Math.max(0, pr.donStars - st);
+  if (pr.vip && pay.t >= (pr.vip.since || 0)) pr.vip.pts = Math.max(0, Math.round((pr.vip.pts - st * (pay.cur === 'GRAM' ? Vip.GRAM_K : 1)) * 100) / 100); // 31.12: возврат — очки VIP назад
   // тестовый кредит ×1 (до релиза) был выдан и за этот платёж — снимаем его остаток на ту же сумму
   if (pr.zbtTest && !(pr.zbt && pr.zbt.gifted)) pr.zbtCredit = Math.max(0, Math.round(((pr.zbtCredit || 0) - st) * 100) / 100);
   return Math.round(st);
@@ -4977,7 +4980,18 @@ const STAR_MARKUP_AT = Date.parse('2026-11-26T19:08:37Z');
 // (после наценки 26.11 цена в звёздах = базовая × STAR_K, цена в GRAM — от базовой). Кредит ЗБТ тратится по полной цене магазина (zbtPay)
 const starsOf = (x) => ((x.cur || 'XTR') === 'XTR' ? (Number(x.amount) || 0)
   : x.cur === 'TON' || x.cur === 'GRAM' ? (Number(x.amount) || 0) / Math.max(1e-9, ton.rate()) * ((x.t || Date.now()) >= STAR_MARKUP_AT ? STAR_K : 1) : 0);
-function donAdd(pr, info) { if (pr.donStars !== undefined) donRealFixOne(pr, true); else pr.donRealFix = 1; if (pr.donStars === undefined) pr.donStars = (pr.payments || []).slice(0, -1).filter((x) => !x.refunded).reduce((a, x) => a + starsOf(x), 0); pr.donStars += starsOf({ cur: info.currency || 'XTR', amount: info.amount, t: Date.now() }); pr.donGramFix = 1; }
+// 31.12: VIP — очки за покупку у игры; новые уровни сразу с подарком
+const Vip = require('./vip');
+function vipAdd(pr, stars, gram) {
+  try {
+    const msgs = Vip.add(pr, stars, gram), uid = Object.keys(profiles).find((u) => profiles[u] === pr);
+    if (!uid) return;
+    if (!msgs.length) { const v = Vip.info(pr); if (v.next) notifyUid(uid, `👑 До VIP ${v.lv + 1} осталось ${v.left} ⭐ — подарок: ${v.gift}`); return; }
+    for (const m of msgs) { notifyUid(uid, m); admin.log('pay', `${pr.name || uid}: ${m}`); }
+    refreshUid(uid); saveProfiles();
+  } catch (e) { console.error('vip', e); }
+}
+function donAdd(pr, info) { if (info.currency !== 'ZBT') vipAdd(pr, starsOf({ cur: info.currency || 'XTR', amount: info.amount, t: Date.now() }), info.currency === 'GRAM'); if (pr.donStars !== undefined) donRealFixOne(pr, true); else pr.donRealFix = 1; if (pr.donStars === undefined) pr.donStars = (pr.payments || []).slice(0, -1).filter((x) => !x.refunded).reduce((a, x) => a + starsOf(x), 0); pr.donStars += starsOf({ cur: info.currency || 'XTR', amount: info.amount, t: Date.now() }); pr.donGramFix = 1; }
 const zbtStars = (pr) => Math.round(pr.donStars !== undefined ? pr.donStars : (pr.payments || []).filter((x) => !x.refunded).reduce((a, x) => a + starsOf(x), 0));
 const zbtGramStars = (pr) => { const T = (pr.gram || {}).tot || {}; return Math.round(Math.min(T.spent || 0, T.dep || 0) / 1e9 / Math.max(1e-9, ton.rate()) * STAR_K); }; // пополненные GRAM, потраченные в игре, — в ⭐ (заработанные в игре не считаются)
 // Часть вложений звёздами Telegram — только её можно вернуть («Вернуть звёзды»); оплаты кошельком остаются в кредите
