@@ -32,12 +32,12 @@ module.exports = {
   // Множитель — к урону героя роли A по герою роли B. Подобрано прогонами лиги (tools/pvp_league.js)
   PVP_ROLE: { rogue: 'agile', hunter: 'agile', elemental: 'mage', dark: 'mage', knight: 'tank', warrior: 'fighter', nature: 'healer', holy: 'healer' },
   PVP_ROLE_K: {
-    'agile>mage':1.05, 'mage>agile':0.96, 'agile>tank':1.14, 'tank>agile':0.88, 'agile>fighter':1.06, 'fighter>agile':0.94,
-    'agile>healer':1.13, 'healer>agile':0.88, 'mage>tank':1.09, 'tank>mage':0.92, 'mage>fighter':1.02, 'fighter>mage':0.98,
-    'mage>healer':0.99, 'healer>mage':1.01, 'tank>fighter':0.96, 'fighter>tank':1.04, 'tank>healer':1.14, 'healer>tank':0.88,
+    'agile>mage':0.97, 'mage>agile':1.03, 'agile>tank':1.17, 'tank>agile':0.85, 'agile>fighter':1.02, 'fighter>agile':0.98,
+    'agile>healer':1.11, 'healer>agile':0.9, 'mage>tank':1.22, 'tank>mage':0.82, 'mage>fighter':1.12, 'fighter>mage':0.89,
+    'mage>healer':1.04, 'healer>mage':0.97, 'tank>fighter':0.92, 'fighter>tank':1.08, 'tank>healer':1.11, 'healer>tank':0.9,
     'fighter>healer':1.06, 'healer>fighter':0.94,
   },
-  HERO_PVP: {kira: 0.61, kassian: 1.64, nairi: 0.83, malakor: 0.48, vayald: 0.82, alamariel: 1.62, astrid: 0.92, thornwood: 0.86, bohai: 0.66, vebrand: 0.79, leblanc: 1.8, zukra: 1.35, nimue: 0.42, eliana: 0.78, ursus: 0.47, aurelius: 0.71, kelto: 0.7, brendan: 0.42, taliesin: 0.69, valerian: 1.04, justina: 0.42, giacomo: 1.25, orion: 0.94, faelin: 1.95, ilyria: 1.55, ingrid: 0.75, tibor: 0.94, talmira: 0.46, sanguine: 1.95, zefira: 1.02, morvenKnight: 1.17, emet: 0.72, sirocco: 0.9, selena: 1.05, blaze: 0.81, gardin: 0.5, elnaeris: 1.17, gideon: 1.95, voldan: 0.55, galatea: 0.79, itilior: 0.58, flare: 1.17, caldero: 0.94, torden: 0.59, medea: 1.17, wugazh: 0.68, brilda: 1.04},
+  HERO_PVP: {bohai: 0.64, vayald: 0.91, alamariel: 1.51, astrid: 1.36, thornwood: 1.06, eliana: 0.88, ursus: 0.71, nairi: 0.85, malakor: 0.6, brendan: 0.41, kira: 0.73, kassian: 1.63, zukra: 1.41, nimue: 0.51, leblanc: 1.76, taliesin: 0.71, aurelius: 0.88, valerian: 1.25, justina: 0.42, giacomo: 1.45, orion: 0.98, faelin: 1.98, ilyria: 1.46, ingrid: 0.81, talmira: 0.55, sanguine: 1.77, zefira: 1.03, morvenKnight: 1.43, emet: 0.89, sirocco: 1.11, blaze: 0.94, gardin: 0.55, elnaeris: 1.31, gideon: 1.79, voldan: 0.58, galatea: 0.83, itilior: 0.61, flare: 1.03, caldero: 0.94, torden: 0.57, medea: 1.41, wugazh: 0.76, brilda: 1.24},
   HERO_TUNE: {
     kira: 0.76,
     wugazh: 0.88,
