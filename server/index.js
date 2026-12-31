@@ -2106,6 +2106,21 @@ setInterval(() => {
     if (Push.send(uid, 'comeback', '⚔️ Ваш герой ждёт вас в Mystic Horizon! Зайдите сегодня — +50 💎 за возвращение')) pr.comeback = { for: pr.lastSeen, gift: true };
   }
 }, 30 * 60e3).unref();
+// 31.12: подписка и карта месяца кончаются через сутки — напомнить один раз (в игре — тоже, если игрок онлайн)
+setInterval(() => {
+  const now = Date.now();
+  for (const [uid, pr] of Object.entries(profiles)) {
+    if (!uid.startsWith('tg')) continue;
+    for (const [until, key, txt] of [[pr.subUntil, 'sub', '👑 Подписка кончается завтра: +15% опыта и золота, бесплатные призывы предметов и меньшая комиссия. Продлите в Магазине'],
+      [pr.card && pr.card.until, 'card', '📅 Карта месяца кончается завтра — 100 💎 в день. Продлите в Магазине']]) {
+      if (!(until > now && until - now < 864e5)) continue;
+      const W = (pr.endWarn ??= {});
+      if (W[key] === until) continue;
+      W[key] = until;
+      if (!Push.send(uid, 'subEnd', txt)) notifyUid(uid, txt);
+    }
+  }
+}, 30 * 60e3).unref();
 // ---------- Рейтинги: уровень, сила, кланы, мировые боссы за неделю (кэш на 2 минуты) ----------
 const Ranks = (() => {
   const weekNo = () => Math.floor((Date.now() + 3 * 36e5 - Date.UTC(2024, 0, 1)) / (7 * 864e5)); // неделя по МСК, с понедельника
