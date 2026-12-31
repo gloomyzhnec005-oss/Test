@@ -32,10 +32,10 @@ module.exports = {
   // Множитель — к урону героя роли A по герою роли B. Подобрано прогонами лиги (tools/pvp_league.js)
   PVP_ROLE: { rogue: 'agile', hunter: 'agile', elemental: 'mage', dark: 'mage', knight: 'tank', warrior: 'fighter', nature: 'healer', holy: 'healer' },
   PVP_ROLE_K: {
-    'agile>mage': 1.09, 'mage>agile': 0.92, 'agile>tank': 1.56, 'tank>agile': 0.64, 'agile>fighter': 1.14, 'fighter>agile': 0.88,
-    'agile>healer': 1.16, 'healer>agile': 0.86, 'mage>tank': 1.32, 'tank>mage': 0.76, 'mage>fighter': 1.14, 'fighter>mage': 0.88,
-    'mage>healer': 0.92, 'healer>mage': 1.09, 'tank>fighter': 0.85, 'fighter>tank': 1.18, 'tank>healer': 1.2, 'healer>tank': 0.83,
-    'fighter>healer': 1.16, 'healer>fighter': 0.86,
+    'agile>mage':1.03, 'mage>agile':0.98, 'agile>tank':1.18, 'tank>agile':0.85, 'agile>fighter':1.05, 'fighter>agile':0.96,
+    'agile>healer':1.15, 'healer>agile':0.87, 'mage>tank':1.09, 'tank>mage':0.92, 'mage>fighter':1.06, 'fighter>mage':0.95,
+    'mage>healer':0.98, 'healer>mage':1.02, 'tank>fighter':0.95, 'fighter>tank':1.06, 'tank>healer':1.1, 'healer>tank':0.91,
+    'fighter>healer':1.06, 'healer>fighter':0.94,
   },
   HERO_PVP: {astrid: 1.22, thornwood: 1.15, bohai: 0.88, vebrand: 0.94, nairi: 0.66, malakor: 0.6, kira: 0.79, kassian: 1.46, zukra: 1.56, nimue: 0.56, leblanc: 1.44, vayald: 0.94, alamariel: 1.31, eliana: 1.04, ursus: 0.63, taliesin: 0.56, aurelius: 0.94, kelto: 0.56, brendan: 0.56, valerian: 0.83, justina: 0.56, orion: 1.25, faelin: 1.56, ilyria: 1.56, tibor: 0.75, ingrid: 0.73, talmira: 0.45, sanguine: 1.56, zefira: 0.94, morvenKnight: 0.94, emet: 0.96, selena: 0.92, sirocco: 1.13, blaze: 0.94, gardin: 0.56, elnaeris: 1.56, gideon: 1.56, voldan: 0.56, galatea: 0.75, itilior: 0.7, flare: 0.94, caldero: 0.87, torden: 0.56, medea: 0.94, wugazh: 0.56, brilda: 0.83},
   HERO_TUNE: {
