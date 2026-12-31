@@ -27,7 +27,11 @@ module.exports = function createWish({ C, getChar, refreshUid, addPassXp, quest,
   const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
   // Баннер текущей недели: мифический и три легендарных героя по кругу
+  // 31.12: баннер новых героев (1–5 января 2027, МСК): Астрид, Торнвуд и Элиана — каждый выпадает в половине случаев своей редкости
+  const NEW_FROM = Date.parse('2027-01-01T00:00:00+03:00'), NEW_TO = Date.parse('2027-01-06T00:00:00+03:00');
   function eventBanner(t = Date.now()) {
+    if (t >= NEW_FROM && t < NEW_TO && C.HEROES.astrid && C.HEROES.thornwood && C.HEROES.eliana)
+      return { week: Math.floor((t - WEEK0) / WEEK), mythic: 'astrid', legendary: ['thornwood'], rare: 'eliana', ends: NEW_TO, isNew: true };
     const week = Math.floor((t - WEEK0) / WEEK), M = byRar('mythic'), L = byRar('legendary');
     return { week, mythic: M[week % M.length], legendary: [0, 1, 2].map((k) => L[(week * 3 + k) % L.length]), ends: WEEK0 + (week + 1) * WEEK };
   }
@@ -71,7 +75,8 @@ module.exports = function createWish({ C, getChar, refreshUid, addPassXp, quest,
       featured = s.gl || Math.random() < 0.5;
       hero = featured ? pick(ev.legendary) : pick(byRar('legendary').filter((id) => !ev.legendary.includes(id)));
       s.gl = !featured;
-    } else hero = pick(byRar(rar));
+    } else if (banner === 'event' && rar === 'rare' && ev.rare && Math.random() < 0.5) { hero = ev.rare; featured = true; }
+    else hero = pick(byRar(rar));
     s.m = rar === 'mythic' ? 0 : s.m + 1;
     s.l = rar === 'mythic' || rar === 'legendary' ? 0 : s.l + 1;
     // Герой или дубликат; блеск — за каждый повтор, вдвое — когда дубликатов уже максимум
