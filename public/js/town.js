@@ -1884,7 +1884,25 @@ window.Town = (() => {
     store: storePanel,
   };
 
+  // 31.12: набор новичка (или «Первый шаг», если набор уже недоступен) — в нужный момент: 5-й уровень, первая смерть.
+  // Каждый повод — один раз, и не чаще раза в 6 часов
+  async function offerStarter(reason) {
+    try {
+      const K = 'offerSeen', seen = JSON.parse(localStorage.getItem(K) || '{}');
+      if (seen[reason] || Date.now() - (seen.last || 0) < 6 * 36e5) return;
+      const s = await Bag.act('shopInfo');
+      const o = s.starter ? { kind: 'starter', title: `🎁 Набор новичка · ещё ${Math.max(1, Math.floor(s.starter.left / 36e5))} ч`, desc: s.starter.desc, amount: s.starter.amount, art: 'chestSet5', note: 'Выгода больше 70% — один раз на аккаунт' }
+        : s.step ? { kind: 'step', title: '👣 Первый шаг', desc: s.step.desc, amount: s.step.amount, art: 'gems1', note: 'Втрое выгоднее обычной цены — один раз на аккаунт' } : null;
+      if (!o) return;
+      seen[reason] = 1; seen.last = Date.now(); localStorage.setItem(K, JSON.stringify(seen));
+      const box = el(`<div class="tw-banner hero offer has-art"><img class="tw-art" src="assets/ui/shop/${o.art}.webp" alt=""><b>${o.title}</b><small>${o.desc}</small><small class="ok">${o.note}</small>
+        <button class="l2-btn" data-buy="${o.kind}">${Pay.price(o.amount)}</button></div>${s.firstBuy ? '<p class="sheet-hint">🎁 Первая покупка — за полцены</p>' : ''}`);
+      box.querySelector('[data-buy]').onclick = () => buyStars(o.kind, () => close());
+      open(reason === 'death' ? 'Станьте сильнее' : 'Особое предложение', box);
+    } catch { /* не главное */ }
+  }
   return {
+    offerStarter,
     setContext: (c) => { ctx = { ...ctx, ...c }; },
     placeImg,
     // Розыгрыш вживую (событие lotLive): показать барабан и запомнить, что итог уже видели

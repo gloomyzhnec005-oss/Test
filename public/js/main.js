@@ -2044,6 +2044,7 @@
       const ui = {
         // Новый уровень: крупная надпись по центру — что стало доступно
         onLevelUp: (lvl) => {
+          if (lvl === 5 || lvl === 10) setTimeout(() => Town.offerStarter('lvl' + lvl), 2500); // 31.12: набор новичка в нужный момент
           const U = (Town.skillUnlock() || []).findIndex((u) => u.lvl === lvl);
           const towns = (w.towns || []).filter((t) => (t.minLevel || 1) === lvl).map((t) => t.name);
           const extra = U >= 0 ? `Открыто ${U + 1}-е умение героя!` : towns.length ? `Открыт путь в ${towns.join(', ')} — телепорт в центре города` : lvl % 5 === 0 ? 'Новые вещи в лавках и кузнице' : 'Сила и здоровье выросли';
@@ -2106,7 +2107,7 @@
           $('wlText').textContent = `Загрузка… ${pct}%`;
         },
         onDeath: () => { $('deathScreen').classList.remove('hidden'); vibrate('heavy'); },
-        onRespawn: () => $('deathScreen').classList.add('hidden'),
+        onRespawn: () => { $('deathScreen').classList.add('hidden'); setTimeout(() => Town.offerStarter('death'), 1200); },
         vibrate,
       };
       // Рисуем в физических пикселях экрана (до ×2), иначе на телефоне картинка и текст растягиваются и мылятся
