@@ -1014,6 +1014,7 @@ module.exports = function createDungeons(d) {
       if (Math.random() < 0.003) { const cats = I.WEAR_CATS || ['weapon']; items.push(d.bindLoot(I.createItem(cats[Math.floor(Math.random() * cats.length)], rar, bt, null, cls))); }
       const gold = Math.round(400 * tier * 1.5);
       d.addPassXp(pr, 40);
+      if (p && d.sparkFeat) d.sparkFeat(p, 15, 'Стража печатей'); // 2.01
       if (d.quest) { d.quest(uid, 'dungeon', 1, { zone: m.zone, rank: 'boss' }); d.quest(uid, 'boss', 1, { zone: m.zone }); }
       const text = `Страж печатей повержен! Чертёж: ${bp ? `${I.MATS[bp].icon} ${I.MATS[bp].name}` : '—'}${items.length ? ' · и готовая вещь!' : ''}. Заберите награду кнопкой «Забрать».`;
       if (d.mail) d.mail(uid, { fromName: '🔮 Чертог трёх печатей', title: 'Награда за Стража печатей', text, items, mats, gold });
@@ -1596,6 +1597,7 @@ module.exports = function createDungeons(d) {
     for (const uid of Object.keys(m.contrib)) if (d.quest) { d.quest(uid, 'world', 1, { town }); d.quest(uid, 'worldPart', 1, { town }); } // победа засчитывается всем участникам: задания, сюжет, кланы, ивенты; worldPart — задания у NPC
     // Рейтинг недели «Мировые боссы»: урон всех участников (server/index.js → рейтинги)
     if (d.wbWeek) for (const [uid, dmg] of Object.entries(m.contrib)) d.wbWeek(uid, dmg);
+    if (d.sparkFeat) for (const uid of Object.keys(m.contrib)) { const o = [...players.values()].find((x) => x.uid === uid); if (o) d.sparkFeat(o, 5, 'мирового босса'); } // 2.01
     // Награды — письмом на почту (меню → Почта → «Забрать»): видно, что и за что получено, ничего не теряется в чате,
     // и награду получают все участники с вкладом от 1%, даже если уже вышли из логова или из игры
     const bossName = MOBS[m.type].name;

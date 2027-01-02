@@ -1169,6 +1169,18 @@
             </div><div class="btn-row">${has(m) && !m.got ? '<button class="l2-btn sm" data-op="mailTake">📦 Забрать</button>' : ''}<button class="l2-btn sm" data-op="mailDel">🗑</button></div></div>`).join('')
             : '<div class="tw-soon">Писем нет</div>';
           for (const m of r.mail) if (!m.read) Bag.act('mailRead', { id: m.id });
+          // 2.01: «Забрать всё» — по очереди, до первой ошибки (например, сумка полна)
+          const todo = r.mail.filter((m) => has(m) && !m.got);
+          if (todo.length > 1) {
+            const all = document.createElement('button'); all.className = 'l2-btn wide nb-go'; all.textContent = `📦 Забрать всё (${todo.length})`;
+            all.onclick = async () => {
+              all.disabled = true; let n = 0, err = '';
+              for (const m of todo) { const x = await Bag.act('mailTake', { id: m.id }); if (x.error) { err = x.error; break; } n++; }
+              Town.toast(err ? `Забрано писем: ${n}. ${err}` : `Забрано писем: ${n}`);
+              Bag.refresh(); Town.close(); openMail('in');
+            };
+            body.prepend(all);
+          }
           body.onclick = async (e) => {
             const it = e.target.closest('.it[data-id]'); if (it) { const m = r.mail.find((x) => x.items.some((i) => i.id === it.dataset.id)); if (m) Bag.card(m.items.find((i) => i.id === it.dataset.id)); return; }
             const b = e.target.closest('button[data-op]'); if (!b) return;
@@ -1359,6 +1371,7 @@
           • 🤖 Автобой в данже тоже даёт искры, но меньше: ${String(c.autoMin).replace('.', ',')} за минуту, до ${c.dayAuto} в день. Доля за них — не больше ${String(c.autoGramDay).replace('.', ',')} GRAM в день.<br>
           • Монстры слабее вас больше чем на ${c.lowGap} уровней искр не дают. В группе искры получает тот, кто сам бьёт монстров.<br>
           • ☠️ В опасном данже — бонус сверху (до ${c.dayBonus} в день и ${c.weekBonus} в неделю): +${c.pkMin} за минуту боя, +${c.pvp} за победу над игроком, +${c.boss} за босса, +${c.mini} за полубосса.<br>
+          • 🔮 В тот же бонус: +15 за Стража печатей, +5 за мирового босса.<br>
           • Победа над игроком не засчитывается, если он ниже ${c.minLv} уровня, слабее вас больше чем на ${c.victimGap} уровней, из вашей группы или клана, а также больше ${c.perVictimDay} раз в день за одного и того же.</small>
           <div class="ic-sec">Выплата</div>
           <small>• Фонд делится пропорционально искрам: больше искр — больше доля. Одному — не больше ${Math.round(c.shareCap * 100)}% фонда${c.maxOne ? ` и не больше ${c.maxOne} GRAM` : ''}.${c.minPay ? ` Доля меньше ${c.minPay} GRAM не выплачивается.` : ''}<br>

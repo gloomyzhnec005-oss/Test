@@ -1910,3 +1910,23 @@ canvas.skin { object-fit: contain; }
 .cr-filter i { font-style: normal; opacity: .7; }
 .cr-row { min-height: 52px; }
 .bp-swap { min-height: 30px; padding: 5px 8px; }
+/* 2.01: удобство нажатий — зона касания не меньше ~40 px. Мелким кнопкам (✕, самоцветы, чипы) зона расширена невидимо, вид не меняется */
+.icon-btn, .gems-btn, .guide-x, .ev-chip, .round { position: relative; }
+.icon-btn::after, .guide-x::after { content: ''; position: absolute; inset: -12px; }
+.gems-btn::after { content: ''; position: absolute; inset: -12px -6px; }
+.ev-chip::after { content: ''; position: absolute; inset: -5px -2px; }
+.round::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; }
+#sheetClose { font-size: 20px; padding: 4px 10px; }
+.tw-tab { min-height: 40px; font-size: 13px; }
+.l2-btn { min-height: 40px; }
+/* 2.01: кузница на телефоне — рецепт под вещью, колонки шире: кнопки «Обмен»/«Заказать» не ломаются по буквам */
+@media (max-width: 520px) {
+  .cr-view { flex-direction: column; align-items: stretch; }
+  .cr-res { flex: none; }
+  .cr-res .cr-cell.big { width: 110px; }
+  .cr-need .cr-cell { width: 56px; margin: 0 auto; }
+  .cr-arrow { transform: rotate(-90deg); text-align: center; align-self: center; }
+  .cr-need { width: 100%; }
+  .cr-slot small { font-size: 11px; line-height: 13px; }
+}
+.bp-swap { overflow-wrap: normal; word-break: normal; }

@@ -1413,6 +1413,7 @@ const D = createDungeons({
   partyMembers: (p) => partyMembers(p),
   getProfile: (uid) => getProfile(uid),
   addPassXp: (pr, n) => meta.addPassXp(pr, n),
+  sparkFeat: (p, n, label) => { try { return Sparks.feat(p, n, label); } catch (e) { console.error('sparks feat', e); return 0; } },
   quest: (...a) => Q.track(...a),
   giveLoot: (...a) => giveLoot(...a),
   giveMats: (...a) => giveMats(...a), rollMats: (...a) => Loot.rollMats(...a), mail: (uid, o) => Mail.system(uid, o),

@@ -91,6 +91,13 @@ module.exports = function createSparks({ store, getProfile, notifyUid, grantGram
       capMsg(p, 'x');
     }
   }
+  // 2.01 (опрос: «больше способов заработать GRAM»): бонусные искры за подвиги — Страж печатей, мировой босс. Фонд тот же
+  function feat(p, n, label) {
+    if (!on() || !p || !p.uid || why(p)) return 0;
+    const got = add(p.uid, 'x', n);
+    if (got && p.socket) p.socket.emit('chat', { sys: true, text: `✨ Искры недели: +${got} за ${label}` });
+    return got;
+  }
   // Убийство игрока в опасном данже
   function onPvpKill(killer, victim) {
     if (!on() || !killer || !victim || killer.uid === victim.uid || !manual(killer) || why(killer)) return;
@@ -191,5 +198,5 @@ module.exports = function createSparks({ store, getProfile, notifyUid, grantGram
   }
   function wipe() { st.w = {}; st.d = {}; save(); }
   setInterval(() => { try { cur(); } catch (e) { console.error('sparks tick', e); } }, 60e3).unref();
-  return { on, onMonsterKill, onPvpKill, info, listItem, adminView, set, wipe, _test: { split, closeWeek, st, CFG, add, cur } };
+  return { on, onMonsterKill, onPvpKill, feat, info, listItem, adminView, set, wipe, _test: { split, closeWeek, st, CFG, add, cur } };
 };
