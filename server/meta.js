@@ -990,6 +990,14 @@ module.exports = function createMeta(deps) {
         if (!deps.toTown(p)) return { error: /^pk_/.test(String(p.zone)) ? '☠️ Из опасного данжа — только через порталы «В город» (их 4 на карте)' : 'Вы уже в городе' };
         msg = `${m.icon} Возвращение в город`;
       } else if (m.kind === 'chest') {
+        // 2.01: «Открыть все» — до 50 за раз (d.all)
+        const cnt = d.all ? Math.min(50, pr.mats[id]) : 1;
+        if (cnt > 1) {
+          const got = [];
+          for (let i = 0; i < cnt; i++) { got.push(openChest(p, pr, id, d)); I.takeMats(pr, { [id]: 1 }); }
+          refreshPlayer(p);
+          return { toast: `${m.icon} ${m.name} ×${cnt}: ${got.join(' · ')}`.slice(0, 600) };
+        }
         msg = `${m.icon} ${m.name}: ${openChest(p, pr, id, d)}`;
       } else return { error: 'Этот предмет используется в кузнице' };
       I.takeMats(pr, { [id]: 1 });

@@ -241,6 +241,7 @@ window.Bag = (() => {
       acts.push(['Открыть: мой класс', () => { if (window.Sfx) Sfx.play('chest'); return run('useMat', { mat: m.mat }); }]);
       acts.push(['Выбрать класс…', () => { chooseClass((cls) => run('useMat', { mat: m.mat, cls })); }]);
     } else if (m.usable) acts.push([m.kind === 'chest' ? 'Открыть' : 'Использовать', () => { if (m.kind === 'chest' && window.Sfx) Sfx.play('chest'); return run('useMat', { mat: m.mat }); }]);
+    if (m.usable && m.kind === 'chest' && m.n > 1) acts.push([`Открыть все ×${Math.min(50, m.n)}`, () => { if (window.Sfx) Sfx.play('chest'); return run('useMat', { mat: m.mat, all: 1 }); }]); // 2.01
     if (Town.inTown() && m.sell) {
       acts.push([`Продать торговцу · ${m.sell} 💰`, () => run('sellMat', { mat: m.mat, n: 1 }), 'warn']);
       if (m.n > 1) acts.push([`Продать все ×${m.n} · ${m.sell * m.n} 💰`, () => run('sellMat', { mat: m.mat, n: m.n }), 'warn']);
