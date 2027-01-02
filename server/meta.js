@@ -1512,7 +1512,23 @@ module.exports = function createMeta(deps) {
     }
     return seen.size;
   }
-  return { loginStreak: (pr) => { const L = loginState(pr); return L.done ? L.streak : L.next === 0 ? 0 : L.streak; }, passEnds, passStarts, passSeason, carryLate, cosmLook, powerOf, powerMain, canBuy, handle, addPassXp, passOf, passTier, passReady, passInvoice, isSub, bagSize, whSize, onPaid, INVOICES, SHOP, reward, grant: (pr, item) => I.addItem(pr, item, bagSize(pr)) };
+  // 2.01: исправление — продление 21.12 сработало один раз в день выкладки: ордена, купленные с 21.12 до начала 7-дневного окна,
+  // не продлились, хотя в новости обещаны «последние 15 дней». Разово: покупки за 15 дней до начала ТЕКУЩЕГО сезона → орден и в нём.
+  // Возвращает [{ uid, tier }] — кому вернули (уведомление — в index.js)
+  function restoreLate(ms) {
+    const st = passStarts(), from = st - ms, out = [];
+    for (const [uid, pr] of Object.entries(profiles)) {
+      for (const x of pr.payments || []) {
+        if (!/^pass([1-9]|10)?$/.test(x.kind || '') || x.refunded || !(x.t >= from && x.t < st)) continue;
+        const tid = x.giftTo || uid, to = profiles[tid]; if (!to) continue;
+        const tier = x.kind === 'pass' ? 2 : +x.kind.slice(4), ps = passOf(to);
+        if ((ps.tier || 0) >= tier) continue;
+        ps.tier = tier; out.push({ uid: tid, tier });
+      }
+    }
+    return out;
+  }
+  return { loginStreak: (pr) => { const L = loginState(pr); return L.done ? L.streak : L.next === 0 ? 0 : L.streak; }, passEnds, passStarts, passSeason, carryLate, restoreLate, cosmLook, powerOf, powerMain, canBuy, handle, addPassXp, passOf, passTier, passReady, passInvoice, isSub, bagSize, whSize, onPaid, INVOICES, SHOP, reward, grant: (pr, item) => I.addItem(pr, item, bagSize(pr)) };
 };
 module.exports.simulate = simulate;
 module.exports.STAR_K = STAR_K;

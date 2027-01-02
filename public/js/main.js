@@ -1,3 +1,5 @@
+// Версия интерфейса для тихой выкладки: поднять вместе с CLIENT_MIN в server/index.js, когда старый интерфейс несовместим с сервером
+const CLIENT_REV = 1;
 // Точка входа: Telegram WebApp, выбор героя, HUD, джойстик
 (() => {
   const tg = window.Telegram && window.Telegram.WebApp;
@@ -742,12 +744,16 @@
     });
     // Обрыв связи: игра не останавливается, сверху — значок; через 2 минуты без связи сервер отпустит героя
     socket.on('disconnect', () => { if (game) $('netBadge').classList.remove('hidden'); });
+    // Выкладка: сервер предупредил, что перезапускается — вместо «слабой связи» пишем, что это обновление
+    socket.on('srvRestart', (x) => { const nb = $('netBadge'); nb.dataset.txt ??= nb.textContent; nb.textContent = `🔄 Обновление игры — вернём через ~${(x && x.sec) || 30} с`; nb.classList.remove('hidden');
+      setTimeout(() => { if (nb.dataset.txt) nb.textContent = nb.dataset.txt; }, 180e3); });
     socket.on('resumed', (d) => { $('netBadge').classList.add('hidden'); if (window.gameScene && window.gameScene.me) { window.gameScene.me.x = d.x; window.gameScene.me.y = d.y; } });
     // Новый год: состояние праздника (декор, Санта, снежки). Сменилось — город перерисовывается
     socket.on('ny', (d) => { window.NY = d || null; const g = window.gameScene; if (g && g.zone && g.zone.kind === 'town') g.buildZone(g.zone); });
     socket.on('nyDrop', (d) => { const g = window.gameScene; if (g && d) g.floatText(d.x, d.y - 60, `${d.fl ? `+${d.fl} ❄️` : ''}${d.gift ? ` +${d.gift} 📦` : ''}${d.bf ? ` +${d.bf} 🩸` : ''}`.trim(), '#bfe8ff', 13); });
     socket.on('uiSkin', (x) => { if (window.UiSkin) UiSkin.set(x && x.ui); }); // пробный стиль окон закончился
     socket.on('welcome', (w) => {
+      { const nb = $('netBadge'); if (nb.dataset.txt) { nb.textContent = nb.dataset.txt; delete nb.dataset.txt; } }
       window.P_DEF = w.pDef || null;
       window.NY = w.ny || null;
       if (window.UiSkin) UiSkin.set(w.ui); // стиль окон (Внешний вид)
@@ -762,7 +768,15 @@
       { const nb = document.querySelector('[data-nav="play"]'); if (nb) nb.classList.remove('auto-on'); }
       // Игра открыта со старой версии, а сервер уже обновился — перезагружаем страницу и сразу входим тем же героем,
       // иначе новые кнопки и окна не появятся, пока игрок сам не закроет игру
-      if (w.ver && window.__srvVer && w.ver !== window.__srvVer) { store.set('lastHero', selected); store.set('autoStart', '1'); location.reload(); return; }
+      // 2.01 тихая выкладка: перезагрузка — только если этот интерфейс слишком старый для нового сервера (CLIENT_MIN в server/index.js).
+      // Иначе играем дальше, а новый интерфейс подтянется при следующем входе (или по кнопке «Обновить»)
+      if (w.cmin && CLIENT_REV < w.cmin) { store.set('lastHero', selected); store.set('autoStart', '1'); location.reload(); return; }
+      if (w.ver && window.__srvVer && w.ver !== window.__srvVer && !window.__updChip) {
+        window.__updChip = 1;
+        const c = document.createElement('button'); c.className = 'upd-chip'; c.textContent = '🔄 Игра обновилась — нажмите, чтобы обновить';
+        c.onclick = () => { store.set('lastHero', selected); store.set('autoStart', '1'); location.reload(); };
+        document.body.appendChild(c); setTimeout(() => c.classList.add('upd-chip-small'), 15000);
+      }
       if (w.ver) window.__srvVer = w.ver;
       // Итог автобоя без вас — окном при входе (10.12): сколько, что добыто и чем закончилось (погиб — кто убил)
       if (w.afLast && !window.__afShown) { window.__afShown = 1; const L = w.afLast; setTimeout(() => {

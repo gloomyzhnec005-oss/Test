@@ -120,6 +120,9 @@ function getChar(uid, heroId) {
 // ---------- HTTP ----------
 const app = express();
 // Версия сборки: коммит на Railway (или время запуска) — видна в админке и в /health
+// 2.01 «тихая выкладка»: открытая игра после обновления сервера переподключается сама, а новый интерфейс берёт при следующем входе.
+// CLIENT_MIN — поднять (и CLIENT_REV в public/js/main.js) только когда старый интерфейс с новым сервером работать не будет: тогда перезагрузка сразу
+const CLIENT_MIN = 1;
 const VERSION = (process.env.RAILWAY_GIT_COMMIT_SHA || '').slice(0, 7) || 'локально ' + new Date().toISOString().slice(0, 16).replace('T', ' ');
 // Сжатие gzip: скрипты, HTML и JSON в 3–5 раз меньше (картинки и музыка уже сжаты — их не трогает)
 app.use(require('compression')());
@@ -1152,6 +1155,13 @@ const meta = createMeta({
   // Свиток возвращения: в город текущего мира
   toTown: (p) => { if (isPkZone(p.zone)) return false; /* из опасного данжа — только через порталы */ const z = world.byId.get(p.zone); const home = z && world.byId.get(z.town || z.id); if (!home || home.id === p.zone) return false; moveToZone(p, home.id); return true; },
 });
+// 2.01: ордена, купленные за последние 15 дней прошлого сезона (после разового продления 21.12), — действуют и в этом сезоне
+if (!S.passFix0102 && meta.passSeason() === 1001) {
+  const L = meta.restoreLate(15 * 864e5); S.passFix0102 = Date.now(); admin.saveSettings(); saveProfiles();
+  console.log(`[pass] исправление продления: ${L.length} орденов`);
+  setTimeout(() => { for (const x of L) try { notifyUid(x.uid, '🎖️ Ваш орден, купленный в конце прошлого сезона, продлён на этот сезон — как обещали. Извините за задержку!'); } catch (e) { console.error('passFix notify', e); } }, 60e3).unref();
+  if (L.length) adminAlert(`🎖️ Продление орденов (покупки за 15 дней до конца прошлого сезона): ${L.length} — ${L.slice(0, 20).map((x) => `${x.uid}→${x.tier}`).join(', ')}`);
+}
 if (!S.carryLateMig) { const n = meta.carryLate(15 * 864e5); S.carryLateMig = Date.now(); admin.saveSettings(); saveProfiles(); console.log(`[pass] ордена продлены на следующий сезон: ${n}`); } // 21.12 разово
 // Торговля за GRAM: баланс, Рынок (вещи игры), Торговый дом (между игроками), вывод, торговые ордена (server/trade.js)
 // Особые задания (подписка на канал/чат, партнёры) → самоцветы: server/special.js
@@ -4015,7 +4025,7 @@ io.on('connection', (socket) => {
       myName: p.name, // свой ник — чат подсвечивает ответы мне
       ui: (require('./meta').trialSweep(getProfile(p.uid)), ((getProfile(p.uid).cosm || {}).ui) || null), // стиль окон (server/meta.js COSMETICS.ui)
       stk: NY.stickersOf(getProfile(p.uid)), // свои новогодние стикеры (лавка Крампуса)
-      ver: VERSION, // версия сервера: открытая со старой версии игра после обновления перезагружается сама
+      ver: VERSION, cmin: CLIENT_MIN, // версия сервера и наименьшая подходящая версия интерфейса (тихая выкладка)
       tile: C.TILE,
       zone: zoneOut(world.byId.get(p.zone) || start), // зона, где герой на самом деле (город, своё тело в опасном данже, свой автобой)
       towns: world.towns,
@@ -5222,5 +5232,7 @@ admin.setWipe((keep, opt = {}) => {
 
 if (!store.db) process.on('SIGINT', () => { saveProfiles(); process.exit(0); });
 // Остановка сервера: server/boot.js вызывает это, дописывает всё в хранилище (базу) и только потом выходит
+// Остановка сервера (выкладка): всем в игре — «обновление, вернём через ~30 с»; игра переподключится сама (server/boot.js)
+global.__notifyRestart = () => { for (const p of players.values()) if (!p.offline && p.socket) try { p.socket.emit('srvRestart', { sec: 30 }); } catch { /* уже отключился */ } };
 global.__saveAll = () => { saveProfiles(); try { store.writeJSON('clans.json', clans); store.writeJSON('chat.json', chatHistory); } catch (e) { console.error('clans/chat save', e.message); } };
-if (!store.db) process.on('SIGTERM', () => { saveProfiles(); process.exit(0); }); // запуск без boot.js (старый способ) — как раньше
+if (!store.db && !global.__booted) process.on('SIGTERM', () => { saveProfiles(); process.exit(0); }); // запуск без boot.js (старый способ) — как раньше

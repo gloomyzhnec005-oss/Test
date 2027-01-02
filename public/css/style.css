@@ -1946,3 +1946,9 @@ body[class*="skin-"] #sheetTitle { display: inline-block; min-width: 55%; paddin
 body[class*="skin-"] .sheet-body .l2-btn.wide { border: 14px solid transparent; border-image: var(--skb) 36 fill / 14px / 0 stretch; background: none; box-shadow: none; padding: 4px 8px; }
 body[class*="skin-"] .sheet-body .ic-sec::after { content: ''; display: block; height: 14px; margin-top: 3px; background: var(--skl) center / contain no-repeat; }
 .ui-skin-pic { width: 46px; height: 46px; object-fit: contain; }
+
+/* 2.01 тихая выкладка: новый интерфейс готов — кнопка обновить (не мешает игре, через 15 с сжимается) */
+.upd-chip { position: absolute; z-index: 11; left: 50%; top: calc(env(safe-area-inset-top) + 64px); transform: translateX(-50%); max-width: 90%;
+  padding: 8px 14px; border-radius: 16px; border: 1px solid #d4a63c; background: rgba(20,16,10,.92); color: #ffe0a0; font: 13px inherit; font-family: inherit; }
+.upd-chip.upd-chip-small { left: auto; right: 8px; transform: none; padding: 6px 9px; font-size: 0; }
+.upd-chip.upd-chip-small::before { content: '🔄'; font-size: 16px; }
