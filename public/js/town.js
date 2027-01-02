@@ -312,7 +312,13 @@ window.Town = (() => {
     const k = await C.importKey('raw', key, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
     let bad = 0;
     for (let i = 0; i < h.prizes.length; i++) {
-      const z = h.prizes[i]; if (!z.num) continue;
+      const z = h.prizes[i];
+      if (z.vk) { // супер-джекпот и питомец: номер = HMAC(число, «неделя:ключ:0») из своего пула
+        const sg = toHex(await C.sign('HMAC', k, new TextEncoder().encode(`${h.id}:${z.vk}:0`)));
+        if (Number(BigInt('0x' + sg.slice(0, 12)) % BigInt(z.vp)) + 1 !== z.vn) bad++;
+        continue;
+      }
+      if (!z.num) continue;
       const total = z.main ? h.M : h.T;
       const sig = toHex(await C.sign('HMAC', k, new TextEncoder().encode(`${h.id}:${i}:${z.tr}`)));
       if (Number(BigInt('0x' + sig.slice(0, 12)) % BigInt(total)) + 1 !== z.num) bad++;
@@ -356,6 +362,7 @@ window.Town = (() => {
           • Приз нужно забрать за ${L.cfg.claimDays} дней — потом он переходит в следующий розыгрыш<br>
           • Без приза — 1 пыль удачи за каждые ${L.cfg.dustPer} билетов (лавка Фортуны)<br>
           • Клан удачи (кроме Академии героев): больше всего билетов у участников, у кого их ${L.cfg.clanMin}+ (нужно ${L.cfg.clanMembers} таких) — каждому из них ✨ и ларец</small></details>`);
+      { const sjB = L.sj ? `<div class="tw-banner pass"><b>💎 Супер-джекпот${L.sj.boost > 1 ? ` · 🔥 шанс ×${L.sj.boost} до розыгрыша` : ''}</b><small>${L.sj.list.map((x) => `${x.amt} GRAM — 1 на ${fmtN(x.one)}`).join(' · ')} обычных билетов. Разыгрывается не каждую неделю, только по обычным билетам</small></div>` : ''; const f = box.querySelector('.lot-fund'); if (sjB && f) f.insertAdjacentHTML('afterend', sjB); }
       // Отсчёт
       const left = box.querySelector('.lot-left'), end = Date.now() + L.left;
       left.textContent = fmtLeft(L.left); // окно ещё не на экране — первый раз пишем сразу

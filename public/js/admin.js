@@ -967,6 +967,10 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
           <label>подарков <input id="lotGifts" type="number" min="0" max="10" value="${L.set.gifts}" style="width:56px"></label>
           <label>по ⭐ <input id="lotStars" type="number" min="15" max="500" value="${L.set.giftStars}" style="width:64px"></label>
           <button class="btn primary" id="lotSave">Сохранить</button></div>
+        <div class="row"><label><input type="checkbox" id="lotSj" ${L.set.sj ? 'checked' : ''}> 💎 Супер-джекпот</label>
+          <small class="muted">${(L.sj || []).map(([a, N]) => `${a} GRAM — 1 на ${Math.round(N / (L.sjBoost || 1)).toLocaleString('ru-RU')}`).join(' · ')} обычных билетов. Сейчас обычных билетов: ${(L.M || 0).toLocaleString('ru-RU')}</small></div>
+        <div class="row"><b>Буст до розыгрыша: ×${L.sjBoost || 1}</b> ${[1, 2, 3, 5].map((b) => `<button class="btn${(L.sjBoost || 1) === b ? ' primary' : ''}" data-sjb="${b}">×${b}</button>`).join(' ')}
+          <small class="muted">Шанс растёт у всех одинаково, игрокам сразу объявляется, записывается в итоги. На следующей неделе — снова ×1.</small></div>
         <div class="row"><label><input type="checkbox" id="lotEarn" ${L.set.earn ? 'checked' : ''}> 📣 Рассылка ботом о бесплатном заработке</label>
           <button class="btn" data-ec="week" data-t="1">Проба: сводка</button> <button class="btn" data-ec="lot" data-t="1">Проба: лотерея</button>
           <button class="btn" data-ec="week">Разослать сводку всем сейчас</button></div>
@@ -977,10 +981,11 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
         ${L.hist.length ? `<h4>Прошлые розыгрыши</h4>${L.hist.map((h) => `<div><small>${esc(h.id)}: участников ${h.players}, билетов ${h.T}, разыграно ${h.won} из ${h.all}</small></div>`).join('')}` : ''}`;
       c.querySelector('#lotSave').onclick = async (e) => {
         e.stopPropagation();
-        const r = await api('lotterySet', { earn: $('lotEarn').checked, on: $('lotOn').checked, gram: $('lotGram').value, gifts: $('lotGifts').value, giftStars: $('lotStars').value });
+        const r = await api('lotterySet', { sj: $('lotSj').checked, earn: $('lotEarn').checked, on: $('lotOn').checked, gram: $('lotGram').value, gifts: $('lotGifts').value, giftStars: $('lotStars').value });
         toast(r.error || r.text, !!r.error); if (!r.error) drawEvents();
       };
       c.querySelectorAll('[data-ec]').forEach((b) => { b.onclick = async (e) => { e.stopPropagation(); if (!b.dataset.t && !confirm('Разослать сводку о заработке всем игрокам сейчас?')) return; const r = await api('earnCast', { kind: b.dataset.ec, test: !!b.dataset.t }); toast(r.error || r.text, !!r.error); }; });
+      c.querySelectorAll('[data-sjb]').forEach((b) => { b.onclick = async (e) => { e.stopPropagation(); if (+b.dataset.sjb > 1 && !confirm(`Включить буст супер-джекпота ×${b.dataset.sjb} до розыгрыша? Игрокам сразу уйдёт объявление`)) return; const r = await api('lotterySj', { boost: +b.dataset.sjb }); toast(r.error || r.text, !!r.error); if (!r.error) drawEvents(); }; });
       c.querySelectorAll('[data-lg]').forEach((b) => { b.onclick = async (e) => { e.stopPropagation(); const r = await api('lotteryGift', { uid: b.dataset.lg, id: b.dataset.id }); toast(r.error || r.text, !!r.error); if (!r.error) drawEvents(); }; });
       holder.replaceWith(c);
     });

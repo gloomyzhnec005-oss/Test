@@ -22,6 +22,9 @@ const CFG = {
   clanMin: 50, clanMembers: 3, clanDust: 30,
   // 31.12: питомец — только на самоцветные билеты. Номер тянется из max(самоцветных билетов, petPool): если выпал «пустой»
   // номер — питомца в эту неделю нет. Шанс одного билета — 1 из petPool (100 билетов = 2000 💎 → ~3%)
+  // 2.01: супер-джекпот — только обычные билеты. Номер тянется из max(обычных билетов, 1 : шанс / буст); попал в билеты — выигрыш.
+  // Шанс одного билета — буст / N. Буст (×1–5) включает администратор до розыгрыша; он виден всем и записан в итоги
+  sj: [[50, 500000], [30, 300000], [10, 100000]], sjBoostMax: 5,
   petPool: 3000, gemDust: 2, // + 1 пыль удачи за каждые 2 самоцветных билета (всем, выиграл или нет)
 };
 // Набор вещей: один на каждые 10 000 билетов недели (минимум один)
@@ -173,6 +176,23 @@ module.exports = function createLottery(d) {
     for (const uid of [...c.order]) { const pr = prof[uid]; if (!pr || pr.banned) { delete c.t[uid]; c.order = c.order.filter((u) => u !== uid); } }
     const { R, M, T } = ranges(c), list = prizeList(c), wins = {}, mainWin = new Set(), res = [];
     const carry = [];
+    // Супер-джекпот (2.01): честно, как питомец — номер HMAC(число, «неделя:sj<сумма>:0») из пула; попал в обычные билеты — выигрыш
+    const sjRes = [];
+    const boost = Math.max(1, Math.min(CFG.sjBoostMax, +c.sjBoost || 1));
+    if (S().lotSj !== false && M > 0) for (const [amt, N] of CFG.sj) {
+      try {
+        const pool = Math.max(M, Math.round(N / boost)), n = numOf(c.seed, c.id, `sj${amt}`, 0, pool);
+        const uid = n <= M ? ownerOf(c, R, n) : null, pr = uid && prof[uid];
+        const P = { ...P_GRAM(amt), name: `Супер-джекпот ${amt} GRAM`, icon: '💎', sj: true };
+        if (pr && /^tg/.test(uid) && !canPlay(uid, pr) && !mainWin.has(uid)) {
+          const pz = { id: `${c.id}:sj${amt}`, draw: c.id, ...P, num: n, at: Date.now(), until: Date.now() + CFG.claimDays * 864e5 };
+          const Lj = me(pr); Lj.prizes.unshift(pz); Lj.prizes.length = Math.min(Lj.prizes.length, 40);
+          wins[uid] = (wins[uid] || 0) + 1; mainWin.add(uid); // GRAM-приз у игрока уже есть — обычный GRAM ему не выпадет
+          sjRes.push({ ...P, num: n, uid, who: pr.name || 'Игрок', vk: `sj${amt}`, vp: pool, vn: n });
+          if (d.alert) d.alert(`💎 Лотерея: супер-джекпот ${amt} GRAM — ${pr.name || uid} (${uid}), буст ×${boost}`);
+        } else sjRes.push({ ...P, num: null, sjNum: n, vk: `sj${amt}`, vp: pool, vn: n });
+      } catch (e) { console.error('lottery sj', e); }
+    }
     for (let i = 0; i < list.length; i++) {
       const P = list[i], total = P.main ? M : T;
       let won = null;
@@ -194,6 +214,7 @@ module.exports = function createLottery(d) {
       if (P.kind === 'gold') st.carry.gold += P.amt; else if (P.kind === 'gems') st.carry.gems += P.amt;
       else if (P.kind === 'gram' || P.kind === 'gift') st.extra.push(clean(P));
     }
+    res.push(...sjRes); // после обычных призов — номера i обычных призов не сдвигаются (проверка)
     // Питомец недели — среди самоцветных билетов (честно: номер — HMAC(число, «неделя:pet:0»), см. verify)
     let pet = null;
     try {
@@ -208,9 +229,9 @@ module.exports = function createLottery(d) {
           const pz = { id: `${c.id}:pet`, draw: c.id, kind: 'pet', comp, name: `Питомец: ${X.name}`, icon: '🐾', num: M + n, at: Date.now(), until: Date.now() + CFG.claimDays * 864e5 };
           const Lp = me(pr); Lp.prizes.unshift(pz); Lp.prizes.length = Math.min(Lp.prizes.length, 40);
           wins[uid] = (wins[uid] || 0) + 1;
-          pet = { name: pz.name, icon: '🐾', kind: 'pet', num: M + n, uid, who: pr.name || 'Игрок' };
+          pet = { name: pz.name, icon: '🐾', kind: 'pet', num: M + n, uid, who: pr.name || 'Игрок', vk: 'pet', vp: pool, vn: n };
           res.push(pet);
-        } else res.push({ name: 'Питомец (только самоцветные билеты)', icon: '🐾', kind: 'pet', num: null, petNum: n, petPool: pool });
+        } else res.push({ name: 'Питомец (только самоцветные билеты)', icon: '🐾', kind: 'pet', num: null, petNum: n, petPool: pool, vk: 'pet', vp: pool, vn: n });
       }
     } catch (e) { console.error('lottery pet', e); }
     // Пыль удачи — всем без приза; «в шаге» — у кого без приза билет ближе всех к выигрышному (не дальше nearBy номеров)
@@ -246,7 +267,7 @@ module.exports = function createLottery(d) {
       }
     } catch (e) { console.error('lottery clan', e); }
     const h = { id: c.id, at: c.at, seed: c.seed, commit: c.commit, M, T, players: c.order.length, gold: Math.floor(c.gold), gems: Math.floor(c.gems), lucky,
-      prizes: res.map((r) => ({ name: r.name, icon: r.icon, art: r.art, kind: r.kind, main: !!r.main, num: r.num, tr: r.tr ?? null, who: r.who || null, carried: !!r.carried })) };
+      sjBoost: boost, prizes: res.map((r) => ({ name: r.name, icon: r.icon, art: r.art, kind: r.kind, main: !!r.main, num: r.num, tr: r.tr ?? null, who: r.who || null, carried: !!r.carried, sj: !!r.sj, vk: r.vk || null, vp: r.vp || null, vn: r.vn || null })) };
     st.hist.unshift(h); st.hist.length = Math.min(st.hist.length, 8);
     d.save();
     openWeek();
@@ -404,6 +425,7 @@ module.exports = function createLottery(d) {
       on: on(), why: canPlay(p.uid, pr), at: c.at, left: Math.max(0, c.at - Date.now()), id: c.id, commit: c.commit,
       players: c.order.length, tickets: tot, mine: { m: x.m, g: x.g, s: x.s || {} }, fund: { gold: Math.floor(c.gold), gems: Math.floor(c.gems) },
       sets, nextSet: sets < CFG.maxSets ? sets * CFG.setPer - tot : null, prizes: Object.values(sum),
+      sj: S().lotSj !== false ? { boost: Math.max(1, Math.min(CFG.sjBoostMax, +c.sjBoost || 1)), list: CFG.sj.map(([amt, N]) => ({ amt, one: Math.round(N / Math.max(1, Math.min(CFG.sjBoostMax, +c.sjBoost || 1))) })) } : null,
       day: { got: L.day === dayKey(), streak: L.day === dayKey() || L.day === dayKey(Date.now() - 864e5) ? (L.streak || 0) : 0, n: CFG.dayTicket, need: CFG.streakDays },
       buy: { gold: CFG.goldPrice, gem: CFG.gemPrice, goldLeft: CFG.goldWeek - (wk(L, 'bw').n), gemLeft: CFG.gemWeek - (wk(L, 'gw').n), cap: CFG.cap, gold0: pr.gold || 0, gems0: pr.gems || 0 },
       dust: L.dust, shop: SHOP.map((s) => ({ id: s.id, name: shopName(s), icon: s.icon, art: s.art, price: s.price, own: !!(s.once && (s.give.frame ? ownFrame(pr) : (pr.titles || []).includes(s.give.title))) })),
@@ -431,8 +453,15 @@ module.exports = function createLottery(d) {
     const pend = [];
     for (const [uid, pr] of Object.entries(prof)) for (const z of (pr.lot && pr.lot.prizes) || []) if ((z.kind === 'gift' && (z.manual || !z.claimed)) || (z.kind === 'gram' && !z.claimed)) if (!z.lost) pend.push({ uid, name: pr.name || uid, prize: z.name, kind: z.kind, claimed: !!z.claimed, manual: !!z.manual, until: z.until, id: z.id });
     return { at: c.at, id: c.id, players: c.order.length, tickets: Object.values(c.t).reduce((s, y) => s + y.m + y.g, 0), gold: Math.floor(c.gold), gems: Math.floor(c.gems),
-      prizes: prizeList(c).length, extra: c.extra.length, hist: st.hist.slice(0, 4).map((h) => ({ id: h.id, players: h.players, T: h.T, won: h.prizes.filter((z) => z.who).length, all: h.prizes.length })), pend };
+      prizes: prizeList(c).length, extra: c.extra.length, sjBoost: Math.max(1, +c.sjBoost || 1), sj: CFG.sj, M: ranges(c).M, hist: st.hist.slice(0, 4).map((h) => ({ id: h.id, players: h.players, T: h.T, won: h.prizes.filter((z) => z.who).length, all: h.prizes.length })), pend };
+  }
+  function sjBoost(x) {
+    const c = st.cur; if (!c || c.done) return { error: 'Недели нет' };
+    const b = Math.max(1, Math.min(CFG.sjBoostMax, Math.round(+x || 1)));
+    c.sjBoost = b; saveNow();
+    if (b > 1 && d.cast) d.cast(`🔥 Лотерея Фортуны: шанс супер-джекпота ×${b} до розыгрыша! Билеты — в Таверне`);
+    return { text: b > 1 ? `Буст супер-джекпота ×${b} до розыгрыша — объявлено всем` : 'Буст снят' };
   }
   function adminGiftDone(uid, id) { const pr = d.profiles()[uid]; const z = pr && pr.lot && pr.lot.prizes.find((q) => q.id === id); if (!z) return { error: 'Нет такого приза' }; z.manual = false; z.claimed = z.claimed || Date.now(); d.save(); return { text: 'Отмечено: подарок отправлен' }; }
-  return { act, add, giftGem, onKill, track, onDaily, draw, expire, verify, view, adminView, adminGiftDone, st, CFG, SHOP, nextDraw, saveNow };
+  return { act, add, giftGem, onKill, track, onDaily, draw, expire, verify, view, adminView, adminGiftDone, sjBoost, st, CFG, SHOP, nextDraw, saveNow };
 };
