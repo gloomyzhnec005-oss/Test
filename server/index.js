@@ -952,6 +952,7 @@ function isValidPayload(payload, beforePay = false) {
     if (pr && kind === 'step' && pr.stepBought) return false;
     if (pr && /^pass([1-9]|10)$/.test(kind) && meta.passTier(pr) >= +kind.slice(4)) return false;
     if (pr && /^whUp[2-5]$/.test(kind) && (pr.whLvl || 0) !== +kind[4] - 1) return false; // уровень склада — строго следующий
+    if (pr && /^ui_/.test(kind) && meta.canBuy(kind, pr)) return false; // стиль окон уже куплен
   }
   if (kind === 'gm') return !Trade.gmStarsOffer(id).error;
   if (kind === 'ord') return beforePay ? Orders.payable(id, uid) : Orders.known(id, uid); // оплата пришла после снятия — вернём на баланс
@@ -3991,6 +3992,7 @@ io.on('connection', (socket) => {
       ny: NY.pub(), // Новый год: декор, Санта, кнопка
       id: socket.id,
       myName: p.name, // свой ник — чат подсвечивает ответы мне
+      ui: ((getProfile(p.uid).cosm || {}).ui) || null, // стиль окон (server/meta.js COSMETICS.ui)
       stk: NY.stickersOf(getProfile(p.uid)), // свои новогодние стикеры (лавка Крампуса)
       ver: VERSION, // версия сервера: открытая со старой версии игра после обновления перезагружается сама
       tile: C.TILE,

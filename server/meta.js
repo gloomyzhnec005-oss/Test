@@ -35,7 +35,15 @@ const COSMETICS = {
     fortune: { name: 'Рамка Фортуны', grant: true }, // лотерея Фортуны: приз розыгрыша и лавка за пыль удачи (server/lottery.js)
     reborn: { name: 'Рамка Феникса', grant: true }, // «Перерождение» (админка); картинка — public/assets/ui/ava/reborn.webp
   },
+  // 2.01: стили окон (рамка, заголовок, кнопки, разделители — public/assets/ui/skin/<id>_*.webp, CSS body.skin-<id>).
+  // Цена — в GRAM (владелец), в ⭐ — столько же по курсу магазина (счёт ui_<id>: ⭐ или GRAM-баланс). Видны только владельцу
+  ui: {
+    eldmir: { name: 'Стиль окон «Эльдмир»', gram: 2 }, morgrat: { name: 'Стиль окон «Морграт»', gram: 5 },
+    aelion: { name: 'Стиль окон «Аэлион»', gram: 5 }, obsidian: { name: 'Стиль окон «Обсидиан»', gram: 5 },
+  },
 };
+// ⭐ за стиль окон: GRAM × STAR_K / курс (при 0.004 GRAM за ⭐: 2 GRAM = 750 ⭐, 5 GRAM = 1875 ⭐) — оплата GRAM-балансом даёт ровно gram
+const uiStars = (g) => Math.round((g / (Number(process.env.TON_PER_STAR) || 0.004)) * (Number(process.env.STAR_K) || 1.5));
 // Награда за вход 7 дней подряд: день — по Москве; пропустил день — серия начинается заново, после 7-го — по кругу
 const mskDay = (t = Date.now()) => new Date(t + 3 * 36e5).toISOString().slice(0, 10);
 const LOGIN_REWARDS = [
@@ -426,6 +434,7 @@ module.exports = function createMeta(deps) {
   // Можно ли купить особый товар (null — можно, иначе причина)
   function canBuy(kind, pr) {
     if (kind === 'step') return pr.stepBought ? 'Пакет «Первый шаг» уже куплен' : null;
+    if (/^ui_/.test(kind)) return ((pr.cosm && pr.cosm.owned) || []).includes('ui:' + kind.slice(3)) ? 'Этот стиль уже куплен' : null;
     if (kind !== 'starter') return null;
     if (pr.starterBought) return 'Набор новичка уже куплен';
     if (Date.now() > starterFrom(pr) + STARTER_MS) return 'Предложение для новичков закончилось';
@@ -439,8 +448,8 @@ module.exports = function createMeta(deps) {
   }
   function cosmView(pr) {
     const C2 = pr.cosm || { owned: [] };
-    return { gems: pr.gems || 0, cur: { name: C2.name || null, aura: C2.aura || null, frame: C2.frame || null },
-      list: Object.entries(COSMETICS).flatMap(([kind, L]) => Object.entries(L).filter(([id, c]) => !c.grant || C2.owned.includes(`${kind}:${id}`)).map(([id, c]) => ({ grant: !!c.grant, id: `${kind}:${id}`, kind, key: id, name: c.name, price: c.price || 0, gram: c.stars ? deps.gram.nano(c.stars) : 0,
+    return { gems: pr.gems || 0, cur: { name: C2.name || null, aura: C2.aura || null, frame: C2.frame || null, ui: C2.ui || null },
+      list: Object.entries(COSMETICS).flatMap(([kind, L]) => Object.entries(L).filter(([id, c]) => !c.grant || C2.owned.includes(`${kind}:${id}`)).map(([id, c]) => ({ grant: !!c.grant, id: `${kind}:${id}`, kind, key: id, name: c.name, price: c.price || 0, gram: c.gram ? c.gram * 1e9 : c.stars ? deps.gram.nano(c.stars) : 0, xtr: c.gram ? uiStars(c.gram) : 0,
         color: typeof c.color === 'number' ? '#' + c.color.toString(16).padStart(6, '0') : c.color || null, owned: C2.owned.includes(`${kind}:${id}`) }))) };
   }
   // Что видно другим: цвет имени и цвет сияния
@@ -534,6 +543,7 @@ module.exports = function createMeta(deps) {
       const [kind, id] = String(d.id || '').split(':'), c = COSMETICS[kind] && Object.hasOwn(COSMETICS[kind], id) ? COSMETICS[kind][id] : null;
       if (!c) return { error: 'Нет такого' };
       if (c.grant) return { error: 'Это не продаётся — только подарок основателям' };
+      if (kind === 'ui') return { error: 'Стиль окон — через оплату ⭐ или GRAM' };
       const C2 = (pr.cosm ??= { owned: [] });
       if (C2.owned.includes(d.id)) return { error: 'Уже куплено' };
       if (c.stars) { // за GRAM — с GRAM-баланса (server/trade.js)
@@ -1369,6 +1379,7 @@ module.exports = function createMeta(deps) {
   const PASS_GIFTS = [[5, 1, 0], [6, 3, 0], [7, 5, 0], [8, 7, 500], [9, 10, 1000], [10, 15, 2000]];
   // Покупки за Stars (зачисляются ботом после оплаты)
   function onPaid(kind, pr) {
+    if (/^ui_/.test(kind)) { const id = kind.slice(3), C2 = (pr.cosm ??= { owned: [] }); if (!COSMETICS.ui[id]) return false; if (!C2.owned.includes('ui:' + id)) C2.owned.push('ui:' + id); C2.ui = id; return true; }
     if (/^whUp[2-5]$/.test(kind)) { const lv = +kind[4] - 1; if ((pr.whLvl || 0) === lv) pr.whLvl = lv + 1; return true; }
     if (kind === 'ispin') pr.itemSpins = (pr.itemSpins || 0) + 1;
     else if (kind === 'ispin10') pr.itemSpins = (pr.itemSpins || 0) + 10;
@@ -1438,6 +1449,7 @@ module.exports = function createMeta(deps) {
     ispin: { title: 'Призыв предмета', description: 'Одна крутка призыва предметов', amount: SHOP.itemSpin.price },
     ispin10: { title: 'Призыв предметов ×10', description: 'Десять круток призыва предметов', amount: SHOP.itemSpin.price10 },
     ...Object.fromEntries(Object.entries(SHOP.gems).map(([k, g]) => [k, { title: `Самоцветы ×${g.gems}`, description: `${g.gems} самоцветов: 160 = призыв героя, 100 = призыв снаряжения`, amount: g.amount }])),
+    ...Object.fromEntries(Object.entries(COSMETICS.ui).map(([k, c]) => [`ui_${k}`, { title: c.name, description: 'Рамки окон, заголовки и кнопки в этом стиле — навсегда. Видно только вам', amount: uiStars(c.gram) }])),
     sub: { title: 'Подписка на 30 дней', description: '+15% опыта и золота, +3 лота в Торговом доме, больше сумка', amount: SHOP.sub.price },
     ...Object.fromEntries(WH_UPGRADES.filter((u) => u.stars).map((u) => [u.kind, { title: `Склад: уровень ${u.kind.slice(4)}`, description: '+50 ячеек склада навсегда', amount: u.stars }])),
   };

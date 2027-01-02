@@ -1930,3 +1930,19 @@ canvas.skin { object-fit: contain; }
   .cr-slot small { font-size: 11px; line-height: 13px; }
 }
 .bp-swap { overflow-wrap: normal; word-break: normal; }
+
+/* 2.01: стили окон (покупка навсегда, Внешний вид → Стиль окон). Класс body.skin-<id>, картинки — assets/ui/skin/<id>_*.webp.
+   Рамка — отдельным слоем поверх окна (не мешает нажатиям): углы целиком, верх растягивается, бока повторяются */
+body.skin-eldmir { --skf: url(../assets/ui/skin/eldmir_frame.webp); --skt: url(../assets/ui/skin/eldmir_title.webp); --skb: url(../assets/ui/skin/eldmir_btn.webp); --skl: url(../assets/ui/skin/eldmir_line.webp); --skc: #3a2410; --skh: 0 1px 1px rgba(255,240,200,.7); }
+body.skin-morgrat { --skf: url(../assets/ui/skin/morgrat_frame.webp); --skt: url(../assets/ui/skin/morgrat_title.webp); --skb: url(../assets/ui/skin/morgrat_btn.webp); --skl: url(../assets/ui/skin/morgrat_line.webp); --skc: #ffd0a0; }
+body.skin-aelion { --skf: url(../assets/ui/skin/aelion_frame.webp); --skt: url(../assets/ui/skin/aelion_title.webp); --skb: url(../assets/ui/skin/aelion_btn.webp); --skl: url(../assets/ui/skin/aelion_line.webp); --skc: #e6f0ff; }
+body.skin-obsidian { --skf: url(../assets/ui/skin/obsidian_frame.webp); --skt: url(../assets/ui/skin/obsidian_title.webp); --skb: url(../assets/ui/skin/obsidian_btn.webp); --skl: url(../assets/ui/skin/obsidian_line.webp); --skc: #f0dcff; }
+body[class*="skin-"] .sheet-card { position: relative; border-radius: 4px; border-color: transparent; padding: 20px 18px calc(18px + env(safe-area-inset-bottom)); }
+body[class*="skin-"] .sheet-card::after { content: ''; position: absolute; inset: -3px; pointer-events: none; z-index: 4;
+  border-style: solid; border-width: 40px 34px; border-image: var(--skf) 110 90 / 40px 34px / 0 stretch round; }
+body[class*="skin-"] .sheet-head { position: relative; z-index: 5; }
+body[class*="skin-"] #sheetTitle { display: inline-block; min-width: 55%; padding: 9px 30px 10px; text-align: center; color: var(--skc); text-shadow: var(--skh, 0 1px 3px #000, 0 0 6px rgba(0,0,0,.8));
+  background: var(--skt) center / 100% 100% no-repeat; }
+body[class*="skin-"] .sheet-body .l2-btn.wide { border: 14px solid transparent; border-image: var(--skb) 36 fill / 14px / 0 stretch; background: none; box-shadow: none; padding: 4px 8px; }
+body[class*="skin-"] .sheet-body .ic-sec::after { content: ''; display: block; height: 14px; margin-top: 3px; background: var(--skl) center / contain no-repeat; }
+.ui-skin-pic { width: 46px; height: 46px; object-fit: contain; }

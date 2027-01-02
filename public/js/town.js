@@ -16,6 +16,18 @@ window.Town = (() => {
   const NAV_TITLE = { '⚔️ Игра': 'play', '⚙️ Настройки': 'more', '🧙 Персонаж': 'hero', '🎒 Инвентарь': 'bag' };
   const PANEL_BG = { '🏟️': 'arena', '💀': 'survival', '🔨': 'smith', '🏛️': 'auction', '📦': 'warehouse', '⚔️': 'equip', '🧪': 'alchemy', '💠': 'runes', '🍺': 'tavern', '🛠️': 'alchemy', '📖': 'trainer', '📜': 'quests', '🎰': 'gacha', '🌀': 'teleport', '💎': 'store', '🛡️': 'clan', '🎟️': 'pass' };
   const LOT_TITLE = { '🎟️ Лотерея Фортуны': 1, '🎟️ Розыгрыш': 1 }; // свои картинка в заголовке и фон
+  // 2.01: стиль окон — body.skin-<id> (style.css). Примерка держится, пока открыто окно; закрыли — вернули купленный
+  window.UiSkin = window.UiSkin || (() => {
+    const IDS = ['eldmir', 'morgrat', 'aelion', 'obsidian'];
+    let mine = null;
+    const apply = (id) => { for (const k of IDS) document.body.classList.toggle('skin-' + k, k === id); };
+    const S = { preview: null,
+      set(id) { mine = IDS.includes(id) ? id : null; S.preview = null; apply(mine); },
+      try(id) { S.preview = IDS.includes(id) ? id : null; apply(S.preview || mine); } };
+    const sh = document.getElementById('sheet');
+    if (sh) new MutationObserver(() => { if (S.preview && sh.classList.contains('hidden')) S.try(null); }).observe(sh, { attributes: true, attributeFilter: ['class'] });
+    return S;
+  })();
   function open(title, body, cls = '') {
     const em = Object.keys(TITLE_ART).find((e) => title.startsWith(e + ' '));
     if (NAV_TITLE[title]) $('sheetTitle').innerHTML = `<img class="place-ic" src="assets/ui/nav_${NAV_TITLE[title]}.webp" alt="">` + title.slice(title.indexOf(' ') + 1);
@@ -998,6 +1010,8 @@ window.Town = (() => {
       gb.querySelector('button').onclick = () => giftPanel(); box.prepend(gb); }
     box.querySelector('#openWallet').onclick = () => walletPanel(0);
     box.querySelector('#openLooks').onclick = () => looksPanel();
+    { const ub = el('<div class="tw-banner pass has-art"><img class="tw-art" src="assets/ui/skin/aelion_frame.webp" alt=""><b>🖼️ Стили окон</b><small>Новые рамки окон, заголовки и кнопки — примерьте бесплатно, купите навсегда</small><button class="l2-btn">Смотреть</button></div>').firstElementChild;
+      ub.querySelector('button').onclick = () => looksPanel(); box.prepend(ub); }
     const cc = box.querySelector('#cardClaim');
     if (cc) cc.onclick = async () => { const r = await Bag.act('cardClaim'); toast(r.error || r.toast); if (window.Sfx) Sfx.play(r.error ? 'error' : 'reward'); storePanel(); };
     open('💎 Магазин', box);
@@ -1506,6 +1520,23 @@ window.Town = (() => {
     const C = r.cosm;
     const box = el(`<p class="sheet-hint">Видно всем игрокам: цвет имени и сияние под героем. Рамка — у вашего портрета. На силу не влияет. В каждом разделе две вещи за самоцветы (у вас ${C.gems} 💎), остальные — за GRAM из GRAM-кошелька.</p>`);
     const KIND = { name: 'Цвет имени', aura: 'Сияние под героем', frame: 'Рамка портрета' };
+    // 2.01: стили окон — примерка сразу меняет окна (до закрытия окна), покупка — ⭐ или GRAM, навсегда
+    { box.append(el(`<div class="ic-sec" id="lkUi">🖼️ Стиль окон</div><p class="sheet-hint">Рамки окон, заголовки и кнопки. Видно только вам. «Примерить» — посмотреть прямо сейчас</p>`));
+      for (const it of C.list.filter((x) => x.kind === 'ui')) {
+        const on = C.cur.ui === it.key;
+        const row = el(`<div class="tw-ev"><span class="tw-ev-i"><img class="ui-skin-pic" src="assets/ui/skin/${it.key}_frame.webp" alt=""></span><div><b>${it.name}</b><small>${it.owned ? (on ? '✔ Надето' : 'Куплено') : `${gfmt(it.gram)} GRAM · ${it.xtr} ⭐`}</small></div>
+          ${it.owned ? '' : '<button class="l2-btn ghost" data-try>Примерить</button>'}<button class="l2-btn" data-go>${!it.owned ? 'Купить' : on ? 'Снять' : 'Надеть'}</button></div>`).firstElementChild;
+        const tr = row.querySelector('[data-try]');
+        if (tr) tr.onclick = () => { const was = UiSkin.preview === it.key; UiSkin.try(was ? null : it.key); box.querySelectorAll('[data-try]').forEach((q) => { q.textContent = 'Примерить'; }); if (!was) tr.textContent = 'Вернуть'; if (!was) toast('Примерка: так будут выглядеть окна. Закроете окно — вернётся прежний'); };
+        row.querySelector('[data-go]').onclick = async () => {
+          if (!it.owned) return Pay.buy('ui_' + it.key, { toast, onPaid: async () => { const x = await Bag.act('cosmetics'); if (x.cosm) { UiSkin.set(x.cosm.cur.ui); looksPanel(x); } } });
+          const x = await Bag.act('cosmeticSet', { kind: 'ui', id: on ? null : it.key });
+          toast(x.error || x.toast); if (window.Sfx) Sfx.play(x.error ? 'error' : 'reward');
+          if (x.cosm) { UiSkin.set(x.cosm.cur.ui); looksPanel(x); }
+        };
+        box.append(row);
+      }
+    }
     for (const kind of ['name', 'aura', 'frame']) {
       box.append(el(`<div class="ic-sec">${KIND[kind]}</div>`));
       for (const it of C.list.filter((x) => x.kind === kind)) {
