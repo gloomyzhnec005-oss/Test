@@ -10,7 +10,7 @@
 // 30.12: автофарм тоже даёт искры — «автоискры»: 0,25 за минуту боя на автобое, до 120 в день; их доля в выплате —
 // не больше 0,1 GRAM за день (0,7 за неделю), остаток остаётся в фонде. Пополнение фонда доходом игры: в понедельник
 // st.pct % чистого дохода прошлой недели (econWeek из server/index.js) добавляется к фонду новой недели.
-module.exports = function createSparks({ store, getProfile, notifyUid, grantGram, friends, log, alert, econWeek }) {
+module.exports = function createSparks({ store, getProfile, notifyUid, grantGram, friends, log, alert, econWeek, towerWeek }) {
   const CFG = {
     dayBase: 150, weekBase: 750, // обычные искры: минута боя = 1
     dayBonus: 150, weekBonus: 750, // бонус опасного данжа
@@ -18,6 +18,8 @@ module.exports = function createSparks({ store, getProfile, notifyUid, grantGram
     lowGap: 5, // монстр ниже героя больше чем на 5 уровней — искр нет
     minWeek: 60, shareCap: 0.05, perVictimDay: 2, victimGap: 5,
     autoMin: 0.25, dayAuto: 120, weekAuto: 840, autoGramDay: 0.1, // автофарм
+    // 2.01 (опрос): 10% фонда — топ-5 Башни недели (лучший этаж, от 20-го; при равенстве — кто раньше). Делёж 40/25/15/10/10%
+    tower: { pct: 0.1, minF: 20, share: [0.4, 0.25, 0.15, 0.1, 0.1] },
   };
   const st = store.readJSON('sparks.json', null) || {};
   st.budget ??= 0; st.carry ??= 0; st.minLv ??= 15; st.ageDays ??= 7; st.res ??= []; st.maxOne ??= 0; st.minPay ??= 0; st.pct ??= 0; st.add ??= 0;
@@ -135,14 +137,29 @@ module.exports = function createSparks({ store, getProfile, notifyUid, grantGram
     const out = list.map((x) => ({ ...x, gram: Math.floor((g.get(x.uid) || 0) * 100) / 100 })).filter((x) => x.gram >= min).sort((a, b) => b.n - a.n);
     return { list: out, paid: r2(out.reduce((a, x) => a + x.gram, 0)) };
   }
+  // Топ Башни недели: те же условия, что и для искр (не в бане, уровень, возраст аккаунта)
+  function towerTop(wk, total = pool()) {
+    if (!towerWeek || !(total > 0)) return [];
+    const T = CFG.tower, part = total * T.pct, out = [];
+    for (const x of towerWeek(wk)) {
+      if (out.length >= T.share.length || x.f < T.minF) break;
+      const pr = getProfile(x.uid);
+      if (!pr || pr.banned || !pr.created || Date.now() - pr.created < st.ageDays * 864e5) continue;
+      const g = r2(part * T.share[out.length]);
+      if (g > 0) out.push({ uid: x.uid, f: x.f, place: out.length + 1, gram: g });
+    }
+    return out;
+  }
+  const sPool = () => r2(pool() - towerTop(cur().wk).reduce((a, x) => a + x.gram, 0)); // фонд искр без доли Башни
   function closeWeek() {
     if (!st.wk || !st.w || st.res.some((r) => r.wk === st.wk)) return;
     const total = pool();
     if (!(st.budget > 0)) return; // фонд выключен — ничего не платим (искры этой недели не копились)
     const ws = Object.entries(st.w).map(([uid, x]) => ({ uid, n: sumOf(x), b: x.b || 0, x: x.x || 0, a: Math.floor(x.a || 0) }))
       .filter((x) => { const pr = getProfile(x.uid); return pr && !pr.banned; });
-    const { list, paid } = split(total, ws);
-    const r = { wk: st.wk, at: Date.now(), budget: st.budget, add: st.add || 0, pool: total, paid, n: list.length, list: list.map((x) => ({ uid: x.uid, name: nameOf(x.uid), n: x.n, b: x.b, x: x.x, a: x.a, gram: x.gram })) };
+    const tw = towerTop(st.wk), twPaid = r2(tw.reduce((a, x) => a + x.gram, 0));
+    const { list, paid: sPaid } = split(r2(total - twPaid), ws), paid = r2(sPaid + twPaid);
+    const r = { wk: st.wk, at: Date.now(), budget: st.budget, add: st.add || 0, pool: total, paid, n: list.length, tower: tw.map((x) => ({ ...x, name: nameOf(x.uid) })), list: list.map((x) => ({ uid: x.uid, name: nameOf(x.uid), n: x.n, b: x.b, x: x.x, a: x.a, gram: x.gram })) };
     st.carry = r2(Math.min(st.budget + (st.add || 0), total - paid)); // нераздачу — на следующую неделю, но не больше суммы недели
     // Доля дохода игры на новую неделю: st.pct % чистого дохода закрытой недели (выплаты Искр в расходы не входят — это и есть фонд)
     try { const e = econWeek ? econWeek(r.wk) : null; r.econ = e; st.add = e && st.pct > 0 ? r2(Math.max(0, e.net) * st.pct / 100) : 0; } catch (err) { console.error('sparks econ', err); st.add = 0; }
@@ -152,13 +169,17 @@ module.exports = function createSparks({ store, getProfile, notifyUid, grantGram
       try { grantGram(x.uid, x.gram, `Искры недели (с ${r.wk}): ${x.n} ✨`); } catch (e) { console.error('sparks pay', e); }
       notifyUid(x.uid, `✨ Искры недели: за ${x.n} искр вам начислено ${x.gram} GRAM на GRAM-кошелёк (меню → 💎 GRAM). Вывести можно через 3 дня, тратить в игре — сразу`);
     }
+    for (const x of tw) {
+      try { grantGram(x.uid, x.gram, `Башня недели (с ${r.wk}): ${x.place} место, ${x.f} этаж`); } catch (e) { console.error('sparks tower pay', e); }
+      notifyUid(x.uid, `🗼 Башня недели: ${x.place} место (${x.f} этаж) — ${x.gram} GRAM из фонда Искр на GRAM-кошелёк. Вывести можно через 3 дня`);
+    }
     log(`Искры недели ${r.wk}: фонд ${total} GRAM, выплачено ${paid} GRAM, игроков ${r.n}, перенос ${st.carry}`);
     if (alert) alert(`✨ Искры недели ${r.wk}: выплачено ${paid} GRAM, игроков ${r.n} (админка → Ивенты)`);
   }
   // Сколько получит игрок, если неделя закончится сейчас
   function estimate(uid) {
     const ws = Object.entries(cur().w).map(([u, x]) => ({ uid: u, n: sumOf(x), a: Math.floor(x.a || 0) }));
-    const { list } = split(pool(), ws);
+    const { list } = split(sPool(), ws);
     const mine = list.find((x) => x.uid === uid);
     return { gram: mine ? mine.gram : 0, players: list.length };
   }
@@ -168,9 +189,10 @@ module.exports = function createSparks({ store, getProfile, notifyUid, grantGram
     // Сколько стоит час ручного боя сейчас (≈60 искр): разница оценки с +60 искрами
     let hour = 0;
     try { const ws = Object.entries(s.w).map(([u, x]) => ({ uid: u, n: sumOf(x) + (u === p.uid ? 60 : 0), a: Math.floor(x.a || 0) })); if (!s.w[p.uid]) ws.push({ uid: p.uid, n: 60, a: 0 });
-      const m = split(pool(), ws).list.find((x) => x.uid === p.uid); hour = r2(Math.max(0, (m ? m.gram : 0) - e.gram)); } catch { /* оценка — не главное */ }
+      const m = split(sPool(), ws).list.find((x) => x.uid === p.uid); hour = r2(Math.max(0, (m ? m.gram : 0) - e.gram)); } catch { /* оценка — не главное */ }
     return { on: on(), pool: pool(), add: st.add || 0, budget: st.budget, endsAt: weekEnds(), why: why(p), cfg: { ...CFG, minLv: st.minLv, ageDays: st.ageDays, maxOne: st.maxOne, minPay: st.minPay },
-      day: { b: d.b, x: d.x, a: Math.floor(d.a || 0) }, week: { b: w.b, x: w.x, a: Math.floor(w.a || 0) }, est: e.gram, players: e.players, hour };
+      day: { b: d.b, x: d.x, a: Math.floor(d.a || 0) }, week: { b: w.b, x: w.x, a: Math.floor(w.a || 0) }, est: e.gram, players: e.players, hour,
+      tower: on() ? towerTop(s.wk).map((x) => ({ place: x.place, f: x.f, gram: x.gram, name: nameOf(x.uid), me: x.uid === p.uid })) : [] };
   }
   const listItem = () => (on() ? { id: 'sparks', icon: '✨', name: 'Искры недели', short: `Фонд ${pool()} GRAM делится между всеми, кто играл`, start: 0, end: weekEnds(), live: true } : null);
   function adminView() {

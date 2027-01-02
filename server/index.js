@@ -1471,7 +1471,10 @@ function econWeek(wk) {
 }
 const Sparks = require('./sparks')({ store, getProfile: (uid) => getProfile(uid), notifyUid: (uid, t) => notifyUid(uid, t),
   grantGram: (uid, gram, text) => Trade.grant(uid, Math.round(gram * 1e9), 'sparks', text), friends: (a, b) => pkFriends(a, b),
-  log: (t) => admin.log('event', t), alert: (t) => adminAlert(t), econWeek: (wk) => econWeek(wk) });
+  log: (t) => admin.log('event', t), alert: (t) => adminAlert(t), econWeek: (wk) => econWeek(wk),
+  // 2.01: недельный топ Башни (лучший этаж недели) — его доля фонда Искр
+  towerWeek: (wk) => Object.entries(profiles).map(([uid, pr]) => { const t = pr.tower || {}; return { uid, f: t.wk === wk ? t.wkBest || 0 : t.pwk === wk ? t.pwkBest || 0 : 0, at: t.wk === wk ? t.wkAt || 0 : t.pwkAt || 0 }; })
+    .filter((x) => x.f > 0).sort((a, b) => b.f - a.f || a.at - b.at) });
 admin.ctx.sparks = Sparks;
 // Ивенты (server/events.js): каталог, запуск из админки, рейтинги и награды; события игры приходят через Q.track
 const Events = require('./events')({ store, I, X: MOBX, getProfile: (uid) => getProfile(uid), notifyUid: (uid, t) => notifyUid(uid, t),

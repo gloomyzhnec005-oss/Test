@@ -1378,6 +1378,14 @@
           • Участвуют герои с ${c.minLv} уровня и аккаунты старше ${c.ageDays} дней, минимум ${c.minWeek} искр за неделю.<br>
           • Один кошелёк — один аккаунт: вывести GRAM на кошелёк, привязанный к другому аккаунту, нельзя.${r.add ? `<br>• Фонд растёт вместе с игрой: в нём ${r.add} GRAM из доходов игры прошлой недели.` : ''}<br>
           • GRAM приходят на GRAM-кошелёк (меню → 💎 GRAM): тратить в игре — сразу, вывести — через 3 дня.</small>`;
+        // 2.01: топ Башни недели — 10% фонда пятёрке лучших (от 20 этажа)
+        if (r.on && c.tower) {
+          const T = c.tower, sec = document.createElement('div');
+          sec.innerHTML = `<div class="ic-sec">🗼 Башня недели — ${Math.round(T.pct * 100)}% фонда</div>
+            <small>Пятёрке лучших по этажу за неделю (от ${T.minF} этажа): ${T.share.map((x) => Math.round(x * 100) + '%').join(' / ')} от этой доли. При равенстве — кто раньше.</small>
+            ${(r.tower || []).length ? r.tower.map((x) => `<div class="tw-ev"><div><b>${x.place}. ${x.me ? '⭐ ' : ''}${String(x.name).replace(/[&<>"]/g, '')}</b><small>${x.f} этаж · ≈ ${String(x.gram).replace('.', ',')} GRAM</small></div></div>`).join('') : '<small>Пока никто не поднялся до нужного этажа</small>'}`;
+          box.append(sec);
+        }
         Town.open('✨ Искры недели', box);
       };
       window.openSparks = openSparks;

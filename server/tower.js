@@ -34,7 +34,7 @@ module.exports = function createTower(dep) {
   const moKey = (t = Date.now()) => msk(t).toISOString().slice(0, 7);
   const my = (pr) => {
     const t = (pr.tower ??= { max: 0, wk: null, wkBest: 0, day: null, tries: 0 });
-    if (t.wk !== weekKey()) { t.wk = weekKey(); t.wkBest = 0; }
+    if (t.wk !== weekKey()) { t.pwk = t.wk; t.pwkBest = t.wkBest || 0; t.pwkAt = t.wkAt || 0; t.wk = weekKey(); t.wkBest = 0; t.wkAt = 0; } // прошлая неделя — для топа Искр
     if (t.mo !== moKey()) { t.mo = moKey(); t.moBest = 0; t.moAt = 0; t.moMile = 0; } // новый месяц — рейтинг и рубежи с нуля
     if (t.day !== dayKey()) { t.day = dayKey(); t.tries = 0; }
     return t;
@@ -82,7 +82,7 @@ module.exports = function createTower(dep) {
   function reward(o, pr, f) {
     const t = my(pr);
     if (dep.ev) try { dep.ev(o.uid, f); } catch (e) { console.error('tower ev', e); } // ивент «Штурм башни»
-    t.wkBest = Math.max(t.wkBest, f);
+    if (f > t.wkBest) { t.wkBest = f; t.wkAt = Date.now(); }
     t.max = Math.max(t.max || 0, f);
     if (f <= t.moBest) return ''; // этот этаж в этом месяце уже пройден — наград нет
     t.moBest = f; t.moAt = Date.now();
