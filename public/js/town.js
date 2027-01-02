@@ -1252,7 +1252,7 @@ window.Town = (() => {
 
   // ---------- Кузница: ковка по чертежам (12.12). Слева — что получится, справа — всё нужное: есть — светится, нет — тусклый ----------
   const WORLD_IN = { 1: 'Эльдмире', 2: 'Морграте', 3: 'Аэлионе', 4: 'Нордхальме' };
-  let crStones = 0, bpPick = null; // камни удачи к ковке, выбранный чертёж
+  let crStones = 0, bpPick = null, bpF = 'all'; // камни удачи к ковке, выбранный чертёж, фильтр списка (2.01)
   async function bpBody(pickId) {
     const box = document.createElement('div');
     await Bag.refresh();
@@ -1268,7 +1268,12 @@ window.Town = (() => {
     }
     box.insertAdjacentHTML('beforeend', `<p class="sheet-hint">Вещи куются по чертежам. Чертёж и ресурсы падают в данжах, чертежи бывают в печатях снаряжения и ларцах. Куют в кузнице мира чертежа · 💰 ${r.gold.toLocaleString('ru-RU')}</p>`);
     if (!r.list.length) { box.insertAdjacentHTML('beforeend', soon('Чертежей пока нет. Они падают с монстров данжей — чаще с «жёлтых», полубоссов и боссов.')); return box; }
-    const rec = r.list.find((x) => x.id === bpPick) || r.list[0];
+    // 2.01: фильтр списка — все / можно выковать / комплекты / по мирам; в строке — сколько не хватает
+    const miss = (x) => x.mats.filter((m) => m.have < m.need).length + (r.gold >= x.gold ? 0 : 1);
+    const FL = [['all', 'Все'], ['ok', '✔ Можно'], ['set', 'Комплекты'], ...[1, 2, 3, 4].filter((t) => r.list.some((x) => x.tier === t)).map((t) => [`t${t}`, `Мир ${ROMAN[t]}`])];
+    if (!FL.some(([k]) => k === bpF)) bpF = 'all';
+    const shown = r.list.filter((x) => bpF === 'all' || (bpF === 'ok' ? x.ok : bpF === 'set' ? x.set : x.tier === +bpF.slice(1)));
+    const rec = r.list.find((x) => x.id === bpPick) || shown[0] || r.list[0];
     bpPick = rec.id;
     const slot = (inner, ok, label, cls = '') => `<div class="cr-slot ${ok ? 'ok' : 'no'} ${cls}"><div class="cr-cell">${inner}</div><small>${label}</small></div>`;
     const need = rec.mats.map((m) => slot(Bag.cell({ ...m, n: 1 }), m.have >= m.need, `${m.name} <b>${m.have}/${m.need}</b>${m.have < m.need ? `<button type="button" class="bp-swap" data-bid="${m.mat}" data-bidn="${m.need - m.have}">📜 Заказать</button>` : ''}${m.src ? `<i class="bp-src">${m.src}</i>` : ''}${m.rswap && m.have < m.need ? `<button type="button" class="bp-swap" data-rto="${m.rswap.to}" data-rfrom="${m.rswap.from}" ${m.rswap.have >= m.rswap.n && r.gold >= m.rswap.gold ? '' : 'disabled'}>🔄 Обмен: ${m.rswap.n} × «${m.rswap.fromName}» → ${m.rswap.get} (у вас ${m.rswap.have}) + 💰 ${m.rswap.gold.toLocaleString('ru-RU')}</button>` : ''}${m.swap && m.have < m.need ? `<button type="button" class="bp-swap" data-swap="${m.swap.to}" ${m.swap.have >= m.swap.n && r.gold >= m.swap.gold ? '' : 'disabled'}>🔄 Обмен: ${m.swap.n} × «${m.swap.from}» (у вас ${m.swap.have}) + 💰 ${m.swap.gold.toLocaleString('ru-RU')}</button>` : ''}`));
@@ -1304,10 +1309,14 @@ window.Town = (() => {
       Bag.card(out.result, []); reload();
     };
     box.append(view);
-    box.insertAdjacentHTML('beforeend', '<div class="ic-sec">Ваши чертежи</div>');
-    const list = el(`<div class="cr-list">${r.list.map((x) => `<button data-r="${x.id}" class="cr-row ${x.id === rec.id ? 'on' : ''} ${x.ok && x.here ? 'can' : ''}">
+    box.insertAdjacentHTML('beforeend', `<div class="ic-sec">Ваши чертежи · ${r.list.length}</div>`);
+    const fbar = el(`<div class="cr-filter">${FL.map(([k, t]) => `<button type="button" data-f="${k}" class="${k === bpF ? 'on' : ''}">${t} <i>${k === 'all' ? r.list.length : r.list.filter((x) => (k === 'ok' ? x.ok : k === 'set' ? x.set : x.tier === +k.slice(1))).length}</i></button>`).join('')}</div>`);
+    fbar.onclick = (e) => { const b = e.target.closest('[data-f]'); if (!b) return; bpF = b.dataset.f; reload(); };
+    box.append(fbar);
+    if (!shown.length) box.insertAdjacentHTML('beforeend', soon('Здесь пусто'));
+    const list = el(`<div class="cr-list">${shown.map((x) => `<button data-r="${x.id}" class="cr-row ${x.id === rec.id ? 'on' : ''} ${x.ok && x.here ? 'can' : ''}">
         ${Bag.cell({ ...x.mats[0], id: x.id, cat: 'mat', mat: x.id, bpCat: x.cat, bpTpl: x.tpl, rar: x.rar, color: x.color, icon: x.icon, set: x.set, n: x.n, tier: x.tier }, 'other').replace(/^<button/, '<span').replace(/<\/button>$/, '</span>')}<div><b>${x.name}</b>
-        <small><i style="color:${x.color}">${x.rarName}</i> · ${x.slotName} · ${ROMAN[x.tier]} · 🎲 ${Math.round(x.chance * 100)}%${x.ok ? (x.here ? ' · ✔ можно выковать' : ` · ✔ ковать в ${WORLD_IN[x.tier]}`) : ''}</small></div></button>`).join('')}</div>`).firstElementChild;
+        <small><i style="color:${x.color}">${x.rarName}</i> · ${x.slotName} · ${ROMAN[x.tier]} · 🎲 ${Math.round(x.chance * 100)}%${x.set ? ' · 🧩 комплект' : ''}${x.ok ? (x.here ? ' · ✔ можно выковать' : ` · ✔ ковать в ${WORLD_IN[x.tier]}`) : ` · не хватает: ${miss(x)}`}</small></div></button>`).join('')}</div>`).firstElementChild;
     list.onclick = async (e) => { const b = e.target.closest('[data-r]'); if (!b) return; crStones = 0; await reload(b.dataset.r); $('sheetBody').scrollTo({ top: 0, behavior: 'smooth' }); };
     box.append(list);
     box.insertAdjacentHTML('beforeend', `<p class="sheet-hint">Ковка может не удаться — тогда чертёж остаётся, а половина ресурсов и золото сгорают. Выкованную вещь можно продать в Торговом доме. Ресурсы данжей падают только в своём данже, осколки — от разбора вещей.</p>`);

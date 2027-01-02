@@ -1903,3 +1903,10 @@ canvas.skin { object-fit: contain; }
 .tw-banner details small { display: block; margin-top: 3px; }
 .tw-banner summary { cursor: pointer; font-size: 12px; opacity: .8; margin-top: 4px; }
 .chat-vip { color: #ffd46a; font-weight: 700; margin-right: 3px; }
+/* 2.01: фильтр чертежей в кузнице */
+.cr-filter { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+.cr-filter button { min-height: 36px; padding: 6px 12px; border-radius: 18px; border: 1px solid #4a3b26; background: #1a1612; color: #c8b890; font-family: inherit; font-size: 13px; }
+.cr-filter button.on { border-color: #d4a63c; background: #3a2c12; color: #ffd36a; }
+.cr-filter i { font-style: normal; opacity: .7; }
+.cr-row { min-height: 52px; }
+.bp-swap { min-height: 30px; padding: 5px 8px; }

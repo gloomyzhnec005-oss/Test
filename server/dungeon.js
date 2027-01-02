@@ -985,10 +985,16 @@ module.exports = function createDungeons(d) {
       if (t) telegraph(b, t.x, t.y, 150, 2200, 0xb070ff, (p) => hit(b, p, 2.2, Date.now()), 'Удар печати');
     }
   }
-  // Награда за Стража: каждому в группе — чертёж (1% миф., 9% древн., 20% лег., 30% эпич., 40% редк.), редкие ресурсы, 0,3% — готовая вещь
-  const SEAL_RAR = [['mythic', 0.01], ['ancient', 0.09], ['legendary', 0.2], ['epic', 0.3], ['rare', 0.4]];
+  // Награда за Стража: каждому в группе — чертёж мира Чертога (или мира ниже, см. SEAL_RAR), редкие ресурсы, 0,3% — готовая вещь
+  // 2.01: чертёж — мира Чертога (или мира ниже), а не любой: раньше в IV мире 40% чертежей были I мира, а III–IV — только 10%
+  const SEAL_RAR = {
+    1: [['epic', 0.3], ['rare', 0.7]],
+    2: [['ancient', 0.08], ['legendary', 0.42], ['epic', 0.5]],
+    3: [['mythic', 0.02], ['ancient', 0.68], ['legendary', 0.3]],
+    4: [['mythic', 0.04], ['ancient', 0.96]],
+  };
   const RAR_TIER = { rare: 1, epic: 2, legendary: 2, ancient: 3, mythic: 4 };
-  function rollSealRar() { let r = Math.random(); for (const [k, c] of SEAL_RAR) { if (r < c) return k; r -= c; } return 'rare'; }
+  function rollSealRar(tier) { let r = Math.random(); const T = SEAL_RAR[Math.max(1, Math.min(4, tier))]; for (const [k, c] of T) { if (r < c) return k; r -= c; } return T[T.length - 1][0]; }
   function rewardSeal(m) {
     const z = world.byId.get(m.zone), run = z && sealRuns.get(z.sealRun);
     const tier = (z && z.tier) || 1, uids = new Set([...(run ? run.members : []), ...Object.keys(m.contrib || {})]);
@@ -997,7 +1003,7 @@ module.exports = function createDungeons(d) {
       const pr = d.getProfile(uid), p = [...players.values()].find((o) => o.uid === uid) || null;
       if (!p || p.zone !== m.zone) { if (!((m.contrib || {})[uid] > 0)) continue; } // ушедшие без урона — без награды
       const cls = I.classOf(p ? p.heroId : (pr.heroes || [])[0]);
-      const rar = rollSealRar(), bt = RAR_TIER[rar];
+      const rar = rollSealRar(tier), bt = RAR_TIER[rar];
       const mats = {}, items = [];
       const bp = I.rollBlueprint(bt, rar, Math.random() < 0.35, cls) || I.rollBlueprint(bt, rar, false, cls);
       if (bp) mats[bp] = 1;
