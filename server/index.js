@@ -2122,6 +2122,19 @@ setInterval(() => {
     }
   }
 }, 30 * 60e3).unref();
+// 2.01: через 3 дня после начала сезона — напомнить тем, у кого в прошлом сезоне был платный орден, а в этом ещё нет (один раз за сезон)
+setInterval(() => {
+  const now = Date.now(), st = meta.passStarts(), s = meta.passSeason();
+  if (now - st < 3 * 864e5 || now - st > 6 * 864e5) return;
+  for (const [uid, pr] of Object.entries(profiles)) {
+    if (!uid.startsWith('tg') || !pr.pass || pr.passRem === s) continue;
+    const had = pr.pass.season !== s ? pr.pass.tier || 0 : pr.pass.had || 0;
+    if (!had || meta.passTier(pr)) continue;
+    pr.passRem = s;
+    const txt = '🎖️ Новый сезон орденов идёт уже 3 дня. Прошлый орден закончился вместе с сезоном — новый можно купить в Магазине, все награды сезона впереди';
+    if (!Push.send(uid, 'passNew', txt)) notifyUid(uid, txt);
+  }
+}, 60 * 60e3).unref();
 // ---------- Рейтинги: уровень, сила, кланы, мировые боссы за неделю (кэш на 2 минуты) ----------
 const Ranks = (() => {
   const weekNo = () => Math.floor((Date.now() + 3 * 36e5 - Date.UTC(2024, 0, 1)) / (7 * 864e5)); // неделя по МСК, с понедельника

@@ -110,8 +110,27 @@ let relAtFn = () => 0; // задаётся в createMeta (deps.relAt)
 const relAt = () => relAtFn() || 0;
 const SEASON_MS = SHOP.pass.days * DAY;
 const CARRY_MS = 7 * DAY; // куплен за 7 дней до конца сезона — действует и весь следующий
-const passSeason = (t = Date.now()) => { const r = relAt(); return r && t >= r ? 1000 + Math.floor((t - r) / SEASON_MS) : Math.floor(t / SEASON_MS); };
-const passEnds = (t = Date.now()) => { const r = relAt(); if (r && t >= r) return r + (Math.floor((t - r) / SEASON_MS) + 1) * SEASON_MS; const e = (Math.floor(t / SEASON_MS) + 1) * SEASON_MS; return r && r > t ? Math.min(e, r) : e; };
+// 2.01.2027: с 1 февраля сезон = календарный месяц по МСК (id = год*12 + месяц). Сезон, что идёт сейчас, тянется до 1.02 00:00 МСК
+// (короткий «огрызок» старого 30-дневного сезона до 1.02 не начинается)
+const MON0 = Date.UTC(2027, 0, 31, 21, 0), STUB = 15 * DAY;
+const mskYM = (t) => { const d = new Date(t + 3 * 36e5); return [d.getUTCFullYear(), d.getUTCMonth()]; };
+const monStart = (y, m) => Date.UTC(y, m, 1) - 3 * 36e5;
+const oldK = (t, r) => { let k = Math.floor((t - r) / SEASON_MS); if (k > 0 && r + k * SEASON_MS > MON0 - STUB) k--; return k; };
+const passSeason = (t = Date.now()) => {
+  if (t >= MON0) { const [y, m] = mskYM(t); return y * 12 + m; }
+  const r = relAt(); return r && t >= r ? 1000 + oldK(t, r) : Math.floor(t / SEASON_MS);
+};
+const passEnds = (t = Date.now()) => {
+  if (t >= MON0) { const [y, m] = mskYM(t); return monStart(y, m + 1); }
+  const r = relAt();
+  if (r && t >= r) { const e = r + (oldK(t, r) + 1) * SEASON_MS; return e > MON0 - STUB ? MON0 : e; }
+  const e = (Math.floor(t / SEASON_MS) + 1) * SEASON_MS; return r && r > t ? Math.min(e, r) : e;
+};
+const passStarts = (t = Date.now()) => {
+  if (t >= MON0) { const [y, m] = mskYM(t); return monStart(y, m); }
+  const r = relAt(); return r && t >= r ? r + oldK(t, r) * SEASON_MS : Math.floor(t / SEASON_MS) * SEASON_MS;
+};
+const nextSeason = () => passSeason(passEnds() + 1);
 // Множитель ресурсов и чертежей премиум-наград по ордену (14.12) — по цене ордена; мифических чертежей на 30 уровне: Дракон 1, Вечность 2
 const ORDER_K = { 1: 1, 2: 1, 3: 1, 4: 2, 5: 2, 6: 3, 7: 3, 8: 4, 9: 5, 10: 6 };
 const PASS_MYTH = (tier) => (tier >= 10 ? 2 : tier >= 9 ? 1 : 0);
@@ -131,7 +150,8 @@ function passOf(pr) {
   if (!pr.pass || pr.pass.season !== s) {
     // Орден, купленный за последние 7 дней сезона, переходит и на следующий сезон
     const c = pr.pass && pr.pass.carry && pr.pass.carry.season === s ? pr.pass.carry.tier : 0;
-    pr.pass = { season: s, xp: 0, tier: c, free: [], prem: [] };
+    const had = pr.pass && pr.pass.season !== s ? pr.pass.tier || 0 : 0; // для напоминания «новый сезон» (index.js)
+    pr.pass = { season: s, xp: 0, tier: c, free: [], prem: [], had };
   }
   if (pr.pass.tier === undefined) pr.pass.tier = pr.pass.premium ? 2 : 0; // старый «премиум» за 300 ⭐ = Серебряный орден
   return pr.pass;
@@ -1352,7 +1372,7 @@ module.exports = function createMeta(deps) {
     else if (/^pass([1-9]|10)$/.test(kind)) {
       const was = passOf(pr).tier;
       passOf(pr).tier = Math.max(was, +kind.slice(4));
-      if (passEnds() - Date.now() < CARRY_MS) passOf(pr).carry = { season: passSeason() + 1, tier: passOf(pr).tier };
+      if (passEnds() - Date.now() < CARRY_MS) passOf(pr).carry = { season: nextSeason(), tier: passOf(pr).tier };
       // Старшие ордена: печати снаряжения и кристаллы при первом получении в сезоне (за каждую новую ступень)
       for (const [t, spins, gems] of PASS_GIFTS) if (passOf(pr).tier >= t && was < t) { pr.itemSpins = (pr.itemSpins || 0) + spins; pr.gems = (pr.gems || 0) + gems; }
       if (pr.passDeal && passOf(pr).tier >= pr.passDeal.tier) delete pr.passDeal; // личная цена использована
@@ -1431,12 +1451,12 @@ module.exports = function createMeta(deps) {
         if (!/^pass([1-9]|10)?$/.test(x.kind || '') || x.refunded || !(x.t >= from)) continue;
         const to = x.giftTo ? profiles[x.giftTo] : pr; if (!to) continue;
         const ps = passOf(to); if (!ps.tier) continue;
-        ps.carry = { season: passSeason() + 1, tier: ps.tier }; seen.add(x.giftTo || uid);
+        ps.carry = { season: nextSeason(), tier: ps.tier }; seen.add(x.giftTo || uid);
       }
     }
     return seen.size;
   }
-  return { loginStreak: (pr) => { const L = loginState(pr); return L.done ? L.streak : L.next === 0 ? 0 : L.streak; }, passEnds, carryLate, cosmLook, powerOf, powerMain, canBuy, handle, addPassXp, passOf, passTier, passReady, passInvoice, isSub, bagSize, whSize, onPaid, INVOICES, SHOP, reward, grant: (pr, item) => I.addItem(pr, item, bagSize(pr)) };
+  return { loginStreak: (pr) => { const L = loginState(pr); return L.done ? L.streak : L.next === 0 ? 0 : L.streak; }, passEnds, passStarts, passSeason, carryLate, cosmLook, powerOf, powerMain, canBuy, handle, addPassXp, passOf, passTier, passReady, passInvoice, isSub, bagSize, whSize, onPaid, INVOICES, SHOP, reward, grant: (pr, item) => I.addItem(pr, item, bagSize(pr)) };
 };
 module.exports.simulate = simulate;
 module.exports.STAR_K = STAR_K;
