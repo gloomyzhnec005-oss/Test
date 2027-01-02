@@ -133,6 +133,8 @@ module.exports = function createAdmin(ctx) {
     for (const it of pr.items) byRar[it.rar] = (byRar[it.rar] || 0) + 1;
     const pass = ctx.meta.passOf(pr);
     return {
+      // 2.01: последние призывы героев (жалобы «выпал, а под замком»): когда, баннер, герой, редкость, есть ли сейчас
+      wishHist: ((pr.wish && pr.wish.hist) || []).slice(0, 40).map((x) => ({ t: x.t, b: x.b, h: x.h, name: (C.HEROES[x.h] || {}).name || x.h, r: x.r, own: pr.heroes.includes(x.h) })),
       // Приглашённые этим игроком: кто они и играют ли (проверка накрутки рефералов)
       refs: (() => {
         const P = ctx.profiles, list = (pr.refs || []).map((u) => {

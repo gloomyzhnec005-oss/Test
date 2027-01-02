@@ -613,6 +613,9 @@ const tgLine = (t) => [PLAT[t.plat] || t.plat || '', t.lang ? `язык ${t.lang
         <div class="row"><button class="btn" data-a="allSkills">✨ Открыть все умения всем героям</button><button class="btn" data-a="noSkills">Сбросить выданные умения</button></div>
         <p class="muted">Нажмите на героя, чтобы прокачать его и выдать умения.</p>
         <div class="heroes-list">${p.heroes.map(heroBlock).join('')}</div>
+        <details><summary>🔮 Последние призывы (${(p.wishHist || []).length})</summary>
+          ${(p.wishHist || []).length ? `<table><tr><th>Когда (МСК)</th><th>Баннер</th><th>Герой</th><th>Есть сейчас</th></tr>${p.wishHist.map((x) => `<tr><td>${new Date(x.t).toLocaleString('ru-RU', { timeZone: 'Europe/Moscow' })}</td><td>${x.b === 'event' ? 'событие' : 'обычный'}</td><td>${esc(x.name)} · ${esc(x.r)}</td><td>${x.own ? '✅' : '❌ нет — выдать кнопкой у героя'}</td></tr>`).join('')}</table>` : '<small class="muted">Призывов нет</small>'}
+        </details>
       </div>
 
       <div class="card"><h3>🎒 Предметы (${p.items})</h3>
