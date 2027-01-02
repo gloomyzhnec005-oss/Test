@@ -1338,8 +1338,11 @@ const SKILLS = {
     let n = 0, c;
     const pts = [];
     while ((c = ctx.takeCorpse(p.x, p.y, 260, now))) { n++; pts.push([Math.round(c.x), Math.round(c.y)]); }
-    // 2.01: павших нет — вырывает 2 души из живой цели рядом (урон ×1.2): работает и против босса, и против героя
-    if (!n && _t && !_t.dead && dist(p, _t) <= 260 && alive(ctx, p, _t)) { n = 2; pts.push([Math.round(_t.x), Math.round(_t.y)]); ctx.damageMonster(p, _t, p.dmg * 1.2); }
+    // 2.01: павших нет — вырывает душу из живой цели рядом (урон ×1.2, так — до 10 душ): работает и против босса, и против героя
+    if (!n && _t && !_t.dead && dist(p, _t) <= 260 && alive(ctx, p, _t)) {
+      if ((p.souls || 0) >= 10) return 'Из живой цели — не больше 10 душ';
+      n = 1; pts.push([Math.round(_t.x), Math.round(_t.y)]); ctx.damageMonster(p, _t, p.dmg * 1.2);
+    }
     if (!n) return 'Рядом нет павших монстров и цели';
     p.souls = Math.min(20, (p.souls || 0) + n);
     ctx.pushFx({ t: 'skill', s: 'gatherSouls', from: p.id, x: p.x, y: p.y, pts });
