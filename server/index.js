@@ -120,6 +120,9 @@ function getChar(uid, heroId) {
 // ---------- HTTP ----------
 const app = express();
 // Версия сборки: коммит на Railway (или время запуска) — видна в админке и в /health
+// 2.01 «тихая выкладка»: открытая игра после обновления сервера переподключается сама, а новый интерфейс берёт при следующем входе.
+// CLIENT_MIN — поднять (и CLIENT_REV в public/js/main.js) только когда старый интерфейс с новым сервером работать не будет: тогда перезагрузка сразу
+const CLIENT_MIN = 1;
 const VERSION = (process.env.RAILWAY_GIT_COMMIT_SHA || '').slice(0, 7) || 'локально ' + new Date().toISOString().slice(0, 16).replace('T', ' ');
 // Сжатие gzip: скрипты, HTML и JSON в 3–5 раз меньше (картинки и музыка уже сжаты — их не трогает)
 app.use(require('compression')());
@@ -835,8 +838,9 @@ function buildInvoice(who, item, bgId, to) {
   } else if (meta.INVOICES[item]) {
     const no = meta.canBuy(item, getProfile(who.uid)); // набор новичка — один раз и только первые 72 ч
     if (no) return { error: no };
-    const v = meta.INVOICES[item];
-    invoice = { title: v.title, description: v.description, payload: `${item}:${who.uid}`, prices: [{ label: v.title, amount: v.amount }] };
+    const v = meta.INVOICES[item], sale = /^ui_/.test(item) && uiSale();
+    const amt = sale ? Math.max(1, Math.round(v.amount * (1 - sale.off))) : v.amount;
+    invoice = { title: sale ? `${v.title} · −30%`.slice(0, 32) : v.title, description: v.description, payload: `${item}:${who.uid}`, prices: [{ label: v.title, amount: amt }] };
   } else if (item === 'spin' || item === 'spin10') {
     const ten = item === 'spin10';
     invoice = { title: ten ? 'Печати призыва ×10' : 'Печать призыва', description: ten ? 'Десять призывов героя' : 'Один призыв героя', payload: `${item}:${who.uid}`,
@@ -952,6 +956,7 @@ function isValidPayload(payload, beforePay = false) {
     if (pr && kind === 'step' && pr.stepBought) return false;
     if (pr && /^pass([1-9]|10)$/.test(kind) && meta.passTier(pr) >= +kind.slice(4)) return false;
     if (pr && /^whUp[2-5]$/.test(kind) && (pr.whLvl || 0) !== +kind[4] - 1) return false; // уровень склада — строго следующий
+    if (pr && /^ui_/.test(kind) && meta.canBuy(kind, pr)) return false; // стиль окон уже куплен
   }
   if (kind === 'gm') return !Trade.gmStarsOffer(id).error;
   if (kind === 'ord') return beforePay ? Orders.payable(id, uid) : Orders.known(id, uid); // оплата пришла после снятия — вернём на баланс
@@ -1130,7 +1135,11 @@ const inPartyNear = (uid) => {
   if (Lottery) try { Lottery.track(uid, type, n, info || {}); } catch (e) { console.error('lottery track', e); }
 // Мета-игра: предметы, рынок, аукцион, батл-пасс, подписка, арена (server/meta.js)
 const Poll = require('./poll')({ store, getProfile: (u) => getProfile(u), lvlOf: (pr) => Math.max(1, ...Object.values(pr.chars || {}).map((c) => c.level || 1)) });
+// 2.01: стили окон — скидка 30% на 7 дней с первого запуска (в честь выхода); дата — в настройках (uiSaleUntil)
+if (!S.uiSaleUntil) { S.uiSaleUntil = Date.now() + 7 * 864e5; admin.saveSettings(); }
+const UI_SALE = 0.3, uiSale = () => (Date.now() < (S.uiSaleUntil || 0) ? { off: UI_SALE, until: S.uiSaleUntil } : null);
 const meta = createMeta({
+  uiSale,
   Poll,
   get prof() { return typeof Craft === 'undefined' ? null : Craft; }, // профессии (server/craft.js)
   relAt: () => S.zbtReleased || S.releaseAt || 0, // сезон орденов — от релиза
@@ -1146,6 +1155,13 @@ const meta = createMeta({
   // Свиток возвращения: в город текущего мира
   toTown: (p) => { if (isPkZone(p.zone)) return false; /* из опасного данжа — только через порталы */ const z = world.byId.get(p.zone); const home = z && world.byId.get(z.town || z.id); if (!home || home.id === p.zone) return false; moveToZone(p, home.id); return true; },
 });
+// 2.01: ордена, купленные за последние 15 дней прошлого сезона (после разового продления 21.12), — действуют и в этом сезоне
+if (!S.passFix0102 && meta.passSeason() === 1001) {
+  const L = meta.restoreLate(15 * 864e5); S.passFix0102 = Date.now(); admin.saveSettings(); saveProfiles();
+  console.log(`[pass] исправление продления: ${L.length} орденов`);
+  setTimeout(() => { for (const x of L) try { notifyUid(x.uid, '🎖️ Ваш орден, купленный в конце прошлого сезона, продлён на этот сезон — как обещали. Извините за задержку!'); } catch (e) { console.error('passFix notify', e); } }, 60e3).unref();
+  if (L.length) adminAlert(`🎖️ Продление орденов (покупки за 15 дней до конца прошлого сезона): ${L.length} — ${L.slice(0, 20).map((x) => `${x.uid}→${x.tier}`).join(', ')}`);
+}
 if (!S.carryLateMig) { const n = meta.carryLate(15 * 864e5); S.carryLateMig = Date.now(); admin.saveSettings(); saveProfiles(); console.log(`[pass] ордена продлены на следующий сезон: ${n}`); } // 21.12 разово
 // Торговля за GRAM: баланс, Рынок (вещи игры), Торговый дом (между игроками), вывод, торговые ордена (server/trade.js)
 // Особые задания (подписка на канал/чат, партнёры) → самоцветы: server/special.js
@@ -1413,6 +1429,7 @@ const D = createDungeons({
   partyMembers: (p) => partyMembers(p),
   getProfile: (uid) => getProfile(uid),
   addPassXp: (pr, n) => meta.addPassXp(pr, n),
+  sparkFeat: (p, n, label) => { try { return Sparks.feat(p, n, label); } catch (e) { console.error('sparks feat', e); return 0; } },
   quest: (...a) => Q.track(...a),
   giveLoot: (...a) => giveLoot(...a),
   giveMats: (...a) => giveMats(...a), rollMats: (...a) => Loot.rollMats(...a), mail: (uid, o) => Mail.system(uid, o),
@@ -1470,7 +1487,10 @@ function econWeek(wk) {
 }
 const Sparks = require('./sparks')({ store, getProfile: (uid) => getProfile(uid), notifyUid: (uid, t) => notifyUid(uid, t),
   grantGram: (uid, gram, text) => Trade.grant(uid, Math.round(gram * 1e9), 'sparks', text), friends: (a, b) => pkFriends(a, b),
-  log: (t) => admin.log('event', t), alert: (t) => adminAlert(t), econWeek: (wk) => econWeek(wk) });
+  log: (t) => admin.log('event', t), alert: (t) => adminAlert(t), econWeek: (wk) => econWeek(wk),
+  // 2.01: недельный топ Башни (лучший этаж недели) — его доля фонда Искр
+  towerWeek: (wk) => Object.entries(profiles).map(([uid, pr]) => { const t = pr.tower || {}; return { uid, f: t.wk === wk ? t.wkBest || 0 : t.pwk === wk ? t.pwkBest || 0 : 0, at: t.wk === wk ? t.wkAt || 0 : t.pwkAt || 0 }; })
+    .filter((x) => x.f > 0).sort((a, b) => b.f - a.f || a.at - b.at) });
 admin.ctx.sparks = Sparks;
 // Ивенты (server/events.js): каталог, запуск из админки, рейтинги и награды; события игры приходят через Q.track
 const Events = require('./events')({ store, I, X: MOBX, getProfile: (uid) => getProfile(uid), notifyUid: (uid, t) => notifyUid(uid, t),
@@ -1529,6 +1549,7 @@ Lottery = require('./lottery')({
   refresh: (p) => refreshPlayer(p), clanOf: (uid) => clanOf(uid), log: (t) => admin.log('event', t), alert: (t) => adminAlert(t),
   cast: (t) => evCast({ ev: 'event', title: t }), pushAll: (t) => Push.sendAll('lotDay', t, (pr) => !!(pr.lot && (pr.lot.day || pr.lot.prizes.length))),
   push: (uid, t) => Push.send(uid, 'lotDay', t), qtrack: (uid, n) => Q.track(uid, 'lot', n),
+  trialGive: (pr, kind) => require('./meta').trialGive(pr, kind), cosmeticsChanged: (uid) => { const pr = getProfile(uid); for (const o of players.values()) if (o.uid === uid) { Object.assign(o, { look: meta.cosmLook(pr) }); o.lastStats = 0; markDirty(o); } }, // 2.01: пробная косметика — приз лотереи
   chatAll: (t) => { for (const p of players.values()) if (!p.offline) p.socket.emit('chat', { sys: true, keep: true, text: t }); },
   emitAll: (ev, x) => { for (const p of players.values()) if (!p.offline && p.char && p.char.level >= 10) p.socket.emit(ev, x); },
   // Итоги — в канал игры (бот должен быть админом канала; ссылка — Настройки → «Канал и чат игры»)
@@ -2122,6 +2143,34 @@ setInterval(() => {
     }
   }
 }, 30 * 60e3).unref();
+// 2.01: через 3 дня после начала сезона — напомнить тем, у кого в прошлом сезоне был платный орден, а в этом ещё нет (один раз за сезон)
+setInterval(() => {
+  const now = Date.now(), st = meta.passStarts(), s = meta.passSeason();
+  if (now - st < 3 * 864e5 || now - st > 6 * 864e5) return;
+  for (const [uid, pr] of Object.entries(profiles)) {
+    if (!uid.startsWith('tg') || !pr.pass || pr.passRem === s) continue;
+    const had = pr.pass.season !== s ? pr.pass.tier || 0 : pr.pass.had || 0;
+    if (!had || meta.passTier(pr)) continue;
+    pr.passRem = s;
+    const txt = '🎖️ Новый сезон орденов идёт уже 3 дня. Прошлый орден закончился вместе с сезоном — новый можно купить в Магазине, все награды сезона впереди';
+    if (!Push.send(uid, 'passNew', txt)) notifyUid(uid, txt);
+  }
+}, 60 * 60e3).unref();
+// 2.01: пробная косметика — за сутки до конца напомнить (купить навсегда), закончилась — снять и вернуть прежнее
+setInterval(() => {
+  const now = Date.now(), CS = require('./meta').COSMETICS;
+  for (const [uid, pr] of Object.entries(profiles)) {
+    const C2 = pr.cosm; if (!C2 || !C2.trial) continue;
+    for (const [key, until] of Object.entries(C2.trial)) {
+      if (until <= now || until - now > 864e5 || (C2.trem ??= {})[key] || !uid.startsWith('tg')) continue;
+      C2.trem[key] = 1;
+      const [kind, id] = key.split(':'), c = CS[kind] && CS[kind][id]; if (!c) continue;
+      const txt = `✨ Пробный «${c.name}» закончится завтра. Понравился — оставьте навсегда: Магазин → Внешний вид`;
+      if (!Push.send(uid, 'trialEnd', txt)) notifyUid(uid, txt);
+    }
+    if (require('./meta').trialSweep(pr)) for (const p of players.values()) if (p.uid === uid) { Object.assign(p, { look: meta.cosmLook(pr) }); p.lastStats = 0; markDirty(p); if (p.socket) p.socket.emit('uiSkin', { ui: C2.ui || null }); }
+  }
+}, 60 * 60e3).unref();
 // ---------- Рейтинги: уровень, сила, кланы, мировые боссы за неделю (кэш на 2 минуты) ----------
 const Ranks = (() => {
   const weekNo = () => Math.floor((Date.now() + 3 * 36e5 - Date.UTC(2024, 0, 1)) / (7 * 864e5)); // неделя по МСК, с понедельника
@@ -2519,6 +2568,8 @@ const markDirty = (p) => { p.dirty = true; };
 // ---------- PvP-арена: бой героев в реальном времени ----------
 // На арене у каждого героя есть невидимая цель-двойник (запись в monsters с pvpOf), которая каждый тик стоит на месте героя.
 // Атаки и умения бьют по двойникам как по монстрам, а урон и контроль переходят на самого героя — так работают все 44 героя без доработки умений.
+// Круг ролей (config PVP_ROLE_K): урон роли A по роли B
+const roleK = (p, v) => { const R = C.PVP_ROLE || {}, a = R[I.classOf(p.heroId)], b = v && R[I.classOf(v.heroId)]; return (a && b && (C.PVP_ROLE_K || {})[`${a}>${b}`]) || 1; };
 const PVP_K = 0.3; // урон героев рассчитан на монстров — по игрокам он ниже: равные бьются ~10–20 с, без убийств в одно касание
 // Разница в снаряжении в PvP сглажена: урон по игроку × (сила цели / сила атакующего)^0,25, в пределах 0,6…1,6.
 // Сильный всё равно выигрывает (впятеро сильнее — ~в 2,2 раза быстрее), но слабый успевает ответить. Сила = урон × здоровье
@@ -2556,10 +2607,13 @@ function pvpHit(p, m, raw, opt) {
   if ((p.autofarm || p.afBot) && isPkZone(p.zone)) return 0;
   let crit = opt.crit ?? false;
   if (opt.basic && p.nextCritUntil > Date.now()) { crit = true; p.nextCritUntil = 0; }
+  // 2.01: Фаэлин — «Соколиный глаз» и звёздная метка действуют и по героям (раньше в PvP молчали)
+  const fps = p.heroId === 'faelin' ? passiveOf(p) : null, hawkK = fps && fps.targetMult ? fps.targetMult(p, m) : 1;
+  if (fps && fps.forceCrit && opt.basic && fps.forceCrit(p, m)) crit = true;
   // Кира: уязвимые точки (пассивка) и пробитая защита («Удар в уязвимость») — и по героям
   const nowK = Date.now(), kiraK = (m.weakSpotBy === p.id && m.weakSpotUntil > nowK ? pasScale(p, 1.5) : 1) * (m.brokenUntil > nowK ? 1.25 : 1);
   // «Добивания» по монстрам (казнь, жертва, раскол льда…) наносят здоровье цели целиком — по героям не больше 25% их здоровья
-  const dmg = Arena.royK(p, victim) * (opt.fixed ? Math.min(raw * (opt.reflect ? 1 : PVP_K), victim.maxHp * 0.25) /* отражение считается от уже полученного урона — без второго ×0,3 */ : raw * dmgMult(p) * (C.HERO_TUNE[p.heroId] || 1) * ((C.HERO_PVP || {})[p.heroId] || 1) * (0.85 + Math.random() * 0.3) * (crit ? 1.6 : 1) * PVP_K * pvpGap(p, victim) * kiraK
+  const dmg = Arena.royK(p, victim) * (opt.fixed ? Math.min(raw * (opt.reflect ? 1 : PVP_K), victim.maxHp * 0.25) /* отражение считается от уже полученного урона — без второго ×0,3 */ : raw * dmgMult(p) * (C.HERO_TUNE[p.heroId] || 1) * ((C.HERO_PVP || {})[p.heroId] || 1) * roleK(p, victim) * (0.85 + Math.random() * 0.3) * (crit ? 1.6 : 1) * PVP_K * pvpGap(p, victim) * kiraK * hawkK
     * (!opt.basic && !opt.pet && p.gear && p.gear.skill ? 1 + p.gear.skill / 100 : 1));
   pkOnHit(p, victim); // опасный данж: напал на мирного — «розовый»
   // PvP-щит: сначала урон игроков принимает он (с учётом защиты цели), потом здоровье
@@ -3971,8 +4025,9 @@ io.on('connection', (socket) => {
       ny: NY.pub(), // Новый год: декор, Санта, кнопка
       id: socket.id,
       myName: p.name, // свой ник — чат подсвечивает ответы мне
+      ui: (require('./meta').trialSweep(getProfile(p.uid)), ((getProfile(p.uid).cosm || {}).ui) || null), // стиль окон (server/meta.js COSMETICS.ui)
       stk: NY.stickersOf(getProfile(p.uid)), // свои новогодние стикеры (лавка Крампуса)
-      ver: VERSION, // версия сервера: открытая со старой версии игра после обновления перезагружается сама
+      ver: VERSION, cmin: CLIENT_MIN, // версия сервера и наименьшая подходящая версия интерфейса (тихая выкладка)
       tile: C.TILE,
       zone: zoneOut(world.byId.get(p.zone) || start), // зона, где герой на самом деле (город, своё тело в опасном данже, свой автобой)
       towns: world.towns,
@@ -5179,5 +5234,7 @@ admin.setWipe((keep, opt = {}) => {
 
 if (!store.db) process.on('SIGINT', () => { saveProfiles(); process.exit(0); });
 // Остановка сервера: server/boot.js вызывает это, дописывает всё в хранилище (базу) и только потом выходит
+// Остановка сервера (выкладка): всем в игре — «обновление, вернём через ~30 с»; игра переподключится сама (server/boot.js)
+global.__notifyRestart = () => { for (const p of players.values()) if (!p.offline && p.socket) try { p.socket.emit('srvRestart', { sec: 30 }); } catch { /* уже отключился */ } };
 global.__saveAll = () => { saveProfiles(); try { store.writeJSON('clans.json', clans); store.writeJSON('chat.json', chatHistory); } catch (e) { console.error('clans/chat save', e.message); } };
-if (!store.db) process.on('SIGTERM', () => { saveProfiles(); process.exit(0); }); // запуск без boot.js (старый способ) — как раньше
+if (!store.db && !global.__booted) process.on('SIGTERM', () => { saveProfiles(); process.exit(0); }); // запуск без boot.js (старый способ) — как раньше

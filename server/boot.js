@@ -19,6 +19,7 @@ for (const sig of ['SIGTERM', 'SIGINT']) {
     if (stopping) return;
     stopping = true;
     try {
+      if (global.__notifyRestart) { global.__notifyRestart(); await new Promise((r) => setTimeout(r, 400)); } // тихая выкладка: игроки видят «обновление», а не обрыв (0,4 с — чтобы сообщение ушло)
       if (global.__saveAll) global.__saveAll(); // свежие данные из памяти игры — в хранилище
       // Не дольше 25 с: если база не отвечает, Railway всё равно убьёт процесс — пусть хотя бы в журнале будет причина
       const r = await Promise.race([store.flushNow(true).then(() => 'ok'), new Promise((res) => setTimeout(() => res('timeout'), 25e3))]);

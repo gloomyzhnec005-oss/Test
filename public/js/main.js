@@ -1,3 +1,5 @@
+// Версия интерфейса для тихой выкладки: поднять вместе с CLIENT_MIN в server/index.js, когда старый интерфейс несовместим с сервером
+const CLIENT_REV = 1;
 // Точка входа: Telegram WebApp, выбор героя, HUD, джойстик
 (() => {
   const tg = window.Telegram && window.Telegram.WebApp;
@@ -742,13 +744,19 @@
     });
     // Обрыв связи: игра не останавливается, сверху — значок; через 2 минуты без связи сервер отпустит героя
     socket.on('disconnect', () => { if (game) $('netBadge').classList.remove('hidden'); });
+    // Выкладка: сервер предупредил, что перезапускается — вместо «слабой связи» пишем, что это обновление
+    socket.on('srvRestart', (x) => { const nb = $('netBadge'); nb.dataset.txt ??= nb.textContent; nb.textContent = `🔄 Обновление игры — вернём через ~${(x && x.sec) || 30} с`; nb.classList.remove('hidden');
+      setTimeout(() => { if (nb.dataset.txt) nb.textContent = nb.dataset.txt; }, 180e3); });
     socket.on('resumed', (d) => { $('netBadge').classList.add('hidden'); if (window.gameScene && window.gameScene.me) { window.gameScene.me.x = d.x; window.gameScene.me.y = d.y; } });
     // Новый год: состояние праздника (декор, Санта, снежки). Сменилось — город перерисовывается
     socket.on('ny', (d) => { window.NY = d || null; const g = window.gameScene; if (g && g.zone && g.zone.kind === 'town') g.buildZone(g.zone); });
     socket.on('nyDrop', (d) => { const g = window.gameScene; if (g && d) g.floatText(d.x, d.y - 60, `${d.fl ? `+${d.fl} ❄️` : ''}${d.gift ? ` +${d.gift} 📦` : ''}${d.bf ? ` +${d.bf} 🩸` : ''}`.trim(), '#bfe8ff', 13); });
+    socket.on('uiSkin', (x) => { if (window.UiSkin) UiSkin.set(x && x.ui); }); // пробный стиль окон закончился
     socket.on('welcome', (w) => {
+      { const nb = $('netBadge'); if (nb.dataset.txt) { nb.textContent = nb.dataset.txt; delete nb.dataset.txt; } }
       window.P_DEF = w.pDef || null;
       window.NY = w.ny || null;
+      if (window.UiSkin) UiSkin.set(w.ui); // стиль окон (Внешний вид)
       // Новый год: праздничные заставки (загрузка игры — со следующего входа, загрузка мира — сразу), если картинки уже есть
       try { localStorage.setItem('nyOn', w.ny && w.ny.on ? '1' : '0'); } catch { /* нет хранилища */ }
       if (w.ny && w.ny.on) { const im = new Image(); im.onload = () => $('worldLoad').classList.add('has-ny'); im.src = 'assets/ui/loading_world_ny.webp'; } else $('worldLoad').classList.remove('has-ny');
@@ -760,7 +768,15 @@
       { const nb = document.querySelector('[data-nav="play"]'); if (nb) nb.classList.remove('auto-on'); }
       // Игра открыта со старой версии, а сервер уже обновился — перезагружаем страницу и сразу входим тем же героем,
       // иначе новые кнопки и окна не появятся, пока игрок сам не закроет игру
-      if (w.ver && window.__srvVer && w.ver !== window.__srvVer) { store.set('lastHero', selected); store.set('autoStart', '1'); location.reload(); return; }
+      // 2.01 тихая выкладка: перезагрузка — только если этот интерфейс слишком старый для нового сервера (CLIENT_MIN в server/index.js).
+      // Иначе играем дальше, а новый интерфейс подтянется при следующем входе (или по кнопке «Обновить»)
+      if (w.cmin && CLIENT_REV < w.cmin) { store.set('lastHero', selected); store.set('autoStart', '1'); location.reload(); return; }
+      if (w.ver && window.__srvVer && w.ver !== window.__srvVer && !window.__updChip) {
+        window.__updChip = 1;
+        const c = document.createElement('button'); c.className = 'upd-chip'; c.textContent = '🔄 Игра обновилась — нажмите, чтобы обновить';
+        c.onclick = () => { store.set('lastHero', selected); store.set('autoStart', '1'); location.reload(); };
+        document.body.appendChild(c); setTimeout(() => c.classList.add('upd-chip-small'), 15000);
+      }
       if (w.ver) window.__srvVer = w.ver;
       // Итог автобоя без вас — окном при входе (10.12): сколько, что добыто и чем закончилось (погиб — кто убил)
       if (w.afLast && !window.__afShown) { window.__afShown = 1; const L = w.afLast; setTimeout(() => {
@@ -1169,6 +1185,18 @@
             </div><div class="btn-row">${has(m) && !m.got ? '<button class="l2-btn sm" data-op="mailTake">📦 Забрать</button>' : ''}<button class="l2-btn sm" data-op="mailDel">🗑</button></div></div>`).join('')
             : '<div class="tw-soon">Писем нет</div>';
           for (const m of r.mail) if (!m.read) Bag.act('mailRead', { id: m.id });
+          // 2.01: «Забрать всё» — по очереди, до первой ошибки (например, сумка полна)
+          const todo = r.mail.filter((m) => has(m) && !m.got);
+          if (todo.length > 1) {
+            const all = document.createElement('button'); all.className = 'l2-btn wide nb-go'; all.textContent = `📦 Забрать всё (${todo.length})`;
+            all.onclick = async () => {
+              all.disabled = true; let n = 0, err = '';
+              for (const m of todo) { const x = await Bag.act('mailTake', { id: m.id }); if (x.error) { err = x.error; break; } n++; }
+              Town.toast(err ? `Забрано писем: ${n}. ${err}` : `Забрано писем: ${n}`);
+              Bag.refresh(); Town.close(); openMail('in');
+            };
+            body.prepend(all);
+          }
           body.onclick = async (e) => {
             const it = e.target.closest('.it[data-id]'); if (it) { const m = r.mail.find((x) => x.items.some((i) => i.id === it.dataset.id)); if (m) Bag.card(m.items.find((i) => i.id === it.dataset.id)); return; }
             const b = e.target.closest('button[data-op]'); if (!b) return;
@@ -1359,12 +1387,21 @@
           • 🤖 Автобой в данже тоже даёт искры, но меньше: ${String(c.autoMin).replace('.', ',')} за минуту, до ${c.dayAuto} в день. Доля за них — не больше ${String(c.autoGramDay).replace('.', ',')} GRAM в день.<br>
           • Монстры слабее вас больше чем на ${c.lowGap} уровней искр не дают. В группе искры получает тот, кто сам бьёт монстров.<br>
           • ☠️ В опасном данже — бонус сверху (до ${c.dayBonus} в день и ${c.weekBonus} в неделю): +${c.pkMin} за минуту боя, +${c.pvp} за победу над игроком, +${c.boss} за босса, +${c.mini} за полубосса.<br>
+          • 🔮 В тот же бонус: +15 за Стража печатей, +5 за мирового босса.<br>
           • Победа над игроком не засчитывается, если он ниже ${c.minLv} уровня, слабее вас больше чем на ${c.victimGap} уровней, из вашей группы или клана, а также больше ${c.perVictimDay} раз в день за одного и того же.</small>
           <div class="ic-sec">Выплата</div>
           <small>• Фонд делится пропорционально искрам: больше искр — больше доля. Одному — не больше ${Math.round(c.shareCap * 100)}% фонда${c.maxOne ? ` и не больше ${c.maxOne} GRAM` : ''}.${c.minPay ? ` Доля меньше ${c.minPay} GRAM не выплачивается.` : ''}<br>
           • Участвуют герои с ${c.minLv} уровня и аккаунты старше ${c.ageDays} дней, минимум ${c.minWeek} искр за неделю.<br>
           • Один кошелёк — один аккаунт: вывести GRAM на кошелёк, привязанный к другому аккаунту, нельзя.${r.add ? `<br>• Фонд растёт вместе с игрой: в нём ${r.add} GRAM из доходов игры прошлой недели.` : ''}<br>
           • GRAM приходят на GRAM-кошелёк (меню → 💎 GRAM): тратить в игре — сразу, вывести — через 3 дня.</small>`;
+        // 2.01: топ Башни недели — 10% фонда пятёрке лучших (от 20 этажа)
+        if (r.on && c.tower) {
+          const T = c.tower, sec = document.createElement('div');
+          sec.innerHTML = `<div class="ic-sec">🗼 Башня недели — ${Math.round(T.pct * 100)}% фонда</div>
+            <small>Пятёрке лучших по этажу за неделю (от ${T.minF} этажа): ${T.share.map((x) => Math.round(x * 100) + '%').join(' / ')} от этой доли. При равенстве — кто раньше.</small>
+            ${(r.tower || []).length ? r.tower.map((x) => `<div class="tw-ev"><div><b>${x.place}. ${x.me ? '⭐ ' : ''}${String(x.name).replace(/[&<>"]/g, '')}</b><small>${x.f} этаж · ≈ ${String(x.gram).replace('.', ',')} GRAM</small></div></div>`).join('') : '<small>Пока никто не поднялся до нужного этажа</small>'}`;
+          box.append(sec);
+        }
         Town.open('✨ Искры недели', box);
       };
       window.openSparks = openSparks;

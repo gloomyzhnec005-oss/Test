@@ -35,7 +35,45 @@ const COSMETICS = {
     fortune: { name: 'Рамка Фортуны', grant: true }, // лотерея Фортуны: приз розыгрыша и лавка за пыль удачи (server/lottery.js)
     reborn: { name: 'Рамка Феникса', grant: true }, // «Перерождение» (админка); картинка — public/assets/ui/ava/reborn.webp
   },
+  // 2.01: стили окон (рамка, заголовок, кнопки, разделители — public/assets/ui/skin/<id>_*.webp, CSS body.skin-<id>).
+  // Цена — в GRAM (владелец), в ⭐ — столько же по курсу магазина (счёт ui_<id>: ⭐ или GRAM-баланс). Видны только владельцу
+  ui: {
+    eldmir: { name: 'Стиль окон «Эльдмир»', gram: 2 }, morgrat: { name: 'Стиль окон «Морграт»', gram: 5 },
+    aelion: { name: 'Стиль окон «Аэлион»', gram: 5 }, obsidian: { name: 'Стиль окон «Обсидиан»', gram: 5 },
+  },
 };
+// 2.01: пробная косметика (лотерея, ордена): на N дней, надевается сама, потом снимается и возвращается прежнее.
+// pr.cosm.trial = { 'kind:id': до }, pr.cosm.tprev = { kind: что было надето }, pr.cosm.trem = { 'kind:id': напомнили }
+const TRIAL_POOL = { ui: ['eldmir', 'morgrat', 'aelion', 'obsidian'], frame: ['obsidian', 'celestial', 'dragon'], name: ['emerald', 'violet', 'rose', 'gold'], aura: ['flame', 'shadow', 'gold'] };
+const TRIAL_DAYS = { ui: 7, frame: 7, name: 5, aura: 3 };
+const TRIAL_KIND = { ui: 'Стиль окон', frame: 'Рамка портрета', name: 'Цвет имени', aura: 'Сияние' };
+const cosmHas = (pr, key) => { const C2 = pr.cosm || {}; return (C2.owned || []).includes(key) || ((C2.trial || {})[key] || 0) > Date.now(); };
+function trialSweep(pr) {
+  const C2 = pr.cosm; if (!C2 || !C2.trial) return false;
+  let ch = false;
+  for (const [key, until] of Object.entries(C2.trial)) {
+    if (until > Date.now()) continue;
+    delete C2.trial[key]; if (C2.trem) delete C2.trem[key]; ch = true;
+    const [kind, id] = key.split(':');
+    if (C2[kind] === id && !(C2.owned || []).includes(key)) { const pv = (C2.tprev || {})[kind]; C2[kind] = pv && cosmHas(pr, `${kind}:${pv}`) ? pv : null; }
+  }
+  return ch;
+}
+// Выдать пробную вещь вида kind (случайную из тех, что не куплены навсегда). Возвращает текст или null (всё уже куплено)
+function trialGive(pr, kind, days = TRIAL_DAYS[kind]) {
+  if (!TRIAL_POOL[kind]) return null;
+  const C2 = (pr.cosm ??= { owned: [] }); C2.owned ??= []; C2.trial ??= {}; C2.tprev ??= {};
+  trialSweep(pr);
+  const free = TRIAL_POOL[kind].filter((id) => !C2.owned.includes(`${kind}:${id}`));
+  if (!free.length) return null;
+  const fresh = free.filter((id) => !(C2.trial[`${kind}:${id}`] > Date.now()));
+  const id = (fresh.length ? fresh : free)[Math.floor(Math.random() * (fresh.length ? fresh : free).length)], key = `${kind}:${id}`;
+  C2.trial[key] = Math.max(C2.trial[key] || 0, Date.now()) + days * 864e5;
+  if (C2[kind] !== id) { if (!C2[kind] || (C2.owned.includes(`${kind}:${C2[kind]}`))) C2.tprev[kind] = C2[kind] || null; C2[kind] = id; }
+  return `✨ ${COSMETICS[kind][id].name} — пробно на ${days} дн. (надето)`;
+}
+// ⭐ за стиль окон: GRAM × STAR_K / курс (при 0.004 GRAM за ⭐: 2 GRAM = 750 ⭐, 5 GRAM = 1875 ⭐) — оплата GRAM-балансом даёт ровно gram
+const uiStars = (g) => Math.round((g / (Number(process.env.TON_PER_STAR) || 0.004)) * (Number(process.env.STAR_K) || 1.5));
 // Награда за вход 7 дней подряд: день — по Москве; пропустил день — серия начинается заново, после 7-го — по кругу
 const mskDay = (t = Date.now()) => new Date(t + 3 * 36e5).toISOString().slice(0, 10);
 const LOGIN_REWARDS = [
@@ -110,14 +148,34 @@ let relAtFn = () => 0; // задаётся в createMeta (deps.relAt)
 const relAt = () => relAtFn() || 0;
 const SEASON_MS = SHOP.pass.days * DAY;
 const CARRY_MS = 7 * DAY; // куплен за 7 дней до конца сезона — действует и весь следующий
-const passSeason = (t = Date.now()) => { const r = relAt(); return r && t >= r ? 1000 + Math.floor((t - r) / SEASON_MS) : Math.floor(t / SEASON_MS); };
-const passEnds = (t = Date.now()) => { const r = relAt(); if (r && t >= r) return r + (Math.floor((t - r) / SEASON_MS) + 1) * SEASON_MS; const e = (Math.floor(t / SEASON_MS) + 1) * SEASON_MS; return r && r > t ? Math.min(e, r) : e; };
+// 2.01.2027: с 1 февраля сезон = календарный месяц по МСК (id = год*12 + месяц). Сезон, что идёт сейчас, тянется до 1.02 00:00 МСК
+// (короткий «огрызок» старого 30-дневного сезона до 1.02 не начинается)
+const MON0 = Date.UTC(2027, 0, 31, 21, 0), STUB = 15 * DAY;
+const mskYM = (t) => { const d = new Date(t + 3 * 36e5); return [d.getUTCFullYear(), d.getUTCMonth()]; };
+const monStart = (y, m) => Date.UTC(y, m, 1) - 3 * 36e5;
+const oldK = (t, r) => { let k = Math.floor((t - r) / SEASON_MS); if (k > 0 && r + k * SEASON_MS > MON0 - STUB) k--; return k; };
+const passSeason = (t = Date.now()) => {
+  if (t >= MON0) { const [y, m] = mskYM(t); return y * 12 + m; }
+  const r = relAt(); return r && t >= r ? 1000 + oldK(t, r) : Math.floor(t / SEASON_MS);
+};
+const passEnds = (t = Date.now()) => {
+  if (t >= MON0) { const [y, m] = mskYM(t); return monStart(y, m + 1); }
+  const r = relAt();
+  if (r && t >= r) { const e = r + (oldK(t, r) + 1) * SEASON_MS; return e > MON0 - STUB ? MON0 : e; }
+  const e = (Math.floor(t / SEASON_MS) + 1) * SEASON_MS; return r && r > t ? Math.min(e, r) : e;
+};
+const passStarts = (t = Date.now()) => {
+  if (t >= MON0) { const [y, m] = mskYM(t); return monStart(y, m); }
+  const r = relAt(); return r && t >= r ? r + oldK(t, r) * SEASON_MS : Math.floor(t / SEASON_MS) * SEASON_MS;
+};
+const nextSeason = () => passSeason(passEnds() + 1);
 // Множитель ресурсов и чертежей премиум-наград по ордену (14.12) — по цене ордена; мифических чертежей на 30 уровне: Дракон 1, Вечность 2
 const ORDER_K = { 1: 1, 2: 1, 3: 1, 4: 2, 5: 2, 6: 3, 7: 3, 8: 4, 9: 5, 10: 6 };
 const PASS_MYTH = (tier) => (tier >= 10 ? 2 : tier >= 9 ? 1 : 0);
 const PASS_REWARDS = Array.from({ length: SHOP.pass.levels }, (_, i) => {
   const lvl = i + 1;
-  const free = lvl % 10 === 0 ? { heroSpins: 1 } : lvl % 5 === 0 ? { itemSpins: 1 } : lvl % 3 === 0 ? { gems: 50 } : { gold: 80 + lvl * 20 };
+  const TRIAL = { 8: 'aura', 14: 'name', 22: 'frame', 26: 'ui' }; // 2.01: пробная косметика в бесплатной ветке ордена
+  const free = TRIAL[lvl] ? { trial: TRIAL[lvl] } : lvl % 10 === 0 ? { heroSpins: 1 } : lvl % 5 === 0 ? { itemSpins: 1 } : lvl % 3 === 0 ? { gems: 50 } : { gold: 80 + lvl * 20 };
   // 14.12: вместо готовых вещей — чертежи мира героя (не старше III мира): lo — младшей редкости мира, hi — старшей, box — 30% старшей.
   // Мифические чертежи — только Орден Дракона (1) и Орден Вечности (2) на 30 уровне (passClaim)
   const RARE = { 5: 'lo', 10: 'lo', 15: 'lo', 20: 'hi', 25: 'hi', 30: 'hi' };
@@ -131,7 +189,8 @@ function passOf(pr) {
   if (!pr.pass || pr.pass.season !== s) {
     // Орден, купленный за последние 7 дней сезона, переходит и на следующий сезон
     const c = pr.pass && pr.pass.carry && pr.pass.carry.season === s ? pr.pass.carry.tier : 0;
-    pr.pass = { season: s, xp: 0, tier: c, free: [], prem: [] };
+    const had = pr.pass && pr.pass.season !== s ? pr.pass.tier || 0 : 0; // для напоминания «новый сезон» (index.js)
+    pr.pass = { season: s, xp: 0, tier: c, free: [], prem: [], had };
   }
   if (pr.pass.tier === undefined) pr.pass.tier = pr.pass.premium ? 2 : 0; // старый «премиум» за 300 ⭐ = Серебряный орден
   return pr.pass;
@@ -274,7 +333,7 @@ module.exports = function createMeta(deps) {
   const grantMsg = (res) => (res.dupe ? `Дубликат! ${I.itemView(res.item).name} усилен` : `Получено: ${I.itemView(res.item).name}`);
   const matName = (id, n) => `${I.MATS[id].icon} ${I.MATS[id].name}${n > 1 ? ` ×${n}` : ''}`;
   // Подпись награды пропуска с материалами (свитки, руда, сердца — для мира игрока); у остальных наград подпись строит клиент
-  const rwT = (r, tier) => (r.mats ? { ...r, t: Object.entries(r.mats).map(([k, n]) => matName(matKey(k, tier), n)).join(', ') } : r);
+  const rwT = (r, tier) => (r.trial ? { ...r, t: `✨ ${TRIAL_KIND[r.trial]} · ${TRIAL_DAYS[r.trial]} дн. (пробно)` } : r.mats ? { ...r, t: Object.entries(r.mats).map(([k, n]) => matName(matKey(k, tier), n)).join(', ') } : r);
   // Премиум-награды ордена (14.12): ресурсы и чертежи × множитель ордена (ORDER_K), золото и печати ×2 с Ордена Чемпиона
   const passPrem = (r, tier) => { const k = ORDER_K[tier] || 1, g = tier >= 4 ? 2 : 1;
     return { ...r, n: r.n && r.n * k, gold: r.gold && r.gold * g, itemSpins: r.itemSpins && r.itemSpins * g,
@@ -406,6 +465,7 @@ module.exports = function createMeta(deps) {
   // Можно ли купить особый товар (null — можно, иначе причина)
   function canBuy(kind, pr) {
     if (kind === 'step') return pr.stepBought ? 'Пакет «Первый шаг» уже куплен' : null;
+    if (/^ui_/.test(kind)) return ((pr.cosm && pr.cosm.owned) || []).includes('ui:' + kind.slice(3)) ? 'Этот стиль уже куплен' : null;
     if (kind !== 'starter') return null;
     if (pr.starterBought) return 'Набор новичка уже куплен';
     if (Date.now() > starterFrom(pr) + STARTER_MS) return 'Предложение для новичков закончилось';
@@ -418,13 +478,15 @@ module.exports = function createMeta(deps) {
       bonus: Object.entries(c.bonus).map(([k, v]) => `${I.ATTRS[k] ? I.ATTRS[k][0] : k} +${v}%`).join(', '), owned: C2.owned.includes(id) })) };
   }
   function cosmView(pr) {
+    trialSweep(pr);
     const C2 = pr.cosm || { owned: [] };
-    return { gems: pr.gems || 0, cur: { name: C2.name || null, aura: C2.aura || null, frame: C2.frame || null },
-      list: Object.entries(COSMETICS).flatMap(([kind, L]) => Object.entries(L).filter(([id, c]) => !c.grant || C2.owned.includes(`${kind}:${id}`)).map(([id, c]) => ({ grant: !!c.grant, id: `${kind}:${id}`, kind, key: id, name: c.name, price: c.price || 0, gram: c.stars ? deps.gram.nano(c.stars) : 0,
+    const sale = deps.uiSale ? deps.uiSale() : null;
+    return { gems: pr.gems || 0, sale, cur: { name: C2.name || null, aura: C2.aura || null, frame: C2.frame || null, ui: C2.ui || null },
+      list: Object.entries(COSMETICS).flatMap(([kind, L]) => Object.entries(L).filter(([id, c]) => !c.grant || C2.owned.includes(`${kind}:${id}`)).map(([id, c]) => ({ grant: !!c.grant, id: `${kind}:${id}`, kind, key: id, name: c.name, price: c.price || 0, gram: c.gram ? c.gram * 1e9 : c.stars ? deps.gram.nano(c.stars) : 0, xtr: c.gram ? uiStars(c.gram) : 0, trial: ((C2.trial || {})[`${kind}:${id}`] || 0) > Date.now() ? C2.trial[`${kind}:${id}`] : 0,
         color: typeof c.color === 'number' ? '#' + c.color.toString(16).padStart(6, '0') : c.color || null, owned: C2.owned.includes(`${kind}:${id}`) }))) };
   }
   // Что видно другим: цвет имени и цвет сияния
-  const cosmLook = (pr) => { const C2 = pr.cosm || {}; return { nc: C2.name ? COSMETICS.name[C2.name].color : null, au: C2.aura ? COSMETICS.aura[C2.aura].color : null, fr: C2.frame || null, st: C2.st || null }; }; // st — короткий статус над ником («Перерождение»)
+  const cosmLook = (pr) => { trialSweep(pr); const C2 = pr.cosm || {}; return { nc: C2.name ? COSMETICS.name[C2.name].color : null, au: C2.aura ? COSMETICS.aura[C2.aura].color : null, fr: C2.frame || null, st: C2.st || null }; }; // st — короткий статус над ником («Перерождение»)
   const skillLv = (pr, heroId, i) => ((pr.skillLv || {})[heroId] || [])[i] || 1;
   // Сброс умений героя (22.12): 300 💎 + 3 пыли (как сброс ветки); назад — вся пыль и кристаллы мастерства, 50% золота
   const skillBack = (pr, heroId) => {
@@ -449,6 +511,7 @@ module.exports = function createMeta(deps) {
     if (r.itemSpins) { pr.itemSpins = (pr.itemSpins || 0) + r.itemSpins; out.push(`🎁 печать снаряжения ×${r.itemSpins}`); }
     if (r.gems) { pr.gems = (pr.gems || 0) + r.gems; out.push(`💎 ${r.gems} самоцветов`); }
     if (r.heroSpins) { pr.paidSpins = (pr.paidSpins || 0) + r.heroSpins; out.push(`🔮 печать призыва ×${r.heroSpins}`); }
+    if (r.trial) { const t = trialGive(pr, r.trial); if (t) out.push(t); else { pr.gold += 1000; out.push('💰 1000 (эта косметика уже куплена навсегда)'); } }
     if (r.item) out.push(grantMsg(grant(pr, I.rollItem(tier, { [r.item]: 1 }))));
     for (const [k, n] of Object.entries(r.mats || {})) { const id = matKey(k, tier); I.addMat(pr, id, n); out.push(matName(id, n)); }
     return out.join(', ');
@@ -514,6 +577,7 @@ module.exports = function createMeta(deps) {
       const [kind, id] = String(d.id || '').split(':'), c = COSMETICS[kind] && Object.hasOwn(COSMETICS[kind], id) ? COSMETICS[kind][id] : null;
       if (!c) return { error: 'Нет такого' };
       if (c.grant) return { error: 'Это не продаётся — только подарок основателям' };
+      if (kind === 'ui') return { error: 'Стиль окон — через оплату ⭐ или GRAM' };
       const C2 = (pr.cosm ??= { owned: [] });
       if (C2.owned.includes(d.id)) return { error: 'Уже куплено' };
       if (c.stars) { // за GRAM — с GRAM-баланса (server/trade.js)
@@ -531,9 +595,10 @@ module.exports = function createMeta(deps) {
       const kind = String(d.kind || ''), id = d.id ? String(d.id) : null;
       if (!COSMETICS[kind] || !Object.hasOwn(COSMETICS, kind)) return { error: 'Нет такого' };
       const C2 = (pr.cosm ??= { owned: [] });
-      if (id && !C2.owned.includes(`${kind}:${id}`)) return { error: 'Сначала купите' };
+      if (id && !cosmHas(pr, `${kind}:${id}`)) return { error: 'Сначала купите' };
       C2[kind] = id;
       deps.cosmeticsChanged(p.uid);
+      if (kind !== 'ui' || !id) { if (C2.tprev) delete C2.tprev[kind]; } // выбрал сам — после пробной вещи вернём его выбор
       return { toast: id ? `✨ ${COSMETICS[kind][id].name} — надето` : 'Снято', cosm: cosmView(pr) };
     },
     // Уведомления в Telegram: вкл/выкл (Настройки)
@@ -970,6 +1035,14 @@ module.exports = function createMeta(deps) {
         if (!deps.toTown(p)) return { error: /^pk_/.test(String(p.zone)) ? '☠️ Из опасного данжа — только через порталы «В город» (их 4 на карте)' : 'Вы уже в городе' };
         msg = `${m.icon} Возвращение в город`;
       } else if (m.kind === 'chest') {
+        // 2.01: «Открыть все» — до 50 за раз (d.all)
+        const cnt = d.all ? Math.min(50, pr.mats[id]) : 1;
+        if (cnt > 1) {
+          const got = [];
+          for (let i = 0; i < cnt; i++) { got.push(openChest(p, pr, id, d)); I.takeMats(pr, { [id]: 1 }); }
+          refreshPlayer(p);
+          return { toast: `${m.icon} ${m.name} ×${cnt}: ${got.join(' · ')}`.slice(0, 600) };
+        }
         msg = `${m.icon} ${m.name}: ${openChest(p, pr, id, d)}`;
       } else return { error: 'Этот предмет используется в кузнице' };
       I.takeMats(pr, { [id]: 1 });
@@ -1213,7 +1286,8 @@ module.exports = function createMeta(deps) {
       const myth = track === 'prem' && lvl === SHOP.pass.levels ? PASS_MYTH(ps.tier) : 0; // мифические чертежи — Дракон и Вечность
       if (myth) msg += ' · ' + passBp(p, pr, 'myth', myth);
       refreshPlayer(p);
-      return { toast: `Награда: ${msg}` };
+      if (r.trial) deps.cosmeticsChanged(p.uid);
+      return { toast: `Награда: ${msg}`, uiSkin: r.trial === 'ui' ? (pr.cosm || {}).ui || null : undefined };
     },
 
     shopInfo(p, d, pr) {
@@ -1341,6 +1415,7 @@ module.exports = function createMeta(deps) {
   const PASS_GIFTS = [[5, 1, 0], [6, 3, 0], [7, 5, 0], [8, 7, 500], [9, 10, 1000], [10, 15, 2000]];
   // Покупки за Stars (зачисляются ботом после оплаты)
   function onPaid(kind, pr) {
+    if (/^ui_/.test(kind)) { const id = kind.slice(3), C2 = (pr.cosm ??= { owned: [] }); if (!COSMETICS.ui[id]) return false; if (!C2.owned.includes('ui:' + id)) C2.owned.push('ui:' + id); if (C2.trial) delete C2.trial['ui:' + id]; C2.ui = id; return true; }
     if (/^whUp[2-5]$/.test(kind)) { const lv = +kind[4] - 1; if ((pr.whLvl || 0) === lv) pr.whLvl = lv + 1; return true; }
     if (kind === 'ispin') pr.itemSpins = (pr.itemSpins || 0) + 1;
     else if (kind === 'ispin10') pr.itemSpins = (pr.itemSpins || 0) + 10;
@@ -1352,7 +1427,7 @@ module.exports = function createMeta(deps) {
     else if (/^pass([1-9]|10)$/.test(kind)) {
       const was = passOf(pr).tier;
       passOf(pr).tier = Math.max(was, +kind.slice(4));
-      if (passEnds() - Date.now() < CARRY_MS) passOf(pr).carry = { season: passSeason() + 1, tier: passOf(pr).tier };
+      if (passEnds() - Date.now() < CARRY_MS) passOf(pr).carry = { season: nextSeason(), tier: passOf(pr).tier };
       // Старшие ордена: печати снаряжения и кристаллы при первом получении в сезоне (за каждую новую ступень)
       for (const [t, spins, gems] of PASS_GIFTS) if (passOf(pr).tier >= t && was < t) { pr.itemSpins = (pr.itemSpins || 0) + spins; pr.gems = (pr.gems || 0) + gems; }
       if (pr.passDeal && passOf(pr).tier >= pr.passDeal.tier) delete pr.passDeal; // личная цена использована
@@ -1410,6 +1485,7 @@ module.exports = function createMeta(deps) {
     ispin: { title: 'Призыв предмета', description: 'Одна крутка призыва предметов', amount: SHOP.itemSpin.price },
     ispin10: { title: 'Призыв предметов ×10', description: 'Десять круток призыва предметов', amount: SHOP.itemSpin.price10 },
     ...Object.fromEntries(Object.entries(SHOP.gems).map(([k, g]) => [k, { title: `Самоцветы ×${g.gems}`, description: `${g.gems} самоцветов: 160 = призыв героя, 100 = призыв снаряжения`, amount: g.amount }])),
+    ...Object.fromEntries(Object.entries(COSMETICS.ui).map(([k, c]) => [`ui_${k}`, { title: c.name, description: 'Рамки окон, заголовки и кнопки в этом стиле — навсегда. Видно только вам', amount: uiStars(c.gram) }])),
     sub: { title: 'Подписка на 30 дней', description: '+15% опыта и золота, +3 лота в Торговом доме, больше сумка', amount: SHOP.sub.price },
     ...Object.fromEntries(WH_UPGRADES.filter((u) => u.stars).map((u) => [u.kind, { title: `Склад: уровень ${u.kind.slice(4)}`, description: '+50 ячеек склада навсегда', amount: u.stars }])),
   };
@@ -1431,12 +1507,29 @@ module.exports = function createMeta(deps) {
         if (!/^pass([1-9]|10)?$/.test(x.kind || '') || x.refunded || !(x.t >= from)) continue;
         const to = x.giftTo ? profiles[x.giftTo] : pr; if (!to) continue;
         const ps = passOf(to); if (!ps.tier) continue;
-        ps.carry = { season: passSeason() + 1, tier: ps.tier }; seen.add(x.giftTo || uid);
+        ps.carry = { season: nextSeason(), tier: ps.tier }; seen.add(x.giftTo || uid);
       }
     }
     return seen.size;
   }
-  return { loginStreak: (pr) => { const L = loginState(pr); return L.done ? L.streak : L.next === 0 ? 0 : L.streak; }, passEnds, carryLate, cosmLook, powerOf, powerMain, canBuy, handle, addPassXp, passOf, passTier, passReady, passInvoice, isSub, bagSize, whSize, onPaid, INVOICES, SHOP, reward, grant: (pr, item) => I.addItem(pr, item, bagSize(pr)) };
+  // 2.01: исправление — продление 21.12 сработало один раз в день выкладки: ордена, купленные с 21.12 до начала 7-дневного окна,
+  // не продлились, хотя в новости обещаны «последние 15 дней». Разово: покупки за 15 дней до начала ТЕКУЩЕГО сезона → орден и в нём.
+  // Возвращает [{ uid, tier }] — кому вернули (уведомление — в index.js)
+  function restoreLate(ms) {
+    const st = passStarts(), from = st - ms, out = [];
+    for (const [uid, pr] of Object.entries(profiles)) {
+      for (const x of pr.payments || []) {
+        if (!/^pass([1-9]|10)?$/.test(x.kind || '') || x.refunded || !(x.t >= from && x.t < st)) continue;
+        const tid = x.giftTo || uid, to = profiles[tid]; if (!to) continue;
+        const tier = x.kind === 'pass' ? 2 : +x.kind.slice(4), ps = passOf(to);
+        if ((ps.tier || 0) >= tier) continue;
+        ps.tier = tier; out.push({ uid: tid, tier });
+      }
+    }
+    return out;
+  }
+  return { loginStreak: (pr) => { const L = loginState(pr); return L.done ? L.streak : L.next === 0 ? 0 : L.streak; }, passEnds, passStarts, passSeason, carryLate, restoreLate, cosmLook, powerOf, powerMain, canBuy, handle, addPassXp, passOf, passTier, passReady, passInvoice, isSub, bagSize, whSize, onPaid, INVOICES, SHOP, reward, grant: (pr, item) => I.addItem(pr, item, bagSize(pr)) };
 };
 module.exports.simulate = simulate;
 module.exports.STAR_K = STAR_K;
+module.exports.trialGive = trialGive; module.exports.trialSweep = trialSweep; module.exports.TRIAL_DAYS = TRIAL_DAYS; module.exports.COSMETICS = COSMETICS;

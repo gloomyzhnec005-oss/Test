@@ -16,6 +16,18 @@ window.Town = (() => {
   const NAV_TITLE = { '⚔️ Игра': 'play', '⚙️ Настройки': 'more', '🧙 Персонаж': 'hero', '🎒 Инвентарь': 'bag' };
   const PANEL_BG = { '🏟️': 'arena', '💀': 'survival', '🔨': 'smith', '🏛️': 'auction', '📦': 'warehouse', '⚔️': 'equip', '🧪': 'alchemy', '💠': 'runes', '🍺': 'tavern', '🛠️': 'alchemy', '📖': 'trainer', '📜': 'quests', '🎰': 'gacha', '🌀': 'teleport', '💎': 'store', '🛡️': 'clan', '🎟️': 'pass' };
   const LOT_TITLE = { '🎟️ Лотерея Фортуны': 1, '🎟️ Розыгрыш': 1 }; // свои картинка в заголовке и фон
+  // 2.01: стиль окон — body.skin-<id> (style.css). Примерка держится, пока открыто окно; закрыли — вернули купленный
+  window.UiSkin = window.UiSkin || (() => {
+    const IDS = ['eldmir', 'morgrat', 'aelion', 'obsidian'];
+    let mine = null;
+    const apply = (id) => { for (const k of IDS) document.body.classList.toggle('skin-' + k, k === id); };
+    const S = { preview: null,
+      set(id) { mine = IDS.includes(id) ? id : null; S.preview = null; apply(mine); },
+      try(id) { S.preview = IDS.includes(id) ? id : null; apply(S.preview || mine); } };
+    const sh = document.getElementById('sheet');
+    if (sh) new MutationObserver(() => { if (S.preview && sh.classList.contains('hidden')) S.try(null); }).observe(sh, { attributes: true, attributeFilter: ['class'] });
+    return S;
+  })();
   function open(title, body, cls = '') {
     const em = Object.keys(TITLE_ART).find((e) => title.startsWith(e + ' '));
     if (NAV_TITLE[title]) $('sheetTitle').innerHTML = `<img class="place-ic" src="assets/ui/nav_${NAV_TITLE[title]}.webp" alt="">` + title.slice(title.indexOf(' ') + 1);
@@ -312,7 +324,13 @@ window.Town = (() => {
     const k = await C.importKey('raw', key, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
     let bad = 0;
     for (let i = 0; i < h.prizes.length; i++) {
-      const z = h.prizes[i]; if (!z.num) continue;
+      const z = h.prizes[i];
+      if (z.vk) { // супер-джекпот и питомец: номер = HMAC(число, «неделя:ключ:0») из своего пула
+        const sg = toHex(await C.sign('HMAC', k, new TextEncoder().encode(`${h.id}:${z.vk}:0`)));
+        if (Number(BigInt('0x' + sg.slice(0, 12)) % BigInt(z.vp)) + 1 !== z.vn) bad++;
+        continue;
+      }
+      if (!z.num) continue;
       const total = z.main ? h.M : h.T;
       const sig = toHex(await C.sign('HMAC', k, new TextEncoder().encode(`${h.id}:${i}:${z.tr}`)));
       if (Number(BigInt('0x' + sig.slice(0, 12)) % BigInt(total)) + 1 !== z.num) bad++;
@@ -356,6 +374,7 @@ window.Town = (() => {
           • Приз нужно забрать за ${L.cfg.claimDays} дней — потом он переходит в следующий розыгрыш<br>
           • Без приза — 1 пыль удачи за каждые ${L.cfg.dustPer} билетов (лавка Фортуны)<br>
           • Клан удачи (кроме Академии героев): больше всего билетов у участников, у кого их ${L.cfg.clanMin}+ (нужно ${L.cfg.clanMembers} таких) — каждому из них ✨ и ларец</small></details>`);
+      { const sjB = L.sj ? `<div class="tw-banner pass"><b>💎 Супер-джекпот${L.sj.boost > 1 ? ` · 🔥 шанс ×${L.sj.boost} до розыгрыша` : ''}</b><small>${L.sj.list.map((x) => `${x.amt} GRAM — 1 на ${fmtN(x.one)}`).join(' · ')} обычных билетов. Разыгрывается не каждую неделю, только по обычным билетам</small></div>` : ''; const f = box.querySelector('.lot-fund'); if (sjB && f) f.insertAdjacentHTML('afterend', sjB); }
       // Отсчёт
       const left = box.querySelector('.lot-left'), end = Date.now() + L.left;
       left.textContent = fmtLeft(L.left); // окно ещё не на экране — первый раз пишем сразу
@@ -397,7 +416,7 @@ window.Town = (() => {
         const st = z.claimed ? (z.manual ? '⏳ отправит администратор' : '✓ получен') : z.lost ? '✗ срок вышел' : `забрать до ${new Date(z.until).toLocaleDateString('ru-RU')}`;
         const row = el(`<div class="nb-step ${z.claimed ? 'done' : z.lost ? '' : 'ready'}"><span class="nb-ic">${lotPic(z)}</span><div class="nb-txt"><b>${z.name}</b><small>Билет №${fmtN(z.num)} · ${st}</small></div>${!z.claimed && !z.lost ? '<button class="l2-btn nb-go">Забрать</button>' : ''}</div>`).firstElementChild;
         const b = row.querySelector('button');
-        if (b) b.onclick = async () => { b.disabled = true; done(1)(await lot('claim', { id: z.id })); };
+        if (b) b.onclick = async () => { b.disabled = true; const r = await lot('claim', { id: z.id }); if (r && r.uiSkin !== undefined && window.UiSkin) UiSkin.set(r.uiSkin); done(1)(r); };
         list.append(row);
       }
       return box;
@@ -890,6 +909,7 @@ window.Town = (() => {
       const b = e.target.closest('.pass-rw');
       if (!b || b.disabled) return;
       const res = await Bag.act('passClaim', { lvl: +b.dataset.l, track: b.dataset.t });
+      if (res && res.uiSkin !== undefined && window.UiSkin) UiSkin.set(res.uiSkin);
       toast(res.error || res.toast); passPanel();
     };
     box.append(el(`<div class="pass-cols"><span></span><b>Бесплатно</b><b>🏅 Орден${ps.tier >= 4 ? ' ×2' : ''}</b></div>`), list);
@@ -991,6 +1011,8 @@ window.Town = (() => {
       gb.querySelector('button').onclick = () => giftPanel(); box.prepend(gb); }
     box.querySelector('#openWallet').onclick = () => walletPanel(0);
     box.querySelector('#openLooks').onclick = () => looksPanel();
+    { const ub = el('<div class="tw-banner pass has-art"><img class="tw-art" src="assets/ui/skin/aelion_frame.webp" alt=""><b>🖼️ Стили окон</b><small>Новые рамки окон, заголовки и кнопки — примерьте бесплатно, купите навсегда</small><button class="l2-btn">Смотреть</button></div>').firstElementChild;
+      ub.querySelector('button').onclick = () => looksPanel(); box.prepend(ub); }
     const cc = box.querySelector('#cardClaim');
     if (cc) cc.onclick = async () => { const r = await Bag.act('cardClaim'); toast(r.error || r.toast); if (window.Sfx) Sfx.play(r.error ? 'error' : 'reward'); storePanel(); };
     open('💎 Магазин', box);
@@ -1252,7 +1274,7 @@ window.Town = (() => {
 
   // ---------- Кузница: ковка по чертежам (12.12). Слева — что получится, справа — всё нужное: есть — светится, нет — тусклый ----------
   const WORLD_IN = { 1: 'Эльдмире', 2: 'Морграте', 3: 'Аэлионе', 4: 'Нордхальме' };
-  let crStones = 0, bpPick = null; // камни удачи к ковке, выбранный чертёж
+  let crStones = 0, bpPick = null, bpF = 'all'; // камни удачи к ковке, выбранный чертёж, фильтр списка (2.01)
   async function bpBody(pickId) {
     const box = document.createElement('div');
     await Bag.refresh();
@@ -1268,7 +1290,12 @@ window.Town = (() => {
     }
     box.insertAdjacentHTML('beforeend', `<p class="sheet-hint">Вещи куются по чертежам. Чертёж и ресурсы падают в данжах, чертежи бывают в печатях снаряжения и ларцах. Куют в кузнице мира чертежа · 💰 ${r.gold.toLocaleString('ru-RU')}</p>`);
     if (!r.list.length) { box.insertAdjacentHTML('beforeend', soon('Чертежей пока нет. Они падают с монстров данжей — чаще с «жёлтых», полубоссов и боссов.')); return box; }
-    const rec = r.list.find((x) => x.id === bpPick) || r.list[0];
+    // 2.01: фильтр списка — все / можно выковать / комплекты / по мирам; в строке — сколько не хватает
+    const miss = (x) => x.mats.filter((m) => m.have < m.need).length + (r.gold >= x.gold ? 0 : 1);
+    const FL = [['all', 'Все'], ['ok', '✔ Можно'], ['set', 'Комплекты'], ...[1, 2, 3, 4].filter((t) => r.list.some((x) => x.tier === t)).map((t) => [`t${t}`, `Мир ${ROMAN[t]}`])];
+    if (!FL.some(([k]) => k === bpF)) bpF = 'all';
+    const shown = r.list.filter((x) => bpF === 'all' || (bpF === 'ok' ? x.ok : bpF === 'set' ? x.set : x.tier === +bpF.slice(1)));
+    const rec = r.list.find((x) => x.id === bpPick) || shown[0] || r.list[0];
     bpPick = rec.id;
     const slot = (inner, ok, label, cls = '') => `<div class="cr-slot ${ok ? 'ok' : 'no'} ${cls}"><div class="cr-cell">${inner}</div><small>${label}</small></div>`;
     const need = rec.mats.map((m) => slot(Bag.cell({ ...m, n: 1 }), m.have >= m.need, `${m.name} <b>${m.have}/${m.need}</b>${m.have < m.need ? `<button type="button" class="bp-swap" data-bid="${m.mat}" data-bidn="${m.need - m.have}">📜 Заказать</button>` : ''}${m.src ? `<i class="bp-src">${m.src}</i>` : ''}${m.rswap && m.have < m.need ? `<button type="button" class="bp-swap" data-rto="${m.rswap.to}" data-rfrom="${m.rswap.from}" ${m.rswap.have >= m.rswap.n && r.gold >= m.rswap.gold ? '' : 'disabled'}>🔄 Обмен: ${m.rswap.n} × «${m.rswap.fromName}» → ${m.rswap.get} (у вас ${m.rswap.have}) + 💰 ${m.rswap.gold.toLocaleString('ru-RU')}</button>` : ''}${m.swap && m.have < m.need ? `<button type="button" class="bp-swap" data-swap="${m.swap.to}" ${m.swap.have >= m.swap.n && r.gold >= m.swap.gold ? '' : 'disabled'}>🔄 Обмен: ${m.swap.n} × «${m.swap.from}» (у вас ${m.swap.have}) + 💰 ${m.swap.gold.toLocaleString('ru-RU')}</button>` : ''}`));
@@ -1304,10 +1331,14 @@ window.Town = (() => {
       Bag.card(out.result, []); reload();
     };
     box.append(view);
-    box.insertAdjacentHTML('beforeend', '<div class="ic-sec">Ваши чертежи</div>');
-    const list = el(`<div class="cr-list">${r.list.map((x) => `<button data-r="${x.id}" class="cr-row ${x.id === rec.id ? 'on' : ''} ${x.ok && x.here ? 'can' : ''}">
+    box.insertAdjacentHTML('beforeend', `<div class="ic-sec">Ваши чертежи · ${r.list.length}</div>`);
+    const fbar = el(`<div class="cr-filter">${FL.map(([k, t]) => `<button type="button" data-f="${k}" class="${k === bpF ? 'on' : ''}">${t} <i>${k === 'all' ? r.list.length : r.list.filter((x) => (k === 'ok' ? x.ok : k === 'set' ? x.set : x.tier === +k.slice(1))).length}</i></button>`).join('')}</div>`);
+    fbar.onclick = (e) => { const b = e.target.closest('[data-f]'); if (!b) return; bpF = b.dataset.f; reload(); };
+    box.append(fbar);
+    if (!shown.length) box.insertAdjacentHTML('beforeend', soon('Здесь пусто'));
+    const list = el(`<div class="cr-list">${shown.map((x) => `<button data-r="${x.id}" class="cr-row ${x.id === rec.id ? 'on' : ''} ${x.ok && x.here ? 'can' : ''}">
         ${Bag.cell({ ...x.mats[0], id: x.id, cat: 'mat', mat: x.id, bpCat: x.cat, bpTpl: x.tpl, rar: x.rar, color: x.color, icon: x.icon, set: x.set, n: x.n, tier: x.tier }, 'other').replace(/^<button/, '<span').replace(/<\/button>$/, '</span>')}<div><b>${x.name}</b>
-        <small><i style="color:${x.color}">${x.rarName}</i> · ${x.slotName} · ${ROMAN[x.tier]} · 🎲 ${Math.round(x.chance * 100)}%${x.ok ? (x.here ? ' · ✔ можно выковать' : ` · ✔ ковать в ${WORLD_IN[x.tier]}`) : ''}</small></div></button>`).join('')}</div>`).firstElementChild;
+        <small><i style="color:${x.color}">${x.rarName}</i> · ${x.slotName} · ${ROMAN[x.tier]} · 🎲 ${Math.round(x.chance * 100)}%${x.set ? ' · 🧩 комплект' : ''}${x.ok ? (x.here ? ' · ✔ можно выковать' : ` · ✔ ковать в ${WORLD_IN[x.tier]}`) : ` · не хватает: ${miss(x)}`}</small></div></button>`).join('')}</div>`).firstElementChild;
     list.onclick = async (e) => { const b = e.target.closest('[data-r]'); if (!b) return; crStones = 0; await reload(b.dataset.r); $('sheetBody').scrollTo({ top: 0, behavior: 'smooth' }); };
     box.append(list);
     box.insertAdjacentHTML('beforeend', `<p class="sheet-hint">Ковка может не удаться — тогда чертёж остаётся, а половина ресурсов и золото сгорают. Выкованную вещь можно продать в Торговом доме. Ресурсы данжей падают только в своём данже, осколки — от разбора вещей.</p>`);
@@ -1490,14 +1521,39 @@ window.Town = (() => {
     const C = r.cosm;
     const box = el(`<p class="sheet-hint">Видно всем игрокам: цвет имени и сияние под героем. Рамка — у вашего портрета. На силу не влияет. В каждом разделе две вещи за самоцветы (у вас ${C.gems} 💎), остальные — за GRAM из GRAM-кошелька.</p>`);
     const KIND = { name: 'Цвет имени', aura: 'Сияние под героем', frame: 'Рамка портрета' };
+    // 2.01: стили окон — примерка сразу меняет окна (до закрытия окна), покупка — ⭐ или GRAM, навсегда
+    { box.append(el(`<div class="ic-sec" id="lkUi">🖼️ Стиль окон</div><p class="sheet-hint">Рамки окон, заголовки и кнопки. Видно только вам. «Примерить» — посмотреть прямо сейчас</p>`));
+      for (const it of C.list.filter((x) => x.kind === 'ui')) {
+        const on = C.cur.ui === it.key;
+        const sl = C.sale, pg = sl ? Math.round(it.gram * (1 - sl.off) / 1e7) * 1e7 : it.gram, px = sl ? Math.round(it.xtr * (1 - sl.off)) : it.xtr;
+        const price = sl ? `<s>${gfmt(it.gram)}</s> ${gfmt(pg)} GRAM · <s>${it.xtr}</s> ${px} ⭐ · 🔥 −${Math.round(sl.off * 100)}% до ${new Date(sl.until).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}` : `${gfmt(it.gram)} GRAM · ${it.xtr} ⭐`;
+        const tl = it.trial && !it.owned ? `⏳ Пробно: ещё ${Math.max(1, Math.ceil((it.trial - Date.now()) / 864e5))} дн.${on ? ' · надето' : ''}<br>` : '';
+        const row = el(`<div class="tw-ev"><span class="tw-ev-i"><img class="ui-skin-pic" src="assets/ui/skin/${it.key}_frame.webp" alt=""></span><div><b>${it.name}</b><small>${it.owned ? (on ? '✔ Надето' : 'Куплено') : tl + price}</small></div>
+          ${it.owned ? '' : it.trial ? `<button class="l2-btn ghost" data-set>${on ? 'Снять' : 'Надеть'}</button>` : '<button class="l2-btn ghost" data-try>Примерить</button>'}<button class="l2-btn" data-go>${!it.owned ? 'Купить' : on ? 'Снять' : 'Надеть'}</button></div>`).firstElementChild;
+        const ss = row.querySelector('[data-set]');
+        if (ss) ss.onclick = async () => { const x = await Bag.act('cosmeticSet', { kind: 'ui', id: on ? null : it.key }); toast(x.error || x.toast); if (x.cosm) { UiSkin.set(x.cosm.cur.ui); looksPanel(x); } };
+        const tr = row.querySelector('[data-try]');
+        if (tr) tr.onclick = () => { const was = UiSkin.preview === it.key; UiSkin.try(was ? null : it.key); box.querySelectorAll('[data-try]').forEach((q) => { q.textContent = 'Примерить'; }); if (!was) tr.textContent = 'Вернуть'; if (!was) toast('Примерка: так будут выглядеть окна. Закроете окно — вернётся прежний'); };
+        row.querySelector('[data-go]').onclick = async () => {
+          if (!it.owned) return Pay.buy('ui_' + it.key, { toast, onPaid: async () => { const x = await Bag.act('cosmetics'); if (x.cosm) { UiSkin.set(x.cosm.cur.ui); looksPanel(x); } } });
+          const x = await Bag.act('cosmeticSet', { kind: 'ui', id: on ? null : it.key });
+          toast(x.error || x.toast); if (window.Sfx) Sfx.play(x.error ? 'error' : 'reward');
+          if (x.cosm) { UiSkin.set(x.cosm.cur.ui); looksPanel(x); }
+        };
+        box.append(row);
+      }
+    }
     for (const kind of ['name', 'aura', 'frame']) {
       box.append(el(`<div class="ic-sec">${KIND[kind]}</div>`));
       for (const it of C.list.filter((x) => x.kind === kind)) {
         const on = C.cur[kind] === it.key;
         const sw = kind === 'frame' ? `<img class="look-fr" src="assets/ui/ava/${it.key}.webp?v=2" alt="">` : `<i class="look-sw ${kind}" style="--c:${it.color}"></i>`;
-        const row = el(`<div class="tw-ev"><span class="tw-ev-i">${sw}</span><div><b ${kind === 'name' ? `style="color:${it.color}"` : ''}>${it.name}</b><small>${it.owned ? (on ? '✔ Надето' : 'Куплено') : it.gram ? `${gfmt(it.gram)} GRAM` : `${it.price} 💎`}</small></div>
-          <button class="l2-btn">${!it.owned ? 'Купить' : on ? 'Снять' : 'Надеть'}</button></div>`).firstElementChild;
-        row.querySelector('button').onclick = async () => {
+        const tl = it.trial && !it.owned ? `⏳ Пробно: ещё ${Math.max(1, Math.ceil((it.trial - Date.now()) / 864e5))} дн.${on ? ' · надето' : ''} · ` : '';
+        const row = el(`<div class="tw-ev"><span class="tw-ev-i">${sw}</span><div><b ${kind === 'name' ? `style="color:${it.color}"` : ''}>${it.name}</b><small>${it.owned ? (on ? '✔ Надето' : 'Куплено') : tl + (it.gram ? `${gfmt(it.gram)} GRAM` : `${it.price} 💎`)}</small></div>
+          ${it.trial && !it.owned ? `<button class="l2-btn ghost" data-set>${on ? 'Снять' : 'Надеть'}</button>` : ''}<button class="l2-btn" data-go>${!it.owned ? 'Купить' : on ? 'Снять' : 'Надеть'}</button></div>`).firstElementChild;
+        const ts = row.querySelector('[data-set]');
+        if (ts) ts.onclick = async () => { const x = await Bag.act('cosmeticSet', { kind, id: on ? null : it.key }); toast(x.error || x.toast); if (x.cosm) looksPanel(x); };
+        row.querySelector('[data-go]').onclick = async () => {
           if (!it.owned && it.gram && !(await askGram(`Купить «${it.name}» за ${gfmt(it.gram)} GRAM?`))) return;
           const x = !it.owned ? await Bag.act('cosmeticBuy', { id: it.id }) : await Bag.act('cosmeticSet', { kind, id: on ? null : it.key });
           toast(x.error || x.toast); if (window.Sfx) Sfx.play(x.error ? 'error' : 'reward');

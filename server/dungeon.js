@@ -985,10 +985,16 @@ module.exports = function createDungeons(d) {
       if (t) telegraph(b, t.x, t.y, 150, 2200, 0xb070ff, (p) => hit(b, p, 2.2, Date.now()), 'Удар печати');
     }
   }
-  // Награда за Стража: каждому в группе — чертёж (1% миф., 9% древн., 20% лег., 30% эпич., 40% редк.), редкие ресурсы, 0,3% — готовая вещь
-  const SEAL_RAR = [['mythic', 0.01], ['ancient', 0.09], ['legendary', 0.2], ['epic', 0.3], ['rare', 0.4]];
+  // Награда за Стража: каждому в группе — чертёж мира Чертога (или мира ниже, см. SEAL_RAR), редкие ресурсы, 0,3% — готовая вещь
+  // 2.01: чертёж — мира Чертога (или мира ниже), а не любой: раньше в IV мире 40% чертежей были I мира, а III–IV — только 10%
+  const SEAL_RAR = {
+    1: [['epic', 0.3], ['rare', 0.7]],
+    2: [['ancient', 0.08], ['legendary', 0.42], ['epic', 0.5]],
+    3: [['mythic', 0.02], ['ancient', 0.68], ['legendary', 0.3]],
+    4: [['mythic', 0.04], ['ancient', 0.96]],
+  };
   const RAR_TIER = { rare: 1, epic: 2, legendary: 2, ancient: 3, mythic: 4 };
-  function rollSealRar() { let r = Math.random(); for (const [k, c] of SEAL_RAR) { if (r < c) return k; r -= c; } return 'rare'; }
+  function rollSealRar(tier) { let r = Math.random(); const T = SEAL_RAR[Math.max(1, Math.min(4, tier))]; for (const [k, c] of T) { if (r < c) return k; r -= c; } return T[T.length - 1][0]; }
   function rewardSeal(m) {
     const z = world.byId.get(m.zone), run = z && sealRuns.get(z.sealRun);
     const tier = (z && z.tier) || 1, uids = new Set([...(run ? run.members : []), ...Object.keys(m.contrib || {})]);
@@ -997,7 +1003,7 @@ module.exports = function createDungeons(d) {
       const pr = d.getProfile(uid), p = [...players.values()].find((o) => o.uid === uid) || null;
       if (!p || p.zone !== m.zone) { if (!((m.contrib || {})[uid] > 0)) continue; } // ушедшие без урона — без награды
       const cls = I.classOf(p ? p.heroId : (pr.heroes || [])[0]);
-      const rar = rollSealRar(), bt = RAR_TIER[rar];
+      const rar = rollSealRar(tier), bt = RAR_TIER[rar];
       const mats = {}, items = [];
       const bp = I.rollBlueprint(bt, rar, Math.random() < 0.35, cls) || I.rollBlueprint(bt, rar, false, cls);
       if (bp) mats[bp] = 1;
@@ -1008,6 +1014,7 @@ module.exports = function createDungeons(d) {
       if (Math.random() < 0.003) { const cats = I.WEAR_CATS || ['weapon']; items.push(d.bindLoot(I.createItem(cats[Math.floor(Math.random() * cats.length)], rar, bt, null, cls))); }
       const gold = Math.round(400 * tier * 1.5);
       d.addPassXp(pr, 40);
+      if (p && d.sparkFeat) d.sparkFeat(p, 15, 'Стража печатей'); // 2.01
       if (d.quest) { d.quest(uid, 'dungeon', 1, { zone: m.zone, rank: 'boss' }); d.quest(uid, 'boss', 1, { zone: m.zone }); }
       const text = `Страж печатей повержен! Чертёж: ${bp ? `${I.MATS[bp].icon} ${I.MATS[bp].name}` : '—'}${items.length ? ' · и готовая вещь!' : ''}. Заберите награду кнопкой «Забрать».`;
       if (d.mail) d.mail(uid, { fromName: '🔮 Чертог трёх печатей', title: 'Награда за Стража печатей', text, items, mats, gold });
@@ -1590,6 +1597,7 @@ module.exports = function createDungeons(d) {
     for (const uid of Object.keys(m.contrib)) if (d.quest) { d.quest(uid, 'world', 1, { town }); d.quest(uid, 'worldPart', 1, { town }); } // победа засчитывается всем участникам: задания, сюжет, кланы, ивенты; worldPart — задания у NPC
     // Рейтинг недели «Мировые боссы»: урон всех участников (server/index.js → рейтинги)
     if (d.wbWeek) for (const [uid, dmg] of Object.entries(m.contrib)) d.wbWeek(uid, dmg);
+    if (d.sparkFeat) for (const uid of Object.keys(m.contrib)) { const o = [...players.values()].find((x) => x.uid === uid); if (o) d.sparkFeat(o, 5, 'мирового босса'); } // 2.01
     // Награды — письмом на почту (меню → Почта → «Забрать»): видно, что и за что получено, ничего не теряется в чате,
     // и награду получают все участники с вкладом от 1%, даже если уже вышли из логова или из игры
     const bossName = MOBS[m.type].name;

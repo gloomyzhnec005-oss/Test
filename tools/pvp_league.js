@@ -106,10 +106,11 @@ async function duel(h1, h2, zone) {
   const out = fs.existsSync(RES) ? JSON.parse(fs.readFileSync(RES, 'utf8')) : {};
   const list = process.env.ONLY ? process.env.ONLY.split(',') : IDS, ROUNDS = +process.env.ROUNDS || 1;
   if (!process.env.NOPREP) for (const h of list) { const n = await prepare(h); console.log('prep', h, n); }
-  const jobs = [];
+  const jobs = [], SH = process.env.SHARD ? process.env.SHARD.split('/').map(Number) : null;
   for (let r = 0; r < ROUNDS; r++) for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
     const [a, b] = r % 2 ? [list[j], list[i]] : [list[i], list[j]], key = [list[i], list[j]].join(':');
     if ((out[key] || []).length > r) continue;
+    if (SH && (jobs.n = (jobs.n || 0) + 1) % SH[1] !== SH[0]) continue; // SHARD=i/n — доля пар для параллельных прогонов
     jobs.push({ a, b, key });
   }
   console.log('дуэлей:', jobs.length);

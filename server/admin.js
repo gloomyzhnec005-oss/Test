@@ -133,6 +133,8 @@ module.exports = function createAdmin(ctx) {
     for (const it of pr.items) byRar[it.rar] = (byRar[it.rar] || 0) + 1;
     const pass = ctx.meta.passOf(pr);
     return {
+      // 2.01: последние призывы героев (жалобы «выпал, а под замком»): когда, баннер, герой, редкость, есть ли сейчас
+      wishHist: ((pr.wish && pr.wish.hist) || []).slice(0, 40).map((x) => ({ t: x.t, b: x.b, h: x.h, name: (C.HEROES[x.h] || {}).name || x.h, r: x.r, own: pr.heroes.includes(x.h) })),
       // Приглашённые этим игроком: кто они и играют ли (проверка накрутки рефералов)
       refs: (() => {
         const P = ctx.profiles, list = (pr.refs || []).map((u) => {
@@ -686,7 +688,7 @@ module.exports = function createAdmin(ctx) {
   r.post('/blood', act(() => (ctx.blood ? ctx.blood.adminView() : { error: 'Недоступно' })));
   r.post('/sparks', act(() => (ctx.sparks ? ctx.sparks.adminView() : { error: 'Недоступно' })));
   // Лотерея Фортуны (server/lottery.js): состав недели, ручные подарки Telegram, настройки призов GRAM и подарков
-  r.post('/lottery', act(() => (ctx.lottery ? { ...ctx.lottery.adminView(), set: { on: settings.lotOn === true, gram: settings.lotGram || '', gifts: settings.lotGifts || 0, giftStars: settings.lotGiftStars || 25, earn: !settings.earnCastOff } } : { error: 'Недоступно' })));
+  r.post('/lottery', act(() => (ctx.lottery ? { ...ctx.lottery.adminView(), set: { on: settings.lotOn === true, sj: settings.lotSj !== false, gram: settings.lotGram || '', gifts: settings.lotGifts || 0, giftStars: settings.lotGiftStars || 25, earn: !settings.earnCastOff } } : { error: 'Недоступно' })));
   // Рассылка о заработке вручную: проба — только админам (ADMIN_TG_IDS), иначе всем
   r.post('/earnCast', act((d) => {
     if (!ctx.earnCast) return { error: 'Недоступно' };
@@ -698,10 +700,12 @@ module.exports = function createAdmin(ctx) {
     if (d.earn !== undefined) settings.earnCastOff = !d.earn; // рассылка ботом о бесплатном заработке (server/index.js)
     if (d.gram !== undefined) settings.lotGram = String(d.gram).split(/[\s,;]+/).map(Number).filter((x) => x > 0 && x <= 100).slice(0, 20).join(', ');
     if (d.gifts !== undefined) settings.lotGifts = Math.max(0, Math.min(10, Math.floor(+d.gifts || 0)));
+    if (d.sj !== undefined) settings.lotSj = !!d.sj; // супер-джекпот 10/30/50 GRAM
     if (d.giftStars !== undefined) settings.lotGiftStars = Math.max(15, Math.min(500, Math.floor(+d.giftStars || 25)));
     saveSettings();
     return { text: `Лотерея: ${settings.lotOn === true ? 'включена' : 'выключена'} · GRAM: ${settings.lotGram || 'нет'} · подарков ${settings.lotGifts || 0} по ${settings.lotGiftStars || 25} ⭐` };
   }, (d) => `лотерея: настройки ${JSON.stringify(d)}`));
+  r.post('/lotterySj', act((d) => (ctx.lottery ? ctx.lottery.sjBoost(d.boost) : { error: 'Недоступно' }), (d) => `лотерея: буст супер-джекпота ×${d.boost}`));
   r.post('/lotteryGift', act((d) => ctx.lottery.adminGiftDone(String(d.uid || ''), String(d.id || '')), (d) => `лотерея: подарок отправлен вручную ${d.uid}`));
   r.post('/sparksSet', act((d) => ctx.sparks.set(d), (d) => `Искры недели: фонд ${d.budget} GRAM, с ${d.minLv} ур., аккаунт от ${d.ageDays} дн.`));
   r.post('/bloodPay', act(() => ctx.blood.pay(), () => 'Кровавый сад: выплата GRAM'));

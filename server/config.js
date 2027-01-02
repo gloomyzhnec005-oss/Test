@@ -28,7 +28,16 @@ module.exports = {
   // Подобрано по замерам «урон за минуту» на тестовом стенде (02.12). 1 — без изменений
   // 31.12: поправка урона только по героям (арена, PvP, осада, опасный данж) — по дуэлям 1×1 на стенде (tools/pvp_duel.js).
   // HERO_TUNE подбирался по монстрам и действует и в PvP: Талмира и Орион там выходили сильнее всех. 1 — без изменений
-  HERO_PVP: {astrid: 1.22, thornwood: 1.15, bohai: 0.88, vebrand: 0.94, nairi: 0.66, malakor: 0.6, kira: 0.79, kassian: 1.46, zukra: 1.56, nimue: 0.56, leblanc: 1.44, vayald: 0.94, alamariel: 1.31, eliana: 1.04, ursus: 0.63, taliesin: 0.56, aurelius: 0.94, kelto: 0.56, brendan: 0.56, valerian: 0.83, justina: 0.56, orion: 1.25, faelin: 1.56, ilyria: 1.56, tibor: 0.75, ingrid: 0.73, talmira: 0.45, sanguine: 1.56, zefira: 0.94, morvenKnight: 0.94, emet: 0.96, selena: 0.92, sirocco: 1.13, blaze: 0.94, gardin: 0.56, elnaeris: 1.56, gideon: 1.56, voldan: 0.56, galatea: 0.75, itilior: 0.7, flare: 0.94, caldero: 0.87, torden: 0.56, medea: 0.94, wugazh: 0.56, brilda: 0.83},
+  // Круг ролей в PvP: каждая роль сильнее двух и слабее двух (цель ~60% побед при равной силе героев).
+  // Множитель — к урону героя роли A по герою роли B. Подобрано прогонами лиги (tools/pvp_league.js); 2.01 — поправка по 7-му прогону, проверена 8-м (герои как в проде)
+  PVP_ROLE: { rogue: 'agile', hunter: 'agile', elemental: 'mage', dark: 'mage', knight: 'tank', warrior: 'fighter', nature: 'healer', holy: 'healer' },
+  PVP_ROLE_K: {
+    'agile>mage':1.05, 'mage>agile':0.96, 'agile>tank':1.13, 'tank>agile':0.89, 'agile>fighter':1.04, 'fighter>agile':0.96,
+    'agile>healer':1.17, 'healer>agile':0.85, 'mage>tank':1.14, 'tank>mage':0.88, 'mage>fighter':1.02, 'fighter>mage':0.98,
+    'mage>healer':1.02, 'healer>mage':0.98, 'tank>fighter':0.92, 'fighter>tank':1.09, 'tank>healer':1.14, 'healer>tank':0.88,
+    'fighter>healer':1.12, 'healer>fighter':0.9,
+  },
+  HERO_PVP: {astrid: 1.22, thornwood: 1.15, bohai: 0.88, vebrand: 0.94, nairi: 0.66, malakor: 0.6, kira: 0.79, kassian: 1.46, zukra: 1.56, nimue: 0.56, leblanc: 1.44, vayald: 0.94, alamariel: 1.31, eliana: 1.04, ursus: 0.63, taliesin: 0.56, aurelius: 0.94, kelto: 0.56, brendan: 0.56, valerian: 0.83, justina: 0.56, orion: 1.25, faelin: 1.95, ilyria: 1.56, tibor: 0.75, ingrid: 0.73, talmira: 0.45, sanguine: 1.8, zefira: 0.94, morvenKnight: 0.94, emet: 0.96, selena: 0.92, sirocco: 1.13, blaze: 0.94, gardin: 0.56, elnaeris: 1.17, gideon: 1.56, voldan: 0.56, galatea: 0.75, itilior: 0.7, flare: 0.94, caldero: 0.87, torden: 0.56, medea: 0.94, wugazh: 0.56, brilda: 0.83},
   HERO_TUNE: {
     kira: 0.76,
     wugazh: 0.88,
@@ -623,14 +632,14 @@ module.exports = {
       resource: { name: 'Энергия', max: 110, regen: 5.5, color: '#f0b429' },
       skills: [
         { id: 'starShot', name: 'Звёздный выстрел', icon: '🌟', cost: 25, cooldown: 6000,
-          desc: 'Освящённая стрела: урон ×2 и звёздная метка на 12 с (⭐) — по помеченной цели урон +30%, она не может убежать в страхе или раствориться в мороке.' },
+          desc: 'Освящённая стрела: урон ×2, замедление на 3 с и звёздная метка на 12 с (⭐) — по помеченной цели урон +30%, она не может убежать в страхе или раствориться в мороке.' },
         { id: 'lightHail', name: 'Град света', icon: '🌠', cost: 40, cooldown: 11000,
           desc: 'Три волны светящихся стрел по области вокруг цели: по ×0.8 урона каждая всем монстрам.' },
         { id: 'windLight', name: 'Свет ветра', icon: '🍃', cost: 35, cooldown: 16000,
           desc: 'Себе и союзникам в радиусе 200 на 7 с: скорость атаки и бег +25%.' },
       ],
       passive: { id: 'hawkEye', name: 'Соколиный глаз', icon: '🦅',
-        desc: 'Стоя на месте, копит точность (до 100, движение её снижает): урон до +40%. По помеченным целям при точности от 50 каждая обычная стрела — критическая.' },
+        desc: 'Стоя на месте, копит точность (до 100, движение её снижает): урон до +40%. По помеченным целям при точности от 50 каждая обычная стрела — критическая. Действует и против героев.' },
       look: { body: '#f2f0e0', trim: '#c9a64d', legs: '#d8d0b8', skin: '#f6e6d8', head: 'elf', hair: '#ffffff', eyes: '#6ab8ff', weapon: 'bow', cape: '#c9d8e8' },
     },
     ilyria: {
@@ -729,7 +738,7 @@ module.exports = {
         { id: 'bloodSpike', name: 'Кровавый шип', icon: '🩸', cost: 0, hpCost: 0.05, cooldown: 4000,
           desc: 'Шип из застывшей крови: урон ×1.8 и кровоточащая рана на 5 с.' },
         { id: 'bloodRitual', name: 'Ритуал крови', icon: '🔴', cost: 0, hpCost: 0.2, cooldown: 10000,
-          desc: 'Жертвует 20% текущего здоровья: урон ×3 всем монстрам в радиусе 130.' },
+          desc: 'Жертвует 20% текущего здоровья: урон ×3 всем врагам в радиусе 130 и возвращает 40% нанесённого урона здоровьем (до 25% здоровья).' },
         { id: 'bloodBond', name: 'Кровавая связь', icon: '⛓️', cost: 30, cooldown: 14000,
           desc: 'Связывает монстров в радиусе 160 на 8 с: 35% урона по любому из них передаётся остальным связанным.' },
       ],
@@ -901,7 +910,7 @@ module.exports = {
       resource: { name: 'Мана', max: 140, regen: 6.5, color: '#4d8dff' },
       skills: [
         { id: 'gatherSouls', name: 'Сбор душ', icon: '👻', cost: 15, cooldown: 4000,
-          desc: 'Собирает души всех монстров, павших в радиусе 260 за последние 15 с (+1 душа за каждого, до 20).' },
+          desc: 'Собирает души всех монстров, павших в радиусе 260 за последние 15 с (+1 душа за каждого, до 20). Павших нет — вырывает душу из цели рядом (урон ×1.2), так — до 10 душ.' },
         { id: 'soulWave', name: 'Волна душ', icon: '🌊', cost: 20, cooldown: 8000,
           desc: 'Тратит до 10 душ (нужно хотя бы 3): волна вперёд, урон ×1 + 0.25 за душу всем на пути и страх на 2 с.' },
         { id: 'guideCall', name: 'Зов проводницы', icon: '🕯️', cost: 20, cooldown: 12000,
