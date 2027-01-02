@@ -31,6 +31,7 @@ const CFG = {
 const SET = [
   { heroSpins: 1, n: 1 }, { itemSpins: 2, n: 2 }, { mats: { bpBox: 1 }, n: 2 }, { mats: { skillCrystal: 1 }, n: 1 },
   { mats: { luckStone: 1 }, n: 3 }, { mats: { chestWander: 2 }, n: 4 },
+  { trial: 1, n: 3 }, // 2.01: пробная косметика (стиль окон, рамка, цвет имени, сияние) — на несколько дней
 ];
 // Лавка Фортуны: за пыль удачи
 const SHOP = [
@@ -148,6 +149,7 @@ module.exports = function createLottery(d) {
     return out;
   }
   function setPrize(x) {
+    if (x.trial) return { kind: 'give', give: { trial: 1 }, name: 'Пробная косметика', icon: '✨', art: 'ui/skin/aelion_frame' };
     if (x.heroSpins) return { kind: 'give', give: { heroSpins: x.heroSpins }, name: 'Печать призыва героя', icon: '🔮', art: 'ui/ic_sealHero' };
     if (x.itemSpins) return { kind: 'give', give: { itemSpins: x.itemSpins }, name: `Печать снаряжения ×${x.itemSpins}`, icon: '🎁', art: 'ui/ic_sealItem' };
     const [k, n] = Object.entries(x.mats)[0], M = I.MATS[k] || { name: k, icon: '📦' };
@@ -332,6 +334,11 @@ module.exports = function createLottery(d) {
     const out = [];
     if (g.heroSpins) { pr.paidSpins = (pr.paidSpins || 0) + g.heroSpins; out.push(`🔮 Печать призыва героя${g.heroSpins > 1 ? ` ×${g.heroSpins}` : ''}`); }
     if (g.itemSpins) { pr.itemSpins = (pr.itemSpins || 0) + g.itemSpins; out.push(`🎁 Печать снаряжения ×${g.itemSpins}`); }
+    if (g.trial) { // вид — случайно: стиль окон 35%, рамка 25%, цвет имени 20%, сияние 20%; всё куплено — ларец странника
+      const r = Math.random(), order = r < 0.35 ? ['ui', 'frame', 'name', 'aura'] : r < 0.6 ? ['frame', 'ui', 'name', 'aura'] : r < 0.8 ? ['name', 'aura', 'ui', 'frame'] : ['aura', 'name', 'ui', 'frame'];
+      let t = null; for (const k of order) if (!t && d.trialGive) t = d.trialGive(pr, k);
+      if (t) out.push(t); else { I.addMat(pr, 'chestWander', 2); out.push('📦 Ларец странника ×2 (вся косметика уже куплена)'); }
+    }
     for (const [k, n] of Object.entries(g.mats || {})) { I.addMat(pr, k, n); const M = I.MATS[k] || {}; out.push(`${M.icon || ''} ${M.name || k} ×${n}`); }
     return out;
   }
@@ -364,7 +371,8 @@ module.exports = function createLottery(d) {
     } else return { error: 'Неизвестный приз' };
     z.claimed = Date.now();
     d.refresh(p); d.save();
-    return { toast: `🎟️ Получено: ${txt}`, lot: view(p) };
+    if (z.kind === 'give' && z.give && z.give.trial && d.cosmeticsChanged) d.cosmeticsChanged(p.uid);
+    return { toast: `🎟️ Получено: ${txt}`, lot: view(p), uiSkin: z.kind === 'give' && z.give && z.give.trial ? (pr.cosm || {}).ui || null : undefined };
   }
   function dayClaim(p) {
     const pr = d.getProfile(p.uid), why = canPlay(p.uid, pr);

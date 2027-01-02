@@ -835,8 +835,9 @@ function buildInvoice(who, item, bgId, to) {
   } else if (meta.INVOICES[item]) {
     const no = meta.canBuy(item, getProfile(who.uid)); // набор новичка — один раз и только первые 72 ч
     if (no) return { error: no };
-    const v = meta.INVOICES[item];
-    invoice = { title: v.title, description: v.description, payload: `${item}:${who.uid}`, prices: [{ label: v.title, amount: v.amount }] };
+    const v = meta.INVOICES[item], sale = /^ui_/.test(item) && uiSale();
+    const amt = sale ? Math.max(1, Math.round(v.amount * (1 - sale.off))) : v.amount;
+    invoice = { title: sale ? `${v.title} · −30%`.slice(0, 32) : v.title, description: v.description, payload: `${item}:${who.uid}`, prices: [{ label: v.title, amount: amt }] };
   } else if (item === 'spin' || item === 'spin10') {
     const ten = item === 'spin10';
     invoice = { title: ten ? 'Печати призыва ×10' : 'Печать призыва', description: ten ? 'Десять призывов героя' : 'Один призыв героя', payload: `${item}:${who.uid}`,
@@ -1131,7 +1132,11 @@ const inPartyNear = (uid) => {
   if (Lottery) try { Lottery.track(uid, type, n, info || {}); } catch (e) { console.error('lottery track', e); }
 // Мета-игра: предметы, рынок, аукцион, батл-пасс, подписка, арена (server/meta.js)
 const Poll = require('./poll')({ store, getProfile: (u) => getProfile(u), lvlOf: (pr) => Math.max(1, ...Object.values(pr.chars || {}).map((c) => c.level || 1)) });
+// 2.01: стили окон — скидка 30% на 7 дней с первого запуска (в честь выхода); дата — в настройках (uiSaleUntil)
+if (!S.uiSaleUntil) { S.uiSaleUntil = Date.now() + 7 * 864e5; admin.saveSettings(); }
+const UI_SALE = 0.3, uiSale = () => (Date.now() < (S.uiSaleUntil || 0) ? { off: UI_SALE, until: S.uiSaleUntil } : null);
 const meta = createMeta({
+  uiSale,
   Poll,
   get prof() { return typeof Craft === 'undefined' ? null : Craft; }, // профессии (server/craft.js)
   relAt: () => S.zbtReleased || S.releaseAt || 0, // сезон орденов — от релиза
@@ -1534,6 +1539,7 @@ Lottery = require('./lottery')({
   refresh: (p) => refreshPlayer(p), clanOf: (uid) => clanOf(uid), log: (t) => admin.log('event', t), alert: (t) => adminAlert(t),
   cast: (t) => evCast({ ev: 'event', title: t }), pushAll: (t) => Push.sendAll('lotDay', t, (pr) => !!(pr.lot && (pr.lot.day || pr.lot.prizes.length))),
   push: (uid, t) => Push.send(uid, 'lotDay', t), qtrack: (uid, n) => Q.track(uid, 'lot', n),
+  trialGive: (pr, kind) => require('./meta').trialGive(pr, kind), cosmeticsChanged: (uid) => { const pr = getProfile(uid); for (const o of players.values()) if (o.uid === uid) { Object.assign(o, { look: meta.cosmLook(pr) }); o.lastStats = 0; markDirty(o); } }, // 2.01: пробная косметика — приз лотереи
   chatAll: (t) => { for (const p of players.values()) if (!p.offline) p.socket.emit('chat', { sys: true, keep: true, text: t }); },
   emitAll: (ev, x) => { for (const p of players.values()) if (!p.offline && p.char && p.char.level >= 10) p.socket.emit(ev, x); },
   // Итоги — в канал игры (бот должен быть админом канала; ссылка — Настройки → «Канал и чат игры»)
@@ -2138,6 +2144,21 @@ setInterval(() => {
     pr.passRem = s;
     const txt = '🎖️ Новый сезон орденов идёт уже 3 дня. Прошлый орден закончился вместе с сезоном — новый можно купить в Магазине, все награды сезона впереди';
     if (!Push.send(uid, 'passNew', txt)) notifyUid(uid, txt);
+  }
+}, 60 * 60e3).unref();
+// 2.01: пробная косметика — за сутки до конца напомнить (купить навсегда), закончилась — снять и вернуть прежнее
+setInterval(() => {
+  const now = Date.now(), CS = require('./meta').COSMETICS;
+  for (const [uid, pr] of Object.entries(profiles)) {
+    const C2 = pr.cosm; if (!C2 || !C2.trial) continue;
+    for (const [key, until] of Object.entries(C2.trial)) {
+      if (until <= now || until - now > 864e5 || (C2.trem ??= {})[key] || !uid.startsWith('tg')) continue;
+      C2.trem[key] = 1;
+      const [kind, id] = key.split(':'), c = CS[kind] && CS[kind][id]; if (!c) continue;
+      const txt = `✨ Пробный «${c.name}» закончится завтра. Понравился — оставьте навсегда: Магазин → Внешний вид`;
+      if (!Push.send(uid, 'trialEnd', txt)) notifyUid(uid, txt);
+    }
+    if (require('./meta').trialSweep(pr)) for (const p of players.values()) if (p.uid === uid) { Object.assign(p, { look: meta.cosmLook(pr) }); p.lastStats = 0; markDirty(p); if (p.socket) p.socket.emit('uiSkin', { ui: C2.ui || null }); }
   }
 }, 60 * 60e3).unref();
 // ---------- Рейтинги: уровень, сила, кланы, мировые боссы за неделю (кэш на 2 минуты) ----------
@@ -3992,7 +4013,7 @@ io.on('connection', (socket) => {
       ny: NY.pub(), // Новый год: декор, Санта, кнопка
       id: socket.id,
       myName: p.name, // свой ник — чат подсвечивает ответы мне
-      ui: ((getProfile(p.uid).cosm || {}).ui) || null, // стиль окон (server/meta.js COSMETICS.ui)
+      ui: (require('./meta').trialSweep(getProfile(p.uid)), ((getProfile(p.uid).cosm || {}).ui) || null), // стиль окон (server/meta.js COSMETICS.ui)
       stk: NY.stickersOf(getProfile(p.uid)), // свои новогодние стикеры (лавка Крампуса)
       ver: VERSION, // версия сервера: открытая со старой версии игра после обновления перезагружается сама
       tile: C.TILE,

@@ -746,6 +746,7 @@
     // Новый год: состояние праздника (декор, Санта, снежки). Сменилось — город перерисовывается
     socket.on('ny', (d) => { window.NY = d || null; const g = window.gameScene; if (g && g.zone && g.zone.kind === 'town') g.buildZone(g.zone); });
     socket.on('nyDrop', (d) => { const g = window.gameScene; if (g && d) g.floatText(d.x, d.y - 60, `${d.fl ? `+${d.fl} ❄️` : ''}${d.gift ? ` +${d.gift} 📦` : ''}${d.bf ? ` +${d.bf} 🩸` : ''}`.trim(), '#bfe8ff', 13); });
+    socket.on('uiSkin', (x) => { if (window.UiSkin) UiSkin.set(x && x.ui); }); // пробный стиль окон закончился
     socket.on('welcome', (w) => {
       window.P_DEF = w.pDef || null;
       window.NY = w.ny || null;

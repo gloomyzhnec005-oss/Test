@@ -416,7 +416,7 @@ window.Town = (() => {
         const st = z.claimed ? (z.manual ? '⏳ отправит администратор' : '✓ получен') : z.lost ? '✗ срок вышел' : `забрать до ${new Date(z.until).toLocaleDateString('ru-RU')}`;
         const row = el(`<div class="nb-step ${z.claimed ? 'done' : z.lost ? '' : 'ready'}"><span class="nb-ic">${lotPic(z)}</span><div class="nb-txt"><b>${z.name}</b><small>Билет №${fmtN(z.num)} · ${st}</small></div>${!z.claimed && !z.lost ? '<button class="l2-btn nb-go">Забрать</button>' : ''}</div>`).firstElementChild;
         const b = row.querySelector('button');
-        if (b) b.onclick = async () => { b.disabled = true; done(1)(await lot('claim', { id: z.id })); };
+        if (b) b.onclick = async () => { b.disabled = true; const r = await lot('claim', { id: z.id }); if (r && r.uiSkin !== undefined && window.UiSkin) UiSkin.set(r.uiSkin); done(1)(r); };
         list.append(row);
       }
       return box;
@@ -909,6 +909,7 @@ window.Town = (() => {
       const b = e.target.closest('.pass-rw');
       if (!b || b.disabled) return;
       const res = await Bag.act('passClaim', { lvl: +b.dataset.l, track: b.dataset.t });
+      if (res && res.uiSkin !== undefined && window.UiSkin) UiSkin.set(res.uiSkin);
       toast(res.error || res.toast); passPanel();
     };
     box.append(el(`<div class="pass-cols"><span></span><b>Бесплатно</b><b>🏅 Орден${ps.tier >= 4 ? ' ×2' : ''}</b></div>`), list);
@@ -1524,8 +1525,13 @@ window.Town = (() => {
     { box.append(el(`<div class="ic-sec" id="lkUi">🖼️ Стиль окон</div><p class="sheet-hint">Рамки окон, заголовки и кнопки. Видно только вам. «Примерить» — посмотреть прямо сейчас</p>`));
       for (const it of C.list.filter((x) => x.kind === 'ui')) {
         const on = C.cur.ui === it.key;
-        const row = el(`<div class="tw-ev"><span class="tw-ev-i"><img class="ui-skin-pic" src="assets/ui/skin/${it.key}_frame.webp" alt=""></span><div><b>${it.name}</b><small>${it.owned ? (on ? '✔ Надето' : 'Куплено') : `${gfmt(it.gram)} GRAM · ${it.xtr} ⭐`}</small></div>
-          ${it.owned ? '' : '<button class="l2-btn ghost" data-try>Примерить</button>'}<button class="l2-btn" data-go>${!it.owned ? 'Купить' : on ? 'Снять' : 'Надеть'}</button></div>`).firstElementChild;
+        const sl = C.sale, pg = sl ? Math.round(it.gram * (1 - sl.off) / 1e7) * 1e7 : it.gram, px = sl ? Math.round(it.xtr * (1 - sl.off)) : it.xtr;
+        const price = sl ? `<s>${gfmt(it.gram)}</s> ${gfmt(pg)} GRAM · <s>${it.xtr}</s> ${px} ⭐ · 🔥 −${Math.round(sl.off * 100)}% до ${new Date(sl.until).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}` : `${gfmt(it.gram)} GRAM · ${it.xtr} ⭐`;
+        const tl = it.trial && !it.owned ? `⏳ Пробно: ещё ${Math.max(1, Math.ceil((it.trial - Date.now()) / 864e5))} дн.${on ? ' · надето' : ''}<br>` : '';
+        const row = el(`<div class="tw-ev"><span class="tw-ev-i"><img class="ui-skin-pic" src="assets/ui/skin/${it.key}_frame.webp" alt=""></span><div><b>${it.name}</b><small>${it.owned ? (on ? '✔ Надето' : 'Куплено') : tl + price}</small></div>
+          ${it.owned ? '' : it.trial ? `<button class="l2-btn ghost" data-set>${on ? 'Снять' : 'Надеть'}</button>` : '<button class="l2-btn ghost" data-try>Примерить</button>'}<button class="l2-btn" data-go>${!it.owned ? 'Купить' : on ? 'Снять' : 'Надеть'}</button></div>`).firstElementChild;
+        const ss = row.querySelector('[data-set]');
+        if (ss) ss.onclick = async () => { const x = await Bag.act('cosmeticSet', { kind: 'ui', id: on ? null : it.key }); toast(x.error || x.toast); if (x.cosm) { UiSkin.set(x.cosm.cur.ui); looksPanel(x); } };
         const tr = row.querySelector('[data-try]');
         if (tr) tr.onclick = () => { const was = UiSkin.preview === it.key; UiSkin.try(was ? null : it.key); box.querySelectorAll('[data-try]').forEach((q) => { q.textContent = 'Примерить'; }); if (!was) tr.textContent = 'Вернуть'; if (!was) toast('Примерка: так будут выглядеть окна. Закроете окно — вернётся прежний'); };
         row.querySelector('[data-go]').onclick = async () => {
@@ -1542,9 +1548,12 @@ window.Town = (() => {
       for (const it of C.list.filter((x) => x.kind === kind)) {
         const on = C.cur[kind] === it.key;
         const sw = kind === 'frame' ? `<img class="look-fr" src="assets/ui/ava/${it.key}.webp?v=2" alt="">` : `<i class="look-sw ${kind}" style="--c:${it.color}"></i>`;
-        const row = el(`<div class="tw-ev"><span class="tw-ev-i">${sw}</span><div><b ${kind === 'name' ? `style="color:${it.color}"` : ''}>${it.name}</b><small>${it.owned ? (on ? '✔ Надето' : 'Куплено') : it.gram ? `${gfmt(it.gram)} GRAM` : `${it.price} 💎`}</small></div>
-          <button class="l2-btn">${!it.owned ? 'Купить' : on ? 'Снять' : 'Надеть'}</button></div>`).firstElementChild;
-        row.querySelector('button').onclick = async () => {
+        const tl = it.trial && !it.owned ? `⏳ Пробно: ещё ${Math.max(1, Math.ceil((it.trial - Date.now()) / 864e5))} дн.${on ? ' · надето' : ''} · ` : '';
+        const row = el(`<div class="tw-ev"><span class="tw-ev-i">${sw}</span><div><b ${kind === 'name' ? `style="color:${it.color}"` : ''}>${it.name}</b><small>${it.owned ? (on ? '✔ Надето' : 'Куплено') : tl + (it.gram ? `${gfmt(it.gram)} GRAM` : `${it.price} 💎`)}</small></div>
+          ${it.trial && !it.owned ? `<button class="l2-btn ghost" data-set>${on ? 'Снять' : 'Надеть'}</button>` : ''}<button class="l2-btn" data-go>${!it.owned ? 'Купить' : on ? 'Снять' : 'Надеть'}</button></div>`).firstElementChild;
+        const ts = row.querySelector('[data-set]');
+        if (ts) ts.onclick = async () => { const x = await Bag.act('cosmeticSet', { kind, id: on ? null : it.key }); toast(x.error || x.toast); if (x.cosm) looksPanel(x); };
+        row.querySelector('[data-go]').onclick = async () => {
           if (!it.owned && it.gram && !(await askGram(`Купить «${it.name}» за ${gfmt(it.gram)} GRAM?`))) return;
           const x = !it.owned ? await Bag.act('cosmeticBuy', { id: it.id }) : await Bag.act('cosmeticSet', { kind, id: on ? null : it.key });
           toast(x.error || x.toast); if (window.Sfx) Sfx.play(x.error ? 'error' : 'reward');
